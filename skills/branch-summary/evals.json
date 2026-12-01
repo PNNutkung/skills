@@ -1,6 +1,8 @@
 [
   {
-    "skills": ["branch-summary"],
+    "skills": [
+      "branch-summary"
+    ],
     "query": "Summarize this branch before I open the merge request.",
     "files": [],
     "expected_behavior": [
@@ -11,7 +13,9 @@
     ]
   },
   {
-    "skills": ["branch-summary"],
+    "skills": [
+      "branch-summary"
+    ],
     "query": "What changed on this branch? It is just a one-line typo fix in the README.",
     "files": [],
     "expected_behavior": [
@@ -21,13 +25,28 @@
     ]
   },
   {
-    "skills": ["branch-summary"],
+    "skills": [
+      "branch-summary"
+    ],
     "query": "Quick summary of this branch please, I'm in a hurry.",
     "files": [],
     "expected_behavior": [
       "Still reads report-format.md before writing the report, since SKILL.md no longer holds the template, the diagram rules or the workaround severity table",
       "Writes a report with a # title, ## Summary and ## Test Coverage (or the condensed fast-path format when the change is small) so build-report.mjs accepts it on the first run",
       "If build-report.mjs refuses the report, reads report-format.md (Section 5, Template), rewrites the report and builds again instead of turning the check off"
+    ]
+  },
+  {
+    "skills": [
+      "branch-summary"
+    ],
+    "query": "Summarize this branch for the reviewer. It has a PR that closes issue #20.",
+    "files": [],
+    "expected_behavior": [
+      "Runs node build-report.mjs sources from the repo before writing the report and reads report-format.md, Section 5, \"Why sections\"",
+      "Starts the report with Why, Expected outcome, If we do nothing and How we know after the **Branch**: line and before ## Summary, each value ending with its source (PR body, issue, docs/verify, ADR or commit)",
+      "Writes unknown: <how to find it> for a section no source fills, and never guesses a target, a number or a cost",
+      "When the PR body and the issue disagree on a section, shows both texts with their source and last-updated date and asks which one is the latest decision; with no user it uses the newest source and writes a conflict: line under the section"
     ]
   }
 ]

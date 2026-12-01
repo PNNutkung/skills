@@ -2,7 +2,7 @@
 // and evals.json in shape (docs/adr/0006-branch-summary-split.md).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import test, { describe } from 'node:test';
 
 import * as report from './build-report.mjs';
 
@@ -110,7 +110,7 @@ test('should find each heading the gate requires in report-format.md when the ga
 
 test('should parse with two or more cases that expect the required sections, the read and the fast path when evals.json is read (Evals)', () => {
   const evals = JSON.parse(read('./evals.json'));
-  assert.ok(Array.isArray(evals) && evals.length >= 2 && evals.length <= 3, String(evals.length));
+  assert.ok(Array.isArray(evals) && evals.length >= 2 && evals.length <= 4, String(evals.length));
   for (const e of evals) {
     assert.deepEqual(e.skills, ['branch-summary']);
     assert.equal(typeof e.query, 'string');
@@ -121,4 +121,59 @@ test('should parse with two or more cases that expect the required sections, the
   }
   const all = evals.flatMap((e) => e.expected_behavior).join('\n');
   for (const want of [/report-format\.md/, /## Summary/, /## Test Coverage/, /title/i, /fast path|condensed/i]) assert.match(all, want, String(want));
+});
+
+// --- ADR 0015: the why sections are documented where the agent reads them ---
+
+const repoFile = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const WHY_EN = ['Why', 'Expected outcome', 'If we do nothing', 'How we know'];
+const WHY_TH = ['ทำไม (Why)', 'ผลที่คาดหวัง (Expected outcome)', 'ถ้าไม่ทำจะเสียอะไร (If we do nothing)', 'รู้ได้อย่างไรว่าสำเร็จ (How we know)'];
+
+describe('SkillCap', () => {
+  test('should keep SKILL.md under the cap and point to the sources command when the why step is added', () => {
+    assert.equal(capProblem(skill), null);
+    assert.match(skill, /build-report\.mjs" sources/);
+    assert.match(skill, /"Why sections" in `report-format\.md`/);
+  });
+});
+
+describe('Docs', () => {
+  test('should hold every why heading in the template and the fast path when report-format.md is read', () => {
+    const text = formatText();
+    const tpl = text.slice(text.indexOf('### Template'));
+    let at = tpl.indexOf('**Branch**: `<current-branch>`');
+    for (const h of WHY_EN) {
+      const next = tpl.indexOf(`\n## ${h}\n`, at);
+      assert.ok(next > at, `## ${h} after the Branch line, in order`);
+      at = next;
+    }
+    assert.ok(tpl.indexOf('\n## Summary\n') > at, 'the 4 sections come before ## Summary');
+    for (const h of WHY_EN) assert.ok(text.includes(`**${h}**:`), `fast path line **${h}**:`);
+    for (const h of WHY_TH) assert.ok(text.includes(h), h);
+    for (const h of ['## Definition of Done', '## Feature flag', '## Backward compatibility', '## Out of scope']) assert.ok(tpl.includes(h), h);
+  });
+
+  test('should describe the sources order, the CLI, the MCP fallback per host, conflicts and the unknown rule when report-format.md is read', () => {
+    const text = formatText();
+    const sub = text.slice(text.indexOf('### Why sections'), text.indexOf('### Template'));
+    for (const want of [/build-report\.mjs" sources/, /GitHub MCP/, /GitLab MCP/, /Atlassian MCP/, /--pr-body/, /--issue-body/, /\(A\) use the PR {2}\(B\) use the issue {2}\(C\) I write it/,
+      /conflict: <other source> says/, /unknown: <how to find it>/, /not measurable: <reason>/, /BRANCH_SUMMARY_WHY_ENABLED=false/, /most recently updated/]) assert.match(sub, want, String(want));
+    const order = ['the PR or MR body', 'the linked issues', 'the `docs/verify/*.md` files and the ADRs', 'the commit messages'].map((x) => sub.indexOf(x));
+    assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), String(order));
+  });
+
+  test('should list the why flag in the README flags table and bump the plugin to 2.14.0 when the docs are read', () => {
+    const readme = repoFile('README.md');
+    const row = readme.split('\n').find((l) => l.startsWith('| `BRANCH_SUMMARY_WHY_ENABLED` |'));
+    assert.ok(row, 'README flags row');
+    assert.match(row, /\| `true` \\\| `false` \| `true` \|/);
+    assert.match(row, /ADR 0015/);
+    assert.equal(JSON.parse(repoFile('.claude-plugin/plugin.json')).version, '2.14.0');
+  });
+
+  test('should have an eval that expects the 4 why sections with sources when evals.json is read', () => {
+    const evals = JSON.parse(read('./evals.json'));
+    const all = evals.flatMap((e) => e.expected_behavior).join('\n');
+    for (const want of [/build-report\.mjs sources/, /Why, Expected outcome, If we do nothing and How we know/, /unknown:/, /source/]) assert.match(all, want, String(want));
+  });
 });
