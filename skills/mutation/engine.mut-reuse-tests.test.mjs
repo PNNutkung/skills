@@ -51,3 +51,18 @@ test('should reuse nothing when the earlier Result has no testBlobs', async t =>
   assert.ok(second.mutants.every(m => !m.reused), JSON.stringify(second.mutants.filter(m => m.reused)));
   assert.deepEqual(second.mutants.map(m => m.result), first.mutants.map(m => m.result));
 });
+
+test('should not reuse a kill when its killing test is not among the tests of this run', async t => {
+  const { fx, first } = await strongRepo(t);
+  const moved = { ...first, mutants: first.mutants.map(m => (m.result === 'killed' ? { ...m, by: 'test/gone.test.mjs' } : m)) };
+  const second = await runMutation(calcOpts(fx, { reuse: [saved(fx, 'moved.json', moved)] }));
+  assert.ok(second.mutants.every(m => !m.reused), JSON.stringify(second.mutants.filter(m => m.reused)));
+  assert.deepEqual(second.mutants.map(m => m.result), first.mutants.map(m => m.result));
+});
+
+test('should skip an earlier Result whose mutants is not a list and run every mutant when blobs and testBlobs are there', async t => {
+  const { fx, first } = await strongRepo(t);
+  const second = await runMutation(calcOpts(fx, { reuse: [saved(fx, 'bad.json', { ...first, mutants: null })] }));
+  assert.ok(second.mutants.every(m => !m.reused));
+  assert.deepEqual(second.mutants.map(m => m.result), first.mutants.map(m => m.result));
+});

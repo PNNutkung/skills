@@ -43,7 +43,7 @@ From code: `runMutation(opts)` in `engine.mjs` (it reads no environment variable
 
 Also: `timeout`, `killExits`, `link`, `ro`, `env`, `baselineFrom`, `budgetStrict`, `slots`, `signal`, `onProgress({done, total, mutant})` (once per decided mutant; `cli.mjs` prints `mutation: DONE/TOTAL RESULT FILE:LINE` on stderr).
 
-Result: `{available, mutants[], score: {value, pass, counted, equivalent}, pass, reason?, tests: {run, notUsable}, blobs}`. `score.value = 100 * (killed + timeout) / (total - equivalent)`; nothing counted is `value: null`, `pass: false`.
+Result: `{available, mutants[], score: {value, pass, counted, equivalent}, pass, reason?, tests: {run, notUsable}, blobs, testBlobs}`. A kill in a `reuse` file counts again only while the mutated file and the test that killed it (`by`) have the same blob. `score.value = 100 * (killed + timeout) / (total - equivalent)`; nothing counted is `value: null`, `pass: false`.
 
 ## The equivalent file
 
