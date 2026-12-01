@@ -12,6 +12,8 @@ export const FLAG = {
 export const PERF_DEFAULT = { runsMin: 5, pMax: 0.05 };
 // the exact test cannot say anything useful with fewer runs per side (ADR 0014 A3)
 const RUNS_MIN_FLOOR = 3;
+/** The most counted runs per side: plan checks and the exact test stay fast, and no plan can ask for a run count that never ends. */
+export const RUNS_MAX = 50;
 const DECIMAL_RE = /^(\d+(\.\d+)?|\.\d+)$/;
 export const REMOVED = { VERIFY_FLAG_RUNS_ENABLED: 'flag runs always happen (ADR 0009 A15)' };
 const UNLIMITED = 'unlimited';
@@ -42,8 +44,8 @@ export const perfCheckEnabled = (env = process.env) => toggle(env, FLAG.perfChec
 export function perfRunsMin(env = process.env) {
   const v = raw(env, FLAG.runsMin);
   if (!v) return PERF_DEFAULT.runsMin;
-  if (/^\d+$/.test(v) && Number(v) >= RUNS_MIN_FLOOR) return Number(v);
-  throw new FlagError(`${FLAG.runsMin}=${env[FLAG.runsMin]} is not valid: use a whole number, ${RUNS_MIN_FLOOR} or more`);
+  if (/^\d+$/.test(v) && Number(v) >= RUNS_MIN_FLOOR && Number(v) <= RUNS_MAX) return Number(v);
+  throw new FlagError(`${FLAG.runsMin}=${env[FLAG.runsMin]} is not valid: use a whole number from ${RUNS_MIN_FLOOR} to ${RUNS_MAX}`);
 }
 
 /** VERIFY_PERF_P_MAX: a difference is measurable only with p below this. */

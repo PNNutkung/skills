@@ -54,6 +54,11 @@ In short:
 How the answers were read:
 
 - A13 listed "statistical tests" as a non-goal, but A4 chose Mann-Whitney U. The non-goal reads "statistical tests other than the one-sided Mann-Whitney U" (shown to Nut with the DoD, A19).
+- An independent review (2026-12-01) found gaps that the answers did not cover. The fixes keep every answer:
+  - Runs per side are capped at 50 (`perf.runs` and `VERIFY_PERF_RUNS_MIN`), so a huge count cannot hang `plan` or `run`.
+  - When `VERIFY_PERF_P_MAX` is 0.5 or more, both one-sided p can be below it; the smaller p names the direction.
+  - An entry cannot have both `flag` and `perf`, so the three flag runs always happen (ADR 0009 A15). `before` and `base` need a `claim`.
+  - `close` removes worktrees that a killed run left in the run folder, and verify no longer runs a repo-wide `git worktree prune`.
 
 Plan entry and section, as on the concept board:
 

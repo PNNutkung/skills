@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkPerfEntry, median, perfLines, runsNeeded, smallestP, spread, targetMet, timeTargets, uTest, verdict,
 } from './perf.mjs';
+import { RUNS_MAX } from './flags.mjs';
 
 const P_MAX = 0.05;
 const RUNS_MIN = 5;
@@ -344,5 +345,60 @@ describe('TimeItems', () => {
     const dod = await import(DODCHECK);
     const samples = ['<= 80 s', '≤1.5 min', 'under 3 seconds', 'within 10 secs', 'at most 4 mins', 'ภายใน 2 นาที', '< 5 s and < 6 sx', 'no time here', 'under 5 sessions', ''];
     for (const s of samples) assert.deepEqual(timeTargets(s), dod.timeTargets(s), s);
+  });
+});
+
+describe('OneSided', () => {
+  test('should fail a faster claim when the after side is slower and VERIFY_PERF_P_MAX is 0.5 or more', () => {
+    const v = verdict({ before: [1, 2, 3, 4, 5], after: [1.5, 2.5, 3.5, 4.5, 5.5], claim: 'faster', pMax: 0.9 });
+    assert.equal(v.pass, false, JSON.stringify(v));
+    assert.equal(v.direction, 'slower');
+  });
+
+  test('should fail a notSlower claim when the after side is slower and VERIFY_PERF_P_MAX is 0.5 or more', () => {
+    const v = verdict({ before: [1, 2, 3, 4, 5], after: [1.5, 2.5, 3.5, 4.5, 5.5], claim: 'notSlower', pMax: 0.9 });
+    assert.equal(v.pass, false, JSON.stringify(v));
+  });
+
+  test('should pass a notSlower claim when the after side is faster and VERIFY_PERF_P_MAX is 0.5 or more', () => {
+    const v = verdict({ before: [1.5, 2.5, 3.5, 4.5, 5.5], after: [1, 2, 3, 4, 5], claim: 'notSlower', pMax: 0.9 });
+    assert.equal(v.pass, true, JSON.stringify(v));
+    assert.equal(v.direction, 'faster');
+  });
+});
+
+describe('PerfKind', () => {
+  test('should refuse the entry when it has both flag and perf', () => {
+    assert.match(checkPerfEntry({ ...goodPerf(), flag: 'VERIFY_PERF_CHECK_ENABLED' }, OPTS).join(), /PerfSuite: perf and flag cannot share an entry: give the flag runs their own entry/);
+  });
+});
+
+describe('RunsMin', () => {
+  test('should refuse the entry quickly when runs is above the cap', () => {
+    const t0 = Date.now();
+    assert.match(errsOf({ runs: RUNS_MAX + 1 }), new RegExp(`PerfSuite: perf\\.runs ${RUNS_MAX + 1} is above ${RUNS_MAX}`));
+    assert.match(errsOf({ runs: 1e20 }), /PerfSuite: perf\.runs 100000000000000000000 is above/);
+    assert.ok(Date.now() - t0 < 1000);
+    assert.deepEqual(checkPerfEntry(goodPerf({ runs: RUNS_MAX }), OPTS), []);
+  });
+
+  test('should return quickly when smallestP gets a huge run count', () => {
+    assert.equal(smallestP(1e20, 1e20), 0);
+  });
+});
+
+describe('GainShown', () => {
+  test('should give no percent and keep the line readable when the before median is 0', () => {
+    const v = verdict({ before: [0, 0, 0, 0, 0], after: [1, 1, 1, 1, 1], claim: 'notSlower', pMax: P_MAX });
+    assert.equal(v.gapPct, null);
+    const lines = perfLines({ claim: 'notSlower', before: [0, 0, 0, 0, 0], after: [1, 1, 1, 1, 1], v, limiter: 'l x', matters: 'm x' });
+    assert.ok(lines.includes('perf: slower by 1.0 s, p = 0.004 (Mann-Whitney U, one-sided, 5 + 5 runs)'), lines.join('\n'));
+  });
+});
+
+describe('PerfKind', () => {
+  test('should refuse before or base when the entry has a target and no claim', () => {
+    assert.match(errsOf({ claim: undefined, target: 80, before: 'node old.mjs' }), /PerfSuite: perf\.before needs a claim: only a comparison runs a before side/);
+    assert.match(errsOf({ claim: undefined, target: 80, base: 'main' }), /PerfSuite: perf\.base needs a claim: only a comparison runs a before side/);
   });
 });

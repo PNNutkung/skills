@@ -1,8 +1,8 @@
 // The perf phase of verify.mjs run (ADR 0014): one perf entry at a time, a warm-up per side, then counted runs in ABBA order (before, after, after, before, ...).
 // The before side is a `before` command in the repo root, or the same command in a git worktree of a base ref in the run folder.
 // The statistics and the section lines come from perf.mjs; this file only times the runs and handles the worktree.
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { realpathSync, rmSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { judge } from './expect.mjs';
 import { git } from './io.mjs';
 import { median, pText, perfLines, secs, targetMet, verdict } from './perf.mjs';
@@ -35,7 +35,19 @@ export function baseRef(repo, perf) {
 function removeWorktree(repo, dir) {
   try { git(repo, ['worktree', 'remove', '--force', dir]); } catch { /* not registered */ }
   rmSync(dir, { recursive: true, force: true });
-  try { git(repo, ['worktree', 'prune']); } catch { /* nothing to prune */ }
+}
+
+const realOr = p => { try { return realpathSync(p); } catch { return p; } };
+
+/** Removes every worktree registered under runDir, such as a base side a killed run left behind. Other worktrees of the repo stay as they are. */
+export function removeRunWorktrees(repo, runDir) {
+  let listed = '';
+  try { listed = git(repo, ['worktree', 'list', '--porcelain']); } catch { return; }
+  const roots = [...new Set([runDir, realOr(runDir)])].map(r => r + sep);
+  for (const line of listed.split('\n')) {
+    const path = line.startsWith('worktree ') ? line.slice('worktree '.length) : null;
+    if (path && roots.some(r => path.startsWith(r) || realOr(path).startsWith(r))) removeWorktree(repo, path);
+  }
 }
 
 function addWorktree(repo, dir, ref) {

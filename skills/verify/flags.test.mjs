@@ -1,7 +1,7 @@
 // Tests for the verify flags: VERIFY_GUARD_ENABLED (Guard), VERIFY_RUN_TIMEOUT_MAX (Timeout) and the removed VERIFY_FLAG_RUNS_ENABLED (FlagRuns).
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FLAG, FlagError, PERF_DEFAULT, REMOVED, checkRemoved, guardEnabled, perfCheckEnabled, perfPMax, perfRunsMin, timeoutMax } from './flags.mjs';
+import { FLAG, FlagError, PERF_DEFAULT, REMOVED, RUNS_MAX, checkRemoved, guardEnabled, perfCheckEnabled, perfPMax, perfRunsMin, timeoutMax } from './flags.mjs';
 
 const RUNS_FLAG = Object.keys(REMOVED)[0];
 const isFlagError = (name) => (e) => e instanceof FlagError && e.message.includes(name);
@@ -150,5 +150,12 @@ describe('PMax', () => {
         assert.ok(p > 0 && p < 1, v);
       } catch (e) { assert.ok(e instanceof FlagError, String(e)); }
     }
+  });
+});
+
+describe('RunsMin', () => {
+  test('should throw a FlagError naming the flag and the value when VERIFY_PERF_RUNS_MIN is above the cap', () => {
+    assert.equal(perfRunsMin({ [FLAG.runsMin]: String(RUNS_MAX) }), RUNS_MAX);
+    for (const v of [String(RUNS_MAX + 1), '100000000000000000000']) assert.throws(() => perfRunsMin({ [FLAG.runsMin]: v }), oneLineNaming(FLAG.runsMin, v), v);
   });
 });

@@ -82,7 +82,7 @@ test('should keep evals for the main paths when evals.json lists them (Docs)', (
 describe('Docs', () => {
   const PERF_ROWS = [
     /\| `VERIFY_PERF_CHECK_ENABLED` \| `true` \\\| `false` \| `true` \|/,
-    /\| `VERIFY_PERF_RUNS_MIN` \| a whole number, 3 or more \| `5` \|/,
+    /\| `VERIFY_PERF_RUNS_MIN` \| a whole number from 3 to 50 \| `5` \|/,
     /\| `VERIFY_PERF_P_MAX` \| a number above 0 and below 1 \| `0\.05` \|/,
   ];
 

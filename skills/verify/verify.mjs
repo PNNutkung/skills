@@ -23,7 +23,7 @@ import { runDir, sessionMarker } from './paths.mjs';
 import { KIND, checkPlan, flipped } from './plan.mjs';
 import { CAP, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection } from './section.mjs';
 import { runCommand } from './runner.mjs';
-import { runPerf } from './perfrun.mjs';
+import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
 
 class Usage extends Error {}
@@ -62,6 +62,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     if (cmd === 'claims') return claims(v, deps);
     const ctx = locate(v, deps);
     if (cmd === 'close') {
+      removeRunWorktrees(ctx.state.repo, ctx.run);
       if (ctx.marker) removeFile(ctx.marker);
       const errors = productErrors(ctx);
       return { code: errors.length ? 1 : 0, out: { ok: !errors.length, closed: ctx.run, errors } };

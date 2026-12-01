@@ -1,7 +1,7 @@
 // Integration: verify.mjs run with perf entries (ADR 0014), in-process on a fixture repo with fast commands.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PERF_SLUG, TOOL_LINE, makePerfRepo, perfEntry } from './perf-fixture.mjs';
@@ -337,5 +337,28 @@ describe('PerfKind', () => {
     assert.equal(r.code, 1);
     assert.match(r.out.errors.join('\n'), /Pa/);
     assert.equal(s.lines().length, 0);
+  });
+});
+
+describe('BaseSide', () => {
+  test('should remove worktrees a killed run left in the run folder when the run closes', async () => {
+    const s = await opened(['Pa']);
+    s.git('worktree', 'add', '--detach', join(s.run, 'perf-Old-base'), 'HEAD');
+    assert.equal(worktrees(s.git), 2);
+    const r = await s.cli(['close']);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+    assert.equal(worktrees(s.git), 1);
+    assert.equal(existsSync(join(s.run, 'perf-Old-base')), false);
+  });
+
+  test('should keep the registration of a missing worktree outside the run folder when a comparison runs', async () => {
+    const fx = makePerfRepo([]);
+    const mine = join(fx.base, 'my-worktree');
+    fx.git('worktree', 'add', '--detach', mine, 'HEAD');
+    rmSync(mine, { recursive: true, force: true });
+    const runDir = mkdtempSync(join(fx.base, 'run-'));
+    const r = await timedPerf(perfEntry('Pa', { claim: 'notSlower' }), 10, { repo: fx.repo, runDir });
+    assert.deepEqual(r.why, []);
+    assert.equal(worktrees(fx.git), 2);
   });
 });
