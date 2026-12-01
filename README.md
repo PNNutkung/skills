@@ -88,7 +88,7 @@ flowchart LR
 
 ## Flags
 
-Set flags in the shell or in `~/.claude/settings.json` under `env`. Each skill reads only its own flags. A flag means what it says, or nothing runs: a value outside the allowed list, or an old name that is still set, stops the tool with a message that names the fix. A hook denies every tool call it guards, a CLI exits 2 (the sandbox runner 64), and the pre-commit hook stops the commit. Unset or empty means the default.
+Set flags in the shell or in `~/.claude/settings.json` under `env`. Each skill reads only its own flags. A flag means what it says, or nothing runs: a value outside the allowed list, or an old name that is still set, stops the tool with a message that names the fix. A hook denies every tool call it guards, a CLI exits 2 (the sandbox runner 64), and the pre-commit hook stops the commit. Unset or empty means the default. A flag name ends in `_ENABLED` (`true` or `false`), `_MODE` (one of a list), `_MAX` (an upper limit, often with `unlimited`) or `_MIN` (a lower limit); verify finds new flags by these endings.
 
 | Flag | Values | Default | What it does |
 |---|---|---|---|
@@ -101,6 +101,9 @@ Set flags in the shell or in `~/.claude/settings.json` under `env`. Each skill r
 | `TICKET_WHY_GUARD_ENABLED` | `true` \| `false` | `true` | ticket-writer guard (`hooks/ticket-why-guard.mjs`): `gh issue create`, `gh pr create`, `glab issue create`, `glab mr create` and the GitHub/GitLab MCP create tools are denied when the body does not start with Why, Expected outcome, If we do nothing and How we know, or cannot be read (use `--body-file`) |
 | `VERIFY_GUARD_ENABLED` | `true` \| `false` | `true` | verify guard (`hooks/verify-guard.mjs`): while a verify run is open in the session, no edit in the repo outside `docs/verify/`, no hand edit of a section `verify.mjs` wrote, and no Bash write, commit or push in the repo |
 | `VERIFY_RUN_TIMEOUT_MAX` | a whole number above 0 \| `unlimited` | `unlimited` | most seconds one planned `verify.mjs run` command may take; a longer one is killed with its process group and written as `result: fail` (`timeout after Ns`) |
+| `VERIFY_PERF_CHECK_ENABLED` | `true` \| `false` | `true` | `verify.mjs plan` refuses a DoD item whose text sets a wall-time target (`<= 80 s`) unless its entry has `perf` or an accepted answer (ADR 0014); perf entries work with either value |
+| `VERIFY_PERF_RUNS_MIN` | a whole number from 3 to 50 | `5` | counted runs per side of a verify `perf` entry; an entry may ask for more with `runs` |
+| `VERIFY_PERF_P_MAX` | a number above 0 and below 1 | `0.05` | the p limit of the exact one-sided Mann-Whitney U test: a perf difference is measurable only below it; `plan` refuses run counts that can never reach it |
 | `DOD_GUARD_ENABLED` | `true` \| `false` | `false` | definition-of-done guard (`hooks/dod-guard.mjs`): no product code and no unapproved ticket write while a DoD session is open |
 | `DOD_ADR_PRECOMMIT_HOOK_ENABLED` | `true` \| `false` | `true` | `dod.mjs adr` installs the git pre-commit hook, and the hook makes ADR `touches` follow committed file moves |
 | `DOD_ADR_TOUCHES_SYNC_ENABLED` | `true` \| `false` | `true` | `hooks/dod-adr-sync.mjs`: ADR `touches` follow the agent's `mv` and `git mv` |

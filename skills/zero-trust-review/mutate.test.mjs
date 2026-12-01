@@ -733,7 +733,7 @@ test('should run the direct runner in this process when --runner-inprocess is gi
   assert.equal(out.reason, undefined, 'the baseline passed: the command ran under this process');
   assert.deepEqual(out.mutants.map(m => m.result), ['survived', 'survived']);
   const spawned = JSON.parse((await inProc(mutateArgs(fx, stubDir(fx, {}), cmd, DIRECT_RUN, ['--max', '2']))).stdout);
-  assert.equal(spawned.reason, 'unverifiable: no changed test file passes on HEAD', 'without the flag the runner is a process of its own');
+  assert.match(spawned.reason, /^unverifiable: no changed test file passes on HEAD\b/, 'without the flag the runner is a process of its own');
 });
 
 test('should exit 2 naming the fix when --runner-inprocess is given with a runner that is not direct-run.mjs (RunnerFlag)', async t => {

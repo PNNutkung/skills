@@ -1,8 +1,9 @@
 // Fuzz: random plans, outputs and files never make the core throw, and never turn into a pass the input does not hold.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { judge, lintExpect } from './expect.mjs';
 import { markedSections, splitSections } from './marker.mjs';
+import { median, uTest, verdict } from './perf.mjs';
 import { checkPlan } from './plan.mjs';
 import { mergeSections, renderSection } from './section.mjs';
 
@@ -64,4 +65,59 @@ test('should keep every hand-written byte and leave each new section intact when
     assert.equal(markedSections(merged).get(id).intact, true);
     for (const [, v] of markedSections(merged)) assert.equal(v.intact, true);
   }
+});
+
+// all C(n1+n2, n2) splits of the pooled ranks, counted one by one: the slow reference the dynamic program must match
+function bruteP(before, after, direction) {
+  const all = [...before, ...after];
+  const rank = x => all.filter(y => y < x).length + (all.filter(y => y === x).length + 1) / 2;
+  const ranks = all.map(rank);
+  const observed = after.reduce((s, x) => s + rank(x), 0);
+  let hits = 0, total = 0;
+  const walk = (start, left, sum) => {
+    if (left === 0) { total++; if (direction === 'faster' ? sum <= observed + 1e-9 : sum >= observed - 1e-9) hits++; return; }
+    for (let i = start; i <= ranks.length - left; i++) walk(i + 1, left - 1, sum + ranks[i]);
+  };
+  walk(0, after.length, 0);
+  return hits / total;
+}
+
+const FEW_VALUES = [1, 1.5, 2, 2, 3, 10];
+const sample = (max, values = null) => Array.from({ length: 1 + Math.floor(rand() * max) }, () => (values ? pick(values) : Math.round(rand() * 1000) / 100));
+const PERF_RUNS = 300;
+const PERF_P_LIMITS = [0.001, 0.01, 0.05, 0.2];
+
+describe('MannWhitney', () => {
+  test('should give a p in (0, 1] when samples are random', () => {
+    for (let i = 0; i < PERF_RUNS; i++) {
+      const before = sample(12), after = sample(12);
+      for (const d of ['faster', 'slower']) {
+        const { p } = uTest(before, after, d);
+        assert.ok(p > 0 && p <= 1, `${d} ${before} | ${after} -> ${p}`);
+      }
+    }
+  });
+
+  test('should give the brute-force p exactly when samples are small and full of ties', () => {
+    for (let i = 0; i < PERF_RUNS; i++) {
+      const before = sample(6, FEW_VALUES), after = sample(6, FEW_VALUES);
+      for (const d of ['faster', 'slower']) {
+        assert.ok(Math.abs(uTest(before, after, d).p - bruteP(before, after, d)) < 1e-12, `${d} ${before} | ${after}`);
+      }
+    }
+  });
+});
+
+describe('Claim', () => {
+  test('should never throw and keep pass consistent with p when samples and claims are random', () => {
+    for (let i = 0; i < PERF_RUNS; i++) {
+      const before = sample(10), after = sample(10), claim = pick(['faster', 'notSlower']), pMax = pick(PERF_P_LIMITS);
+      const v = verdict({ before, after, claim, pMax });
+      const pf = uTest(before, after, 'faster').p, ps = uTest(before, after, 'slower').p;
+      assert.equal(v.pass, claim === 'faster' ? pf < pMax : !(ps < pMax), JSON.stringify({ before, after, claim, pMax }));
+      assert.equal(v.measurable, v.direction !== null);
+      assert.ok(v.p > 0 && v.p <= 1);
+      assert.ok(Math.abs(v.gapSec - (median(before) - median(after))) < 1e-9);
+    }
+  });
 });
