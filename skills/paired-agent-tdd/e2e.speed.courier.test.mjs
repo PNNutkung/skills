@@ -5,7 +5,7 @@
 //   node --test e2e.speed.courier.test.mjs        (E2E_REAL=1: the zero-trust-review sandbox instead of the direct runner)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPEED_ENV, done, only, runWith } from './test-e2e-speed.mjs';
+import { SPEED_ENV, done, only, runWith } from './fixtures/test-e2e-speed.mjs';
 
 test('should spawn no courier and leave verify as the check when PTDD_COURIER_SKIP_ENABLED is on alone and the fixer reports its gate ok (pcourier)', async () => {
   const r = await runWith(only(SPEED_ENV.courierSkip));

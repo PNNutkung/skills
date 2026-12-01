@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hasPython, git, put, PLAN, fixture, planned, TEST_ALPHA, TEST_BETA, dod, PY_TEST, RET, BETA_ROW, built, verify } from './test-fixture.mjs';
+import { hasPython, git, put, PLAN, fixture, planned, TEST_ALPHA, TEST_BETA, dod, PY_TEST, RET, BETA_ROW, built, verify } from './fixtures/test-fixture.mjs';
 
 test('red: a new test that fails now is RED; one that already passes is not; a missing file is named', async t => {
   const fx = await planned(t);

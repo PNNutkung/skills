@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { put, fixture, planned, TEST_ALPHA, TEST_BETA, dod, resumeOf, continueOf, RET, BETA_ROW, built, verify, FAST } from './test-fixture.mjs';
+import { put, fixture, planned, TEST_ALPHA, TEST_BETA, dod, resumeOf, continueOf, RET, BETA_ROW, built, verify, FAST } from './fixtures/test-fixture.mjs';
 
 test('dod: a fast plan prints exactly what a default plan prints, at both stages (no navigator decision of any kind)', async t => {
   const run = async opts => {

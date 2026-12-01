@@ -5,7 +5,7 @@
 //   node --test e2e.speed.reuse.test.mjs        (E2E_REAL=1: the zero-trust-review sandbox instead of the direct runner)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPEED_ENV, done, only, runWith } from './test-e2e-speed.mjs';
+import { SPEED_ENV, done, only, runWith } from './fixtures/test-e2e-speed.mjs';
 
 test("should let each navigator reuse its driver's last full run (flake check re-run) and verify reuse the courier's final when PTDD_GATE_REUSE_ENABLED is on alone (preuse, pvreuse)", async () => {
   const r = await runWith(only(SPEED_ENV.gateReuse));

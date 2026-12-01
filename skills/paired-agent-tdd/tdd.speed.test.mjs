@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SPEED_OFF_ENV } from './speed.mjs';
-import { put, TEST_ALPHA, TEST_BETA, dod, RET, BETA_ROW, verify, ON_ENV, testRuns, plannedWith, redThenCode, ZT_OFF_ENV, ALL_OFF_ENV, BAD_ZT, crashingZt } from './test-fixture.mjs';
+import { put, TEST_ALPHA, TEST_BETA, dod, RET, BETA_ROW, verify, ON_ENV, testRuns, plannedWith, redThenCode, ZT_OFF_ENV, ALL_OFF_ENV, BAD_ZT, crashingZt } from './fixtures/test-fixture.mjs';
 
 test('pquick: green --quick runs no mutants, says so, and marks its gate file quick; without it the gate mutates as before', async t => {
   const { fx } = await plannedWith(t, ON_ENV, { files: { 'src/calc.sh': 'echo 1\n' } });
@@ -125,7 +125,7 @@ test('green: a mutation probe that errors makes the gate not ok whenever mutatio
   const off = (await plannedWith(t, ALL_OFF_ENV)).fx;
   await redThenCode(off);
   assert.match((await off.cli('green', ['--group', 'a'], { ...ZT_OFF_ENV, ZT_DIR: crashingZt(off) })).out, /^GREEN a ok=true/, 'every flag off: v2.0.0 ignored a mutation probe error');
-  const planOff = (await plannedWith(t, ON_ENV, { plan: { mutation: { off: true } } })).fx;
+  const planOff = (await plannedWith(t, ON_ENV, { plan: { mutation: { off: 'A9' } } })).fx;
   await redThenCode(planOff);
   assert.match((await planOff.cli('green', ['--group', 'a'], { ZT_DIR: crashingZt(planOff) })).out, /^GREEN a ok=true/, 'mutation off in the plan');
 });

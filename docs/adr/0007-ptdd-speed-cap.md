@@ -1,8 +1,8 @@
 ---
 touches:
   - "skills/paired-agent-tdd/e2e.speed*.test.mjs"
-  - "skills/paired-agent-tdd/test-e2e-speed.mjs"
-  - "skills/paired-agent-tdd/test-e2e-run.mjs"
+  - "skills/paired-agent-tdd/fixtures/test-e2e-speed.mjs"
+  - "skills/paired-agent-tdd/fixtures/test-e2e-run.mjs"
   - "rules/checks/test-time.mjs"
   - "rules/checks/test-time.test.mjs"
   - "rules/performance.md"
