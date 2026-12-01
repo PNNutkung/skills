@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import * as ws from './why-sources.mjs';
-import * as why from '../ticket-writer/why.mjs';
+
+const why = { HEADINGS: { en: ws.headingsOf('en'), th: ws.headingsOf('th') } };
 
 const body = ({ why: w = 'Reviewers guess.', outcome = 'not measurable: docs only', cost = 'More questions.', how = '- tests' } = {}) =>
   `## Why\n\n${w}\n\n## Expected outcome\n\n${outcome}\n\n## If we do nothing\n\n${cost}\n\n## How we know\n\n${how}\n`;

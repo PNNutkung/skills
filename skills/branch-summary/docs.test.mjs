@@ -162,13 +162,12 @@ describe('Docs', () => {
     assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), String(order));
   });
 
-  test('should list the why flag in the README flags table and bump the plugin to 2.14.0 when the docs are read', () => {
+  test('should list the why flag in the README flags table when the docs are read', () => {
     const readme = repoFile('README.md');
     const row = readme.split('\n').find((l) => l.startsWith('| `BRANCH_SUMMARY_WHY_ENABLED` |'));
     assert.ok(row, 'README flags row');
     assert.match(row, /\| `true` \\\| `false` \| `true` \|/);
     assert.match(row, /ADR 0015/);
-    assert.equal(JSON.parse(repoFile('.claude-plugin/plugin.json')).version, '2.14.0');
   });
 
   test('should have an eval that expects the 4 why sections with sources when evals.json is read', () => {

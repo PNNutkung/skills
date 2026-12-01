@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 
 import { buildReport, checkReport, whyEnabled, WHY_FLAG } from './build-report.mjs';
-import { HEADINGS } from '../ticket-writer/why.mjs';
+import { headingsOf } from './why-sources.mjs';
 
 const here = (name) => new URL(name, import.meta.url);
 const template = readFileSync(here('./report-template.html'), 'utf8');
@@ -25,6 +25,7 @@ const FULL = HEAD + WHY + TAIL;
 const FAST_WHY = '**Why**: unknown: no PR found _(source: commit a1b2c3d)_\n**Expected outcome**: not measurable: text fix\n**If we do nothing**: unknown: ask the author\n**How we know**: unknown: read the rendered README\n';
 const FAST = '# Fix a typo\n**Branch**: `fix/typo` | **Base**: `main` | **Files**: 1\n\n' + FAST_WHY + '\nFixes a typo.\n\n**Files**: `README.md`: typo\n';
 const on = { why: true };
+const HEADINGS = { en: headingsOf('en'), th: headingsOf('th') };
 
 describe('Sections', () => {
   test('should accept a full report when the 4 sections sit between the Branch line and Summary', () => {
@@ -138,7 +139,7 @@ describe('Reuse', () => {
 });
 
 describe('Flag', () => {
-  test('should read true or false in any case and treat unset or empty as true', () => {
+  test('should read true or false in any case and default to true when the value is unset or empty', () => {
     assert.equal(WHY_FLAG, 'BRANCH_SUMMARY_WHY_ENABLED');
     for (const v of [undefined, '', ' ', 'true', 'TRUE', ' True ']) assert.equal(whyEnabled({ [WHY_FLAG]: v }), true, String(v));
     for (const v of ['false', 'FALSE', ' False ']) assert.equal(whyEnabled({ [WHY_FLAG]: v }), false, v);
