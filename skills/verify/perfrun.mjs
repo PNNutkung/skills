@@ -5,18 +5,14 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { judge } from './expect.mjs';
 import { git } from './io.mjs';
-import { median, perfLines, targetMet, verdict } from './perf.mjs';
+import { median, pText, perfLines, secs, targetMet, verdict } from './perf.mjs';
 import { runCommand } from './runner.mjs';
 
 const MS_PER_SEC = 1000;
 const WARMUP_RUNS = 1;
-const P_FLOOR = 0.001;
 const ORIGIN_HEAD = 'refs/remotes/origin/HEAD';
 const FALLBACK_BRANCHES = ['main', 'master'];
-const NO_VERDICT = 'perf: not judged: a side has no successful counted run';
 
-const secs = x => (Math.abs(x) < 1 ? x.toFixed(2) : x.toFixed(1));
-const pText = p => (p < P_FLOOR ? `p < ${P_FLOOR}` : `p = ${p.toFixed(3)}`);
 const gitErr = e => String(e.stderr || e.message).trim().split('\n')[0];
 
 /** The default branch: the origin/HEAD target, else main, else master; null when none exists. */
@@ -54,13 +50,14 @@ function claimWhy(v, claim) {
   return `${what} (${pText(v.p)}) for a ${claim} claim`;
 }
 
-/** -> { pass, why[], output, extra } for one perf entry. opts: { env, timeoutSec, runsMin, pMax, repo, runDir }. Never rejects. */
-export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir }) {
+/** -> { pass, why[], output, extra } for one perf entry. opts: { env, timeoutSec, runsMin, pMax, repo, runDir, run }; run times
+ * one command (runCommand unless a test gives timings). Never rejects. */
+export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir, run = runCommand }) {
   const p = e.perf, comparison = p.claim !== undefined;
-  const runs = Math.max(p.runs ?? 0, runsMin);
+  const runs = Math.max(p.runs ?? runsMin, runsMin);
   const after = side(e.run, repo);
   let before = null, worktree = null, output = '';
-  const once = s => runCommand(s.cmd, { cwd: s.cwd, env, timeoutSec });
+  const once = s => run(s.cmd, { cwd: s.cwd, env, timeoutSec });
   try {
     if (comparison && p.before !== undefined) before = side(p.before, repo);
     else if (comparison) {
@@ -95,10 +92,9 @@ export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir 
     if (!v.pass) why.push(claimWhy(v, p.claim));
   }
   if (p.target !== undefined && after.times.length && !targetMet(after.times, p.target)) why.push(`median ${secs(median(after.times))} s above target ${p.target} s`);
-  let extra = perfLines({
-    claim: p.claim, target: p.target, before: before?.times, after: after.times, v: v ?? { p: 1, direction: null },
-    warmup: WARMUP_RUNS, errors: { before: before?.errors ?? 0, after: after.errors }, limiter: p.limiter, matters: p.matters,
+  const extra = perfLines({
+    claim: p.claim, target: p.target, before: before?.times, after: after.times, v,
+    warmup: WARMUP_RUNS, errors: { before: before?.errors, after: after.errors }, limiter: p.limiter, matters: p.matters,
   });
-  if (comparison && !v) extra = [NO_VERDICT, ...extra.slice(1)];
   return { pass: why.length === 0, why, output, extra };
 }

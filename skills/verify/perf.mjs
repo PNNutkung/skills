@@ -9,6 +9,7 @@ const RUN_KIND = 'run';
 const SMALLEST_RUNS = 3;
 const P_FLOOR = 0.001;
 const TEST_NAME = 'Mann-Whitney U, one-sided';
+const NO_VERDICT = 'perf: not judged: a side has no successful counted run';
 const NOTES = { limiter: 'what limits the time', matters: 'why the time matters end to end' };
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -45,7 +46,6 @@ function doubledRanks(values) {
 export function uTest(before, after, direction) {
   if (direction !== DIRECTION.faster && direction !== DIRECTION.slower) throw new Error(`uTest direction must be faster or slower, not ${direction}`);
   const n1 = before.length, n2 = after.length;
-  if (!n1 || !n2) return { p: 1, u: 0 };
   const ranks = doubledRanks([...before, ...after]);
   const observed = ranks.slice(n1).reduce((s, r) => s + r, 0);
   const maxSum = ranks.reduce((s, r) => s + r, 0);
@@ -63,7 +63,8 @@ export function uTest(before, after, direction) {
     total += count;
     if (direction === DIRECTION.faster ? s <= observed : s >= observed) hits += count;
   });
-  return { p: Math.min(1, hits / total), u: observed / 2 - (n2 * (n2 + 1)) / 2 };
+  // hits sums a subset of the counts total sums, in the same order, so hits <= total even after rounding
+  return { p: hits / total, u: observed / 2 - (n2 * (n2 + 1)) / 2 };
 }
 
 /** The smallest p the exact test can give for these run counts: 1 / C(n1 + n2, n1). */
@@ -96,8 +97,8 @@ export function verdict({ before, after, claim, pMax }) {
 
 export const targetMet = (times, target) => median(times) <= target;
 
-const secs = x => (Math.abs(x) < 1 ? x.toFixed(2) : x.toFixed(1));
-const pText = p => (p < P_FLOOR ? `p < ${P_FLOOR}` : `p = ${p.toFixed(3)}`);
+export const secs = x => (Math.abs(x) < 1 ? x.toFixed(2) : x.toFixed(1));
+export const pText = p => (p < P_FLOOR ? `p < ${P_FLOOR}` : `p = ${p.toFixed(3)}`);
 // errors and warm-up may be one number for every side or { before, after }
 const perSide = (x, side, fallback) => (isObject(x) ? x[side] ?? fallback : x ?? fallback);
 
@@ -115,11 +116,11 @@ function verdictLine(v, nBefore, nAfter) {
   return `perf: ${v.direction} by ${secs(sign * v.gapSec)} s (${(sign * v.gapPct).toFixed(1)} %), ${how}`;
 }
 
-/** The perf lines of a section: perf (comparison), target, before, after or runs, limiter, matters. v is verdict() of a comparison. */
+/** The perf lines of a section: perf (comparison), target, before, after or runs, limiter, matters. v is verdict() of a comparison, none when not judged. */
 export function perfLines({ claim, target, before = [], after = [], v, warmup = 1, errors = 0, limiter, matters }) {
   const comparison = claim !== undefined;
   const lines = [];
-  if (comparison) lines.push(verdictLine(v, before.length, after.length));
+  if (comparison) lines.push(v ? verdictLine(v, before.length, after.length) : NO_VERDICT);
   if (target !== undefined) {
     lines.push(after.length
       ? `target: median ${secs(median(after))} s ${targetMet(after, target) ? '<=' : '>'} ${target} s`
@@ -162,7 +163,7 @@ export function checkPerfEntry(entry, { runsMin, pMax }) {
   if (perf.before !== undefined && !nonEmpty(perf.before)) errors.push(`${id}: perf.before must be the command for the before side`);
   if (perf.base !== undefined && !nonEmpty(perf.base)) errors.push(`${id}: perf.base must be a git ref`);
   if (claimOk && runsOk) {
-    const n = Math.max(runs ?? 0, runsMin), least = smallestP(n, n);
+    const n = Math.max(runs ?? runsMin, runsMin), least = smallestP(n, n);
     if (least >= pMax) errors.push(`${id}: ${n} + ${n} runs can never give p below ${pMax} (smallest p ${least.toPrecision(3)}): use ${runsNeeded(pMax)} runs or more (perf.runs, or ${FLAG.runsMin})`);
   }
   return errors;

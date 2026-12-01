@@ -1,9 +1,11 @@
 // Integration: verify.mjs run with perf entries (ADR 0014), in-process on a fixture repo with fast commands.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PERF_SLUG, makePerfRepo, perfEntry } from './perf-fixture.mjs';
+import { PERF_SLUG, TOOL_LINE, makePerfRepo, perfEntry } from './perf-fixture.mjs';
+import { runPerf } from './perfrun.mjs';
 import { main as cliMain } from './verify.mjs';
 
 const main = async (argv, deps) => {
@@ -38,6 +40,11 @@ const section = (md, id) => md.slice(md.indexOf(`## ${id}\n`)).split(/\n(?=## )/
 /** A command that logs tag (start and end) and prints the expect line. */
 const logged = (log, tag, sleepSec = 0) => `echo "start ${tag}" >> '${log}'; sleep ${sleepSec}; echo "end ${tag}" >> '${log}'; echo 'tool ran'`;
 const sleeper = sec => `sleep ${sec}; echo 'tool ran'`;
+/** runPerf with injected timings: every run passes and takes ms milliseconds. */
+const timedPerf = (e, ms, opts = {}) => runPerf(e, {
+  env: {}, timeoutSec: 10, runsMin: 5, pMax: 0.05, repo: tmpdir(), runDir: tmpdir(),
+  run: async () => ({ code: 0, output: TOOL_LINE, timedOut: false, ms }), ...opts,
+});
 const worktrees = git => git('worktree', 'list', '--porcelain').split('\n').filter(l => l.startsWith('worktree ')).length;
 
 describe('Serial', () => {
@@ -222,6 +229,23 @@ describe('BaseSide', () => {
     assert.equal(existsSync(join(s.run, 'perf-Pa-base')), false);
     assert.equal(worktrees(s.git), 1);
   });
+
+  test('should give the first line of the git error when the base ref does not exist', async () => {
+    const fx = makePerfRepo([]);
+    const r = await timedPerf(perfEntry('Pa', { claim: 'faster', base: 'no-such-ref' }), 10, { repo: fx.repo, runDir: fx.base });
+    assert.deepEqual(r.why, ['perf base: git worktree add of no-such-ref failed: fatal: invalid reference: no-such-ref']);
+  });
+
+  test('should replace a base folder a killed run left in the run folder when the comparison starts', async () => {
+    const fx = makePerfRepo([]);
+    const runDir = mkdtempSync(join(fx.base, 'run-'));
+    mkdirSync(join(runDir, 'perf-Pa-base'));
+    writeFileSync(join(runDir, 'perf-Pa-base', 'stale.txt'), 'left over');
+    const r = await timedPerf(perfEntry('Pa', { claim: 'notSlower' }), 10, { repo: fx.repo, runDir });
+    assert.deepEqual(r.why, []);
+    assert.equal(existsSync(join(runDir, 'perf-Pa-base')), false);
+    assert.equal(worktrees(fx.git), 1);
+  });
 });
 
 describe('Claim', () => {
@@ -296,6 +320,12 @@ describe('PerfKind', () => {
     assert.match(sec, /^perf: faster by /m);
     assert.match(sec, /^target: median \d+\.\d+ s > 0\.01 s$/m);
     assert.match(sec, /^why: median \d+\.\d+ s above target 0\.01 s$/m);
+  });
+
+  test('should turn run milliseconds into seconds when the timings are given', async () => {
+    const r = await timedPerf(perfEntry('Pa', { target: 2 }), 2002);
+    assert.deepEqual(r.why, ['median 2.0 s above target 2 s']);
+    assert.deepEqual(r.extra.slice(0, 2), ['target: median 2.0 s > 2 s', 'runs: median 2.0 s, min 2.0 s, max 2.0 s, runs 5, errors 0, warm-up: 1']);
   });
 
   test('should refuse to run when a perf entry has neither target nor claim', async () => {

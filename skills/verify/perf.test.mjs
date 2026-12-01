@@ -59,6 +59,18 @@ describe('MannWhitney', () => {
     assert.equal(uTest([1, 2], [], 'slower').p, 1);
   });
 
+  test('should give p = 1 and u = 0 when one or both sides have no runs', () => {
+    for (const [b, a] of [[[], []], [[], [3, 3, 1]], [[2, 2], []]]) {
+      for (const dir of ['faster', 'slower']) assert.deepEqual(uTest(b, a, dir), { p: 1, u: 0 }, `${b} | ${a} ${dir}`);
+    }
+  });
+
+  test('should find no measurable difference when p equals the limit', () => {
+    const v = verdict({ before: [4, 5, 6], after: [1, 2, 3], claim: 'faster', pMax: 0.05 });
+    assert.equal(v.p, 0.05);
+    assert.deepEqual({ measurable: v.measurable, direction: v.direction, pass: v.pass }, { measurable: false, direction: null, pass: false });
+  });
+
   test('should give 1 / C(n1 + n2, n1) as the smallest p when asked for the run counts', () => {
     assert.equal(smallestP(5, 5), SEPARATED_5_5_P);
     assert.equal(smallestP(3, 3), 1 / 20);
@@ -80,6 +92,12 @@ describe('OneSided', () => {
   test('should make the two one-sided p values add to at least 1 when the samples are the same', () => {
     const f = uTest(NOISE_A, NOISE_B, 'faster').p, s = uTest(NOISE_A, NOISE_B, 'slower').p;
     assert.ok(f + s >= 1 - 1e-12, `${f} + ${s}`);
+  });
+
+  test('should pass notSlower when the slower p equals the limit', () => {
+    const v = verdict({ before: [1, 2, 3], after: [4, 5, 6], claim: 'notSlower', pMax: 0.05 });
+    assert.equal(v.p, 0.05);
+    assert.equal(v.pass, true);
   });
 });
 
@@ -122,6 +140,16 @@ describe('Claim', () => {
     const none = verdict({ before: NOISE_A, after: NOISE_B, claim: 'faster', pMax: P_MAX });
     assert.match(line(none), /^perf: no measurable difference, p = 0\.\d{3} \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/);
   });
+
+  test('should write not judged in place of the perf line when a comparison has no verdict', () => {
+    assert.deepEqual(perfLines({ claim: 'faster', before: [], after: [1.5], errors: { before: 5, after: 4 }, limiter: 'l x', matters: 'm x' }), [
+      'perf: not judged: a side has no successful counted run',
+      'before: runs 0, errors 5, warm-up: 1',
+      'after: median 1.5 s, min 1.5 s, max 1.5 s, runs 1, errors 4, warm-up: 1',
+      'limiter: l x',
+      'matters: m x',
+    ]);
+  });
 });
 
 describe('TargetMedian', () => {
@@ -161,6 +189,18 @@ describe('TargetMedian', () => {
       'matters: m x',
     ]);
   });
+
+  test('should write two decimals below 1 s and one decimal from 1 s up when the times cross a second', () => {
+    const lines = perfLines({ target: 2, after: [0.99, 1, 1.5], limiter: 'l x', matters: 'm x' });
+    assert.deepEqual(lines.slice(0, 2), ['target: median 1.0 s <= 2 s', 'runs: median 1.0 s, min 0.99 s, max 1.5 s, runs 3, errors 0, warm-up: 1']);
+  });
+
+  test('should show errors 0 and warm-up: 1 per side when the counts are not given', () => {
+    const v = verdict({ before: BEFORE, after: AFTER, claim: 'faster', pMax: P_MAX });
+    const lines = perfLines({ claim: 'faster', before: BEFORE, after: AFTER, v, errors: {}, limiter: 'l x', matters: 'm x' });
+    assert.match(lines[1], /^before: .*, runs 5, errors 0, warm-up: 1$/);
+    assert.match(lines[2], /^after: .*, runs 5, errors 0, warm-up: 1$/);
+  });
 });
 
 describe('GainShown', () => {
@@ -186,6 +226,11 @@ describe('GainShown', () => {
     const before = Array.from({ length: 8 }, (_, i) => 20 + i), after = Array.from({ length: 8 }, (_, i) => 10 + i);
     const v = verdict({ before, after, claim: 'faster', pMax: P_MAX });
     assert.match(perfLines({ claim: 'faster', before, after, v, warmup: 1, errors: 0, limiter: 'l x', matters: 'm x' })[0], /, p < 0\.001 \(Mann-Whitney U, one-sided, 8 \+ 8 runs\)$/);
+  });
+
+  test('should write p = 0.001 when p is exactly a thousandth', () => {
+    const v = { p: 0.001, direction: 'faster', gapSec: 1, gapPct: 10 };
+    assert.match(perfLines({ claim: 'faster', before: [10], after: [9], v, limiter: 'l x', matters: 'm x' })[0], /, p = 0\.001 \(/);
   });
 });
 
@@ -228,6 +273,10 @@ describe('PerfKind', () => {
     assert.match(checkPerfEntry({ ...goodPerf(), ci: 'test' }, OPTS).join(), /PerfSuite: perf needs a local run \(run:\), not ci/);
     assert.match(checkPerfEntry({ ...goodPerf(), kind: 'remote', remote: true }, OPTS).join(), /not remote/);
   });
+
+  test('should refuse the entry when it is marked remote without a kind', () => {
+    assert.match(checkPerfEntry({ ...goodPerf(), remote: true }, OPTS).join(), /PerfSuite: perf needs a local run \(run:\), not remote/);
+  });
 });
 
 describe('RunsMin', () => {
@@ -239,6 +288,10 @@ describe('RunsMin', () => {
   test('should refuse the entry when runs is below the minimum or not a whole number', () => {
     assert.match(errsOf({ runs: 4 }), /PerfSuite: perf\.runs 4 is below VERIFY_PERF_RUNS_MIN=5/);
     for (const runs of [5.5, '5', -1]) assert.match(errsOf({ runs }), /PerfSuite: perf\.runs .* is not a whole number/, String(runs));
+  });
+
+  test('should call runs 0 below the minimum when the entry asks for no runs', () => {
+    assert.match(errsOf({ runs: 0 }), /PerfSuite: perf\.runs 0 is below VERIFY_PERF_RUNS_MIN=5/);
   });
 
   test('should accept runs at the raised minimum when the team raises it', () => {
@@ -256,6 +309,10 @@ describe('Reachable', () => {
       const n = runsNeeded(p);
       assert.ok(smallestP(n, n) < p && (n === 3 || smallestP(n - 1, n - 1) >= p), `${p} -> ${n}`);
     }
+  });
+
+  test('should need no finite run count when the p limit is 0 or not a number', () => {
+    for (const p of [0, -1, NaN]) assert.equal(runsNeeded(p), Infinity, String(p));
   });
 
   test('should refuse a comparison and name both ways to raise runs when its runs can never give p below the limit', () => {
