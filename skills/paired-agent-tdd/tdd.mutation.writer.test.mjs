@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NODES } from './graph.mjs';
-import { dryRun, put } from './test-fixture.mjs';
+import { dryRun, put } from './fixtures/test-fixture.mjs';
 import { ADR_FILE, CALC, CALC_TEST, DOD_TEXT, FG, INTERFACE_MARK, NODE_TABLE, TW_OFF, jsTest, mfx, play } from './fixtures/mutation.mjs';
 
 const FAST = { mode: 'fast' }, TW_ON = { PTDD_TEST_WRITER_ENABLED: 'true' };

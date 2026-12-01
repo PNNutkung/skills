@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SPEED_OFF_ENV } from './speed.mjs';
-import { put, TEST_ALPHA, TEST_BETA, dod, RET, BETA_ROW, verify, ON_ENV, testRuns, plannedWith, redThenCode, ZT_OFF_ENV, ALL_OFF_ENV, BAD_ZT, crashingZt } from './test-fixture.mjs';
+import { put, TEST_ALPHA, TEST_BETA, dod, RET, BETA_ROW, verify, ON_ENV, testRuns, plannedWith, redThenCode, ZT_OFF_ENV, ALL_OFF_ENV, BAD_ZT, crashingZt } from './fixtures/test-fixture.mjs';
 
 test('pquick: green --quick runs no mutants, says so, and marks its gate file quick; without it the gate mutates as before', async t => {
   const { fx } = await plannedWith(t, ON_ENV, { files: { 'src/calc.sh': 'echo 1\n' } });

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fixture, peakRunner, put } from './test-fixture.mjs';
+import { fixture, peakRunner, put } from './fixtures/test-fixture.mjs';
 import { CALC, CALC_TEST, FG, TW_OFF, jsTest, mfx } from './fixtures/mutation.mjs';
 
 /** plan, RED with the test, then the source, then GREEN: -> the green output and gate */

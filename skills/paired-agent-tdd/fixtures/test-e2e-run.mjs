@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const HERE = dirname(fileURLToPath(import.meta.url));
+export const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'); // the skill folder: this helper lives in fixtures/
 export const TDD = join(HERE, 'tdd.mjs');
 export const DIRECT_RUNNER = join(HERE, 'direct-run.mjs');
 const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''));

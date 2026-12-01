@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { SPEED_ENV, SPEED_OFF_ENV } from './speed.mjs';
+import { SPEED_ENV, SPEED_OFF_ENV } from '../speed.mjs';
 import { DIRECT_RUNNER, HERE, runE2E } from './test-e2e-run.mjs';
 
 export { SPEED_ENV, SPEED_OFF_ENV };

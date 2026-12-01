@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { put } from './test-fixture.mjs';
+import { put } from './fixtures/test-fixture.mjs';
 import { CALC, CALC_TEST, FG, FOURTEEN, TW_OFF, fourteenChecks, gateText, jsTest, mfx, mutantId, runsOf } from './fixtures/mutation.mjs';
 
 /** plan, RED, source, GREEN (asserted ok or not), then FINAL: -> { green, final, finalRuns: test runs the final gate made } */

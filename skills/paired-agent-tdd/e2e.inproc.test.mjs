@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HERE, fixture, put } from './test-fixture.mjs';
+import { HERE, fixture, put } from './fixtures/test-fixture.mjs';
 
 const DIRECT_RUNNER = join(HERE, 'direct-run.mjs');
 const FLAG = 'PTDD_INPROCESS_RUNNER_ENABLED';

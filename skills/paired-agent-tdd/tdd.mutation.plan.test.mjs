@@ -2,7 +2,7 @@
 // needs (Interface). tdd.mjs runs in-process through the shared fixture. Run: node --test tdd.mutation.plan.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { put } from './test-fixture.mjs';
+import { put } from './fixtures/test-fixture.mjs';
 import { CALC, CALC_TEST, FG, TW_OFF, jsTest, mfx } from './fixtures/mutation.mjs';
 
 const FAST = { mode: 'fast' };

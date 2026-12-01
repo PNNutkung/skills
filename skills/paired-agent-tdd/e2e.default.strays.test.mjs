@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { SPEED_ENV } from './speed.mjs';
-import { allDone, runDefault } from './test-e2e-default.mjs';
+import { allDone, runDefault } from './fixtures/test-e2e-default.mjs';
 
 // the env a real run starts with: no PTDD_* flag and no ZT_* flag, whatever the shell running the tests has set (the test writer is on: ADR 0011)
 const DEFAULT_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !Object.values(SPEED_ENV).includes(k) && !/^(ZT|PTDD)_/.test(k)));

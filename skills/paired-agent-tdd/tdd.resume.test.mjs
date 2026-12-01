@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { put, fixture, planned, TEST_ALPHA, dod, resumeOf, continueOf, ROW } from './test-fixture.mjs';
+import { put, fixture, planned, TEST_ALPHA, dod, resumeOf, continueOf, ROW } from './fixtures/test-fixture.mjs';
 
 test('resume: from the gate files alone each group says where it stands; the matrix survives in rows.json; nothing is trusted from an agent', async t => {
   const fx = await planned(t);

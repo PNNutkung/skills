@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { put } from './test-fixture.mjs';
+import { put } from './fixtures/test-fixture.mjs';
 import { ADR_FILE, CALC, CALC_TEST, FG, INTERFACE_MARK, TW_OFF, adrText, jsTest, mfx, mutantId } from './fixtures/mutation.mjs';
 
 const FAST = { mode: 'fast' };

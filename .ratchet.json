@@ -12,7 +12,7 @@
       "skills/paired-agent-tdd/dodfile.test.mjs": 1,
       "skills/paired-agent-tdd/e2e.fast.test.mjs": 2,
       "skills/paired-agent-tdd/e2e.test.mjs": 2,
-      "skills/paired-agent-tdd/test-e2e-speed.mjs": 2,
+      "skills/paired-agent-tdd/fixtures/test-e2e-speed.mjs": 2,
       "skills/qa-sweep/dodfile.test.mjs": 1
     },
     "hook-readflags": {

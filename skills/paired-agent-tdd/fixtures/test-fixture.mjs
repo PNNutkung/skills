@@ -6,10 +6,10 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SPEED_ENV, SPEED_OFF_ENV } from './speed.mjs';
-import { main } from './tdd.mjs';
+import { SPEED_ENV, SPEED_OFF_ENV } from '../speed.mjs';
+import { main } from '../tdd.mjs';
 
-export const HERE = dirname(fileURLToPath(import.meta.url));
+export const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'); // the skill folder: this helper lives in fixtures/
 export const TDD = join(HERE, 'tdd.mjs');
 Object.assign(process.env, SPEED_OFF_ENV); // the tests above the speed section test the v2.0.0 pipeline; the speed section sets its flags per command
 // ADR 0011: these plans hold an inline dod[], which a fast plan with the test writer on refuses; the tdd.mutation*.test.mjs files set the flag per command

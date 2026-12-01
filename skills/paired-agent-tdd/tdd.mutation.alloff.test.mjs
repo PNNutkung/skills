@@ -2,7 +2,7 @@
 // as on main, except plain mutation.off, which errors (A3). Run: node --test tdd.mutation.alloff.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_OFF_ENV, put } from './test-fixture.mjs';
+import { ALL_OFF_ENV, put } from './fixtures/test-fixture.mjs';
 import { CALC, CALC_TEST, FG, FOURTEEN, MUTATION_OFF_ENV, fourteenChecks, jsTest, mfx, play } from './fixtures/mutation.mjs';
 
 const OFF = { ...ALL_OFF_ENV, ...MUTATION_OFF_ENV };

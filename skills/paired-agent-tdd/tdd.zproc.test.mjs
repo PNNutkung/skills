@@ -1,7 +1,7 @@
 // Offline check of ZT_TEST_PROCESS_MAX at the gates (zproc): a sh runner counts the test commands that run at once. Its own file: it waits on many short sleeps. tdd.mjs runs in-process through the shared fixture (test-fixture.mjs). Run: node --test tdd.zproc.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { put, ON_ENV, plannedWith, peakRunner, CALC, calcTest } from './test-fixture.mjs';
+import { put, ON_ENV, plannedWith, peakRunner, CALC, calcTest } from './fixtures/test-fixture.mjs';
 
 test('zproc: ZT_TEST_PROCESS_MAX caps the test commands ONE gate runs at once (red; green with its test probe, mutation probe and coverage; reflake; final); unset runs as before', { timeout: 240000 }, async t => {
   const { fx } = await plannedWith(t, { ...ON_ENV, ZT_TEST_PROCESS_MAX: '' }, { plan: CALC });

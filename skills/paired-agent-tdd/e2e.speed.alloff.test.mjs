@@ -5,7 +5,7 @@
 //   node --test e2e.speed.alloff.test.mjs        (E2E_REAL=1: the zero-trust-review sandbox instead of the direct runner)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_OFF_ENV, done, runWithJs } from './test-e2e-speed.mjs';
+import { ALL_OFF_ENV, done, runWithJs } from './fixtures/test-e2e-speed.mjs';
 
 test('should run the v2.0.0 path end to end (same agents, no speed key, no head run, no baseline reuse, no courier skip) when truly every flag of PTDD and ZT is off (fcompat)', async () => {
   const r = await runWithJs(ALL_OFF_ENV); // the JS fixture: it asserts that every navigator GREEN gate mutated

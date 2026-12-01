@@ -5,7 +5,7 @@
 //   node --test e2e.speed.parallel-review.test.mjs        (E2E_REAL=1: the zero-trust-review sandbox instead of the direct runner)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPEED_ENV, done, only, runWith } from './test-e2e-speed.mjs';
+import { SPEED_ENV, done, only, runWith } from './fixtures/test-e2e-speed.mjs';
 
 test('should run the integration tester and the reviewer at the same time, the reviewer leaving the integration file out, when PTDD_PARALLEL_REVIEW_ENABLED is on alone (pparrev)', async () => {
   const r = await runWith(only(SPEED_ENV.parallelReview));

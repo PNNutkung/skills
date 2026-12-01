@@ -6,7 +6,7 @@
 //   node --test e2e.speed.vmeasure.test.mjs        (E2E_REAL=1: the zero-trust-review sandbox instead of the direct runner)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ON_ENV, SPEED_OFF_ENV, done, runWithInWorker } from './test-e2e-speed.mjs';
+import { ON_ENV, SPEED_OFF_ENV, done, runWithInWorker } from './fixtures/test-e2e-speed.mjs';
 
 let shared;
 const runs = () => (shared ??= Promise.all([runWithInWorker(SPEED_OFF_ENV), runWithInWorker(ON_ENV)])); // two worker threads: about one run of wall time

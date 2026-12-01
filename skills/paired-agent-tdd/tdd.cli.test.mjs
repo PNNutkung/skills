@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ExitError, main } from './tdd.mjs';
-import { BETA_ROW, RET, TDD, TEST_ALPHA, TEST_BETA, argvOf, envOf, fixture, put, spawnTdd } from './test-fixture.mjs';
+import { BETA_ROW, RET, TDD, TEST_ALPHA, TEST_BETA, argvOf, envOf, fixture, put, spawnTdd } from './fixtures/test-fixture.mjs';
 
 const lastJson = out => JSON.parse(out.trim().split('\n').pop());
 

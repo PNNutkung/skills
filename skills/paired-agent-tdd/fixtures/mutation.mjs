@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HERE, fixture } from '../test-fixture.mjs';
+import { HERE, fixture } from './test-fixture.mjs';
 
 // the definition-of-done skill renders the fixture ADR exactly as `dod.mjs adr` does (a dynamic import: no static import across skills)
 const { renderAdr } = await import(pathToFileURL(join(HERE, '..', 'definition-of-done', 'adr.mjs')).href);
