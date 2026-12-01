@@ -45,6 +45,8 @@ Also: `timeout`, `killExits`, `link`, `ro`, `env`, `baselineFrom`, `budgetStrict
 
 Result: `{available, mutants[], score: {value, pass, counted, equivalent}, pass, reason?, tests: {run, notUsable}, blobs, testBlobs}`. A kill in a `reuse` file counts again only while the mutated file and the test that killed it (`by`) have the same blob. `score.value = 100 * (killed + timeout) / (total - equivalent)`; nothing counted is `value: null`, `pass: false`.
 
+A run over a whole branch passes every tracked test file at that HEAD (`git ls-files '*.test.mjs'`), never a list kept from an earlier run: the engine narrows each mutant to the tests whose imports reach it, and an old list reports false survivors.
+
 ## The equivalent file
 
 `mutation-equivalent.json` is `{"schema": 1, "marks": [{"id", "file", "line", "reason", "judge"}]}`. A mark turns a **survivor** into `equivalent`, which leaves the score. Add marks only with `addMarks(path, marks, result)` (`equivalent.mjs`): it refuses an id that is not a survivor of `result` and a reason under 20 characters. Mark a survivor only when no input can tell the mutant from the original; a test gap is not equivalent. A mark holds only while the mutant id (a hash of file, line and edit) stays the same: change the line and the mark marks nothing.
