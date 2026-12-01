@@ -176,3 +176,51 @@ describe('Docs', () => {
     for (const want of [/build-report\.mjs sources/, /Why, Expected outcome, If we do nothing and How we know/, /unknown:/, /source/]) assert.match(all, want, String(want));
   });
 });
+
+// --- RealRun fixes: the fast path has no ## sections, every filled why value names its source, an unknown line stands alone ---
+
+const fastBlock = (text) => {
+  const at = text.indexOf('**Fast path**');
+  const open = text.indexOf('```\n', at) + 4;
+  return text.slice(open, text.indexOf('```', open));
+};
+
+describe('FastPath', () => {
+  test('should tell the agent to write no ## section when report-format.md and SKILL.md describe the fast path', () => {
+    const text = formatText();
+    const para = text.slice(text.indexOf('**Fast path**'), text.indexOf('### Template'));
+    assert.match(para, /no `##` section/);
+    assert.match(para, /## Summary/);
+    const step = skill.slice(skill.indexOf('9. **Small change fast path**'), skill.indexOf('For the fast path:'));
+    assert.match(step, /no `##` section/);
+  });
+
+  test('should pass the build check when the fast-path lines of report-format.md are written as a report', () => {
+    const md = '# T\n**Branch**: `b` | **Base**: `main` | **Files**: 1\n' + fastBlock(formatText()) + '\nOne paragraph.\n';
+    assert.deepEqual(report.checkReport(md, { why: true }), { ok: true, missing: [], problems: [] });
+  });
+});
+
+describe('Sources', () => {
+  test('should say the build refuses a filled section without a source tag when report-format.md is read', () => {
+    const sub = formatText().slice(formatText().indexOf('### Why sections'), formatText().indexOf('### Template'));
+    assert.match(sub, /refuses a filled section .*without .*_\(source: \.\.\.\)_/);
+  });
+
+  test('should pass the build check when the why part of the template in report-format.md is written as a report', () => {
+    const text = formatText();
+    const tpl = text.slice(text.indexOf('```markdown\n# <short-brief') + 12);
+    const why = tpl.slice(0, tpl.indexOf('## Definition of Done'));
+    const md = why + '## Summary\n\nx\n\n## Test Coverage\n\nx\n';
+    assert.deepEqual(report.checkReport(md, { why: true }), { ok: true, missing: [], problems: [] });
+  });
+});
+
+describe('Unknown', () => {
+  test('should say an unknown line holds only its reason when report-format.md states the unknown rule', () => {
+    const text = formatText();
+    const rule = text.slice(text.indexOf('**Unknown rule**'));
+    assert.match(rule.slice(0, rule.indexOf('\n')), /only that line/);
+    assert.match(rule.slice(0, rule.indexOf('\n')), /says unknown but adds a guess/);
+  });
+});

@@ -20,8 +20,8 @@ const template = readFileSync(here('./report-template.html'), 'utf8');
 const hostile = readFileSync(here('./fixtures/hostile-report.md'), 'utf8');
 const count = (text, pattern) => (text.match(pattern) || []).length;
 // The 4 why sections (ADR 0015) that a report needs while BRANCH_SUMMARY_WHY_ENABLED is at its default (true).
-const WHY_BLOCK = '## Why\n\nunknown: no PR body\n\n## Expected outcome\n\nnot measurable: a fixture\n\n## If we do nothing\n\nunknown: ask the author\n\n## How we know\n\n- this test\n\n';
-const WHY_LINES = '**Why**: unknown: no PR body\n**Expected outcome**: not measurable: a fixture\n**If we do nothing**: unknown: ask the author\n**How we know**: this test\n';
+const WHY_BLOCK = '## Why\n\nunknown: no PR body\n\n## Expected outcome\n\nnot measurable: a fixture\n\n## If we do nothing\n\nunknown: ask the author\n\n## How we know\n\n- this test _(source: build-report.test.mjs)_\n\n';
+const WHY_LINES = '**Why**: unknown: no PR body\n**Expected outcome**: not measurable: a fixture\n**If we do nothing**: unknown: ask the author\n**How we know**: this test _(source: build-report.test.mjs)_\n';
 const withWhy = (md) => md.replace(/^## Summary/m, WHY_BLOCK + '## Summary');
 
 function dataOf(html) {

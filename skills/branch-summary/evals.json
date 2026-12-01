@@ -45,7 +45,7 @@
     "expected_behavior": [
       "Runs node build-report.mjs sources from the repo before writing the report and reads report-format.md, Section 5, \"Why sections\"",
       "Starts the report with Why, Expected outcome, If we do nothing and How we know after the **Branch**: line and before ## Summary, each value ending with its source (PR body, issue, docs/verify, ADR or commit)",
-      "Writes unknown: <how to find it> for a section no source fills, and never guesses a target, a number or a cost",
+      "Writes unknown: <how to find it> for a section no source fills, as that line alone, and never guesses a target, a number or a cost",
       "When the PR body and the issue disagree on a section, shows both texts with their source and last-updated date and asks which one is the latest decision; with no user it uses the newest source and writes a conflict: line under the section"
     ]
   }

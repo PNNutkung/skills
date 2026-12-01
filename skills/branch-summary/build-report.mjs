@@ -12,7 +12,8 @@
 // turns the check off; a value other than true or false exits 2.
 // With BRANCH_SUMMARY_WHY_ENABLED true (the default; ADR 0015) the check also needs Why, Expected outcome, If we do nothing and
 // How we know: in a full report as `##` sections in this order before `## Summary`, on the fast path as 4 bold lines; each filled
-// ("unknown: <reason>" and "not measurable: <reason>" count). Without ticket-writer only the headings are checked, with a warning.
+// ("unknown: <reason>" and "not measurable: <reason>" count, as that line alone), each filled one with a `_(source: ...)_` tag; 4 bold lines next to
+// `##` sections get a message that the sections turned the fast path off. Without ticket-writer only the headings are checked, with a warning.
 //
 // usage: node build-report.mjs <report.md> <report.html>
 //        node build-report.mjs sources [--pr-body F] [--issue-body F] [--base B]   (see sources.mjs)
@@ -96,7 +97,12 @@ export function checkReport(markdown, { why = false, ...opts } = {}) {
   const fastPath = title && branch && ![...seen].some((k) => k.startsWith('2 '));
   const missing = REQUIRED_HEADINGS.filter((r) => (r.level === 1 ? !title : !fastPath && !seen.has(`${r.level} ${r.text}`))).map((r) => r.label);
   if (!why) return { ok: missing.length === 0, missing };
-  const w = fastPath ? fastPathWhy(bolds, opts) : fullWhy(lines, heads, opts);
+  let w = fastPath ? fastPathWhy(bolds, opts) : fullWhy(lines, heads, opts);
+  // The 4 bold lines with `##` sections next to them: say the sections turned the fast path off, not "missing ## Why" (RealRun).
+  if (!fastPath && w.missing.length && SECTIONS.every((k) => bolds.some((b) => keyOf(b.label, { tw: twOf(opts) }) === k))) {
+    const l2 = heads.filter((x) => x.level === 2).map((x) => `## ${x.text}`).join(', ');
+    w = { missing: [], problems: [`this looks like the fast path (4 bold why lines) but has ## sections (${l2}): remove the ## sections for the fast path, or write a full report with ## Why ... headings`, ...w.problems] };
+  }
   missing.push(...w.missing);
   return { ok: missing.length === 0 && w.problems.length === 0, missing, problems: w.problems };
 }
@@ -107,13 +113,37 @@ const visible = (text) => String(text).replace(/<!--[\s\S]*?-->/g, '').trim();
 const twOf = (opts) => ('tw' in opts ? opts.tw : whyModule());
 const ORDER = (h) => SECTIONS.map((k) => h[k]).join(', ');
 
-/** Problems with one section's text, or []: empty, or "unknown:" / "not measurable:" with no reason, or (outcome) a bad table. */
+// A source tag: `_(source: PR #5 body)_`, `_(source: ...; results: docs/verify/x.md)_`, `_(results: docs/verify/x.md)_` (renderWhy), Thai `_(ที่มา: ...)_`.
+const SOURCE_TAG = /_\([ \t]*(?:source|results|ที่มา)[ \t]*:[^\n]*?\)_/gi;
+const hasSource = (text) => new RegExp(SOURCE_TAG.source, 'i').test(text);
+const noTags = (text) => text.replace(SOURCE_TAG, ' ').trim();
+const TABLE_ROW = /^\|.*\|$/;
+const SOURCE_HINT = 'end it with _(source: <PR #N body | issue #N | docs/verify/<slug>.md | ADR NNNN | commit <sha>>)_, or write "unknown: <how to find it>" (report-format.md, Section 5, "Why sections")';
+
+/** True when an unknown / not measurable value says more than its one-sentence reason: another line, or a second sentence. */
+function addsGuess(reason, rest, table) {
+  if (rest.some((l) => !(table && TABLE_ROW.test(l)))) return true;
+  const prose = reason.replace(/`[^`]*`/g, 'code').replace(/\b(?:e\.g|i\.e|etc|vs)\./gi, 'x');
+  return /[.!?][ \t]+\S/.test(prose);
+}
+
+/**
+ * Problems with one section's text, or []: empty; "unknown:" / "not measurable:" with no reason, or with more than that line (a guess);
+ * filled with no source tag; or (outcome, with ticket-writer) a bad table.
+ */
 function valueProblems(key, text, h, tw) {
   const v = visible(text);
   if (!v) return [`section "${h[key]}" is empty: write it, or "unknown: <how to find it>"`];
-  const firstLine = v.split('\n').find((l) => l.trim()) ?? '';
-  const nv = NO_VALUE.exec(firstLine.trim());
-  if (nv) return nv[2].trim() ? [] : [`section "${h[key]}": "${nv[1]}:" needs a reason after the colon`];
+  const lines = v.split('\n').map((l) => noTags(l)).filter(Boolean);
+  const nv = NO_VALUE.exec(lines[0] ?? '');
+  if (nv) {
+    if (!nv[2].trim()) return [`section "${h[key]}": "${nv[1]}:" needs a reason after the colon`];
+    if (addsGuess(nv[2], lines.slice(1), key === 'outcome')) {
+      return [`section "${h[key]}" says ${nv[1].toLowerCase()} but adds a guess: write only the ${nv[1].toLowerCase()} line, or name the source of the text`];
+    }
+    return [];
+  }
+  if (!hasSource(v)) return [`section "${h[key]}" names no source: ${SOURCE_HINT}`];
   if (key !== 'outcome' || !tw?.checkBody) return [];
   const body = SECTIONS.map((k) => `## ${h[k]}\n\n${k === 'outcome' ? v : 'x'}\n`).join('\n');
   return tw.checkBody(body).filter((e) => e.startsWith('"Expected outcome"'));
@@ -153,8 +183,7 @@ function fastPathWhy(bolds, opts) {
   if (!tw) return { missing, problems };
   for (const k of SECTIONS) {
     const v = keyed.find((b) => b.key === k).value;
-    if (k === 'outcome') { const p = valueProblems('why', v, h, null); problems.push(...p.map((x) => x.replace(`"${h.why}"`, `"${h.outcome}"`))); }
-    else problems.push(...valueProblems(k, v, h, null));
+    problems.push(...valueProblems(k, v, h, null));
   }
   return { missing, problems };
 }

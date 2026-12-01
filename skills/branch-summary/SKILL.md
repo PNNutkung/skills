@@ -61,7 +61,7 @@ If any pre-flight check fails with a stop condition, do not proceed to subsequen
 
    **Why sources** (unless `BRANCH_SUMMARY_WHY_ENABLED=false`): run `node "$SK/build-report.mjs" sources --base <base>`, then follow "Why sections" in `report-format.md` (MCP fallback, conflicts, unknown rule).
 
-9. **Small change fast path**: If the `--stat` shows 3 or fewer files and roughly 50 or fewer lines changed, skip the full template in `report-format.md` and use this condensed format instead:
+9. **Small change fast path**: If the `--stat` shows 3 or fewer files and roughly 50 or fewer lines changed, skip the full template in `report-format.md` and use this condensed format, with no `##` section (not even `## Summary`):
 
 ```
 # <title>
