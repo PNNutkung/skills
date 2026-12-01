@@ -59,6 +59,7 @@ How the answers were read:
   - When `VERIFY_PERF_P_MAX` is 0.5 or more, both one-sided p can be below it; the smaller p names the direction.
   - An entry cannot have both `flag` and `perf`, so the three flag runs always happen (ADR 0009 A15). `before` and `base` need a `claim`.
   - `close` removes worktrees that a killed run left in the run folder, and verify no longer runs a repo-wide `git worktree prune`.
+- Retro P6 (Nut, 2026-12-01): A11 now also needs the perf entry of a wall-time item to have a `target` at or below that time; a claim alone no longer satisfies it.
 
 Plan entry and section, as on the concept board:
 

@@ -8,7 +8,8 @@
 // no stamp) is deleted and extracted again instead of repaired.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { dirname, join, resolve } from 'node:path';
 import { applyMarks, readMarks } from './equivalent.mjs';
 import { changedLines, fileRanges, generateMutants, sample } from './mutants.mjs';
 import { DOC, NO_SANDBOX, TEST, TIMEOUT, changes, clear, editableRoots, extract, gitOut, isSource, pool, readBaseline, rel, runIdentity, runIn, shq } from './proc.mjs';
@@ -160,6 +161,17 @@ function byTime(list, tests, base) {
 const killerFirst = (list, killer) => (killer && list.includes(killer) ? [killer, ...list.filter(t => t !== killer)] : list);
 
 /** -> Promise<Result> {available, mutants[], score, pass, reason?, tests: {run, notUsable}, blobs, testBlobs, baseline?}; a usage error throws UsageError */
+const NO_USABLE = 'no changed test file passes on HEAD';
+
+/** Why no test passed on HEAD. When the first test passes outside the sandbox, the sandbox is the likely cause: say so and name the fix (retro of issue #45). */
+function noUsableReason(o, tests) {
+  const file = tests[0];
+  if (!file) return NO_USABLE;
+  const direct = spawnSync('sh', ['-c', o.cmd.replaceAll('{file}', () => shq(file))], { cwd: o.repo, stdio: 'ignore', timeout: o.timeout * 1000 });
+  if (direct.status !== 0) return NO_USABLE;
+  return `${NO_USABLE} inside the sandbox, but ${file} passes outside it: the sandbox lacks a tool or a mount (install bubblewrap; give --ro <folder> for a tool outside /usr, such as node in ${dirname(process.execPath)})`;
+}
+
 export async function runMutation(opts = {}) {
   const o = options(opts);
   const identity = o.baselineFrom && runIdentity(o); // the caller's environment, as testprobe.mjs saw it
@@ -210,7 +222,7 @@ export async function runMutation(opts = {}) {
     const unverifiable = reason => finish({ ...extra, reason: `unverifiable: ${reason}` }, picked.map(m => ({ ...strip(m), result: 'unverifiable' })));
     if (base.some(r => r.exit === NO_SANDBOX)) return unverifiable('no sandbox');
     const usable = tests.filter((_, i) => base[i].exit === 0); // only test files that pass on the unmutated head can say anything about a mutant
-    if (!usable.length) return unverifiable('no changed test file passes on HEAD');
+    if (!usable.length) return unverifiable(noUsableReason(o, tests));
 
     // which usable tests each mutated file is run against: its importers (select imports), or all of them
     const cache = new Map();

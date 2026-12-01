@@ -151,3 +151,19 @@ test('should refuse onProgress when it is not a function', async t => {
   const fx = calcRepo(t);
   await assert.rejects(runMutation(calcOpts(fx, { inproc: fakeRunner().inproc, onProgress: 'yes' })), /onProgress must be a function/);
 });
+
+test('should say the test passes outside the sandbox and name the fix when no test passes on HEAD inside it', async t => {
+  const fx = abcRepo(t);
+  const inproc = async () => ({ exit: 1 }); // the sandbox fails every run, the baseline too
+  const r = await runMutation(calcOpts(fx, { inproc, jobs: 1 }));
+  assert.match(r.reason, /^unverifiable: no changed test file passes on HEAD inside the sandbox, but test\/\S+ passes outside it: /);
+  assert.match(r.reason, /install bubblewrap/);
+  assert.match(r.reason, /--ro <folder>/);
+});
+
+test('should keep the plain reason when the test fails outside the sandbox too', async t => {
+  const fx = abcRepo(t);
+  const inproc = async () => ({ exit: 1 });
+  const r = await runMutation(calcOpts(fx, { inproc, jobs: 1, cmd: 'false {file}' }));
+  assert.equal(r.reason, 'unverifiable: no changed test file passes on HEAD');
+});

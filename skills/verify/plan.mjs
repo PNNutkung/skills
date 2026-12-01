@@ -5,7 +5,7 @@ import { FLAG, PERF_DEFAULT } from './flags.mjs';
 import { checkPerfEntry, timeTargets } from './perf.mjs';
 
 export const KIND = { run: 'run', ci: 'ci', remote: 'remote', accept: 'accept' };
-const FLAG_RE = /^[A-Z][A-Z0-9]*_[A-Z0-9_]*(ENABLED|MODE|MAX)$/;
+const FLAG_RE = /^[A-Z][A-Z0-9]*_[A-Z0-9_]*(ENABLED|MODE|MAX|MIN)$/;
 const ANSWER_ID_RE = /^A\d+$/;
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const nonEmpty = v => typeof v === 'string' && v.trim() !== '';
@@ -51,7 +51,7 @@ export function checkPlan(plan, {
     if (e.image !== undefined && (!nonEmpty(e.image) || isAbsolute(e.image) || normalize(e.image).startsWith('..'))) errors.push(`${id}: image must be a path inside the repo, relative to its root`);
     if (kind === KIND.run || kind === KIND.remote) errors.push(...lintExpect(e));
     if (e.flag !== undefined) {
-      if (!isObject(e.flag) || !FLAG_RE.test(String(e.flag.name ?? ''))) errors.push(`${id}: flag name must look like NAME_ENABLED, NAME_MODE or NAME_MAX`);
+      if (!isObject(e.flag) || !FLAG_RE.test(String(e.flag.name ?? ''))) errors.push(`${id}: flag name must look like NAME_ENABLED, NAME_MODE, NAME_MAX or NAME_MIN`);
       else if (flipped(e.flag) === null) errors.push(`${id}: flag ${e.flag.name} has default ${e.flag.default ?? '(none)'}: give default true or false, or flag.flipped for the flipped run`);
       if (kind !== KIND.run) errors.push(`${id}: flag runs need a local run (run:), not ${kind}`);
     }
@@ -68,8 +68,13 @@ export function checkPlan(plan, {
   if (perfCheck) {
     for (const { id, text } of items) {
       const e = entries.find(x => x.id === id);
-      if (e && timeTargets(text).length && e.perf === undefined && e.kind !== KIND.accept) {
-        errors.push(`${id} sets a wall-time target: add a perf entry, or accepted A<n> for a limit such as a timeout (${FLAG.perfCheck}=false turns this off)`);
+      const times = timeTargets(text);
+      if (!e || !times.length || e.kind === KIND.accept) continue;
+      if (e.perf === undefined) errors.push(`${id} sets a wall-time target: add a perf entry, or accepted A<n> for a limit such as a timeout (${FLAG.perfCheck}=false turns this off)`);
+      else {
+        const limit = Math.min(...times), target = e.perf?.target;
+        if (target === undefined) errors.push(`${id} sets a wall-time target of ${limit} s: its perf entry needs a target of ${limit} s or less (perf.target), not only a claim`);
+        else if (typeof target === 'number' && target > limit) errors.push(`${id} sets a wall-time target of ${limit} s: perf.target ${target} is above it`);
       }
     }
   }

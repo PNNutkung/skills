@@ -88,7 +88,7 @@ flowchart LR
 
 ## Flags
 
-Set flags in the shell or in `~/.claude/settings.json` under `env`. Each skill reads only its own flags. A flag means what it says, or nothing runs: a value outside the allowed list, or an old name that is still set, stops the tool with a message that names the fix. A hook denies every tool call it guards, a CLI exits 2 (the sandbox runner 64), and the pre-commit hook stops the commit. Unset or empty means the default.
+Set flags in the shell or in `~/.claude/settings.json` under `env`. Each skill reads only its own flags. A flag means what it says, or nothing runs: a value outside the allowed list, or an old name that is still set, stops the tool with a message that names the fix. A hook denies every tool call it guards, a CLI exits 2 (the sandbox runner 64), and the pre-commit hook stops the commit. Unset or empty means the default. A flag name ends in `_ENABLED` (`true` or `false`), `_MODE` (one of a list), `_MAX` (an upper limit, often with `unlimited`) or `_MIN` (a lower limit); verify finds new flags by these endings.
 
 | Flag | Values | Default | What it does |
 |---|---|---|---|

@@ -131,12 +131,12 @@ describe('PerfKind', () => {
 
 describe('Reachable', () => {
   test('should use the runsMin and pMax options when the plan is checked', () => {
-    assert.equal(checkPlan(withAC1(perfEntry({ claim: 'faster' })), { ...timeCtx, runsMin: 4, pMax: 0.05 }).ok, true);
+    assert.equal(checkPlan(withAC1(perfEntry({ claim: 'faster', target: 80 })), { ...timeCtx, runsMin: 4, pMax: 0.05 }).ok, true);
     assert.match(errs(withAC1(perfEntry({ claim: 'faster' })), { ...timeCtx, runsMin: 3, pMax: 0.05 }), /AC1: 3 \+ 3 runs can never give p below 0\.05/);
   });
 
   test('should default to 5 runs and p 0.05 when the options leave them out', () => {
-    assert.equal(checkPlan(withAC1(perfEntry({ claim: 'faster', runs: 5 })), timeCtx).ok, true);
+    assert.equal(checkPlan(withAC1(perfEntry({ claim: 'faster', target: 80, runs: 5 })), timeCtx).ok, true);
     assert.match(errs(withAC1(perfEntry({ claim: 'faster', runs: 4 })), timeCtx), /below VERIFY_PERF_RUNS_MIN=5/);
   });
 
@@ -179,5 +179,32 @@ describe('CheckFlag', () => {
   test('should still check perf entries when perfCheck is false', () => {
     assert.match(errs(withAC1(perfEntry({})), { ...timeCtx, perfCheck: false }), /AC1: perf needs a target/);
     assert.equal(checkPlan(withAC1(perfEntry({ target: 80 })), { ...timeCtx, perfCheck: false }).ok, true);
+  });
+});
+
+describe('TimeItems', () => {
+  const noTarget = 'AC1 sets a wall-time target of 80 s: its perf entry needs a target of 80 s or less (perf.target), not only a claim';
+
+  test('should refuse a DoD item with a wall-time target when its perf entry has only a claim', () => {
+    const e = checkPlan(withAC1(perfEntry({ claim: 'faster' })), timeCtx).errors;
+    assert.ok(e.includes(noTarget), e.join('\n'));
+  });
+
+  test('should refuse a perf target above the item time and accept one at or below it when the item sets 80 s', () => {
+    const e = checkPlan(withAC1(perfEntry({ target: 81 })), timeCtx).errors;
+    assert.ok(e.includes('AC1 sets a wall-time target of 80 s: perf.target 81 is above it'), e.join('\n'));
+    assert.equal(checkPlan(withAC1(perfEntry({ target: 80, claim: 'faster' })), timeCtx).ok, true);
+  });
+
+  test('should hold the perf target to the smallest time when the item has two targets', () => {
+    const two = { ...timeCtx, items: [{ id: 'AC1', text: 'under 2 min and <= 80 s' }, { id: 'AC2', text: 't' }] };
+    assert.match(checkPlan(withAC1(perfEntry({ target: 100 })), two).errors.join('\n'), /AC1 sets a wall-time target of 80 s: perf\.target 100 is above it/);
+  });
+});
+
+describe('PerfKind', () => {
+  test('should accept a flag entry when the flag name ends in _MIN', () => {
+    const plan = { items: [{ id: 'AC1', env: 'cloud', run: 'node a.mjs', expect: 'a done', flag: { name: 'VERIFY_PERF_RUNS_MIN', default: '5', flipped: '7' } }, good.items[1]] };
+    assert.equal(errs(plan).includes('flag name must look like'), false, errs(plan));
   });
 });
