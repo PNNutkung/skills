@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SECTIONS, headingsOf, keyOf, whyModule } from './why-sources.mjs';
+import { sources } from './sources.mjs';
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -180,6 +181,15 @@ export function whyEnabled(env = process.env) {
 
 // argv[1] is the link when the skill is installed as a symlink; import.meta.url is the real path.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === 'sources') {
+    const r = sources(process.argv.slice(3));
+    if (r.code !== 0) {
+      console.error(`build-report sources: ${r.error}`);
+      process.exit(r.code);
+    }
+    process.stdout.write(JSON.stringify(r.out) + '\n');
+    process.exit(0);
+  }
   const [mdPath, htmlPath] = process.argv.slice(2);
   if (!mdPath || !htmlPath) {
     console.error('usage: node build-report.mjs <report.md> <report.html>');
