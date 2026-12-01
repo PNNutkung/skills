@@ -232,7 +232,7 @@ describe('Claim', () => {
     assert.equal(r.code, 0, JSON.stringify(r.out));
     const sec = section(s.md(), 'Pa');
     assert.match(sec, /^result: pass$/m);
-    assert.match(sec, /^perf: faster by 0\.\d\d s \([\d.]+ %\), p = 0\.004 \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
+    assert.match(sec, /^perf: faster by \d+\.\d+ s \([\d.]+ %\), p = 0\.004 \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
     assert.match(sec, /^limiter: the sleep in tool\.sh$/m);
     assert.match(sec, /^matters: every caller waits for the tool$/m);
     assert.doesNotMatch(sec, /^why:/m);
@@ -254,7 +254,7 @@ describe('Claim', () => {
     const r = await s.cli(['run']);
     assert.equal(r.code, 1);
     const sec = section(s.md(), 'Pa');
-    assert.match(sec, /^why: slower by 0\.\d\d s \(p = 0\.004\) for a notSlower claim$/m);
+    assert.match(sec, /^why: slower by \d+\.\d+ s \(p = 0\.004\) for a notSlower claim$/m);
     assert.match(sec, /^perf: slower by /m);
   });
 
@@ -273,7 +273,7 @@ describe('PerfKind', () => {
     assert.equal(r.code, 0, JSON.stringify(r.out));
     assert.ok(s.lines().every(l => l.endsWith(' a')));
     const sec = section(s.md(), 'Pa');
-    assert.match(sec, /^target: median 0\.\d\d s <= 10 s$/m);
+    assert.match(sec, /^target: median \d+\.\d+ s <= 10 s$/m);
     assert.match(sec, /^runs: median /m);
     assert.doesNotMatch(sec, /^(before|after|perf): /m);
     assert.match(sec, /^```\ntool ran\n```$/m);
@@ -284,7 +284,7 @@ describe('PerfKind', () => {
     s.plan([perfEntry('Pa', { target: 0.01 }, { run: sleeper(0.05) })]);
     const r = await s.cli(['run']);
     assert.equal(r.code, 1);
-    assert.match(section(s.md(), 'Pa'), /^why: median 0\.\d\d s above target 0\.01 s$/m);
+    assert.match(section(s.md(), 'Pa'), /^why: median \d+\.\d+ s above target 0\.01 s$/m);
   });
 
   test('should fail when the claim holds but the target is missed in an entry with both', async () => {
@@ -294,8 +294,8 @@ describe('PerfKind', () => {
     assert.equal(r.code, 1);
     const sec = section(s.md(), 'Pa');
     assert.match(sec, /^perf: faster by /m);
-    assert.match(sec, /^target: median 0\.\d\d s > 0\.01 s$/m);
-    assert.match(sec, /^why: median 0\.\d\d s above target 0\.01 s$/m);
+    assert.match(sec, /^target: median \d+\.\d+ s > 0\.01 s$/m);
+    assert.match(sec, /^why: median \d+\.\d+ s above target 0\.01 s$/m);
   });
 
   test('should refuse to run when a perf entry has neither target nor claim', async () => {

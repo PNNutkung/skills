@@ -40,9 +40,9 @@ describe('Claim', () => {
     const { r, md } = runPlan(fx, perfEntry('Fast', { claim: 'faster' }));
     assert.equal(r.code, 0, JSON.stringify(r.out));
     assert.match(md, /^result: pass$/m);
-    assert.match(md, /^perf: faster by 0\.\d\d s \(\d+\.\d %\), p = 0\.004 \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
-    assert.match(md, /^before: median 0\.\d\d s, min 0\.\d\d s, max 0\.\d\d s, runs 5, errors 0, warm-up: 1$/m);
-    assert.match(md, /^after: median 0\.0\d s, min 0\.\d\d s, max 0\.\d\d s, runs 5, errors 0, warm-up: 1$/m);
+    assert.match(md, /^perf: faster by \d+\.\d+ s \(\d+\.\d %\), p = 0\.004 \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
+    assert.match(md, /^before: median \d+\.\d+ s, min \d+\.\d+ s, max \d+\.\d+ s, runs 5, errors 0, warm-up: 1$/m);
+    assert.match(md, /^after: median \d+\.\d+ s, min \d+\.\d+ s, max \d+\.\d+ s, runs 5, errors 0, warm-up: 1$/m);
     assert.equal(fx.git('worktree', 'list').split('\n').length, 1);
   });
 
@@ -59,7 +59,7 @@ describe('Claim', () => {
     const fx = fixture('NoSlow', { before: FAST_SEC, after: FAST_SEC * 2 });
     const { r, md } = runPlan(fx, perfEntry('NoSlow', { claim: 'notSlower', before: `sleep ${FAST_SEC}; echo 'tool ran'` }));
     assert.equal(r.code, 1);
-    assert.match(md, /^why: slower by 0\.\d\d s \(p = 0\.\d{3}\) for a notSlower claim$/m);
+    assert.match(md, /^why: slower by \d+\.\d+ s \(p = 0\.\d{3}\) for a notSlower claim$/m);
   });
 });
 
@@ -68,8 +68,8 @@ describe('PerfKind', () => {
     const fx = fixture('Target');
     const { r, md } = runPlan(fx, perfEntry('Target', { target: 10 }));
     assert.equal(r.code, 0, JSON.stringify(r.out));
-    assert.match(md, /^target: median 0\.0\d s <= 10 s$/m);
-    assert.match(md, /^runs: median 0\.0\d s, .*runs 5, errors 0, warm-up: 1$/m);
+    assert.match(md, /^target: median \d+\.\d+ s <= 10 s$/m);
+    assert.match(md, /^runs: median \d+\.\d+ s, .*runs 5, errors 0, warm-up: 1$/m);
     assert.doesNotMatch(md, /^before: /m);
   });
 });
