@@ -48,7 +48,7 @@ const timedPerf = (e, ms, opts = {}) => runPerf(e, {
 const worktrees = git => git('worktree', 'list', '--porcelain').split('\n').filter(l => l.startsWith('worktree ')).length;
 
 describe('Serial', () => {
-  test('should run perf entries after every other entry ended, one at a time, with sides before, after, before, after when the plan mixes kinds', async () => {
+  test('should run perf entries after every other entry ended, one at a time, with sides before, after, after, before (ABBA) when the plan mixes kinds', async () => {
     const s = await opened(['Other', 'Pa', 'Pb']);
     s.plan([
       perfEntry('Pa', { claim: 'notSlower', before: logged(s.log, 'Pa-before') }, { run: logged(s.log, 'Pa-after') }),
@@ -60,8 +60,10 @@ describe('Serial', () => {
     assert.deepEqual(lines.slice(0, 2), ['start Other', 'end Other']);
     for (let i = 0; i < lines.length; i += 2) assert.equal(lines[i + 1], lines[i].replace('start', 'end'), `run ${i / 2} overlaps another`);
     const tags = lines.filter(l => l.startsWith('start ')).map(l => l.slice('start '.length));
-    const runs = 5 + 1;
-    assert.deepEqual(tags.slice(1), [...Array(runs).fill(['Pa-before', 'Pa-after']).flat(), ...Array(runs).fill('Pb-after')]);
+    const runs = 5;
+    // warm-up pair first, then each round flips which side starts, so neither side always runs second
+    const pairs = Array.from({ length: runs }, (_, i) => (i % 2 === 0 ? ['Pa-before', 'Pa-after'] : ['Pa-after', 'Pa-before']));
+    assert.deepEqual(tags.slice(1), ['Pa-before', 'Pa-after', ...pairs.flat(), ...Array(runs + 1).fill('Pb-after')]);
   });
 
   test('should run only the named perf entry when --only names it', async () => {

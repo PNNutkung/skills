@@ -1,4 +1,4 @@
-// The perf phase of verify.mjs run (ADR 0014): one perf entry at a time, a warm-up per side, then counted runs with the sides alternated.
+// The perf phase of verify.mjs run (ADR 0014): one perf entry at a time, a warm-up per side, then counted runs in ABBA order (before, after, after, before, ...).
 // The before side is a `before` command in the repo root, or the same command in a git worktree of a base ref in the run folder.
 // The statistics and the section lines come from perf.mjs; this file only times the runs and handles the worktree.
 import { rmSync } from 'node:fs';
@@ -68,7 +68,9 @@ export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir,
     const order = before ? [before, after] : [after];
     for (let i = 0; i < WARMUP_RUNS; i++) for (const s of order) await once(s);
     for (let i = 0; i < runs; i++) {
-      for (const s of order) {
+      // ABBA: flip which side starts each round, so an order effect hits both sides alike (CI macOS, 2026-12-01)
+      const pair = i % 2 === 0 ? order : [...order].reverse();
+      for (const s of pair) {
         const r = await once(s);
         const j = judge(e, r);
         if (j.pass) s.times.push(r.ms / MS_PER_SEC);

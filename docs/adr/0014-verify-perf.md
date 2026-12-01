@@ -45,7 +45,7 @@ The verify skill (ADR 0009) runs each planned command once and judges its exit c
 In short:
 
 - A plan entry may carry `perf`: a `target` (seconds; the median must be at or below it), a comparison `claim` (`faster` or `notSlower`), or both (A1, A6). The comparison's before side is a git worktree of a base ref in the run folder (default: merge-base with the default branch), or a `before` command when the plan names one (A2).
-- `verify.mjs run` keeps one command. It runs the other entries in parallel as today, then the perf entries one at a time: one warm-up run per side, then the counted runs with the sides alternated (A9, A10, A21).
+- `verify.mjs run` keeps one command. It runs the other entries in parallel as today, then the perf entries one at a time: one warm-up run per side, then the counted runs in ABBA order (before, after, after, before, ...) so neither side always runs second (A9, A10, A21, A22).
 - Counted runs per side: `VERIFY_PERF_RUNS_MIN` (default 5, at least 3); an entry may ask for more with `runs` (A3). A run with the wrong exit code or an expect that does not match fails the item and is left out of the timings (A7).
 - A difference is measurable only when the exact one-sided Mann-Whitney U test, in the claim's direction, gives p below `VERIFY_PERF_P_MAX` (default 0.05) (A4, A15, A16). `faster` passes only then. `notSlower` fails only when the after side is measurably slower. The result stays `pass` or `fail`, so the dev-workflow gate does not change; a `perf:` line says "faster by", "slower by" or "no measurable difference" (A5). No minimum gain: the gap is shown in seconds and percent (A18).
 - `plan` refuses: a perf entry with no target and no claim; one without `limiter` and `matters` text (A8); a run count that cannot reach the p limit, naming the count that can (A17); and, while `VERIFY_PERF_CHECK_ENABLED` is `true` (default), a DoD item whose text sets a wall-time target without a perf entry or an accepted answer (A11, A12).
@@ -392,6 +392,20 @@ Recommended: A
 Answer: A (pure stats module + a serial perf phase inside verify.mjs run)
 Trade-off accepted: verify.mjs run grows a second phase
 
+### A22: Change the run order from before-after pairs to before-after-after-before?
+
+Context: CI on macOS node 24 (PR #54, 4a15eca) judged two equal commands faster at p < 0.001: with ABAB the after side always ran second, and all 7 after runs were quicker.
+Options considered (the agent's analysis when the question was asked):
+- (A) ABBA order (balanced): before, after, after, before, ...
+  - pro: each side runs first equally often, so order effects cancel
+  - con: the Serial DoD text changes
+- (B) keep ABAB, loosen the test
+  - pro: the DoD stays as it is
+  - con: a faster claim can pass on order bias alone
+Recommended: A, the side that always ran second got the edge
+Answer: A (ABBA order (balanced): before, after, after, before, ...)
+Trade-off accepted: the Serial DoD text changes
+
 ## Consequences
 
 Trade-offs we accepted:
@@ -417,10 +431,11 @@ Trade-offs we accepted:
 - A19: none
 - A20: one more approval step
 - A21: verify.mjs run grows a second phase
+- A22: the Serial DoD text changes
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:d6895611085e10bc -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:7d07330c25d87c62 -->
 
 - [ ] PerfKind (happy, fail, edge): a verify plan entry with perf runs one command several times and checks a target (the median at or below a time), a before-after comparison, or both; an entry with neither is refused (A1)
 - [ ] BaseSide (happy, fail, edge): the before side of a comparison is, by default, a git worktree of a base ref (default: merge-base with the default branch) in the run folder, running the same command; the plan may name a second before command instead; the work tree is never touched (A2)
@@ -431,7 +446,7 @@ Trade-offs we accepted:
 - [ ] TargetMedian (happy, fail, edge): a target is met when the median of the counted runs is at or below it; the section shows runs, median, min and max for each side (A6)
 - [ ] RunErrors (happy, fail, edge): a perf run with the wrong exit code or an expect that does not match fails the item; the section shows the error count; failed runs are left out of the timings (A7)
 - [ ] Notes (happy, fail, edge): a perf entry needs limiter and matters text (not empty, not a bare word); plan refuses it otherwise; both are written into the section (A8)
-- [ ] Serial (happy, fail, edge): perf entries run one at a time after every other entry has ended, and their sides alternate before, after, before, after (A9)
+- [ ] Serial (happy, fail, edge): perf entries run one at a time after every other entry has ended; after one warm-up pair, their counted runs go in ABBA order (before, after, after, before, ...) so neither side always runs second (A22)
 - [ ] Warmup (happy, fail, edge): each side gets one warm-up run that is not counted; the section shows warm-up: 1 (A10)
 - [ ] TimeItems (happy, fail, edge): plan refuses a DoD item whose text sets a wall-time target (the definition-of-done pattern) unless its entry is perf, or accepted with the user's answer (A11)
 - [ ] CheckFlag (happy, fail, edge): VERIFY_PERF_CHECK_ENABLED (true or false, default true) turns on only the TimeItems refusal; perf entries work with either value; an invalid value stops every command with exit 2 naming the flag (A12)
