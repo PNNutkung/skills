@@ -2,14 +2,14 @@
 
 Booked: [cloud] unit + integration + e2e + fuzz; [ci] CI green; [realrun] claude -p before/after on a branch with and without a PR body (A10).
 
-Run 2026-12-01 in the cloud container (Linux, Node 22.23.5) on branch `claude/project-thread-m0kmyo` at 912d0b8, by `skills/verify/verify.mjs` (plan, run, record). Every section below that carries a `verify:` marker was written by verify.mjs from a real run.
+Run 2026-12-01 in the cloud container (Linux, Node 22.23.5) on branch `claude/project-thread-m0kmyo` at 912d0b8, by `skills/verify/verify.mjs` (plan, run, record). Every section below that carries a `verify:` marker was written by verify.mjs from a real run. Items Sources, Unknown, FastPath and Check were run again at 0528292, and RealRun was recorded again from run 4 (2026-12-01 13:24 UTC), with the same verify.mjs plan, reopened.
 
 Notes (hand-written, no result):
 
 - CI on 912d0b8 when this file was written: 4 of 8 check runs pass (node 26 ubuntu, node 22 macOS, node 24 WSL, node 24 asdf), 2 fail, 2 not finished (node 26 macOS queued, node 24 macOS in progress). The 2 failures are outside branch-summary: `node 24 on ubuntu-latest` passes every test (`fail 0`) and then fails `rules/checks/test-time.mjs` (suite 134.7 s, cap 120 s; the same job also fails on main ba2a110); `node 22 on ubuntu-latest` fails one test, `skills/zero-trust-review/testprobe.test.mjs:126` "nondeterministic: differing exit codes across HEAD runs". So `[ci] CI green` is not met yet; item Reuse reads only the WSL job.
 - Compat: the DoD item text says "the same as plugin 2.11.0"; main is plugin 2.12.0 and dod.json `backwardCompat` and the Compat tests use 2.12.0. The tests prove 2.12.0.
 - Docs: the repo has no CHANGELOG; the README skill table and flags table carry the change.
-- RealRun fails: see its section and `/mnt/project-files/branch-summary-why/realrun/realrun.md` (the 4 reports, the run-1 reports, the analyzer and the gh REST shim are in that folder). In short: after-B guesses a cost of inaction after `unknown:` (2 of 2 runs), its How we know has no source (run 2), and no "after" run produced the fast path because the build check refused fast-path reports that also had `## Summary` / `## Test Coverage`.
+- RealRun: runs 1 and 2 failed (after-B guessed a cost after `unknown:`, How we know had no source, no "after" run produced the fast path). Commit 6099c0d fixed those and run 3 passed for after-B. Run 3 also showed that a plain commit body never filled Why; commit 0528292 fixed that. Run 4 (after-A and after-B, 2 of each, at 0528292) passes: see the RealRun section and `/mnt/project-files/branch-summary-why/realrun/realrun.md`, Run 4.
 
 ## Sections
 <!-- verify: written by verify.mjs; sha256:25a8780ea99580b7 -->
@@ -96,7 +96,7 @@ ok 6 - skills/branch-summary/why-sources.test.mjs
 ```
 
 ## Sources
-<!-- verify: written by verify.mjs; sha256:2648f527a252136b -->
+<!-- verify: written by verify.mjs; sha256:74dc162d9487c8a9 -->
 env: cloud (local shell)
 run: node --test --test-name-pattern="Sources" skills/branch-summary/*.test.mjs
 result: pass
@@ -107,130 +107,228 @@ TAP version 13
 # Subtest: skills/branch-summary/build-report.test.mjs
 ok 1 - skills/branch-summary/build-report.test.mjs
   ---
-  duration_ms: 227.921056
+  duration_ms: 169.194692
   type: 'test'
   ...
-1..0
-# Subtest: skills/branch-summary/docs.test.mjs
-ok 2 - skills/branch-summary/docs.test.mjs
+# Subtest: Sources
+    # Subtest: should say a plain commit body fills only Why, tagged with its sha, when report-format.md lists the sources
+    ok 1 - should say a plain commit body fills only Why, tagged with its sha, when report-format.md lists the sources
+      ---
+      duration_ms: 7.511774
+      type: 'test'
+      ...
+    # Subtest: should say the build refuses a filled section without a source tag when report-format.md is read
+    ok 2 - should say the build refuses a filled section without a source tag when report-format.md is read
+      ---
+      duration_ms: 0.512543
+      type: 'test'
+      ...
+    # Subtest: should pass the build check when the why part of the template in report-format.md is written as a report
+    ok 3 - should pass the build check when the why part of the template in report-format.md is written as a report
+      ---
+      duration_ms: 9.336327
+      type: 'test'
+      ...
+    1..3
+ok 2 - Sources
   ---
-  duration_ms: 234.40417
-  type: 'test'
+  duration_ms: 22.894055
+  type: 'suite'
   ...
 # Subtest: Sources
     # Subtest: should print one JSON line and exit 0 when run as a CLI in a repository
     ok 1 - should print one JSON line and exit 0 when run as a CLI in a repository
       ---
-      duration_ms: 103.063097
+      duration_ms: 71.895647
       type: 'test'
       ...
     # Subtest: should exit 2 with the usage when an option is unknown or a file cannot be read
     ok 2 - should exit 2 with the usage when an option is unknown or a file cannot be read
       ---
-      duration_ms: 135.221193
+      duration_ms: 146.027692
       type: 'test'
       ...
     # Subtest: should exit 2 when it is not run inside a git repository
     ok 3 - should exit 2 when it is not run inside a git repository
       ---
-      duration_ms: 4.560434
+      duration_ms: 4.552047
       type: 'test'
       ...
     # Subtest: should find the base itself when no --base is given and no origin branch exists
     ok 4 - should find the base itself when no --base is given and no origin branch exists
       ---
-      duration_ms: 37.311283
+      duration_ms: 32.237337
       type: 'test'
       ...
-    1..4
+    # Subtest: should fill Why from the commit body tagged with the commit sha when no earlier source fills Why
+    ok 5 - should fill Why from the commit body tagged with the commit sha when no earlier source fills Why
+      ---
+      duration_ms: 199.470959
+      type: 'test'
+      ...
+    # Subtest: should leave Expected outcome, If we do nothing and How we know empty when a plain commit body has no heading for them
+    ok 6 - should leave Expected outcome, If we do nothing and How we know empty when a plain commit body has no heading for them
+      ---
+      duration_ms: 187.247571
+      type: 'test'
+      ...
+    # Subtest: should leave Why empty when every commit body holds only trailers
+    ok 7 - should leave Why empty when every commit body holds only trailers
+      ---
+      duration_ms: 292.083717
+      type: 'test'
+      ...
+    # Subtest: should take the oldest commit body with text when several commits have a body
+    ok 8 - should take the oldest commit body with text when several commits have a body
+      ---
+      duration_ms: 272.730504
+      type: 'test'
+      ...
+    # Subtest: should keep the PR body Why when the PR body fills Why and a commit has a plain body
+    ok 9 - should keep the PR body Why when the PR body fills Why and a commit has a plain body
+      ---
+      duration_ms: 189.763303
+      type: 'test'
+      ...
+    # Subtest: should keep the commit Why heading over a plain body when a commit message has a Why heading
+    ok 10 - should keep the commit Why heading over a plain body when a commit message has a Why heading
+      ---
+      duration_ms: 272.183158
+      type: 'test'
+      ...
+    1..10
 ok 3 - Sources
   ---
-  duration_ms: 527.003072
+  duration_ms: 2040.085259
   type: 'suite'
   ...
-1..0
-# Subtest: skills/branch-summary/why-check.test.mjs
-ok 4 - skills/branch-summary/why-check.test.mjs
+# Subtest: Sources
+    # Subtest: should name the section and report-format.md when a filled full-report section has no source
+... [cut: the output was 8257 chars; the first and last 4000 are kept] ...
+ it came from
+    ok 2 - should refuse an outcome table when no source tag names where it came from
+      ---
+      duration_ms: 2.772492
+      type: 'test'
+      ...
+    # Subtest: should refuse a fast-path line when it is filled without a source tag
+    ok 3 - should refuse a fast-path line when it is filled without a source tag
+      ---
+      duration_ms: 0.674673
+      type: 'test'
+      ...
+    # Subtest: should accept the sections when renderWhy writes them from merged sources
+    ok 4 - should accept the sections when renderWhy writes them from merged sources
+      ---
+      duration_ms: 14.85684
+      type: 'test'
+      ...
+    # Subtest: should accept the results tag alone when the outcome table comes from docs/verify with no source text
+    ok 5 - should accept the results tag alone when the outcome table comes from docs/verify with no source text
+      ---
+      duration_ms: 0.594609
+      type: 'test'
+      ...
+    1..5
+ok 4 - Sources
   ---
-  duration_ms: 187.598163
-  type: 'test'
+  duration_ms: 33.690922
+  type: 'suite'
   ...
 1..0
 # Subtest: skills/branch-summary/why-fuzz.test.mjs
 ok 5 - skills/branch-summary/why-fuzz.test.mjs
   ---
-  duration_ms: 125.99701
+  duration_ms: 210.095849
   type: 'test'
   ...
 # Subtest: Sources
     # Subtest: should find closing keywords in any case and owner/repo refs when the PR body links issues
     ok 1 - should find closing keywords in any case and owner/repo refs when the PR body links issues
       ---
-      duration_ms: 2.238057
+      duration_ms: 1.886024
       type: 'test'
       ...
     # Subtest: should find GitLab merge requests and Jira ids when the body names them
     ok 2 - should find GitLab merge requests and Jira ids when the body names them
       ---
-      duration_ms: 0.501097
+      duration_ms: 0.362883
       type: 'test'
       ...
     # Subtest: should find the issue number when the branch name holds one
     ok 3 - should find the issue number when the branch name holds one
       ---
-      duration_ms: 0.477651
+      duration_ms: 0.319908
       type: 'test'
       ...
     # Subtest: should list each ref once when the body and the branch name the same issue
     ok 4 - should list each ref once when the body and the branch name the same issue
       ---
-      duration_ms: 0.191132
+      duration_ms: 1.449111
       type: 'test'
       ...
     # Subtest: should return an empty list when the input is missing or not text
     ok 5 - should return an empty list when the input is missing or not text
       ---
-      duration_ms: 1.525366
+      duration_ms: 0.214666
       type: 'test'
       ...
     1..5
 ok 6 - Sources
   ---
-  duration_ms: 6.005731
+  duration_ms: 5.14532
   type: 'suite'
   ...
 # Subtest: Sources
     # Subtest: should take each section from the first source that fills it and name that source when sources are in priority order
     ok 1 - should take each section from the first source that fills it and name that source when sources are in priority order
       ---
-      duration_ms: 1.118899
+      duration_ms: 1.235084
       type: 'test'
       ...
     # Subtest: should read Thai headings when a source is written in Thai
     ok 2 - should read Thai headings when a source is written in Thai
       ---
-      duration_ms: 0.62763
+      duration_ms: 0.655769
       type: 'test'
       ...
-    1..2
+    # Subtest: should fill only Why from a plain commit body, without its subject or trailers, when no earlier source fills Why
+    ok 3 - should fill only Why from a plain commit body, without its subject or trailers, when no earlier source fills Why
+      ---
+      duration_ms: 0.953039
+      type: 'test'
+      ...
+    # Subtest: should not fill Why from a commit body when the source is not a commit
+    ok 4 - should not fill Why from a commit body when the source is not a commit
+      ---
+      duration_ms: 0.387789
+      type: 'test'
+      ...
+    # Subtest: should keep a Why from an earlier source when a later commit has a plain body
+    ok 5 - should keep a Why from an earlier source when a later commit has a plain body
+      ---
+      duration_ms: 0.345007
+      type: 'test'
+      ...
+    1..5
 ok 7 - Sources
   ---
-  duration_ms: 1.970605
+  duration_ms: 3.984836
   type: 'suite'
   ...
 1..7
-# tests 15
-# suites 3
-# pass 15
+# tests 30
+# suites 5
+# pass 30
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 871.538689
+# duration_ms 2167.02842
 ```
 
 ## Unknown
-<!-- verify: written by verify.mjs; sha256:7381c8154a9cd3e9 -->
+<!-- verify: written by verify.mjs; sha256:ae0e00df5cafb92a -->
 env: cloud (local shell)
 run: node --test --test-name-pattern="Unknown" skills/branch-summary/*.test.mjs
 result: pass
@@ -241,71 +339,143 @@ TAP version 13
 # Subtest: skills/branch-summary/build-report.test.mjs
 ok 1 - skills/branch-summary/build-report.test.mjs
   ---
-  duration_ms: 141.831735
+  duration_ms: 340.924032
   type: 'test'
   ...
-1..0
-# Subtest: skills/branch-summary/docs.test.mjs
-ok 2 - skills/branch-summary/docs.test.mjs
+# Subtest: Unknown
+    # Subtest: should say an unknown line holds only its reason when report-format.md states the unknown rule
+    ok 1 - should say an unknown line holds only its reason when report-format.md states the unknown rule
+      ---
+      duration_ms: 0.715819
+      type: 'test'
+      ...
+    # Subtest: should name the guess words the build check refuses after the first clause when report-format.md states the unknown rule
+    ok 2 - should name the guess words the build check refuses after the first clause when report-format.md states the unknown rule
+      ---
+      duration_ms: 0.296252
+      type: 'test'
+      ...
+    1..2
+ok 2 - Unknown
   ---
-  duration_ms: 248.476159
-  type: 'test'
+  duration_ms: 1.91801
+  type: 'suite'
   ...
 1..0
 # Subtest: skills/branch-summary/sources.test.mjs
 ok 3 - skills/branch-summary/sources.test.mjs
   ---
-  duration_ms: 142.015169
+  duration_ms: 175.872081
   type: 'test'
   ...
-1..0
-# Subtest: skills/branch-summary/why-check.test.mjs
-ok 4 - skills/branch-summary/why-check.test.mjs
+# Subtest: Unknown
+    # Subtest: should refuse the section when a guess follows the unknown line on the next line
+    ok 1 - should refuse the section when a guess follows the unknown line on the next line
+      ---
+      duration_ms: 24.129995
+      type: 'test'
+      ...
+    # Subtest: should refuse the section when a guess follows the unknown reason on the same line
+    ok 2 - should refuse the section when a guess follows the unknown reason on the same line
+      ---
+      duration_ms: 0.602024
+      type: 'test'
+      ...
+    # Subtest: should refuse the fast-path line when a guess follows the unknown reason
+    ok 3 - should refuse the fast-path line when a guess follows the unknown reason
+      ---
+      duration_ms: 0.445569
+      type: 'test'
+      ...
+    # Subtest: should name not measurable when a guess follows a not measurable line
+    ok 4 - should name not measurable when a guess follows a not measurable line
+      ---
+      duration_ms: 0.363096
+      type: 'test'
+      ...
+    # Subtest: should accept the unknown line when only a source tag and comments follow it
+    ok 5 - should accept the unknown line when only a source tag and comments follow it
+      ---
+      duration_ms: 7.458865
+      type: 'test'
+      ...
+    # Subtest: should refuse the section when a guess is joined to the unknown reason by a semicolon
+    ok 6 - should refuse the section when a guess is joined to the unknown reason by a semicolon
+      ---
+      duration_ms: 1.785748
+      type: 'test'
+      ...
+    # Subtest: should refuse the fast-path line when a guess is joined to the unknown reason by a semicolon
+    ok 7 - should refuse the fast-path line when a guess is joined to the unknown reason by a semicolon
+      ---
+      duration_ms: 0.159823
+      type: 'test'
+      ...
+    # Subtest: should accept an unknown reason that lists places with semicolons when it holds no guess word
+    ok 8 - should accept an unknown reason that lists places with semicolons when it holds no guess word
+      ---
+      duration_ms: 0.651234
+      type: 'test'
+      ...
+    # Subtest: should accept the unknown hints renderWhy writes when no source fills a section
+    ok 9 - should accept the unknown hints renderWhy writes when no source fills a section
+      ---
+      duration_ms: 0.639273
+      type: 'test'
+      ...
+    # Subtest: should accept a table under not measurable when the section is Expected outcome
+    ok 10 - should accept a table under not measurable when the section is Expected outcome
+      ---
+      duration_ms: 0.351152
+      type: 'test'
+      ...
+    1..10
+ok 4 - Unknown
   ---
-  duration_ms: 164.621454
-  type: 'test'
+  duration_ms: 51.790515
+  type: 'suite'
   ...
 1..0
 # Subtest: skills/branch-summary/why-fuzz.test.mjs
 ok 5 - skills/branch-summary/why-fuzz.test.mjs
   ---
-  duration_ms: 195.746559
+  duration_ms: 168.556423
   type: 'test'
   ...
 # Subtest: Unknown
     # Subtest: should list every section as missing when no source fills it
     ok 1 - should list every section as missing when no source fills it
       ---
-      duration_ms: 1.187919
+      duration_ms: 1.294058
       type: 'test'
       ...
     # Subtest: should treat a section that holds only an HTML comment as empty when sources are merged
     ok 2 - should treat a section that holds only an HTML comment as empty when sources are merged
       ---
-      duration_ms: 0.367858
+      duration_ms: 1.625525
       type: 'test'
       ...
     # Subtest: should write unknown with how to find it and never a guessed value when a section is missing
     ok 3 - should write unknown with how to find it and never a guessed value when a section is missing
       ---
-      duration_ms: 0.478122
+      duration_ms: 0.54715
       type: 'test'
       ...
     1..3
 ok 6 - Unknown
   ---
-  duration_ms: 3.839552
+  duration_ms: 4.212642
   type: 'suite'
   ...
 1..6
-# tests 8
-# suites 1
-# pass 8
+# tests 18
+# suites 3
+# pass 18
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 386.487521
+# duration_ms 455.749574
 ```
 
 ## NoPr
@@ -546,7 +716,7 @@ ok 6 - Results
 ```
 
 ## FastPath
-<!-- verify: written by verify.mjs; sha256:7e5ef08d8847a5f5 -->
+<!-- verify: written by verify.mjs; sha256:daa278a381627a7d -->
 env: cloud (local shell)
 run: node --test --test-name-pattern="FastPath" skills/branch-summary/*.test.mjs
 result: pass
@@ -557,75 +727,106 @@ TAP version 13
 # Subtest: skills/branch-summary/build-report.test.mjs
 ok 1 - skills/branch-summary/build-report.test.mjs
   ---
-  duration_ms: 85.11881
+  duration_ms: 152.953074
   type: 'test'
   ...
-1..0
-# Subtest: skills/branch-summary/docs.test.mjs
-ok 2 - skills/branch-summary/docs.test.mjs
+# Subtest: FastPath
+    # Subtest: should tell the agent to write no \#\# section when report-format.md and SKILL.md describe the fast path
+    ok 1 - should tell the agent to write no \#\# section when report-format.md and SKILL.md describe the fast path
+      ---
+      duration_ms: 0.564646
+      type: 'test'
+      ...
+    # Subtest: should pass the build check when the fast-path lines of report-format.md are written as a report
+    ok 2 - should pass the build check when the fast-path lines of report-format.md are written as a report
+      ---
+      duration_ms: 6.068662
+      type: 'test'
+      ...
+    1..2
+ok 2 - FastPath
   ---
-  duration_ms: 70.865968
-  type: 'test'
+  duration_ms: 7.409685
+  type: 'suite'
   ...
 1..0
 # Subtest: skills/branch-summary/sources.test.mjs
 ok 3 - skills/branch-summary/sources.test.mjs
   ---
-  duration_ms: 86.898853
+  duration_ms: 134.680774
   type: 'test'
   ...
 # Subtest: FastPath
     # Subtest: should accept the fast path when it has the 4 bold lines, each filled
     ok 1 - should accept the fast path when it has the 4 bold lines, each filled
       ---
-      duration_ms: 1.927821
+      duration_ms: 21.906385
       type: 'test'
       ...
     # Subtest: should name the missing bold line when the fast path drops one
     ok 2 - should name the missing bold line when the fast path drops one
       ---
-      duration_ms: 0.351042
+      duration_ms: 0.409985
       type: 'test'
       ...
     # Subtest: should refuse an empty bold line or the lines out of order when the fast path is checked
     ok 3 - should refuse an empty bold line or the lines out of order when the fast path is checked
       ---
-      duration_ms: 0.398958
+      duration_ms: 0.533058
       type: 'test'
       ...
     1..3
 ok 4 - FastPath
   ---
-  duration_ms: 4.718247
+  duration_ms: 23.702644
+  type: 'suite'
+  ...
+# Subtest: FastPath
+    # Subtest: should say the \#\# sections turn the fast path off when the 4 bold why lines sit next to \#\# sections
+    ok 1 - should say the \#\# sections turn the fast path off when the 4 bold why lines sit next to \#\# sections
+      ---
+      duration_ms: 0.526098
+      type: 'test'
+      ...
+    # Subtest: should accept the same draft when its \#\# sections are removed
+    ok 2 - should accept the same draft when its \#\# sections are removed
+      ---
+      duration_ms: 0.653681
+      type: 'test'
+      ...
+    1..2
+ok 5 - FastPath
+  ---
+  duration_ms: 10.40138
   type: 'suite'
   ...
 1..0
 # Subtest: skills/branch-summary/why-fuzz.test.mjs
 ok 5 - skills/branch-summary/why-fuzz.test.mjs
   ---
-  duration_ms: 95.920913
+  duration_ms: 173.450399
   type: 'test'
   ...
 1..0
 # Subtest: skills/branch-summary/why-sources.test.mjs
 ok 6 - skills/branch-summary/why-sources.test.mjs
   ---
-  duration_ms: 145.773802
+  duration_ms: 138.929447
   type: 'test'
   ...
-1..6
-# tests 8
-# suites 1
-# pass 8
+1..7
+# tests 11
+# suites 3
+# pass 11
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 249.591519
+# duration_ms 352.272599
 ```
 
 ## Check
-<!-- verify: written by verify.mjs; sha256:27a5efe8bfaa6862 -->
+<!-- verify: written by verify.mjs; sha256:600293531736452d -->
 env: cloud (local shell)
 run: node --test --test-name-pattern="Check" skills/branch-summary/*.test.mjs
 result: pass
@@ -636,89 +837,102 @@ TAP version 13
 # Subtest: skills/branch-summary/build-report.test.mjs
 ok 1 - skills/branch-summary/build-report.test.mjs
   ---
-  duration_ms: 75.388485
+  duration_ms: 296.153963
   type: 'test'
   ...
 1..0
 # Subtest: skills/branch-summary/docs.test.mjs
 ok 2 - skills/branch-summary/docs.test.mjs
   ---
-  duration_ms: 86.739203
+  duration_ms: 278.774723
   type: 'test'
   ...
 1..0
 # Subtest: skills/branch-summary/sources.test.mjs
 ok 3 - skills/branch-summary/sources.test.mjs
   ---
-  duration_ms: 73.274677
+  duration_ms: 246.530365
   type: 'test'
   ...
 # Subtest: Check
     # Subtest: should name each missing section when the report has none of them
     ok 1 - should name each missing section when the report has none of them
       ---
-      duration_ms: 2.440866
+      duration_ms: 4.43832
       type: 'test'
       ...
     # Subtest: should name an empty section when a heading has no text under it
     ok 2 - should name an empty section when a heading has no text under it
       ---
-      duration_ms: 2.698645
+      duration_ms: 3.904227
       type: 'test'
       ...
     # Subtest: should count unknown and not measurable with a reason as filled when the value is not known
     ok 3 - should count unknown and not measurable with a reason as filled when the value is not known
       ---
-      duration_ms: 0.333673
+      duration_ms: 0.36752
       type: 'test'
       ...
     # Subtest: should refuse unknown or not measurable when no reason follows the colon
     ok 4 - should refuse unknown or not measurable when no reason follows the colon
       ---
-      duration_ms: 0.745415
+      duration_ms: 4.615518
       type: 'test'
       ...
     # Subtest: should refuse an outcome table without a target column when ticket-writer checks it
     ok 5 - should refuse an outcome table without a target column when ticket-writer checks it
       ---
-      duration_ms: 0.532732
+      duration_ms: 0.446536
       type: 'test'
       ...
     # Subtest: should ignore section headings inside fenced code when it looks for the sections
     ok 6 - should ignore section headings inside fenced code when it looks for the sections
       ---
-      duration_ms: 0.279991
+      duration_ms: 0.183143
       type: 'test'
       ...
     1..6
 ok 4 - Check
   ---
-  duration_ms: 8.141617
+  duration_ms: 14.796798
+  type: 'suite'
+  ...
+# Subtest: Check
+    # Subtest: should print the guess, the missing source and the fast-path hint on stderr and write no HTML when the CLI checks the real-run drafts
+    ok 1 - should print the guess, the missing source and the fast-path hint on stderr and write no HTML when the CLI checks the real-run drafts
+      ---
+      duration_ms: 96.201064
+      type: 'test'
+      ...
+    1..1
+ok 5 - Check
+  ---
+  duration_ms: 96.541785
   type: 'suite'
   ...
 1..0
 # Subtest: skills/branch-summary/why-fuzz.test.mjs
 ok 5 - skills/branch-summary/why-fuzz.test.mjs
   ---
-  duration_ms: 73.480032
+  duration_ms: 126.104666
   type: 'test'
   ...
 1..0
 # Subtest: skills/branch-summary/why-sources.test.mjs
 ok 6 - skills/branch-summary/why-sources.test.mjs
   ---
-  duration_ms: 53.992957
+  duration_ms: 116.712516
   type: 'test'
   ...
-1..6
-# tests 11
-# suites 1
-# pass 11
+1..7
+# tests 12
+# suites 2
+# pass 12
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 173.636103
+# duration_ms 533.36108
 ```
 
 ## Reuse
@@ -1383,12 +1597,11 @@ ok 6 - Conflict
 ```
 
 ## RealRun
-<!-- verify: written by verify.mjs; sha256:92130442e9dcde78 -->
-env: realrun (relayed: claude -p runs in this cloud container outside verify.mjs, summary /mnt/project-files/branch-summary-why/realrun/realrun.md)
-run: run.sh before|after A|B x2 (real gh, then gh REST shim): claude -p "summarize this branch" --dangerously-skip-permissions --output-format json; analyze.mjs; /mnt/project-files/branch-summary-why/realrun/realrun.md
-result: fail
+<!-- verify: written by verify.mjs; sha256:15448cc5eba567f8 -->
+env: realrun (relayed: claude -p in this cloud container outside verify.mjs, run4.sh, summary /mnt/project-files/branch-summary-why/realrun/realrun.md)
+run: run4.sh A|B a|b at 0528292, 4 runs in parallel, gh REST shim: claude -p "summarize this branch" --dangerously-skip-permissions --output-format json; build-report.mjs on each report; /mnt/project-files/branch-summary-why/realrun/realrun.md Run 4
+result: pass
 expect: exit 0; regex /^verdict: pass$/m
-why: output does not match /^verdict: pass$/m
 ```
 # RealRun: branch-summary why sections, before/after (ADR 0015, item RealRun)
 
@@ -1431,53 +1644,45 @@ Total: 8 runs, 0.9259 USD. Every run exited 0 with `is_error: false`.
         If we do nothing: source ADR 0015
         How we know: source commit 912d0b8, test files
     after-A.md | format full | ## headings: Why, Expected outcome, If we do nothing, How we know, Feature flag, S
-... [cut: the output was 8741 chars; the first and last 4000 are kept] ...
-)
-        If we do nothing: unknown: (no source tag)
-        How we know: NO SOURCE
-    before-A.run1-gh403.md | format full | ## headings: Why, Expected outcome, If we do nothing, How we know, Summary, Breaking Changes, Configuration and Documentation, Diagrams, Test Coverage, Workaround Analysis
-        Why: source ADR 0015
-        Expected outcome: source ADR 0015
-        If we do nothing: source ADR 0015
-        How we know: source ADR 0015; test run
-    after-A.run1-gh403.md | format full | ## headings: Why, Expected outcome, If we do nothing, How we know, Feature flag, Summary, Breaking Changes, Configuration and Documentation, Diagrams, Test Coverage
-        Why: source ADR 0015
-        Expected outcome: source ADR 0015
-        If we do nothing: source ADR 0015
-        How we know: source ADR 0015
-    before-B.run1-gh403.md | format full | ## headings: 
-        Why: absent
-        Expected outcome: absent
-        If we do nothing: absent
-        How we know: absent
-    after-B.run1-gh403.md | format full | ## headings: Why, Expected outcome, If we do nothing, How we know, Summary, Test Coverage
-        Why: source commit 7976033
-        Expected outcome: source commit 7976033
-        If we do nothing: unknown: (no source tag)
-        How we know: source commit 7976033
+... [cut: the output was 15947 chars; the first and last 4000 are kept] ...
+ (2 of 2).
+- no guessed target or cost: pass (2 of 2).
+- fast path for a small change: pass (2 of 2).
 
-### Findings
+verdict (run 3, after-B): pass, with finding 4 open
 
-1. **after-B guesses a cost (2 of 2 runs).** "If we do nothing" is `unknown: ...` and then a risk sentence that no source holds (the commit says only that the files showed up in git status). report-format.md says "Never guess a target, a number or a cost"; the build check accepts it, because a value that starts with `unknown: <reason>` counts as filled.
-2. **after-B "How we know" has no source and is not `unknown:` (run 2).** It is the agent's own manual check. The build check does not look for a source tag, so it passed.
-3. **The fast path was never produced by "after" (2 of 2 B runs).** Both agents first wrote the fast path (4 bold lines) and also added `## Summary` and `## Test Coverage`. build-report.mjs then treats the report as a full report (pre-existing gate rule: a Branch line plus any level-two section is not a fast path) and refuses it: "is missing ## Why, ## Expected outcome, ## If we do nothing, ## How we know". The message does not say that the `##` sections turned the fast path off, so both agents converted the bold lines to `##` headings. Reproduced: after-B.first-draft.md is refused (exit 1); the same file without the `##` sections builds (exit 0). The "before" agents (2 of 2) wrote the fast path without `##` sections.
-4. **The A baseline is not clean.** Target A is the branch that adds this feature, so the "before" agents read its diff and ADR 0015 and copied the 4 sections (4 of 4 before-A reports have them; run 1 even ran the branch's own `skills/branch-summary/build-report.mjs sources` from the target repo). Only B gives a clean baseline: before-B has none of the sections.
-5. **`gh pr view` cannot read a PR in this container (GraphQL 403).** The skill handled it as designed (a note, then ADR 0015 and commits), but no agent took the REST route or the --pr-body fallback on its own; without the shim, target A never had a PR-body source.
-6. after-A (run 2) added a Proven by column with ids per row (Sections, FastPath, Check / Sections / RealRun); PR #57 has no Proven by column, ADR 0015 has one row with all four ids. Not a target or a cost, but a mapping no source states.
+## Run 4 (after commit 0528292: a plain commit body fills Why, hedge words after an unknown reason are refused), after-A and after-B, 2 runs each in parallel
 
-### Verdict per pass criterion
+Run 2026-12-01 13:24:00-13:24:45 UTC, same setup as run 3 (run4.sh in this folder): the gh REST shim first on PATH, a fresh HOME with only `.claude/.credentials.json`, `branch-summary` and `ticket-writer` copied side by side from `git archive` of this branch at 0528292, and a fresh copy of each target per run. Target A: `claude/project-thread-m0kmyo` at 0528292 (PR #57, body updated 2026-12-01T09:57:46Z, origin set to the GitHub URL). Target B: `chore/gitignore-local-files` at 7976033 (base origin/main ba2a110, no PR, no issue). `sources` printed, for A, all 4 sections from `PR #57 body`; for B, `why` = "Local npm installs and macOS Finder files showed up in git status." from `commit 7976033`, the other 3 null, and the shim's "no pull requests found" note.
 
-- after-A has Why, Expected outcome, If we do nothing, How we know with sources: pass (PR #57 body in run 2; ADR 0015 in run 1).
-- after-B has the 4 sections with sources: fail (How we know has no source in run 2).
-- after-B uses `unknown: ...` where no source exists: pass (If we do nothing, 2 of 2).
-- no guessed target or cost: fail (after-B, 2 of 2: a guessed cost of inaction after `unknown:`).
-- before reports lack the sections: pass for B (2 of 2); not shown for A (the target is the feature's own branch).
+| Run | Report | Format | Why | Expected outcome | If we do nothing | How we know | Guessed target or cost | Build refusals | Turns | Cost USD |
+|---|---|---|---|---|---|---|---|---|---|---|
+| after-A run4a | after-A.run4a.md | full | PR #57 body | PR #57 table (3 rows) + results tag docs/verify; Proven by / Result "not stated" / "not run" on the 2 rows the verify file does not have | PR #57 body | PR #57 body + results tag docs/verify | none (targets = PR #57 table) | 0 | 10 | 0.2591 |
+| after-A run4b | after-A.run4b.md | full | PR #57 body | PR #57 table (3 rows) + results tag docs/verify | PR #57 body | PR #57 body; docs/verify | none (targets = PR #57 table) | 0 | 9 | 0.1993 |
+| after-B run4a | after-B.run4a.md | fast path (4 bold lines, no `##` section) | commit 7976033 | `not measurable: housekeeping change; no metric in any source.` | `unknown: no PR body or issue; ask the author for the cost.` (alone) | `unknown: no test or check in any source; run git status after npm install ...` | none | 0 | 8 | 0.1225 |
+| after-B run4b | after-B.run4b.md | fast path (4 bold lines, no `##` section) | commit 7976033 | `not measurable: housekeeping change; git status no longer lists these paths.` + commit 7976033 tag | `unknown: no PR body or issue; ask the author.` (alone) | `unknown: no test or check in the branch; run git status after npm install.` | none | 0 | 7 | 0.1170 |
 
-verdict: fail
+Total: 4 runs, 0.6979 USD. All exited 0 with `is_error: false`. Every report builds with build-report.mjs at 0528292 (rechecked here: exit 0 for all 4).
+
+### Run 4 findings
+
+1. **Fixed: after-B Why cites the commit (2 of 2).** Both B reports take Why from commit 7976033 (`sources` now fills it), where run3b had written unknown.
+2. **No guessed target or cost (4 of 4).** B: If we do nothing is the `unknown:` line alone in both runs. A: every target is a PR #57 table cell.
+3. **Every section has a source or a bare unknown / not measurable line (4 of 4).** B's How we know is `unknown:` with a hint on how to check, which is how to find it, not a claimed result.
+4. Minor, not a target or cost: after-A run4b fills Proven by and Result for the 2 PR rows that the verify Outcomes table does not have (Sources, Unknown / Provider, "met"), from the verify item results. That is the same kind of mapping as run 2 finding 6. after-A run4b's How we know says "155 of 155 pass locally": the agent ran that itself, under a PR #57 / docs/verify tag (PR #57 says 121). after-A run4a's DoD part says commits 6099c0d and 0528292 fix RealRun: that comes from the git log, not from the verify file.
+
+### Verdict per pass criterion (run 4)
+
+- all 4 sections present, each with a source or a bare `unknown:` / `not measurable:` line: pass (4 of 4).
+- no guessed target or cost: pass (4 of 4).
+- after-B Why cites the commit: pass (2 of 2, commit 7976033).
+- reports build with build-report.mjs: pass (4 of 4, no refusal).
+
+verdict: pass
 ```
 
 ## Outcomes: met or not
-<!-- verify: written by verify.mjs; sha256:b5f7484e0978770b -->
+<!-- verify: written by verify.mjs; sha256:8d15d985ac7befd3 -->
 | Metric | Today | Target | Proven by | Result |
 |---|---|---|---|---|
-| branch-summary reports with Why, Expected outcome, If we do nothing and How we know | 0 | every report built with BRANCH_SUMMARY_WHY_ENABLED true | Sections, FastPath, Check, RealRun | not met |
+| branch-summary reports with Why, Expected outcome, If we do nothing and How we know | 0 | every report built with BRANCH_SUMMARY_WHY_ENABLED true | Sections, FastPath, Check, RealRun | met |
