@@ -5,7 +5,7 @@
 //   node --test e2e.speed.quick.test.mjs        (E2E_REAL=1: the zero-trust-review sandbox instead of the direct runner)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPEED_ENV, done, only, runWithJs } from './test-e2e-speed.mjs';
+import { SPEED_ENV, done, only, runWithJs } from './fixtures/test-e2e-speed.mjs';
 
 test("should make each driver's middle GREEN run quick (no mutants) while the navigator's run mutates when PTDD_QUICK_DRIVER_GATE_ENABLED is on alone (pquick)", async () => {
   const r = await runWithJs(only(SPEED_ENV.quickDriverGate)); // the JS fixture: it asserts that the navigator's run mutates

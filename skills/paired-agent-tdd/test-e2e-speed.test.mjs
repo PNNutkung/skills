@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { HERE } from './test-e2e-run.mjs';
-import { inWorker, runWithInWorker } from './test-e2e-speed.mjs';
+import { HERE } from './fixtures/test-e2e-run.mjs';
+import { inWorker, runWithInWorker } from './fixtures/test-e2e-speed.mjs';
 
 // The 9 tests kept their assertions when they moved to one file each (ADR 0007); they were renamed to the should ... when ... shape (A14). old name -> new name
 const RENAMED = {
@@ -73,7 +73,7 @@ test('should give the first message when the worker posts one, and reject when i
 });
 
 test('should start no run when another worker imports the module without asking for one', async () => {
-  const mod = new URL('./test-e2e-speed.mjs', import.meta.url).href;
+  const mod = new URL('./fixtures/test-e2e-speed.mjs', import.meta.url).href;
   assert.equal(await inWorker(dataUrl(`import { parentPort } from 'node:worker_threads'; await import(${JSON.stringify(mod)}); parentPort.postMessage('loaded');`), {}), 'loaded');
 });
 

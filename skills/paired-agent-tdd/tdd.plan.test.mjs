@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SPEED_DEFAULT, SPEED_OFF_ENV } from './speed.mjs';
 import { main } from './tdd.mjs';
-import { HERE, TDD, envOf, git, put, PLAN, fixture, FAST, dryRun, ON_ENV, plannedWith, plan_, BAD_ZT } from './test-fixture.mjs';
+import { HERE, TDD, envOf, git, put, PLAN, fixture, FAST, dryRun, ON_ENV, plannedWith, plan_, BAD_ZT } from './fixtures/test-fixture.mjs';
 
 test('plan: validates, snapshots a clean tree as HEAD, writes the run folder, prints the Workflow args', async t => {
   const fx = fixture(t);
