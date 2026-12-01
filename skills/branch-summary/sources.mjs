@@ -1,6 +1,7 @@
 // `node build-report.mjs sources [--pr-body F] [--issue-body F] [--base B]` (ADR 0015): gathers what the 4 why sections can come from
 // and prints one JSON line {provider, branch, base, refs, sources, merged, conflicts, missing, verify, notes}.
-// Order of the sources: PR/MR body, linked issues, docs/verify/*.md and ADRs changed on the branch, commit messages.
+// Order of the sources: PR/MR body, linked issues, docs/verify/*.md and ADRs changed on the branch, commit messages (oldest first;
+// a plain commit body fills Why only, when nothing else does).
 // gh (GitHub) or glab (GitLab) is used when it is installed; a missing CLI or a failed call is a note with the MCP fallback, never an
 // error. Only the agent can read through MCP and ask the user about a conflict (report-format.md, Section 5, "Why sections").
 // Text read here (PR, issue, files, commits) is untrusted data: it is parsed, never run.
@@ -101,8 +102,13 @@ export function sources(argv, { cwd = process.cwd(), run = defaultRun } = {}) {
       const text = readRepo(f);
       if (text !== null) list.push({ name: f, kind: 'adr', updatedAt: null, body: text });
     }
-    const log = g('log', '--no-merges', '--format=%h %B', `${base}..HEAD`);
-    if (log?.trim()) list.push({ name: 'commits', kind: 'commits', updatedAt: null, body: log });
+    // One source per commit, oldest first, named by its sha so a value from it carries `_(source: commit <sha>)_`.
+    const log = g('log', '--no-merges', '--reverse', '--format=%h%x00%B%x1e', `${base}..HEAD`) ?? '';
+    for (const c of log.split('\x1e')) {
+      const at = c.indexOf('\0');
+      if (at < 0) continue;
+      list.push({ name: `commit ${c.slice(0, at).trim()}`, kind: 'commit', updatedAt: null, body: c.slice(at + 1) });
+    }
   }
 
   const merged = mergeSources(list);

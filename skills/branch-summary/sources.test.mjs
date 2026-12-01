@@ -69,7 +69,7 @@ describe('Provider', () => {
     assert.deepEqual(calls, ['gh pr view --json body,updatedAt,number', 'gh issue view 20 --json body,updatedAt']);
     assert.deepEqual(r.out.refs, [{ kind: 'issue', id: '20', from: 'pr-body' }]);
     assert.deepEqual(r.out.merged.why, { text: 'Pages are slow.', source: 'PR #5 body' });
-    assert.deepEqual(r.out.sources.map(s => s.name), ['PR #5 body', 'issue #20', 'docs/verify/cache.md', 'docs/adr/0001-cache.md', 'commits']);
+    assert.deepEqual(r.out.sources.map(s => s.name), ['PR #5 body', 'issue #20', 'docs/verify/cache.md', 'docs/adr/0001-cache.md', `commit ${git(dir, 'rev-parse', '--short', 'HEAD').trim()}`]);
     assert.deepEqual(r.out.notes, []);
   });
 
@@ -192,5 +192,64 @@ describe('Sources', () => {
     const r = sources([], { cwd: dir, run: fakeRunner().run });
     assert.equal(r.code, 0);
     assert.equal(r.out.base, 'main');
+  });
+
+  // A branch with only plain commits: no PR, issue, docs/verify or ADR (the RealRun target B).
+  function plain(...messages) {
+    const d = mkdtempSync(join(tmpdir(), 'branch-summary-plain-'));
+    git(d, 'init', '-q', '-b', 'main');
+    writeFileSync(join(d, 'a.txt'), 'a\n');
+    git(d, 'add', '.');
+    git(d, 'commit', '-q', '-m', 'init');
+    git(d, 'checkout', '-q', '-b', 'chore/ignore');
+    messages.forEach((m, i) => {
+      writeFileSync(join(d, `f${i}.txt`), `${i}\n`);
+      git(d, 'add', '.');
+      git(d, 'commit', '-q', '--cleanup=verbatim', '-m', m);
+    });
+    return d;
+  }
+  const sha = (d, rev) => git(d, 'rev-parse', '--short', rev).trim();
+  const TRAILERS = '\n\nCo-Authored-By: A <a@example.com>\nSigned-off-by: B <b@example.com>\nClaude-Session: https://example.com/s/1\n';
+
+  test('should fill Why from the commit body tagged with the commit sha when no earlier source fills Why', () => {
+    const d = plain(`gitignore: ignore node_modules\n\nLocal npm installs showed up in git status.${TRAILERS}`);
+    const r = sources(['--base', 'main'], { cwd: d, run: fakeRunner().run });
+    assert.equal(r.code, 0, r.error);
+    assert.deepEqual(r.out.merged.why, { text: 'Local npm installs showed up in git status.', source: `commit ${sha(d, 'HEAD')}` });
+    assert.ok(!r.out.missing.includes('why'), r.out.missing.join());
+  });
+
+  test('should leave Expected outcome, If we do nothing and How we know empty when a plain commit body has no heading for them', () => {
+    const d = plain('fix: retry\n\nThe job fails on a slow network. It will probably save an hour a week.');
+    const r = sources(['--base', 'main'], { cwd: d, run: fakeRunner().run });
+    for (const k of ['outcome', 'cost', 'how']) assert.equal(r.out.merged[k], null, k);
+    assert.deepEqual(r.out.missing, ['outcome', 'cost', 'how']);
+  });
+
+  test('should leave Why empty when every commit body holds only trailers', () => {
+    const d = plain(`chore: bump${TRAILERS}`, 'chore: tidy');
+    const r = sources(['--base', 'main'], { cwd: d, run: fakeRunner().run });
+    assert.equal(r.out.merged.why, null);
+    assert.ok(r.out.missing.includes('why'));
+  });
+
+  test('should take the oldest commit body with text when several commits have a body', () => {
+    const d = plain('feat: a\n\nThe first reason.', 'feat: b\n\nA later note.');
+    const r = sources(['--base', 'main'], { cwd: d, run: fakeRunner().run });
+    assert.deepEqual(r.out.merged.why, { text: 'The first reason.', source: `commit ${sha(d, 'HEAD~1')}` });
+  });
+
+  test('should keep the PR body Why when the PR body fills Why and a commit has a plain body', () => {
+    const d = plain('fix: retry\n\nFrom the commit.');
+    writeFileSync(join(d, 'pr.md'), body('From the PR.'));
+    const r = sources(['--base', 'main', '--pr-body', join(d, 'pr.md')], { cwd: d, run: fakeRunner().run });
+    assert.deepEqual(r.out.merged.why, { text: 'From the PR.', source: `--pr-body ${join(d, 'pr.md')}` });
+  });
+
+  test('should keep the commit Why heading over a plain body when a commit message has a Why heading', () => {
+    const d = plain('feat: a\n\nPlain text.', 'feat: b\n\n## Why\n\nThe stated reason.\n');
+    const r = sources(['--base', 'main'], { cwd: d, run: fakeRunner().run });
+    assert.equal(r.out.merged.why.text, 'The stated reason.');
   });
 });

@@ -122,8 +122,24 @@ export function linkedRefs({ prBody, branch } = {}) {
 const DECIDES = new Set(['pr', 'mr', 'issue']);
 const decides = s => s.kind === undefined || DECIDES.has(s.kind);
 
+// Git trailers that are never a reason: Co-Authored-By, Signed-off-by, Claude-Session and the like.
+const TRAILER_KEYS = /^(?:[\w-]+-by|claude-session|change-id|cc|reviewed-on|git-svn-id)[ \t]*:/i;
+const TRAILER_LINE = /^[A-Za-z][\w-]*[ \t]*:[ \t]*\S/;
+
+/** The plain body of a commit message: no subject line, no trailers, nothing from the first heading on. '' when none. */
+export function commitWhy(message) {
+  const lines = str(message).replace(/\r\n/g, '\n').split('\n').slice(1);
+  const head = lines.findIndex(l => HEADING_RE.test(l));
+  const body = (head < 0 ? lines : lines.slice(0, head)).filter(l => !TRAILER_KEYS.test(l.trim()));
+  const paras = body.join('\n').trim().split(/\n[ \t]*\n/);
+  // git's rule: a last paragraph made only of "Key: value" lines is the trailer block.
+  if (paras.length && paras[paras.length - 1].split('\n').every(l => TRAILER_LINE.test(l.trim()))) paras.pop();
+  return visible(paras.join('\n\n'));
+}
+
 /**
- * sources = [{name, kind?, updatedAt|null, body}] in priority order (PR/MR body, issue, docs/verify + ADR, commits).
+ * sources = [{name, kind?, updatedAt|null, body}] in priority order (PR/MR body, issue, docs/verify + ADR, commits, oldest first).
+ * A commit (kind 'commit') fills a section through a heading like any source; with no Why anywhere, its plain body fills Why.
  * -> {sections: {why|outcome|cost|how: {text, source}|null}, conflicts: [{key, values: [{source, updatedAt, text}]}], missing: [key]}
  */
 export function mergeSources(sources, opts) {
@@ -135,6 +151,13 @@ export function mergeSources(sources, opts) {
       const sec = secs.find(x => x.key === k);
       const text = sec ? visible(sec.text) : '';
       if (text) filled[k].push({ source: String(s.name ?? ''), updatedAt: s.updatedAt ?? null, text, decides: decides(s) });
+    }
+  }
+  // Commits are the last source: with no Why from any heading, the oldest commit's plain body fills Why (only Why; RealRun run 3).
+  if (!filled.why.length) {
+    for (const s of list.filter(x => x.kind === 'commit')) {
+      const text = commitWhy(s.body);
+      if (text) { filled.why.push({ source: String(s.name ?? ''), updatedAt: s.updatedAt ?? null, text, decides: false }); break; }
     }
   }
   const sections = {}, conflicts = [], missing = [];

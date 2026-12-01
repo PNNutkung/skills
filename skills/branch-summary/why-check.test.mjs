@@ -223,6 +223,32 @@ describe('Unknown', () => {
     }
   });
 
+  test('should refuse the section when a guess is joined to the unknown reason by a semicolon', () => {
+    for (const cost of ['unknown: no PR; risk is that files get committed', 'unknown: no PR or issue, the files may get committed',
+      'unknown: ask the author; it could break the build', 'unknown: no source; probably minor', 'unknown: no source; likely a slower CI', 'unknown: no issue; users might leave']) {
+      const r = checkReport(withCost(FULL, cost), on);
+      assert.equal(r.ok, false, cost);
+      assert.match(r.problems.join('\n'), GUESS, cost);
+    }
+  });
+
+  test('should refuse the fast-path line when a guess is joined to the unknown reason by a semicolon', () => {
+    const r = checkReport(FAST.replace('**If we do nothing**: unknown: ask the author', '**If we do nothing**: unknown: no PR; risk is that files get committed'), on);
+    assert.match(r.problems.join('\n'), GUESS);
+  });
+
+  test('should accept an unknown reason that lists places with semicolons when it holds no guess word', () => {
+    for (const cost of ['unknown: no PR body; no issue; no docs/verify or ADR states it; ask the author', 'unknown: no PR body, issue, docs/verify or ADR states it; ask the author or read the linked ticket',
+      'unknown: ask the author what happens if the branch is not merged', 'unknown: ask the author which test or check proves it']) {
+      assert.deepEqual(checkReport(withCost(FULL, cost), on), { ok: true, missing: [], problems: [] }, cost);
+    }
+  });
+
+  test('should accept the unknown hints renderWhy writes when no source fills a section', () => {
+    const md = HEAD + renderWhy(mergeSources([])) + '\n' + TAIL;
+    assert.deepEqual(checkReport(md, on), { ok: true, missing: [], problems: [] });
+  });
+
   test('should accept a table under not measurable when the section is Expected outcome', () => {
     const md = FULL.replace('| Metric | Today', 'not measurable: docs only\n\n| Metric | Today');
     assert.deepEqual(checkReport(md, on), { ok: true, missing: [], problems: [] });

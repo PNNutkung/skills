@@ -88,6 +88,27 @@ describe('Sources', () => {
     assert.equal(m.sections.cost.text, 'เสียเวลา');
     assert.deepEqual(m.missing, ['outcome', 'how']);
   });
+
+  test('should fill only Why from a plain commit body, without its subject or trailers, when no earlier source fills Why', () => {
+    const m = ws.mergeSources([
+      { name: 'commit a1b2c3d', kind: 'commit', updatedAt: null, body: 'chore: x\n\nFiles showed up in git status.\nIt may cost an hour.\n\nCo-Authored-By: A <a@example.com>\nClaude-Session: https://example.com/s\n' },
+    ]);
+    assert.deepEqual(m.sections.why, { text: 'Files showed up in git status.\nIt may cost an hour.', source: 'commit a1b2c3d' });
+    assert.deepEqual(m.missing, ['outcome', 'cost', 'how']);
+  });
+
+  test('should not fill Why from a commit body when the source is not a commit', () => {
+    const m = ws.mergeSources([{ name: 'docs/adr/0001-x.md', kind: 'adr', updatedAt: null, body: '# 1. X\n\nPlain text.\n' }]);
+    assert.equal(m.sections.why, null);
+  });
+
+  test('should keep a Why from an earlier source when a later commit has a plain body', () => {
+    const m = ws.mergeSources([
+      { name: 'docs/adr/0001-x.md', kind: 'adr', updatedAt: null, body: '## Why\n\nFrom the ADR.\n' },
+      { name: 'commit a1b2c3d', kind: 'commit', updatedAt: null, body: 'chore: x\n\nFrom the commit.\n' },
+    ]);
+    assert.deepEqual(m.sections.why, { text: 'From the ADR.', source: 'docs/adr/0001-x.md' });
+  });
 });
 
 describe('Unknown', () => {

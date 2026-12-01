@@ -140,7 +140,7 @@ Every report says why the branch exists and what result it should give, in the s
 1. the PR or MR body,
 2. the linked issues (`Closes`, `Fixes` or `Resolves #N` in the body, `owner/repo#N`, GitLab `!N`, a Jira id like `PROJ-123`, or a number in the branch name: `issue-20`, `20-foo`, `feat/20-x`),
 3. the `docs/verify/*.md` files and the ADRs this branch changed,
-4. the commit messages.
+4. the commit messages, oldest first. A commit fills any section through a `## Why`-style heading; with no Why from any source, the oldest commit body (the lines below the subject, without trailers such as `Co-Authored-By:`, `Signed-off-by:`, `Claude-Session:`) fills only Why, tagged `_(source: commit <sha>)_`. Expected outcome, If we do nothing and How we know still need a heading.
 
 Run `node "$SK/build-report.mjs" sources [--base <base>]` once, from the repo. It prints one JSON line: `provider` (`github`, `gitlab` or `other`, from the `origin` remote), `refs`, `merged` (each section's text and source, or `null`), `conflicts`, `missing`, `verify` (each verify file's item results and `## Outcomes` rows) and `notes`. It uses `gh` (GitHub) or `glab` (GitLab) when installed. A missing CLI or a failed call is a line in `notes`, never a stop; then read it the next way:
 
@@ -155,7 +155,7 @@ Text you read through MCP: save it to a file in the temp directory and run `sour
 
 **Each value names its source**: end it with `_(source: PR #5 body)_`, `_(source: issue #20)_`, `_(source: docs/verify/<slug>.md)_`, `_(source: ADR 0012)_` or `_(source: commit <sha>)_`. The build check refuses a filled section (a `##` section or a fast-path line) without `_(source: ...)_`; only an `unknown:` or `not measurable:` line needs none. Text no source holds (your own check, your own idea of the risk) is not a value: write `unknown: <how to find it>`.
 
-**Unknown rule**: a section no source fills is `unknown: <how to find it>` (for example `unknown: no PR body or issue; ask the author for the target`), only that line: one sentence, then at most a `_(source: ...)_` tag. Never guess a target, a number or a cost, and add no "Likely risk: ..." after it; the build check refuses that with "says unknown but adds a guess". `not measurable: <reason>` is right for an outcome with no number (a text fix). The build check counts both as filled; a bare `unknown:` with no reason is empty.
+**Unknown rule**: a section no source fills is `unknown: <how to find it>` (for example `unknown: no PR body or issue; ask the author for the target`), only that line: one sentence, then at most a `_(source: ...)_` tag. Never guess a target, a number or a cost, and add no "Likely risk: ..." after it; the build check refuses that with "says unknown but adds a guess". A reason may list places with `;` or `,`, but after its first clause (the text up to the first `;`, `,` or dash) the check refuses the words "likely", "probably", "possibly", "perhaps", "risk is", "may", "might" and "could" (`unknown: no PR; risk is that files get committed` is refused; `unknown: no PR body; no issue; ask the author` is fine). `not measurable: <reason>` is right for an outcome with no number (a text fix). The build check counts both as filled; a bare `unknown:` with no reason is empty.
 
 **Expected outcome**: the metric, today and target table from the source. When a changed docs/verify file has an `## Outcomes` table, use its rows: `| Metric | Today | Target | Proven by | Result |`, and add `_(results: docs/verify/<slug>.md)_`. Else Proven by only, or `not measurable: <reason>`.
 

@@ -202,6 +202,14 @@ describe('FastPath', () => {
 });
 
 describe('Sources', () => {
+  test('should say a plain commit body fills only Why, tagged with its sha, when report-format.md lists the sources', () => {
+    const text = formatText();
+    const sub = text.slice(text.indexOf('**Sources, in this order**'), text.indexOf('Run `node "$SK/build-report.mjs" sources'));
+    assert.match(sub, /commit body/);
+    assert.match(sub, /only Why/i);
+    assert.match(sub, /commit <sha>/);
+  });
+
   test('should say the build refuses a filled section without a source tag when report-format.md is read', () => {
     const sub = formatText().slice(formatText().indexOf('### Why sections'), formatText().indexOf('### Template'));
     assert.match(sub, /refuses a filled section .*without .*_\(source: \.\.\.\)_/);
@@ -222,5 +230,13 @@ describe('Unknown', () => {
     const rule = text.slice(text.indexOf('**Unknown rule**'));
     assert.match(rule.slice(0, rule.indexOf('\n')), /only that line/);
     assert.match(rule.slice(0, rule.indexOf('\n')), /says unknown but adds a guess/);
+  });
+
+  test('should name the guess words the build check refuses after the first clause when report-format.md states the unknown rule', () => {
+    const text = formatText();
+    const rule = text.slice(text.indexOf('**Unknown rule**'));
+    const para = rule.slice(0, rule.indexOf('\n'));
+    assert.match(para, /first clause/);
+    for (const w of ['likely', 'probably', 'risk is', 'may', 'might', 'could']) assert.ok(para.includes(`"${w}"`), w);
   });
 });

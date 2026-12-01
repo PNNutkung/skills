@@ -12,7 +12,8 @@
 // turns the check off; a value other than true or false exits 2.
 // With BRANCH_SUMMARY_WHY_ENABLED true (the default; ADR 0015) the check also needs Why, Expected outcome, If we do nothing and
 // How we know: in a full report as `##` sections in this order before `## Summary`, on the fast path as 4 bold lines; each filled
-// ("unknown: <reason>" and "not measurable: <reason>" count, as that line alone), each filled one with a `_(source: ...)_` tag; 4 bold lines next to
+// ("unknown: <reason>" and "not measurable: <reason>" count, as that line alone, with no hedge word such as "likely" or "may" after its
+// first clause), each filled one with a `_(source: ...)_` tag; 4 bold lines next to
 // `##` sections get a message that the sections turned the fast path off. Without ticket-writer only the headings are checked, with a warning.
 //
 // usage: node build-report.mjs <report.md> <report.html>
@@ -120,11 +121,18 @@ const noTags = (text) => text.replace(SOURCE_TAG, ' ').trim();
 const TABLE_ROW = /^\|.*\|$/;
 const SOURCE_HINT = 'end it with _(source: <PR #N body | issue #N | docs/verify/<slug>.md | ADR NNNN | commit <sha>>)_, or write "unknown: <how to find it>" (report-format.md, Section 5, "Why sections")';
 
-/** True when an unknown / not measurable value says more than its one-sentence reason: another line, or a second sentence. */
+// Words that make a claim no source holds. A reason may list places with ";" or ",", so only these words after the first clause
+// count as a guess (conservative: a hedge word there is refused even when it is part of a question for the author).
+const HEDGE = /\b(?:(?:un)?likely|probably|possibly|perhaps|risk is|may|might|could)\b/i;
+const CLAUSE_END = /[;,]|[ \t][—–-][ \t]/;
+
+/** True when an unknown / not measurable value says more than its one-sentence reason: another line, a second sentence, or a hedge word after the first clause. */
 function addsGuess(reason, rest, table) {
   if (rest.some((l) => !(table && TABLE_ROW.test(l)))) return true;
   const prose = reason.replace(/`[^`]*`/g, 'code').replace(/\b(?:e\.g|i\.e|etc|vs)\./gi, 'x');
-  return /[.!?][ \t]+\S/.test(prose);
+  if (/[.!?][ \t]+\S/.test(prose)) return true;
+  const end = CLAUSE_END.exec(prose);
+  return !!end && HEDGE.test(prose.slice(end.index + 1));
 }
 
 /**

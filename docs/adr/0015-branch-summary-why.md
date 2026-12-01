@@ -369,7 +369,8 @@ A13 opened Q18 and Q19: when the PR body and the issue disagree, the latest deci
 |---|---|---|
 | `providerOf(remoteUrl)` | `git remote get-url origin` (https, `ssh://`, `git@host:`) | `'github'` \| `'gitlab'` (also a self-hosted host that contains "gitlab") \| `'other'` |
 | `linkedRefs({prBody, branch})` | PR/MR body, branch name | `[{kind: 'issue'\|'mr'\|'jira', id, from: 'pr-body'\|'branch'}]`: `Closes\|Fixes\|Resolves #N` (any case, also `owner/repo#N`), `!N`, `ABC-123`, a number in the branch name (`issue-20`, `20-foo`, `feat/20-x`); no duplicates |
-| `mergeSources(sources)` | `[{name, updatedAt\|null, body}]` in priority order: PR body, issue, docs/verify + ADR, commits | `{sections: {why, outcome, cost, how: {text, source}\|null}, conflicts: [{key, values: [{source, updatedAt, text}]}], missing: [key]}`; first filled source wins; a conflict is 2+ filled values that differ after dropping `<!-- -->`, collapsing whitespace and lowercasing |
+| `mergeSources(sources)` | `[{name, kind, updatedAt\|null, body}]` in priority order: PR body, issue, docs/verify + ADR, commits (one source per commit, `commit <sha>`, oldest first) | `{sections: {why, outcome, cost, how: {text, source}\|null}, conflicts: [{key, values: [{source, updatedAt, text}]}], missing: [key]}`; first filled source wins; with no Why from any heading, the oldest commit's plain body fills Why only (`commitWhy`); a conflict is 2+ filled values from the PR/MR body or an issue that differ after dropping `<!-- -->`, collapsing whitespace and lowercasing |
+| `commitWhy(message)` | one commit message | the lines below the subject, without trailers (`Co-Authored-By:`, `Signed-off-by:`, `Claude-Session:`, a last `Key: value` paragraph) and without anything from the first heading on; `''` when none |
 | `resolveConflicts(merged, {choices, interactive})` | `choices`: `{key: sourceName \| {text}}` | the merged value per key; with no choice and not interactive, the newest `updatedAt` wins and the section gets `conflict: <other> says ...` |
 | `renderWhy(merged, {lang, results})` | `lang` `en`\|`th` | markdown for the 4 sections, each value followed by `_(source: ...)_`; a missing one is `unknown: <how to find it>` |
 | `renderDodParts({items, flag, compat, outOfScope})` | DoD parts found | Definition of Done checklist with per-item result, Feature flag, Backward compatibility, Out of scope; each part left out when empty |
@@ -377,8 +378,8 @@ A13 opened Q18 and Q19: when the PR body and the issue disagree, the latest deci
 
 `build-report.mjs`:
 
-- `node build-report.mjs sources [--pr-body F] [--issue-body F] [--base B]`: reads the remote, the branch, the `docs/verify/*.md` and ADRs changed on the branch (`git diff --name-only <base>...HEAD`) and the commit messages; runs `gh pr view` / `gh issue view` or `glab mr view` / `glab issue view` when the CLI is there. A missing CLI or a failed call is not an error: it goes to `notes` with the MCP fallback for the host. Prints one JSON line `{provider, refs, merged, conflicts, missing, verify, notes}`; exit 0, usage error exit 2.
-- `node build-report.mjs <report.md> <report.html>`: unchanged. With `BRANCH_SUMMARY_WHY_ENABLED` true (default) `checkReport` also needs the 4 sections, in order, after the title and before `## Summary`, each filled (`unknown: <reason>` and `not measurable: <reason>` count); the fast path needs the 4 bold lines. Without ticket-writer: one stderr warning, headings only. `BRANCH_SUMMARY_FORMAT_CHECK_ENABLED=false` skips every check. `whyEnabled(env)`: `true`/`false` in any case, empty = `true`, anything else exits 2.
+- `node build-report.mjs sources [--pr-body F] [--issue-body F] [--base B]`: reads the remote, the branch, the `docs/verify/*.md` and ADRs changed on the branch (`git diff --name-only <base>...HEAD`) and the commit messages (each its own source, `commit <sha>`, oldest first); runs `gh pr view` / `gh issue view` or `glab mr view` / `glab issue view` when the CLI is there. A missing CLI or a failed call is not an error: it goes to `notes` with the MCP fallback for the host. Prints one JSON line `{provider, refs, merged, conflicts, missing, verify, notes}`; exit 0, usage error exit 2.
+- `node build-report.mjs <report.md> <report.html>`: unchanged. With `BRANCH_SUMMARY_WHY_ENABLED` true (default) `checkReport` also needs the 4 sections, in order, after the title and before `## Summary`, each filled (`unknown: <reason>` and `not measurable: <reason>` count, as that one line alone); the fast path needs the 4 bold lines. A filled value needs a source tag `_(source: ...)_` (or the `_(results: ...)_` tag renderWhy writes). An `unknown:` / `not measurable:` value is refused ("says unknown but adds a guess") when another line follows it (a table under Expected outcome is fine), when its reason has a second sentence, or when a hedge word ("likely", "probably", "possibly", "perhaps", "risk is", "may", "might", "could") follows its first clause (the text up to the first `;`, `,` or dash). The 4 bold lines next to `##` sections get "this looks like the fast path ... but has ## sections (...)" instead of "missing ## Why". Without ticket-writer: one stderr warning, headings only. `BRANCH_SUMMARY_FORMAT_CHECK_ENABLED=false` skips every check. `whyEnabled(env)`: `true`/`false` in any case, empty = `true`, anything else exits 2.
 
 ```mermaid
 flowchart LR
@@ -392,6 +393,10 @@ flowchart LR
   Agent -->|conflict| User
   Agent -->|report.md| Build["build-report.mjs report.md report.html"]
 ```
+
+### Changes after verify
+
+The RealRun (docs/verify/branch-summary-why.md, runs 1 to 3) showed agents adding a guessed cost after `unknown:`, filling a section with no source, and turning the fast path into `##` headings after a refusal that did not say why. Commit 6099c0d added the source-tag rule, the unknown-alone rule and the fast-path message above. Run 3 then showed an agent writing Why as unknown although the commit body stated it, because `sources` read a commit only through a `## Why` heading; the plain commit body now fills Why (only Why; tagged `commit <sha>`), and the unknown rule also refuses a hedge word joined to the reason by `;` or `,`. BRANCH_SUMMARY_WHY_ENABLED=false is unchanged.
 
 ## Consequences
 
