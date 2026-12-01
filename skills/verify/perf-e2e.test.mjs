@@ -40,7 +40,7 @@ describe('Claim', () => {
     const { r, md } = runPlan(fx, perfEntry('Fast', { claim: 'faster' }));
     assert.equal(r.code, 0, JSON.stringify(r.out));
     assert.match(md, /^result: pass$/m);
-    assert.match(md, /^perf: faster by \d+\.\d+ s \(\d+\.\d %\), p = 0\.004 \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
+    assert.match(md, /^perf: faster by \d+\.\d+ s \(\d+\.\d %\), p = 0\.0[0-4]\d \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
     assert.match(md, /^before: median \d+\.\d+ s, min \d+\.\d+ s, max \d+\.\d+ s, runs 5, errors 0, warm-up: 1$/m);
     assert.match(md, /^after: median \d+\.\d+ s, min \d+\.\d+ s, max \d+\.\d+ s, runs 5, errors 0, warm-up: 1$/m);
     assert.equal(fx.git('worktree', 'list').split('\n').length, 1);

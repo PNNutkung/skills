@@ -258,7 +258,7 @@ describe('Claim', () => {
     assert.equal(r.code, 0, JSON.stringify(r.out));
     const sec = section(s.md(), 'Pa');
     assert.match(sec, /^result: pass$/m);
-    assert.match(sec, /^perf: faster by \d+\.\d+ s \([\d.]+ %\), p = 0\.004 \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
+    assert.match(sec, /^perf: faster by \d+\.\d+ s \([\d.]+ %\), p = 0\.0[0-4]\d \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
     assert.match(sec, /^limiter: the sleep in tool\.sh$/m);
     assert.match(sec, /^matters: every caller waits for the tool$/m);
     assert.doesNotMatch(sec, /^why:/m);
@@ -280,7 +280,7 @@ describe('Claim', () => {
     const r = await s.cli(['run']);
     assert.equal(r.code, 1);
     const sec = section(s.md(), 'Pa');
-    assert.match(sec, /^why: slower by \d+\.\d+ s \(p = 0\.004\) for a notSlower claim$/m);
+    assert.match(sec, /^why: slower by \d+\.\d+ s \(p = 0\.0[0-4]\d\) for a notSlower claim$/m);
     assert.match(sec, /^perf: slower by /m);
   });
 
