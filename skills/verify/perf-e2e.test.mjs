@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAST_SEC, PERF_SLUG, makePerfRepo, perfEntry } from './perf-fixture.mjs';
+import { FAST_SEC, PERF_SLUG, SLOW_SEC, makePerfRepo, perfEntry } from './perf-fixture.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
@@ -55,8 +55,9 @@ describe('Claim', () => {
     assert.match(md, /^perf: no measurable difference, p = /m);
   });
 
-  test('should fail a notSlower claim when HEAD is two times slower than the before command', () => {
-    const fx = fixture('NoSlow', { before: FAST_SEC, after: FAST_SEC * 2 });
+  test('should fail a notSlower claim when HEAD is six times slower than the before command', () => {
+    // a 50 ms gap drowned in macOS runner noise (CI, 2026-12-01); 250 ms stays clear of it
+    const fx = fixture('NoSlow', { before: FAST_SEC, after: SLOW_SEC });
     const { r, md } = runPlan(fx, perfEntry('NoSlow', { claim: 'notSlower', before: `sleep ${FAST_SEC}; echo 'tool ran'` }));
     assert.equal(r.code, 1);
     assert.match(md, /^why: slower by \d+\.\d+ s \(p = 0\.\d{3}\) for a notSlower claim$/m);
