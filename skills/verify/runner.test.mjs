@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runCommand } from './runner.mjs';
 
@@ -33,4 +33,27 @@ test('should report the error and not hang when the command cannot start (Run fa
 test('should drop the node test runner context from the env when the command runs a nested node --test (Run edge)', async () => {
   const r = await runCommand('echo "ctx=${NODE_TEST_CONTEXT:-none} keep=$KEEP"', { cwd: process.cwd(), env: { ...process.env, NODE_TEST_CONTEXT: 'child-v8', KEEP: 'y' }, timeoutSec: Infinity });
   assert.match(r.output, /ctx=none keep=y/);
+});
+
+describe('PerfKind', () => {
+  const SLEEP_MS = 200;
+  const SLACK_MS = 5000;
+
+  test('should give the measured wall time in ms when the command ends', async () => {
+    const r = await runCommand(`sleep ${SLEEP_MS / 1000}`, { cwd: process.cwd(), env: process.env, timeoutSec: Infinity });
+    assert.equal(typeof r.ms, 'number');
+    assert.ok(r.ms >= SLEEP_MS * 0.9 && r.ms < SLEEP_MS + SLACK_MS, `${r.ms} ms`);
+  });
+
+  test('should give a small wall time and keep the timeout seconds when the command is fast', async () => {
+    const r = await runCommand('true', { cwd: process.cwd(), env: process.env, timeoutSec: 20 });
+    assert.ok(r.ms >= 0 && r.ms < SLEEP_MS * 10, `${r.ms} ms`);
+    assert.equal(r.seconds, 20);
+  });
+
+  test('should still give a wall time when the command cannot start', async () => {
+    const r = await runCommand('true', { cwd: '/no/such/dir/verify', env: process.env, timeoutSec: 60 });
+    assert.equal(typeof r.ms, 'number');
+    assert.ok(Number.isFinite(r.ms));
+  });
 });

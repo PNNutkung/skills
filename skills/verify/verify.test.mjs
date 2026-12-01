@@ -1,13 +1,13 @@
 // Integration: the CLI in-process on a fixture repo; one test runs it through a symlinked folder.
 // cwd: linked
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEMO_FLAG, SLUG, TOOL, goodPlan, makeRepo, writeFiles } from './fixture.mjs';
-import { markedSections } from './marker.mjs';
+import { markedSections, markerLine } from './marker.mjs';
 import { main as cliMain } from './verify.mjs';
 
 // every call checks the printed contract: ok is true exactly when the exit code is 0
@@ -521,4 +521,74 @@ test('should write no Outcomes section when the ADR has no outcomes table (Verif
   putPlan(s.run, goodPlan());
   await s.cli(['run', '--only', 'AC1']);
   assert.doesNotMatch(readFileSync(verifyFile(s.repo), 'utf8'), /Outcomes:/);
+});
+
+// the ADR of the fixture with AC1 setting a wall-time target (the definition-of-done pattern)
+const TIME_ADR = `---
+dod: ${SLUG}
+---
+# 1. Demo
+
+## Definition of done
+
+- [ ] AC1 (happy): the tool prints x in <= 80 s (A1)
+- [ ] Flag1 (happy, fail): ${DEMO_FLAG} turns x on and off (A2)
+
+- feature flag: ${DEMO_FLAG}=true|false, default true (A2)
+- verify env: [cloud] this container
+`;
+const PERF_FLAGS = { VERIFY_PERF_CHECK_ENABLED: 'maybe', VERIFY_PERF_RUNS_MIN: '2', VERIFY_PERF_P_MAX: '1' };
+
+describe('Compat', () => {
+  test('should write byte for byte the same section as before when the plan has no perf entry', async () => {
+    const s = await opened();
+    putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', run: 'echo compat line', expect: 'compat line' }, goodPlan().items[1]] });
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+    const body = 'env: cloud (local shell)\nrun: echo compat line\nresult: pass\nexpect: exit 0; text "compat line"\n```\ncompat line\n```\n';
+    const want = `## AC1\n${markerLine(body)}\n${body}\n`;
+    assert.ok(readFileSync(verifyFile(s.repo), 'utf8').includes(want));
+  });
+
+  test('should refuse a DoD item with a wall-time target and no perf entry, naming the item, when the perf check is on by default', async () => {
+    const s = await openedWith({ 'docs/adr/0001-demo.md': TIME_ADR });
+    putPlan(s.run, goodPlan());
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.match(r.out.errors.join('\n'), /AC1 sets a wall-time target/);
+  });
+
+  test('should run a plan with a wall-time item as before when VERIFY_PERF_CHECK_ENABLED is false', async () => {
+    const s = await openedWith({ 'docs/adr/0001-demo.md': TIME_ADR });
+    putPlan(s.run, goodPlan());
+    const r = await s.cli(['run'], { env: { ...s.env, VERIFY_PERF_CHECK_ENABLED: 'false' } });
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+    assert.equal((await s.cli(['plan'], { env: { ...s.env, VERIFY_PERF_CHECK_ENABLED: 'FALSE' } })).code, 0);
+  });
+});
+
+for (const [item, name] of [['CheckFlag', 'VERIFY_PERF_CHECK_ENABLED'], ['RunsMin', 'VERIFY_PERF_RUNS_MIN'], ['PMax', 'VERIFY_PERF_P_MAX']]) {
+  describe(item, () => {
+    test(`should stop every command with exit 2 naming the flag and the value when ${name} is invalid`, async () => {
+      const s = await opened();
+      putPlan(s.run, goodPlan());
+      for (const cmd of [['open', '--slug', SLUG], ['plan'], ['run'], ['status'], ['record', '--id', 'AC1', '--from', 'x', '--exit', '0'], ['close'], ['claims', '--base', 'main']]) {
+        const r = await main(cmd, { env: { ...s.env, [name]: PERF_FLAGS[name] }, cwd: s.repo, stdin: '' });
+        assert.equal(r.code, 2, `${cmd[0]}: ${JSON.stringify(r.out)}`);
+        assert.match(r.out.errors[0], new RegExp(`${name}=${PERF_FLAGS[name]}`));
+      }
+    });
+  });
+}
+
+describe('Reachable', () => {
+  test('should refuse a comparison when VERIFY_PERF_RUNS_MIN and VERIFY_PERF_P_MAX can never pass together', async () => {
+    const s = await opened();
+    putPlan(s.run, { items: [{ ...goodPlan().items[0], run: 'echo x', expect: 'x', perf: { claim: 'faster', before: 'echo x', limiter: 'the echo itself', matters: 'callers wait for it' } }, goodPlan().items[1]] });
+    const r = await s.cli(['plan'], { env: { ...s.env, VERIFY_PERF_RUNS_MIN: '3' } });
+    assert.equal(r.code, 1);
+    assert.match(r.out.errors.join('\n'), /VERIFY_PERF_RUNS_MIN/);
+    const ok = await s.cli(['plan'], { env: { ...s.env, VERIFY_PERF_RUNS_MIN: '3', VERIFY_PERF_P_MAX: '0.1' } });
+    assert.equal(ok.code, 0, JSON.stringify(ok.out));
+  });
 });

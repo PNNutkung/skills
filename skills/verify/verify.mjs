@@ -16,13 +16,14 @@ import { adrItems, adrNumber, adrOutcomes, bookedEnvs, flagNames, newFlags, pars
 import { ciCheck } from './ci.mjs';
 import { candidatesFromDiff, claimItems } from './claims.mjs';
 import { describeExpect, flagErrorShown, judge } from './expect.mjs';
-import { FlagError, checkRemoved, guardEnabled, timeoutMax } from './flags.mjs';
+import { FlagError, checkRemoved, guardEnabled, perfCheckEnabled, perfPMax, perfRunsMin, timeoutMax } from './flags.mjs';
 import { FILES, SLUG_RE, findAdr, git, readJson, readOr, removeFile, repoRoot, verifyPath, writePrivateJson, writeText } from './io.mjs';
 import { duplicateMarked, markedSections, splitSections } from './marker.mjs';
 import { runDir, sessionMarker } from './paths.mjs';
 import { KIND, checkPlan, flipped } from './plan.mjs';
 import { CAP, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection } from './section.mjs';
 import { runCommand } from './runner.mjs';
+import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
 
 class Usage extends Error {}
@@ -54,18 +55,20 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     checkRemoved(env);
     guardEnabled(env);
     const timeoutSec = timeoutMax(env);
+    const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env) };
     const { cmd, v } = parse(argv);
-    const deps = { env, cwd, gh, stdin, home, timeoutSec };
+    const deps = { env, cwd, gh, stdin, home, timeoutSec, perf };
     if (cmd === 'open') return open(v, deps);
     if (cmd === 'claims') return claims(v, deps);
     const ctx = locate(v, deps);
     if (cmd === 'close') {
+      removeRunWorktrees(ctx.state.repo, ctx.run);
       if (ctx.marker) removeFile(ctx.marker);
       const errors = productErrors(ctx);
       return { code: errors.length ? 1 : 0, out: { ok: !errors.length, closed: ctx.run, errors } };
     }
-    if (cmd === 'status') return status(ctx);
-    if (cmd === 'plan') return plan(ctx);
+    if (cmd === 'status') return status(ctx, perf);
+    if (cmd === 'plan') return plan(ctx, perf);
     if (cmd === 'run') return await run(v, ctx, deps);
     return record(v, ctx, deps);
   } catch (e) {
@@ -141,20 +144,21 @@ function context({ run, state }) {
   return { items: c.items, booked: [], newFlags: flagNames(c.items.map(i => i.text).join('\n')), answers, errors: c.errors, adrNo: null };
 }
 
-function checked(ctx) {
+/** perf: { perfCheck, runsMin, pMax } from the flags (ADR 0014). */
+function checked(ctx, perf) {
   const c = context(ctx);
   const text = readOr(join(ctx.run, FILES.plan), null);
   if (text === null) return { c, r: { ok: false, errors: [`${join(ctx.run, FILES.plan)} is missing: write the plan first`], entries: [], needsAsk: [] } };
   let p;
   try { p = JSON.parse(text); } catch (e) { return { c, r: { ok: false, errors: [`plan.json: ${e.message}`], entries: [], needsAsk: [] } }; }
-  const r = checkPlan(p, c);
+  const r = checkPlan(p, { ...c, ...perf });
   return { c, r: { ...r, ok: r.ok && !c.errors.length, errors: [...c.errors, ...r.errors] } };
 }
 
-const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, approved: e.approved, expectLine: e.expectLine });
+const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, approved: e.approved, perf: e.perf, expectLine: e.expectLine });
 
-function plan(ctx) {
-  const { r } = checked(ctx);
+function plan(ctx, perf) {
+  const { r } = checked(ctx, perf);
   return { code: r.ok ? 0 : 1, out: { ok: r.ok, errors: r.errors, plan: r.entries.map(shown), needsAsk: r.needsAsk } };
 }
 
@@ -180,8 +184,8 @@ function productErrors(ctx) {
 /** Errors for a verify file whose code-written section has a second heading of its id. */
 const duplicateErrors = (md, file) => duplicateMarked(md).map(d => `${d.id}: ${d.count} sections in ${file}; dev-workflow reads the last one, so only the section verify.mjs wrote may use that heading`);
 
-function status(ctx) {
-  const { c } = checked(ctx);
+function status(ctx, perf) {
+  const { c } = checked(ctx, perf);
   const file = verifyPath(ctx.state.repo, ctx.state.slug);
   const md = readOr(file, '');
   const marked = markedSections(md);
@@ -228,10 +232,10 @@ async function runLocal(e, { env, timeoutSec }, repo) {
   return { pass: why.length === 0, why, output: parts.join('\n') };
 }
 
-function section(e, { env, run, pass, why, output, result }) {
+function section(e, { env, run, pass, why, output, result, extra }) {
   const failed = !pass && !result;
   // why: only on a failed item; renderSection puts it inside the hashed body
-  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, why: failed ? why.join('; ') : undefined, output });
+  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, why: failed ? why.join('; ') : undefined, extra: e.perf ? extra : undefined, output });
 }
 
 function writeSections(ctx, c, sections) {
@@ -244,8 +248,10 @@ function writeSections(ctx, c, sections) {
   return f;
 }
 
+const isPerf = e => e.kind === KIND.run && e.perf !== undefined;
+
 async function run(v, ctx, deps) {
-  const { c, r } = checked(ctx);
+  const { c, r } = checked(ctx, deps.perf);
   if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors, needsAsk: r.needsAsk } };
   let entries = r.entries;
   if (v.only) {
@@ -256,8 +262,9 @@ async function run(v, ctx, deps) {
   }
   const repo = ctx.state.repo;
   let sha = null;
+  const imageCheck = (e, r2) => { if (e.image && !existsSync(join(repo, e.image))) { r2.pass = false; r2.why.push(`image ${e.image} was not made by the run`); } };
   const results = await pool(entries, availableParallelism(), async e => {
-    if (e.kind === KIND.remote) return null;
+    if (e.kind === KIND.remote || isPerf(e)) return null;
     if (e.kind === KIND.accept) {
       return { e, pass: true, why: [], env: `${e.env} (${HOW.accept})`, run: '(none: accepted by the user)', result: `accepted ${e.accepted}`, output: `${e.accepted}: ${c.answers[e.accepted]}` };
     }
@@ -267,9 +274,16 @@ async function run(v, ctx, deps) {
       return { e, ...r2, env: `${e.env} (${HOW.ci})`, run: `gh api repos/{owner}/{repo}/commits/${sha}/check-runs (check "${e.ci}")` };
     }
     const r2 = await runLocal(e, deps, repo);
-    if (e.image && !existsSync(join(repo, e.image))) { r2.pass = false; r2.why.push(`image ${e.image} was not made by the run`); }
+    imageCheck(e, r2);
     return { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
   });
+  // perf entries run one at a time after every other entry ended, so no other work adds noise to the timings (ADR 0014 A9)
+  for (const [i, e] of entries.entries()) {
+    if (!isPerf(e)) continue;
+    const r2 = await runPerf(e, { env: deps.env, timeoutSec: deps.timeoutSec, ...deps.perf, repo, runDir: ctx.run });
+    imageCheck(e, r2);
+    results[i] = { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
+  }
   const done = results.filter(Boolean);
   // the backstop for a guard bypass: a run that changed product code proves nothing about the code it started with
   const images = new Set(r.entries.filter(e => e.image).map(e => normalize(e.image)));
@@ -285,11 +299,12 @@ async function run(v, ctx, deps) {
   return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), verifyFile: f } };
 }
 
-function record(v, ctx, { stdin }) {
+function record(v, ctx, deps) {
+  const { stdin } = deps;
   if (!v.id || !v.from) throw new Usage('record needs --id ID --from "<how it was run>" --exit N [--file OUT]');
   if (!/^\d{1,3}$/.test(String(v.exit ?? '')) || Number(v.exit) > 255) throw new Usage('--exit must be the exit code, 0 to 255');
   if (/[()\r\n]/.test(v.from)) throw new Usage('--from: one line with no parentheses, naming where the command ran (the env line is "<env> (relayed: <from>)")');
-  const { c, r } = checked(ctx);
+  const { c, r } = checked(ctx, deps.perf);
   if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors, needsAsk: r.needsAsk } };
   const e = r.entries.find(x => x.id === v.id);
   if (!e) throw new Usage(`--id ${v.id} is not in the plan`);

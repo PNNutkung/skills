@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { markedSections } from './marker.mjs';
 import { CAP, OUTCOMES_ID, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection } from './section.mjs';
@@ -119,4 +119,33 @@ test('should keep one outcomes section at the end and leave the rest alone when 
   assert.match(again, /Render, TicketCheck \| met \|/);
   // no outcomes: an old DoD gets no section, and an old one is not added
   assert.equal(placeOutcomes(`${head}\n\n${item}`, null), `${head}\n\n${item}`);
+});
+
+describe('Claim', () => {
+  const PERF = ['perf: faster by 21.4 s (22.1 %), p = 0.004 (Mann-Whitney U, one-sided, 5 + 5 runs)', 'limiter: the slowest test file'];
+
+  test('should put the extra lines after why and inside the hashed body when a perf item failed', () => {
+    const s = renderSection({ ...base, result: 'fail', why: 'no measurable difference (p = 0.310) for a faster claim', extra: PERF });
+    const lines = s.split('\n');
+    assert.deepEqual(lines.slice(6, 10), ['why: no measurable difference (p = 0.310) for a faster claim', ...PERF, '```']);
+    assert.equal(markedSections(s).get('AC1').intact, true);
+    assert.equal(markedSections(s.replace('21.4 s', '31.4 s')).get('AC1').intact, false);
+  });
+
+  test('should put the extra lines right after expect when a perf item passed', () => {
+    const lines = renderSection({ ...base, extra: PERF }).split('\n');
+    assert.deepEqual(lines.slice(5, 8), ['expect: exit 0', ...PERF]);
+  });
+
+  test('should write the same bytes as before when there are no extra lines', () => {
+    const plain = renderSection(base);
+    assert.equal(renderSection({ ...base, extra: [] }), plain);
+    assert.equal(renderSection({ ...base, extra: undefined }), plain);
+    assert.equal(plain.split('\n')[6], '```');
+  });
+
+  test('should keep each extra line on one line when a note holds a newline', () => {
+    const lines = renderSection({ ...base, extra: ['matters: CI waits\nfor it'] }).split('\n');
+    assert.equal(lines[6], 'matters: CI waits for it');
+  });
 });
