@@ -1,0 +1,309 @@
+// Integration: verify.mjs run with perf entries (ADR 0014), in-process on a fixture repo with fast commands.
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PERF_SLUG, makePerfRepo, perfEntry } from './perf-fixture.mjs';
+import { main as cliMain } from './verify.mjs';
+
+const main = async (argv, deps) => {
+  const r = await cliMain(argv, deps);
+  assert.equal(r.out.ok, r.code === 0, `${argv.join(' ')}: ok ${r.out.ok} with exit ${r.code}`);
+  return r;
+};
+
+const SESSION = 'perf-sess';
+const NOTES = { limiter: 'the sleep in the command', matters: 'every caller waits for it' };
+// strict p limits for the equal-sides cases: the chance that two equal sides look different stays near 1 in 1000
+const STRICT = { VERIFY_PERF_RUNS_MIN: '7', VERIFY_PERF_P_MAX: '0.001' };
+
+/** Opens a run on a perf fixture whose ADR lists items; -> { repo, run, log, cli, md(), lines(), ... }. */
+async function opened(items, { flags = {}, repoOpts } = {}) {
+  const fx = makePerfRepo(items.map(id => ({ id, text: `${id} behaves as planned` })), repoOpts);
+  const env = { PATH: process.env.PATH, HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, ...flags };
+  const cli = (argv, extra = {}) => main(argv, { env: { ...env, ...extra }, cwd: fx.repo });
+  const o = await cli(['open', '--slug', PERF_SLUG]);
+  assert.equal(o.code, 0, JSON.stringify(o.out));
+  const log = join(fx.base, 'log.txt');
+  writeFileSync(log, '');
+  return {
+    ...fx, cli, log, run: o.out.run,
+    plan: entries => writeFileSync(join(o.out.run, 'plan.json'), JSON.stringify({ items: entries })),
+    md: () => readFileSync(join(fx.repo, 'docs', 'verify', `${PERF_SLUG}.md`), 'utf8'),
+    lines: () => readFileSync(log, 'utf8').split('\n').filter(Boolean),
+  };
+}
+
+const section = (md, id) => md.slice(md.indexOf(`## ${id}\n`)).split(/\n(?=## )/)[0];
+/** A command that logs tag (start and end) and prints the expect line. */
+const logged = (log, tag, sleepSec = 0) => `echo "start ${tag}" >> '${log}'; sleep ${sleepSec}; echo "end ${tag}" >> '${log}'; echo 'tool ran'`;
+const sleeper = sec => `sleep ${sec}; echo 'tool ran'`;
+const worktrees = git => git('worktree', 'list', '--porcelain').split('\n').filter(l => l.startsWith('worktree ')).length;
+
+describe('Serial', () => {
+  test('should run perf entries after every other entry ended, one at a time, with sides before, after, before, after when the plan mixes kinds', async () => {
+    const s = await opened(['Other', 'Pa', 'Pb']);
+    s.plan([
+      perfEntry('Pa', { claim: 'notSlower', before: logged(s.log, 'Pa-before') }, { run: logged(s.log, 'Pa-after') }),
+      { id: 'Other', env: 'cloud', run: logged(s.log, 'Other', 0.3), expect: 'tool ran' },
+      perfEntry('Pb', { target: 100 }, { run: logged(s.log, 'Pb-after') }),
+    ]);
+    await s.cli(['run']);
+    const lines = s.lines();
+    assert.deepEqual(lines.slice(0, 2), ['start Other', 'end Other']);
+    for (let i = 0; i < lines.length; i += 2) assert.equal(lines[i + 1], lines[i].replace('start', 'end'), `run ${i / 2} overlaps another`);
+    const tags = lines.filter(l => l.startsWith('start ')).map(l => l.slice('start '.length));
+    const runs = 5 + 1;
+    assert.deepEqual(tags.slice(1), [...Array(runs).fill(['Pa-before', 'Pa-after']).flat(), ...Array(runs).fill('Pb-after')]);
+  });
+
+  test('should run only the named perf entry when --only names it', async () => {
+    const s = await opened(['Other', 'Pa']);
+    s.plan([
+      { id: 'Other', env: 'cloud', run: logged(s.log, 'Other'), expect: 'tool ran' },
+      perfEntry('Pa', { target: 100 }, { run: logged(s.log, 'Pa') }),
+    ]);
+    const r = await s.cli(['run', '--only', 'Pa']);
+    assert.deepEqual(r.out.ran, ['Pa']);
+    assert.ok(s.lines().every(l => l.endsWith(' Pa')));
+  });
+
+  test('should keep the plan order of sections when a perf entry comes first in the plan', async () => {
+    const s = await opened(['Other', 'Pa']);
+    s.plan([perfEntry('Pa', { target: 100 }, { run: sleeper(0) }), { id: 'Other', env: 'cloud', run: sleeper(0), expect: 'tool ran' }]);
+    const r = await s.cli(['run']);
+    assert.deepEqual(r.out.ran, ['Pa', 'Other']);
+    assert.ok(s.md().indexOf('## Pa\n') < s.md().indexOf('## Other\n'));
+  });
+});
+
+describe('Warmup', () => {
+  test('should run one uncounted warm-up per side and show warm-up: 1 when a comparison runs', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { claim: 'notSlower', before: logged(s.log, 'b') }, { run: logged(s.log, 'a') })]);
+    await s.cli(['run']);
+    const starts = s.lines().filter(l => l.startsWith('start '));
+    assert.equal(starts.filter(l => l === 'start b').length, 6);
+    assert.equal(starts.filter(l => l === 'start a').length, 6);
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, /^before: .*runs 5, errors 0, warm-up: 1$/m);
+    assert.match(sec, /^after: .*runs 5, errors 0, warm-up: 1$/m);
+  });
+
+  test('should count the runs the entry asks for plus one warm-up when runs is above the minimum', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { target: 100, runs: 7 }, { run: logged(s.log, 'a') })]);
+    await s.cli(['run']);
+    assert.equal(s.lines().filter(l => l === 'start a').length, 8);
+    assert.match(section(s.md(), 'Pa'), /^runs: .*runs 7, errors 0, warm-up: 1$/m);
+  });
+
+  test('should leave a failed warm-up out of the errors when only the first run fails', async () => {
+    const s = await opened(['Pa']);
+    const count = join(s.base, 'count');
+    const failFirst = `n=$(cat '${count}' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '${count}'; [ $n -eq 1 ] && exit 1; echo 'tool ran'`;
+    s.plan([perfEntry('Pa', { target: 100 }, { run: failFirst })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+    assert.match(section(s.md(), 'Pa'), /errors 0, warm-up: 1/);
+  });
+});
+
+describe('RunErrors', () => {
+  const failOn = (count, nth) => `n=$(cat '${count}' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '${count}'; [ $n -eq ${nth} ] && exit 1; echo 'tool ran'`;
+
+  test('should fail the item, count the error and leave the run out of the timings when one counted run exits 1', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { target: 100 }, { run: failOn(join(s.base, 'count'), 3) })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.out.failed.map(f => f.id), ['Pa']);
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, /^result: fail$/m);
+    assert.match(sec, /^why: 1 of 5 runs failed/m);
+    assert.match(sec, /^runs: .*runs 4, errors 1, warm-up: 1$/m);
+  });
+
+  test('should fail the item when a counted run prints output the expect does not match', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { claim: 'notSlower', before: 'echo nothing here' }, { run: sleeper(0) })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.match(section(s.md(), 'Pa'), /^why: 5 of 10 runs failed/m);
+  });
+
+  test('should write a failed section and not crash when every counted run fails', async () => {
+    const s = await opened(['Pa', 'Other']);
+    s.plan([perfEntry('Pa', { claim: 'faster' }, { run: 'exit 1' }), { id: 'Other', env: 'cloud', run: sleeper(0), expect: 'tool ran' }]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.out.passed, ['Other']);
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, /^why: 10 of 10 runs failed/m);
+    assert.match(sec, /^perf: not judged/m);
+  });
+});
+
+describe('BaseSide', () => {
+  /** A command that logs its HEAD and its folder, then runs the fixture tool. */
+  const whereRun = log => `echo "$(git rev-parse HEAD) $(pwd -P)" >> '${log}'; bash tool.sh`;
+  const fastTools = { repoOpts: { before: 0.01, after: 0.01 } };
+
+  test('should run the before side in a worktree of the merge base with main in the run folder and remove it when no base is named', async () => {
+    const s = await opened(['Pa'], fastTools);
+    s.plan([perfEntry('Pa', { claim: 'notSlower' }, { run: whereRun(s.log) })]);
+    const status = () => s.git('status', '--porcelain', '--', '.', ':!docs/verify');
+    const was = status();
+    await s.cli(['run']);
+    const wt = join(s.run, 'perf-Pa-base');
+    const seen = new Set(s.lines());
+    assert.ok([...seen].some(l => l.startsWith(`${s.baseSha} `) && l.endsWith('/perf-Pa-base')), [...seen].join('\n'));
+    assert.ok([...seen].some(l => l.startsWith(`${s.headSha} `) && !l.includes('perf-Pa-base')));
+    assert.equal(existsSync(wt), false);
+    assert.equal(worktrees(s.git), 1);
+    assert.equal(s.git('rev-parse', 'HEAD'), s.headSha);
+    assert.equal(status(), was);
+  });
+
+  test('should use the ref the plan names when perf.base is given', async () => {
+    const s = await opened(['Pa'], fastTools);
+    s.plan([perfEntry('Pa', { claim: 'notSlower', base: s.headSha }, { run: whereRun(s.log) })]);
+    await s.cli(['run']);
+    assert.ok(s.lines().every(l => l.startsWith(`${s.headSha} `)));
+  });
+
+  test('should take the origin/HEAD target over main as the default branch when the remote names one', async () => {
+    const s = await opened(['Pa'], fastTools);
+    s.git('update-ref', 'refs/remotes/origin/trunk', s.headSha);
+    s.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk');
+    s.plan([perfEntry('Pa', { claim: 'notSlower' }, { run: whereRun(s.log) })]);
+    await s.cli(['run']);
+    assert.ok(s.lines().every(l => l.startsWith(`${s.headSha} `)));
+  });
+
+  test('should fall back to master when there is no origin/HEAD and no main', async () => {
+    const s = await opened(['Pa'], fastTools);
+    s.git('branch', '-m', 'main', 'master');
+    s.plan([perfEntry('Pa', { claim: 'notSlower' }, { run: whereRun(s.log) })]);
+    await s.cli(['run']);
+    assert.ok(s.lines().some(l => l.startsWith(`${s.baseSha} `)));
+  });
+
+  test('should run the before command in the repo root and add no worktree when the plan names one', async () => {
+    const s = await opened(['Pa'], fastTools);
+    s.plan([perfEntry('Pa', { claim: 'notSlower', before: `echo "before $(pwd -P)" >> '${s.log}'; bash tool.sh` }, { run: sleeper(0) })]);
+    await s.cli(['run']);
+    assert.ok(s.lines().every(l => l === `before ${realpathSync(s.repo)}`), s.lines().join('\n'));
+    assert.equal(s.lines().length, 6);
+    assert.equal(existsSync(join(s.run, 'perf-Pa-base')), false);
+  });
+
+  test('should fail the item naming the ref and leave no worktree when the base ref does not exist', async () => {
+    const s = await opened(['Pa', 'Other'], fastTools);
+    s.plan([perfEntry('Pa', { claim: 'faster', base: 'no-such-ref' }), { id: 'Other', env: 'cloud', run: sleeper(0), expect: 'tool ran' }]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.out.passed, ['Other']);
+    assert.match(section(s.md(), 'Pa'), /^why: .*no-such-ref/m);
+    assert.equal(worktrees(s.git), 1);
+  });
+
+  test('should remove the worktree when the before side fails', async () => {
+    const s = await opened(['Pa'], fastTools);
+    s.git('checkout', '-q', 'main');
+    writeFileSync(join(s.repo, 'tool.sh'), 'exit 1\n');
+    s.git('commit', '-qam', 'A2: broken tool');
+    const broken = s.git('rev-parse', 'HEAD');
+    s.git('checkout', '-q', 'feature');
+    s.plan([perfEntry('Pa', { claim: 'notSlower', base: broken })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.match(section(s.md(), 'Pa'), /^why: 5 of 10 runs failed/m);
+    assert.equal(existsSync(join(s.run, 'perf-Pa-base')), false);
+    assert.equal(worktrees(s.git), 1);
+  });
+});
+
+describe('Claim', () => {
+  test('should pass with a faster by line when the after side is clearly faster', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { claim: 'faster', before: sleeper(0.1) }, { run: sleeper(0.01) })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, /^result: pass$/m);
+    assert.match(sec, /^perf: faster by 0\.\d\d s \([\d.]+ %\), p = 0\.004 \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
+    assert.match(sec, /^limiter: the sleep in tool\.sh$/m);
+    assert.match(sec, /^matters: every caller waits for the tool$/m);
+    assert.doesNotMatch(sec, /^why:/m);
+  });
+
+  test('should fail with a why line when a faster claim shows no measurable difference', async () => {
+    const s = await opened(['Pa'], { flags: STRICT });
+    s.plan([perfEntry('Pa', { claim: 'faster', before: sleeper(0.02) }, { run: sleeper(0.02) })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, /^why: no measurable difference \(p = 0\.\d{3}\) for a faster claim$/m);
+    assert.match(sec, /^perf: no measurable difference, p = 0\.\d{3} \(Mann-Whitney U, one-sided, 7 \+ 7 runs\)$/m);
+  });
+
+  test('should fail with slower by when a notSlower claim is measurably slower', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { claim: 'notSlower', before: sleeper(0.01) }, { run: sleeper(0.1) })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, /^why: slower by 0\.\d\d s \(p = 0\.004\) for a notSlower claim$/m);
+    assert.match(sec, /^perf: slower by /m);
+  });
+
+  test('should pass a notSlower claim when the sides are equal', async () => {
+    const s = await opened(['Pa'], { flags: STRICT });
+    s.plan([perfEntry('Pa', { claim: 'notSlower', before: sleeper(0.02) }, { run: sleeper(0.02) })]);
+    assert.equal((await s.cli(['run'])).code, 0);
+  });
+});
+
+describe('PerfKind', () => {
+  test('should run only the after side and write target and runs lines when the entry has a target only', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { target: 10 }, { run: logged(s.log, 'a') })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+    assert.ok(s.lines().every(l => l.endsWith(' a')));
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, /^target: median 0\.\d\d s <= 10 s$/m);
+    assert.match(sec, /^runs: median /m);
+    assert.doesNotMatch(sec, /^(before|after|perf): /m);
+    assert.match(sec, /^```\ntool ran\n```$/m);
+  });
+
+  test('should fail with the median and the target when the median is above the target', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { target: 0.01 }, { run: sleeper(0.05) })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.match(section(s.md(), 'Pa'), /^why: median 0\.\d\d s above target 0\.01 s$/m);
+  });
+
+  test('should fail when the claim holds but the target is missed in an entry with both', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { claim: 'faster', target: 0.01, before: sleeper(0.15) }, { run: sleeper(0.05) })]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, /^perf: faster by /m);
+    assert.match(sec, /^target: median 0\.\d\d s > 0\.01 s$/m);
+    assert.match(sec, /^why: median 0\.\d\d s above target 0\.01 s$/m);
+  });
+
+  test('should refuse to run when a perf entry has neither target nor claim', async () => {
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', {})]);
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.match(r.out.errors.join('\n'), /Pa/);
+    assert.equal(s.lines().length, 0);
+  });
+});

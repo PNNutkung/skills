@@ -1,5 +1,5 @@
 // Keeps SKILL.md, the CLI, evals and the repo docs in step with the verify skill.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -77,4 +77,29 @@ test('should keep evals for the main paths when evals.json lists them (Docs)', (
   const evals = JSON.parse(read('evals.json'));
   assert.ok(evals.length >= 3);
   for (const e of evals) { assert.deepEqual(e.skills, ['verify']); assert.ok(typeof e.query === 'string' && e.expected_behavior.length > 0); }
+});
+
+describe('Docs', () => {
+  const PERF_ROWS = [
+    /\| `VERIFY_PERF_CHECK_ENABLED` \| `true` \\\| `false` \| `true` \|/,
+    /\| `VERIFY_PERF_RUNS_MIN` \| a whole number, 3 or more \| `5` \|/,
+    /\| `VERIFY_PERF_P_MAX` \| a number above 0 and below 1 \| `0\.05` \|/,
+  ];
+
+  test('should list the three perf flags with their defaults when the README and SKILL.md flag tables are read', () => {
+    const readme = root('README.md');
+    for (const re of PERF_ROWS) assert.match(readme, re);
+    for (const name of [FLAG.perfCheck, FLAG.runsMin, FLAG.pMax]) assert.match(skill, new RegExp(`^\\| \`${name}\` \\|`, 'm'), name);
+  });
+
+  test('should document the perf entry fields, rules and section lines when SKILL.md describes the plan', () => {
+    const plan = skill.slice(skill.indexOf('## 2. Plan'), skill.indexOf('## 3. Ask'));
+    assert.match(plan, /\*\*Perf\.\*\*/);
+    for (const word of ['target', 'claim', 'faster', 'notSlower', 'base', 'before', 'runs', 'limiter', 'matters', 'warm-up', 'Mann-Whitney', 'no measurable difference', 'worktree']) assert.ok(plan.includes(word), word);
+  });
+
+  test('should take version 2.13.0 or later when the plugin ships the perf entry', () => {
+    const [major, minor] = JSON.parse(root('.claude-plugin/plugin.json')).version.split('.').map(Number);
+    assert.ok(major > 2 || (major === 2 && minor >= 13));
+  });
 });

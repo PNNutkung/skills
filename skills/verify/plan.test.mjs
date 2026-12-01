@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkPlan, flipped } from './plan.mjs';
 
@@ -104,4 +104,80 @@ test('should refuse a remote entry when its env is the env of a local run entry 
   assert.match(r.errors.join(), /AC2: env "Cloud " is where this session runs commands \(AC1 runs there\): run it with verify\.mjs run, not remote/);
   assert.equal(checkPlan({ items: [{ ...good.items[0], env: 'ci' }, { ...remote, env: 'cloud' }] }, ctx).ok, true, 'no local run there');
   assert.equal(checkPlan({ items: [{ id: 'AC1', env: 'cloud', ci: 'test' }, remote] }, { ...ctx, booked: ['cloud'] }).ok, true, 'a ci entry is not a local run');
+});
+
+const TIME_ITEM_TEXT = 'the suite runs in <= 80 s';
+const notes = { limiter: 'the slowest test file on 4 cores', matters: 'CI waits for the suite' };
+const timeCtx = { ...ctx, items: [{ id: 'AC1', text: TIME_ITEM_TEXT }, { id: 'AC2', text: 't' }] };
+const perfEntry = perf => ({ id: 'AC1', env: 'cloud', run: 'node suite.mjs', expect: 'suite done in', perf: { ...notes, ...perf } });
+const withAC1 = e => ({ items: [e, good.items[1]] });
+
+describe('PerfKind', () => {
+  test('should accept a perf entry with a target and a claim and keep perf on the entry when the plan is checked', () => {
+    const r = checkPlan(withAC1(perfEntry({ target: 80, claim: 'faster' })), timeCtx);
+    assert.equal(r.ok, true, r.errors.join());
+    assert.equal(r.entries[0].perf.target, 80);
+  });
+
+  test('should refuse a perf entry with neither target nor claim when the plan is checked', () => {
+    assert.match(errs(withAC1(perfEntry({})), timeCtx), /AC1: perf needs a target/);
+  });
+
+  test('should refuse perf on an accepted or ci entry when the plan is checked', () => {
+    assert.match(errs(withAC1({ id: 'AC1', env: 'cloud', ci: 'test', perf: { ...notes, target: 1 } }), timeCtx), /AC1: perf needs a local run \(run:\), not ci/);
+    assert.match(errs(withAC1({ id: 'AC1', env: 'cloud', accepted: 'A1', perf: { ...notes, target: 1 } }), timeCtx), /not accept/);
+  });
+});
+
+describe('Reachable', () => {
+  test('should use the runsMin and pMax options when the plan is checked', () => {
+    assert.equal(checkPlan(withAC1(perfEntry({ claim: 'faster' })), { ...timeCtx, runsMin: 4, pMax: 0.05 }).ok, true);
+    assert.match(errs(withAC1(perfEntry({ claim: 'faster' })), { ...timeCtx, runsMin: 3, pMax: 0.05 }), /AC1: 3 \+ 3 runs can never give p below 0\.05/);
+  });
+
+  test('should default to 5 runs and p 0.05 when the options leave them out', () => {
+    assert.equal(checkPlan(withAC1(perfEntry({ claim: 'faster', runs: 5 })), timeCtx).ok, true);
+    assert.match(errs(withAC1(perfEntry({ claim: 'faster', runs: 4 })), timeCtx), /below VERIFY_PERF_RUNS_MIN=5/);
+  });
+
+  test('should refuse the entry when its runs cannot reach the p limit even with a target set', () => {
+    assert.match(errs(withAC1(perfEntry({ claim: 'notSlower', target: 9 })), { ...timeCtx, runsMin: 5, pMax: 0.001 }), /use 7 runs or more/);
+  });
+});
+
+describe('TimeItems', () => {
+  const refusal = 'AC1 sets a wall-time target: add a perf entry, or accepted A<n> for a limit such as a timeout (VERIFY_PERF_CHECK_ENABLED=false turns this off)';
+
+  test('should accept a DoD item with a wall-time target when its entry has perf or an accepted answer', () => {
+    assert.equal(checkPlan(withAC1(perfEntry({ target: 80 })), timeCtx).ok, true);
+    assert.equal(checkPlan(withAC1({ id: 'AC1', env: 'cloud', accepted: 'A1' }), timeCtx).ok, true);
+  });
+
+  test('should refuse a DoD item with a wall-time target when its entry is a plain run', () => {
+    const e = checkPlan(withAC1({ id: 'AC1', env: 'cloud', run: 'node suite.mjs', expect: 'suite done in' }), timeCtx).errors;
+    assert.ok(e.includes(refusal), e.join('\n'));
+  });
+
+  test('should refuse it once only and leave items without a time alone when the item has two targets or none', () => {
+    const two = { ...timeCtx, items: [{ id: 'AC1', text: 'under 2 min and <= 80 s' }, { id: 'AC2', text: 'takes 80 s today' }] };
+    const e = checkPlan({ items: [{ id: 'AC1', env: 'cloud', run: 'node a.mjs', expect: 'a done' }, good.items[1]] }, two).errors;
+    assert.equal(e.filter(x => x === refusal).length, 1, e.join('\n'));
+    assert.ok(!e.some(x => x.startsWith('AC2')), e.join('\n'));
+  });
+});
+
+describe('CheckFlag', () => {
+  test('should refuse the time item by default when perfCheck is not given', () => {
+    assert.match(errs(withAC1({ id: 'AC1', env: 'cloud', run: 'node a.mjs', expect: 'a done' }), timeCtx), /AC1 sets a wall-time target/);
+  });
+
+  test('should accept the time item as before when perfCheck is false', () => {
+    const r = checkPlan(withAC1({ id: 'AC1', env: 'cloud', run: 'node a.mjs', expect: 'a done' }), { ...timeCtx, perfCheck: false });
+    assert.equal(r.ok, true, r.errors.join());
+  });
+
+  test('should still check perf entries when perfCheck is false', () => {
+    assert.match(errs(withAC1(perfEntry({})), { ...timeCtx, perfCheck: false }), /AC1: perf needs a target/);
+    assert.equal(checkPlan(withAC1(perfEntry({ target: 80 })), { ...timeCtx, perfCheck: false }).ok, true);
+  });
 });
