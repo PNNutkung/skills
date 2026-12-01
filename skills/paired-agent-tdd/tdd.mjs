@@ -339,9 +339,10 @@ function mutationReasons(mutants, min, where) {
 const mutationFile = (ctx, name) => gatePath(ctx, `${name}.mutation.json`);
 /** the mutation Result a gate keeps for later runs: final reuses its kills on the same bytes, `equivalent --add` checks a mark against its survivors */
 function keepMutation(ctx, name, rev, mutants) {
-  const files = [...new Set(mutants.map(m => m.file))].sort();
-  const blobs = Object.fromEntries(files.map(f => { try { return [f, git(ctx, ctx.plan.repo, ['rev-parse', '--verify', `${rev}:${f}`]).trim()]; } catch { return [f, '']; } }).filter(([, b]) => b));
-  writeSafe(ctx.run, mutationFile(ctx, name), `${JSON.stringify({ kind: name, snapshot: rev, mutants, blobs })}\n`);
+  const blobsOf = files => Object.fromEntries([...new Set(files)].sort().map(f => { try { return [f, git(ctx, ctx.plan.repo, ['rev-parse', '--verify', `${rev}:${f}`]).trim()]; } catch { return [f, '']; } }).filter(([, b]) => b));
+  // testBlobs: the bytes of each killing test, so a later run reuses a kill only while that test is unchanged too
+  const blobs = blobsOf(mutants.map(m => m.file)), testBlobs = blobsOf(mutants.map(m => m.by).filter(b => typeof b === 'string'));
+  writeSafe(ctx.run, mutationFile(ctx, name), `${JSON.stringify({ kind: name, snapshot: rev, mutants, blobs, testBlobs })}\n`);
 }
 
 /** A stored GREEN result on the same tree: only the flake sample is new (mutant sampling is deterministic), so each test file runs FLAKE_RUNS more times against its head exit. */
@@ -565,10 +566,11 @@ async function final(ctx, quiet, again, reuse = false) {
   return { snap, reused: !!hit };
 }
 
-/** every changed line mutated once (A6, A10): PTDD_MUTATION_MAX caps the count, no time budget, the gates' kills reused, the judge's marks applied. null: off by the user's answer */
+/** every changed line mutated once (A6, A10): PTDD_MUTATION_MAX caps the count, no time budget, the gates' kills reused, the judge's marks applied.
+ *  null: off by the user's answer, or PTDD_MUTATION_SCORE_MIN=0 ("All flags off": final runs no mutation step, as on main) */
 async function finalMutation(ctx, snap) {
   const { plan } = ctx;
-  if (plan.mutation?.off) return null;
+  if (plan.mutation?.off || ctx.mut.scoreMin === 0) return null;
   const tests = plan.groups.flatMap(g => g.tests), src = plan.groups.flatMap(g => g.src), scratch = mkdtempSync(join(plan.scratch, 'fm-'));
   const reuse = [...plan.groups.map(g => mutationFile(ctx, `${g.id}.green`)), mutationFile(ctx, 'final')].filter(f => existsSync(f));
   try {
@@ -582,7 +584,7 @@ async function finalMutation(ctx, snap) {
 const EQUIV_FILE = 'mutation-equivalent.json';
 /** the final gate's mutation verdict: { reasons, rows (the report lines), gate (what final.json keeps) } */
 function mutationOf(ctx, r) {
-  if (!r) return { reasons: [], rows: ['  mutation: off (plan.mutation.off, by the user\'s answer)'], gate: null };
+  if (!r) return { reasons: [], rows: [ctx.plan.mutation?.off ? '  mutation: off (plan.mutation.off, by the user\'s answer)' : '  mutation: off at the final gate (PTDD_MUTATION_SCORE_MIN=0)'], gate: null };
   if (r.error) return { reasons: [`mutation run: ${r.error}`], rows: [], gate: { error: r.error } };
   const { survivors, score, reasons } = mutationReasons(r.mutants, ctx.mut.scoreMin, ' at the final gate (every changed line)');
   const count = Object.entries(r.mutants.reduce((m, x) => ({ ...m, [x.result]: (m[x.result] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(', ');

@@ -135,12 +135,31 @@ export function sample(mutants, max) {
   return Array.from({ length: max }, (_, i) => sorted[Math.floor((i * sorted.length) / max)]);
 }
 
+// git C-quotes a name with non-ASCII bytes, `"`, `\\` or control characters (core.quotePath): "b/caf\303\251.mjs". Octal escapes are UTF-8 bytes.
+const ESC = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
+function unquote(q) {
+  const bytes = [];
+  for (let i = 1; i < q.length - 1; i++) {
+    if (q[i] !== '\\') { bytes.push(...Buffer.from(q[i], 'utf8')); continue; }
+    const oct = /^[0-7]{3}/.exec(q.slice(i + 1));
+    if (oct) { bytes.push(parseInt(oct[0], 8)); i += 3; continue; }
+    const c = q[++i];
+    bytes.push(ESC[c] ?? c.charCodeAt(0));
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+// the new-side path of a `+++ ` header (plain b/x or quoted "b/x"); /dev/null and anything else -> null
+function newSide(h) {
+  const name = h.startsWith('"') ? unquote(/^"(?:[^"\\]|\\.)*"/.exec(h)?.[0] ?? '""') : h.split('\t')[0];
+  return name.startsWith('b/') ? name.slice(2) : null;
+}
+
 /** `git diff -U0` text -> Map(path -> new-side line numbers added or changed); deleted files and pure deletions give nothing */
 export function changedLines(patch) {
   const out = new Map();
   let file = null;
   for (const line of patch.split('\n')) {
-    if (line.startsWith('+++ ')) { file = line.startsWith('+++ b/') ? line.slice(6).split('\t')[0] : null; continue; }
+    if (line.startsWith('+++ ')) { file = newSide(line.slice(4)); continue; }
     const h = file && /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (!h) continue;
     const start = Number(h[1]), count = h[2] === undefined ? 1 : Number(h[2]);

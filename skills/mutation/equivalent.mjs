@@ -30,6 +30,7 @@ export function addMarks(path, marks, result) {
     if (!wellFormed(m)) throw new Error(`addMarks: a mark needs id, file, line, reason and judge: ${JSON.stringify(m)?.slice(0, 200)}`);
     if (!survivors.has(m.id)) throw new Error(`addMarks: ${m.id} is not a survivor of the result: only a surviving mutant can be marked equivalent`);
     if (m.reason.trim().length < REASON_MIN) throw new Error(`addMarks: the reason for ${m.id} must be at least ${REASON_MIN} characters`);
+    if (m.judge.trim() === '') throw new Error(`addMarks: the mark for ${m.id} needs a judge`);
   }
   const have = readMarks(path);
   const next = { schema: SCHEMA, marks: [...have, ...marks.filter(m => !have.some(h => h.id === m.id)).map(({ id, file, line, reason, judge }) => ({ id, file, line, reason, judge }))] };
@@ -39,8 +40,11 @@ export function addMarks(path, marks, result) {
   return next.marks;
 }
 
-/** A new mutant list: each survivor whose id has a mark becomes `equivalent`; nothing else changes. */
+/** A mark that may mark a survivor: a reason of REASON_MIN+ characters after trimming and a judge that is not blank (a hand-written file obeys addMarks' rules). */
+const counts = m => typeof m?.reason === 'string' && m.reason.trim().length >= REASON_MIN && typeof m.judge === 'string' && m.judge.trim() !== '';
+
+/** A new mutant list: each survivor whose id has a valid mark (see counts) becomes `equivalent`; nothing else changes. */
 export function applyMarks(mutants, marks) {
-  const ids = new Set(marks.map(m => m.id));
+  const ids = new Set(marks.filter(counts).map(m => m.id));
   return mutants.map(m => (m.result === 'survived' && ids.has(m.id) ? { ...m, result: 'equivalent' } : { ...m }));
 }

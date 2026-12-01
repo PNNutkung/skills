@@ -87,7 +87,8 @@ const discard = tree => { try { rmSync(tree, { recursive: true, force: true }); 
 const stamp = m => `ZT-MUTANT ${m.id} ${m.file}:${m.line} ${m.op} exit=`;
 // patch (keep a copy, rewrite the one line) ; run the tests ; put the copy back ; stamp. All of it inside the runner, in the tree.
 function wrap(command, m) {
-  const f = shq(m.file), orig = shq(`${m.file}.zt-orig`), next = shq(`${m.file}.zt-new`);
+  const at = m.file.startsWith('-') ? `./${m.file}` : m.file; // ./ keeps a name that starts with - from being read as an option by cp, head and tail (other names keep the old bytes)
+  const f = shq(at), orig = shq(`${at}.zt-orig`), next = shq(`${at}.zt-new`);
   const apply = `cp ${f} ${orig} && { head -n ${m.line - 1} ${f}; printf '%s\\n' ${shq(m.newLine)}; tail -n +${m.line + 1} ${f}; } > ${next} && cat ${next} > ${f}`;
   return `${apply} || { rm -f ${orig} ${next}; exit ${PATCH_FAILED}; }; ( ${command} ); zt=$?; cat ${orig} > ${f}; rm -f ${orig} ${next}; printf '%s%s\\n' ${shq(stamp(m))} "$zt"; exit "$zt"`;
 }
@@ -126,17 +127,22 @@ function wholeFiles(o) {
 // The bytes of each mutated file at head, as git blob ids: a reused verdict holds only for the same bytes
 const blobOf = (o, path) => gitOut(o.repo, ['rev-parse', '--verify', `${o.head}:${path}`]).toString().trim();
 
-// Killed verdicts of earlier Results, by mutant id, only where that Result saw the same bytes of the mutated file. A file that cannot be read or is not a Result gives nothing.
-function reusable(paths, blobs) {
+// the blob of a test file at head, or null when head has no such file (the baseline then finds it not usable)
+const testBlobOf = (o, path) => { try { return blobOf(o, path); } catch { return null; } };
+
+// Killed verdicts of earlier Results, by mutant id, only where that Result saw the same bytes of the mutated file AND of the test file that killed it
+// (testBlobs[by]): a test weakened since then must kill again. A Result with no testBlobs, or a file that cannot be read or is not a Result, gives nothing.
+function reusable(paths, blobs, testBlobs) {
   const out = new Map();
   for (const p of paths) {
     let doc;
     try { doc = JSON.parse(readFileSync(p, 'utf8')); } catch { continue; }
-    const seen = doc?.blobs;
-    if (!Array.isArray(doc?.mutants) || typeof seen !== 'object' || seen === null) continue;
+    const seen = doc?.blobs, seenTests = doc?.testBlobs;
+    if (!Array.isArray(doc?.mutants) || typeof seen !== 'object' || seen === null || typeof seenTests !== 'object' || seenTests === null) continue;
     for (const m of doc.mutants) {
       if (m?.result !== 'killed' || typeof m.id !== 'string' || typeof m.file !== 'string') continue;
       if (!blobs[m.file] || seen[m.file] !== blobs[m.file]) continue;
+      if (typeof m.by !== 'string' || !testBlobs[m.by] || seenTests[m.by] !== testBlobs[m.by]) continue;
       out.set(m.id, m);
     }
   }
@@ -153,7 +159,7 @@ function byTime(list, tests, base) {
 }
 const killerFirst = (list, killer) => (killer && list.includes(killer) ? [killer, ...list.filter(t => t !== killer)] : list);
 
-/** -> Promise<Result> {available, mutants[], score, pass, reason?, tests: {run, notUsable}, blobs, baseline?}; a usage error throws UsageError */
+/** -> Promise<Result> {available, mutants[], score, pass, reason?, tests: {run, notUsable}, blobs, testBlobs, baseline?}; a usage error throws UsageError */
 export async function runMutation(opts = {}) {
   const o = options(opts);
   const identity = o.baselineFrom && runIdentity(o); // the caller's environment, as testprobe.mjs saw it
@@ -162,7 +168,7 @@ export async function runMutation(opts = {}) {
   const finish = (extra, mutants = []) => {
     const judged = applyMarks(mutants, marks);
     const score = scoreOf(judged, { min: o.scoreMin });
-    return { available: 0, tests: NO_TESTS, blobs: {}, ...extra, mutants: judged, score, pass: score.pass };
+    return { available: 0, tests: NO_TESTS, blobs: {}, testBlobs: {}, ...extra, mutants: judged, score, pass: score.pass };
   };
 
   let tests = o.tests, touched;
@@ -179,7 +185,8 @@ export async function runMutation(opts = {}) {
   if (!all.length) return finish({ reason: 'no mutable changed lines (only python, javascript/typescript and c-like sources are mutated)' });
   const picked = o.max === 'unlimited' ? sample(all, all.length) : sample(all, o.max);
   const blobs = Object.fromEntries([...new Set(picked.map(m => m.file))].sort().map(f => [f, blobOf(o, f)]));
-  const earlier = reusable(o.reuse, blobs);
+  const testBlobs = Object.fromEntries(tests.map(t => [t, testBlobOf(o, t)]).filter(([, b]) => b));
+  const earlier = reusable(o.reuse, blobs, testBlobs);
 
   const ownScratch = !o.scratch;
   const scratchDir = o.scratch ? resolve(o.scratch) : mkdtempSync(join(tmpdir(), 'mutation-'));
@@ -199,7 +206,7 @@ export async function runMutation(opts = {}) {
     const base = reused?.exits ? reused.exits.map(exit => ({ exit })) : await pool(tests, o.jobs, f => runIn(o, baseTree, o.cmd.replaceAll('{file}', () => shq(f))));
     if (baseTree) discard(baseTree);
     const strip = ({ newLine, ...m }) => m;
-    const extra = { available: all.length, blobs, ...(baseline && { baseline }) };
+    const extra = { available: all.length, blobs, testBlobs, ...(baseline && { baseline }) };
     const unverifiable = reason => finish({ ...extra, reason: `unverifiable: ${reason}` }, picked.map(m => ({ ...strip(m), result: 'unverifiable' })));
     if (base.some(r => r.exit === NO_SANDBOX)) return unverifiable('no sandbox');
     const usable = tests.filter((_, i) => base[i].exit === 0); // only test files that pass on the unmutated head can say anything about a mutant
