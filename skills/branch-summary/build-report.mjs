@@ -10,11 +10,16 @@
 // `## Summary` and `## Test Coverage`, or the small-change fast path (a `#` title, a `**Branch**:` line and no `##` section).
 // A report that fails is not built: exit 1, the missing parts on stderr. BRANCH_SUMMARY_FORMAT_CHECK_ENABLED=false
 // turns the check off; a value other than true or false exits 2.
+// With BRANCH_SUMMARY_WHY_ENABLED true (the default; ADR 0015) the check also needs Why, Expected outcome, If we do nothing and
+// How we know: in a full report as `##` sections in this order before `## Summary`, on the fast path as 4 bold lines; each filled
+// ("unknown: <reason>" and "not measurable: <reason>" count). Without ticket-writer only the headings are checked, with a warning.
 //
 // usage: node build-report.mjs <report.md> <report.html>
+//        node build-report.mjs sources [--pr-body F] [--issue-body F] [--base B]   (see sources.mjs)
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { SECTIONS, headingsOf, keyOf, whyModule } from './why-sources.mjs';
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -47,36 +52,110 @@ const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*$/;
 const BRANCH_LINE = /^\*\*Branch\*\*:/;
 
-/** -> { ok, missing: [label] }. Pure. Lines inside fenced code blocks do not count; an unclosed fence runs to the end. */
-export function checkReport(markdown) {
+/**
+ * -> { ok, missing: [label] }. Pure. Lines inside fenced code blocks do not count; an unclosed fence runs to the end.
+ * opts.why: also check the 4 why sections (ADR 0015) and return { ok, missing, problems }; opts.tw overrides the ticket-writer module
+ * (null: headings only). Without opts.why the result is the same as before ADR 0015.
+ */
+export function checkReport(markdown, { why = false, ...opts } = {}) {
   let fence = null;
   let first = null;
   let branch = false;
   const seen = new Set();
+  const heads = [];
+  const bolds = [];
   // A byte order mark (a file saved on Windows) is not part of the title line.
-  for (const line of String(markdown ?? '').replace(/^﻿/, '').split(/\r?\n/)) {
+  const lines = String(markdown ?? '').replace(/^\uFEFF/, '').split(/\r?\n/);
+  lines.forEach((line, i) => {
     if (fence) {
       if (fence.test(line)) fence = null;
-      continue;
+      return;
     }
     const open = FENCE_OPEN.exec(line);
     // A backtick fence's info string cannot hold a backtick (CommonMark), so ```a``` is inline code, not a fence.
     if (open && !(open[1][0] === '`' && open[2].includes('`'))) {
       fence = new RegExp(`^ {0,3}\\${open[1][0]}{${open[1].length},}[ \\t]*$`);
-      continue;
+      return;
     }
     const h = HEADING.exec(line);
     if (h) {
       if (first === null) first = h[1].length;
-      seen.add(`${h[1].length} ${h[2].replace(/(^|[ \t]+)#+$/, '')}`); // drop a closing sequence: ## Summary ##
+      const text = h[2].replace(/(^|[ \t]+)#+$/, ''); // drop a closing sequence: ## Summary ##
+      seen.add(`${h[1].length} ${text}`);
+      heads.push({ level: h[1].length, text, line: i });
     } else if (BRANCH_LINE.test(line)) branch = true;
-  }
+    else {
+      const b = BOLD_LINE.exec(line);
+      if (b) bolds.push({ label: b[1], value: b[2], line: i });
+    }
+  });
   const title = first === 1;
   // The fast path (SKILL.md Section 1, step 9) is a title, a **Branch**: line and no `##` section. A full report that dropped
   // Summary still has its other `##` sections (and its own **Branch**: line), so it is not mistaken for the fast path.
   const fastPath = title && branch && ![...seen].some((k) => k.startsWith('2 '));
   const missing = REQUIRED_HEADINGS.filter((r) => (r.level === 1 ? !title : !fastPath && !seen.has(`${r.level} ${r.text}`))).map((r) => r.label);
-  return { ok: missing.length === 0, missing };
+  if (!why) return { ok: missing.length === 0, missing };
+  const w = fastPath ? fastPathWhy(bolds, opts) : fullWhy(lines, heads, opts);
+  missing.push(...w.missing);
+  return { ok: missing.length === 0 && w.problems.length === 0, missing, problems: w.problems };
+}
+
+const BOLD_LINE = /^\*\*([^*]+?)\*\*[ \t]*:[ \t]*(.*)$/;
+const NO_VALUE = /^(?:[-*][ \t]*)?(unknown|not measurable|วัดไม่ได้)[ \t]*:[ \t]*(.*)$/i;
+const visible = (text) => String(text).replace(/<!--[\s\S]*?-->/g, '').trim();
+const twOf = (opts) => ('tw' in opts ? opts.tw : whyModule());
+const ORDER = (h) => SECTIONS.map((k) => h[k]).join(', ');
+
+/** Problems with one section's text, or []: empty, or "unknown:" / "not measurable:" with no reason, or (outcome) a bad table. */
+function valueProblems(key, text, h, tw) {
+  const v = visible(text);
+  if (!v) return [`section "${h[key]}" is empty: write it, or "unknown: <how to find it>"`];
+  const firstLine = v.split('\n').find((l) => l.trim()) ?? '';
+  const nv = NO_VALUE.exec(firstLine.trim());
+  if (nv) return nv[2].trim() ? [] : [`section "${h[key]}": "${nv[1]}:" needs a reason after the colon`];
+  if (key !== 'outcome' || !tw?.checkBody) return [];
+  const body = SECTIONS.map((k) => `## ${h[k]}\n\n${k === 'outcome' ? v : 'x'}\n`).join('\n');
+  return tw.checkBody(body).filter((e) => e.startsWith('"Expected outcome"'));
+}
+
+function fullWhy(lines, heads, opts) {
+  const tw = twOf(opts);
+  const h = headingsOf('en', { tw });
+  const l2 = heads.filter((x) => x.level === 2).map((x) => ({ ...x, key: keyOf(x.text, { tw }) }));
+  const missing = SECTIONS.filter((k) => !l2.some((x) => x.key === k)).map((k) => `## ${h[k]}`);
+  const problems = [];
+  if (missing.length) return { missing, problems };
+  const at = l2.findIndex((x) => x.text === 'Summary');
+  const before = at < 0 ? l2 : l2.slice(0, at);
+  const late = SECTIONS.filter((k) => !before.some((x) => x.key === k));
+  if (late.length) problems.push(`${late.map((k) => `"${h[k]}"`).join(', ')} must come before ## Summary`);
+  else if (before.slice(0, SECTIONS.length).map((x) => x.key).join() !== SECTIONS.join()) {
+    problems.push(`the first sections after the title must be, in this order: ${ORDER(h)} (found: ${before.slice(0, SECTIONS.length).map((x) => x.text).join(', ')})`);
+  }
+  if (!tw) return { missing, problems };
+  for (const k of SECTIONS) {
+    const sec = l2.find((x) => x.key === k);
+    const end = heads.find((x) => x.line > sec.line && x.level <= 2)?.line ?? lines.length;
+    problems.push(...valueProblems(k, lines.slice(sec.line + 1, end).join('\n'), h, tw));
+  }
+  return { missing, problems };
+}
+
+function fastPathWhy(bolds, opts) {
+  const tw = twOf(opts);
+  const h = headingsOf('en', { tw });
+  const keyed = bolds.map((b) => ({ ...b, key: keyOf(b.label, { tw }) })).filter((b) => b.key);
+  const missing = SECTIONS.filter((k) => !keyed.some((b) => b.key === k)).map((k) => `**${h[k]}**:`);
+  const problems = [];
+  if (missing.length) return { missing, problems };
+  if (keyed.slice(0, SECTIONS.length).map((b) => b.key).join() !== SECTIONS.join()) problems.push(`the fast-path lines must be, in this order: ${ORDER(h)}`);
+  if (!tw) return { missing, problems };
+  for (const k of SECTIONS) {
+    const v = keyed.find((b) => b.key === k).value;
+    if (k === 'outcome') { const p = valueProblems('why', v, h, null); problems.push(...p.map((x) => x.replace(`"${h.why}"`, `"${h.outcome}"`))); }
+    else problems.push(...valueProblems(k, v, h, null));
+  }
+  return { missing, problems };
 }
 
 class FlagError extends Error {}
@@ -89,6 +168,16 @@ export function formatCheckEnabled(env = process.env) {
   throw new FlagError(`${FORMAT_CHECK_FLAG}=${env[FORMAT_CHECK_FLAG]} is not valid: use true or false`);
 }
 
+export const WHY_FLAG = 'BRANCH_SUMMARY_WHY_ENABLED';
+
+/** BRANCH_SUMMARY_WHY_ENABLED, read like formatCheckEnabled: true or false (any case), true when unset or empty, else a FlagError. */
+export function whyEnabled(env = process.env) {
+  const v = String(env?.[WHY_FLAG] ?? '').trim().toLowerCase();
+  if (!v || v === 'true') return true;
+  if (v === 'false') return false;
+  throw new FlagError(`${WHY_FLAG}=${env[WHY_FLAG]} is not valid: use true or false`);
+}
+
 // argv[1] is the link when the skill is installed as a symlink; import.meta.url is the real path.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [mdPath, htmlPath] = process.argv.slice(2);
@@ -96,19 +185,24 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.error('usage: node build-report.mjs <report.md> <report.html>');
     process.exit(64);
   }
-  let check;
+  let check, why;
   try {
     check = formatCheckEnabled();
+    why = whyEnabled();
   } catch (e) {
     console.error(`build-report: ${e.message}`);
     process.exit(2);
   }
   const markdown = readFileSync(mdPath, 'utf8');
   if (check) {
-    const { ok, missing } = checkReport(markdown);
+    if (why && !whyModule()) console.error('build-report: warning: ticket-writer (../ticket-writer/why.mjs) is not installed next to this skill; only the 4 why headings are checked.');
+    const { ok, missing, problems = [] } = checkReport(markdown, { why });
     if (!ok) {
-      console.error(`build-report: ${mdPath} is missing ${missing.join(', ')}; no HTML was written.`);
+      if (missing.length) console.error(`build-report: ${mdPath} is missing ${missing.join(', ')}; no HTML was written.`);
+      for (const p of problems) console.error(`build-report: ${mdPath}: ${p}`);
+      if (!missing.length) console.error('build-report: no HTML was written.');
       console.error('Read report-format.md (Section 5, Template) and rewrite the report, then run build-report.mjs again.');
+      if (why) console.error('The 4 sections (Why, Expected outcome, If we do nothing, How we know) and the fast-path lines are in report-format.md, Section 5, "Why sections".');
       console.error(`report-format.md: ${fileURLToPath(new URL('./report-format.md', import.meta.url))}`);
       process.exit(1);
     }
