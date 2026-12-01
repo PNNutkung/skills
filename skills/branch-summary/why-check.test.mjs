@@ -124,7 +124,7 @@ describe('Reuse', () => {
     const dir = mkdtempSync(join(tmpdir(), 'branch-summary-alone-'));
     const skill = join(dir, 'skills', 'branch-summary');
     mkdirSync(skill, { recursive: true });
-    for (const f of ['build-report.mjs', 'why-sources.mjs', 'report-template.html']) copyFileSync(fileURLToPath(here(`./${f}`)), join(skill, f));
+    for (const f of ['build-report.mjs', 'why-sources.mjs', 'sources.mjs', 'report-template.html']) copyFileSync(fileURLToPath(here(`./${f}`)), join(skill, f));
     const md = join(dir, 'r.md'), html = join(dir, 'r.html');
     writeFileSync(md, FULL.replace('Reviewers guess. _(source: PR #5 body)_', ''));
     const env = { ...process.env };
