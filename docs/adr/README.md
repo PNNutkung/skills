@@ -15,4 +15,5 @@
 | [10](0010-reply-style.md) | Reply style | Accepted | `rules/reply-style.md`, `rules/README.md`, `hooks/reply-style.mjs`, `hooks/reply-style.test.mjs`, `hooks/hooks.json`, `skills/*/SKILL.md`, `rules/checks/flag-defaults-e2e.mjs`, `README.md`, `.claude-plugin/*.json`, `docs/**` |
 | [12](0012-ticket-why.md) | Ticket why | Accepted | `skills/ticket-writer/**`, `skills/definition-of-done/**`, `skills/dev-workflow/**`, `skills/verify/**`, `skills/retro/SKILL.md`, `hooks/ticket-why-guard.mjs`, `hooks/ticket-why-guard.test.mjs`, `hooks/hooks.json`, `README.md`, `rules/README.md`, `rules/checks/flag-defaults-e2e.mjs`, `.claude-plugin/**`, `docs/adr/**`, `docs/verify/**` |
 | [13](0013-rule-enforcers.md) | Rule enforcers | Accepted | `rules/**`, `skills/retro/**`, `docs/retro/rule-hits.json`, `README.md`, `.claude-plugin/*.json`, `docs/adr/**`, `docs/verify/rule-enforcers.md` |
+| [14](0014-verify-perf.md) | Verify perf | Accepted | `skills/verify/**`, `README.md`, `docs/adr/**`, `.claude-plugin/plugin.json`, `rules/checks/flag-defaults-e2e.mjs` |
 <!-- /adr-index -->
