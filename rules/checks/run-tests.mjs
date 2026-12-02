@@ -51,13 +51,13 @@ export function parseShard(v) {
  *  a file with no time counts 0, so unknown files spread one per shard. null: every file. key maps a file to its times key. */
 export function shardFiles(files, times, shard, key = f => f) {
   if (!shard) return files;
-  const load = new Array(shard.total).fill(0), count = new Array(shard.total).fill(0);
+  const load = [], count = [], at = (a, i) => a[i] ?? 0; // a shard with no file yet: load 0, count 0
   return files.filter(f => {
     let best = 0;
-    for (let i = 1; i < shard.total; i++) if (load[i] < load[best] || (load[i] === load[best] && count[i] < count[best])) best = i;
+    for (let i = 1; i < shard.total; i++) if (at(load, i) < at(load, best) || (at(load, i) === at(load, best) && at(count, i) < at(count, best))) best = i;
     const ms = times[key(f)];
-    load[best] += Number.isFinite(ms) ? ms : 0;
-    count[best]++;
+    load[best] = at(load, best) + (Number.isFinite(ms) ? ms : 0);
+    count[best] = at(count, best) + 1;
     return best === shard.index - 1;
   });
 }
