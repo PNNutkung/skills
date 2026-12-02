@@ -45,10 +45,10 @@ test('should throw a FlagError naming the fix when the concurrency override is n
 
 test('should split test files from node options and keep option values given after a space when it reads its arguments (Concurrency)', () => {
   assert.deepEqual(parseArgs(['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', 'a.test.mjs', '--test-name-pattern=x', 'b.test.mjs']),
-    { files: ['a.test.mjs', 'b.test.mjs'], pass: ['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', '--test-name-pattern=x'], writeTimes: null, times: null, dryRun: false });
-  assert.deepEqual(parseArgs([]), { files: [], pass: [], writeTimes: null, times: null, dryRun: false });
-  assert.deepEqual(parseArgs(['--write-times', 't.jsonl', '--times=x.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'x.json', dryRun: false });
-  assert.deepEqual(parseArgs(['--write-times=t.jsonl', '--dry-run', '--times', 'y.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'y.json', dryRun: true });
+    { files: ['a.test.mjs', 'b.test.mjs'], pass: ['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', '--test-name-pattern=x'], writeTimes: null, times: null, dryRun: false, shard: null });
+  assert.deepEqual(parseArgs([]), { files: [], pass: [], writeTimes: null, times: null, dryRun: false, shard: null });
+  assert.deepEqual(parseArgs(['--write-times', 't.jsonl', '--times=x.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'x.json', dryRun: false, shard: null });
+  assert.deepEqual(parseArgs(['--write-times=t.jsonl', '--dry-run', '--times', 'y.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'y.json', dryRun: true, shard: null });
   assert.throws(() => parseArgs(['--write-times']), /--write-times needs a file/);
   assert.throws(() => parseArgs(['--times']), /--times needs a file/);
 });
@@ -131,6 +131,10 @@ test('should run every CI test step through run-tests.mjs with no filter and kee
     assert.match(s, /node rules\/checks\/run-tests\.mjs/);
     assert.doesNotMatch(s, /xargs -0 node --test|--test-name-pattern|--test-skip-pattern|--test-only|--test-shard|--test-concurrency/);
   }
+  assert.doesNotMatch(steps[1] + steps[2], /--shard/, 'asdf and wsl run the whole suite');
+  assert.match(steps[0], /SHARD: \$\{\{ matrix\.shard && format\('--shard \{0\}\/\{1\}', matrix\.shard, matrix\.shards\) \|\| '' \}\}/);
+  assert.match(steps[0], /--test-reporter-destination=test-time\.jsonl \$SHARD 2>&3/);
+  assert.match(yml, /exclude:\n\s+- os: ubuntu-latest\n\s+node: 24\n\s+include:\n\s+- \{ os: ubuntu-latest, node: 24, shard: 1, shards: 2 \}\n\s+- \{ os: ubuntu-latest, node: 24, shard: 2, shards: 2 \}/, 'the capped job runs as 2 shards');
   assert.match(steps[0], /--test-reporter=spec --test-reporter-destination=stdout/);
   assert.match(steps[0], /--test-reporter=\.\/rules\/checks\/test-time\.mjs --test-reporter-destination=test-time\.jsonl/);
   assert.match(steps[1], /command -v node \| grep -q '\/\.asdf\/shims\/node'/);

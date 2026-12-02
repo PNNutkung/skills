@@ -1,1 +1,5 @@
-{}
+{
+  "skills/zero-trust-review/mutate.test.mjs::should trust a matching head run that says the test fails on HEAD, and run nothing": "skills/zero-trust-review/mutate.flags.test.mjs::should trust the head run and run nothing when a matching head run says the test fails on HEAD",
+  "skills/zero-trust-review/mutate.test.mjs::should never run more test processes at once than ZT_TEST_PROCESS_MAX, with the same verdicts": "skills/zero-trust-review/mutate.flags.test.mjs::should never run more test processes at once than ZT_TEST_PROCESS_MAX and keep the same verdicts when the cap is set",
+  "skills/zero-trust-review/mutate.test.mjs::should combine baseline reuse with the process cap without losing a verdict": "skills/zero-trust-review/mutate.flags.test.mjs::should lose no verdict when baseline reuse and the process cap are both on"
+}

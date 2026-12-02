@@ -1,5 +1,5 @@
 // Review fix (ADR 0011): a reused kill holds only while the mutated file AND the test that killed it have the same bytes (Result.testBlobs).
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,10 +9,13 @@ import { runMutation } from './engine.mjs';
 const T = 'test/calc.test.mjs';
 const WEAK = TEST => TEST.replace('isBig(10), true', 'isBig(50), true').replace('isBig(9), false', 'isBig(1), false');
 const saved = (fx, name, r) => { const f = join(fx.dir, name); writeFileSync(f, JSON.stringify(r)); return f; };
-const strongRepo = async t => {
-  const fx = calcRepo(t);
-  return { fx, first: await runMutation(calcOpts(fx)) };
-};
+// The earlier run on the strong test, made once for the file (each test made the same run on its own): a Result holds blobs and mutant ids, no paths,
+// so it reads the same against each test's own copy of the repo.
+let first;
+const cleanups = [];
+before(async () => { first = await runMutation(calcOpts(calcRepo({ after: f => cleanups.push(f) }))); });
+after(() => { for (const f of cleanups) f(); });
+const strongRepo = async t => ({ fx: calcRepo(t), first });
 
 test('should record the blob of every test file the run used when a Result is made', async t => {
   const { fx, first } = await strongRepo(t);

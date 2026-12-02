@@ -8,6 +8,8 @@
 //   node rules/checks/run-tests.mjs --write-times test-time.jsonl
 //     rewrites test-times.json from what the test-time.mjs reporter wrote: new times win, files no longer tracked drop out.
 //   --times <file> reads (or writes) another timings file; --dry-run prints the node command as JSON instead of running it.
+//   --shard i/n runs only shard i of n (1 <= i <= n): the files are dealt slowest first to the shard with the least known time so far, so the n shards
+//     take about the same time and every file is in exactly one of them (CI runs the capped node 24 Ubuntu job as 2 shards side by side, ADR 0017).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -38,6 +40,28 @@ export function orderFiles(files, times, key = f => f) {
   return [...unknown, ...known];
 }
 
+/** "i/n" -> {index, total}; throws naming the fix unless i and n are whole numbers with 1 <= i <= n. */
+export function parseShard(v) {
+  const m = /^(\d+)\/(\d+)$/.exec(String(v ?? '').trim());
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) throw new Error(`--shard ${v} is not valid: use i/n with 1 <= i <= n`);
+  return { index: Number(m[1]), total: Number(m[2]) };
+}
+
+/** The files of one shard, in the given (slowest-first) order. Each file goes to the shard with the least known time so far (ties: the lower index);
+ *  a file with no time counts 0, so unknown files spread one per shard. null: every file. key maps a file to its times key. */
+export function shardFiles(files, times, shard, key = f => f) {
+  if (!shard) return files;
+  const load = [], count = [], at = (a, i) => a[i] ?? 0; // a shard with no file yet: load 0, count 0
+  return files.filter(f => {
+    let best = 0;
+    for (let i = 1; i < shard.total; i++) if (at(load, i) < at(load, best) || (at(load, i) === at(load, best) && at(count, i) < at(count, best))) best = i;
+    const ms = times[key(f)];
+    load[best] = at(load, best) + (Number.isFinite(ms) ? ms : 0);
+    count[best] = at(count, best) + 1;
+    return best === shard.index - 1;
+  });
+}
+
 // node options that take their value as the next argument when it is not given after `=`
 const VALUE_OPTS = new Set(['--test-reporter', '--test-reporter-destination', '--test-name-pattern', '--test-skip-pattern', '--test-concurrency', '--test-timeout',
   '--test-shard', '--test-coverage-include', '--test-coverage-exclude', '--test-coverage-branches', '--test-coverage-functions', '--test-coverage-lines',
@@ -45,11 +69,15 @@ const VALUE_OPTS = new Set(['--test-reporter', '--test-reporter-destination', '-
 
 /** argv -> { files, pass (node options, in order), writeTimes, times, dryRun }. Throws when an option of its own has no value. */
 export function parseArgs(argv) {
-  const out = { files: [], pass: [], writeTimes: null, times: null, dryRun: false };
+  const out = { files: [], pass: [], writeTimes: null, times: null, dryRun: false, shard: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const own = a.match(/^--(write-times|times)(?:=(.*))?$/);
-    if (own) {
+    const sh = a.match(/^--shard(?:=(.*))?$/);
+    if (sh) {
+      out.shard = sh[1] ?? argv[++i];
+      if (!out.shard) throw new Error('--shard needs i/n');
+    } else if (own) {
       const v = own[2] ?? argv[++i];
       if (!v) throw new Error(`--${own[1]} needs a file`);
       out[own[1] === 'times' ? 'times' : 'writeTimes'] = v;
@@ -90,8 +118,8 @@ const gitFiles = cwd => {
 const readTimes = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
 
 function run(argv, env = process.env, cwd = process.cwd()) {
-  let o, concurrency;
-  try { o = parseArgs(argv); concurrency = chooseConcurrency(env); } catch (e) { return { code: 2, error: e.message }; }
+  let o, concurrency, shard;
+  try { o = parseArgs(argv); concurrency = chooseConcurrency(env); shard = o.shard === null ? null : parseShard(o.shard); } catch (e) { return { code: 2, error: e.message }; }
   const timesFile = o.times ? resolve(cwd, o.times) : TIMES_FILE;
   const root = gitLines(cwd, 'rev-parse', '--show-toplevel')?.[0] ?? cwd;
   // times keys are repo-root paths with / so CI and every OS share one file; the test-time reporter writes paths from the cwd
@@ -108,7 +136,11 @@ function run(argv, env = process.env, cwd = process.cwd()) {
   // the default list: tracked and new untracked (not ignored) test files, as the TDD flow adds them before a commit; a tracked file deleted in the tree is gone
   const listed = o.files.length ? o.files : gitFiles(cwd);
   if (!listed) return { code: 2, error: 'git ls-files failed: run inside the repo, or name the test files' };
-  const args = nodeArgs({ files: orderFiles(listed, readTimes(timesFile), key), pass: o.pass, concurrency });
+  const times = readTimes(timesFile);
+  const files = shardFiles(orderFiles(listed, times, key), times, shard, key);
+  // a shard with no file runs nothing: node --test with no file would find every test file by itself
+  if (shard && !files.length) return { code: 0, print: JSON.stringify({ ok: true, shard: o.shard, files: 0 }) };
+  const args = nodeArgs({ files, pass: o.pass, concurrency });
   if (o.dryRun) return { code: 0, print: JSON.stringify({ cores: availableParallelism(), concurrency, args }) };
   return { args };
 }

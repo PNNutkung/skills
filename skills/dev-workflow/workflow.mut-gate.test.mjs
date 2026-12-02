@@ -3,8 +3,9 @@
 // Run: node --test skills/dev-workflow/workflow.mut-gate.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { main } from './workflow.mjs';
 import { BROKEN, CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, calcTest, mrepo, mutationJson, survivorsOf, toTdd } from './fixtures/mutation.mjs';
 
@@ -165,5 +166,39 @@ test('should exit 2 with the mutation error first and the step errors after when
     assert.equal(r.out.step, 'tdd');
     assert.match(r.out.errors[0], /^mutation check: cmd must be a command that contains \{file\}/);
     assert.match(r.out.errors.slice(1).join('\n'), /pull request/);
+  } finally { fx.done(); }
+});
+
+// ---------------------------------------------------------------- ADR 0017 row 4: the built-in runner in this process, any other runner spawned
+const BUILT_IN_RUNNER = join(dirname(fileURLToPath(import.meta.url)), '..', 'paired-agent-tdd', 'direct-run.mjs');
+// every node process the gate starts appends its script to LAUNCHES (NODE_OPTIONS reaches the runner and the test commands alike)
+const COUNT = `--import=data:text/javascript,${encodeURIComponent("import{appendFileSync}from'node:fs';if(process.env.LAUNCHES)appendFileSync(process.env.LAUNCHES,(process.argv[1]??'-')+'\\n')")}`;
+const launches = f => { try { return readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+// the run-dependent fields: the run time of each command and the runner's ledger id
+const stable = m => JSON.parse(JSON.stringify(m, (k, v) => (k === 'sec' || k === 'run' ? undefined : v)));
+
+test('should write the same RUN/mutation.json and start no runner process when the gate runs the built-in direct runner in process', async () => {
+  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
+  try {
+    const copy = join(fx.dir, 'direct-run.mjs'); // the same bytes at another real path: not the built-in runner, so the spawn path of today
+    copyFileSync(BUILT_IN_RUNNER, copy);
+    const gate = async (runner, log) => {
+      const deps = { env: { ...fx.env, NODE_OPTIONS: COUNT, LAUNCHES: log }, cwd: fx.repo, gh: noGh, dodMjs: '/none', ...runner ? { mutationRunner: runner } : {} };
+      const r = await main(['next', '--pr', PR, '--pr-body', fx.body, '--test-cmd', TEST_CMD], deps);
+      return { code: r.code, errors: r.out.errors, json: readFileSync(join(fx.run, 'mutation.json'), 'utf8') };
+    };
+    const spawnedLog = join(fx.dir, 'spawned.log'), inprocLog = join(fx.dir, 'inproc.log');
+    const spawned = await gate(copy, spawnedLog);
+    const inproc = await gate(undefined, inprocLog);
+    const runners = log => launches(log).filter(a => a.endsWith('direct-run.mjs'));
+    assert.ok(runners(spawnedLog).length >= 2, `the copied runner is started per command: ${launches(spawnedLog)}`);
+    assert.deepEqual(runners(inprocLog), [], 'the built-in runner runs in this process');
+    assert.ok(launches(inprocLog).length >= 2, 'the test commands still run as their own processes');
+    assert.equal(inproc.code, 1, JSON.stringify(inproc.errors));
+    assert.equal(inproc.code, spawned.code);
+    assert.deepEqual(inproc.errors, spawned.errors);
+    assert.ok(survivorsOf(JSON.parse(inproc.json)).length >= 1, inproc.json);
+    const a = JSON.parse(inproc.json), b = JSON.parse(spawned.json);
+    assert.equal(JSON.stringify(stable(a), null, 2), JSON.stringify(stable(b), null, 2), 'same values, same keys in the same order');
   } finally { fx.done(); }
 });

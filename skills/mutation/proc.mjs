@@ -2,7 +2,7 @@
 // access to a change, a symlink-safe scratch copy of a tree, and THE way a command runs: through a runner given by path (exit 86 = no sandbox, 124 = timeout).
 // This file may read process.env (git's environment, the runner's default environment); the engine files never do.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -57,7 +57,30 @@ export function changes(repo, base, head) {
 }
 
 const exited = p => new Promise(r => { p.on('error', e => r(e.message)); p.on('close', r); });
-export async function extract(repo, rev, dir) {
+// The tree of `rev` into the (empty) dir `dir`. cache (a Map one run owns, never module-wide, so two runs share nothing; ADR 0017 row 7): the first tree of a
+// repo+rev is extracted by git once, into a source dir next to `dir` that nothing runs in, and every tree of that rev in the run is a copy of it (modes and
+// symlinks verbatim, nothing dereferenced): one git archive|tar per run instead of one per tree. The cache owner removes the source dirs (cache values: their
+// paths, as promises). A failed extract is not cached and fails every waiting tree with the same message as an uncached one.
+export async function extract(repo, rev, dir, cache) {
+  if (!cache) return archive(repo, rev, dir);
+  const key = JSON.stringify([repo, rev]);
+  if (!cache.has(key)) {
+    const src = mkdtempSync(join(dirname(dir), 'src-'));
+    cache.set(key, archive(repo, rev, src).then(() => src, e => { cache.delete(key); rmSync(src, { recursive: true, force: true }); throw e; }));
+  }
+  const src = await cache.get(key);
+  cpSync(src, dir, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+  dirModes(src, dir); // cpSync makes dirs under the umask; tar gave them the archive's mode
+}
+function dirModes(src, dest) {
+  for (const e of readdirSync(src, { withFileTypes: true })) {
+    if (!e.isDirectory()) continue;
+    const from = join(src, e.name), to = join(dest, e.name);
+    chmodSync(to, statSync(from).mode & 0o7777);
+    dirModes(from, to);
+  }
+}
+async function archive(repo, rev, dir) {
   const g = spawn('git', ['-C', repo, 'archive', rev], { stdio: ['ignore', 'pipe', 'pipe'] });
   const x = spawn('tar', ['-x', '-C', dir], { stdio: ['pipe', 'ignore', 'pipe'] });
   let err = '';

@@ -2,11 +2,12 @@
 // (ensureDir, clear, restore), runIn's result fields (tail, sec), its backstop timers (checked with mocked timers, so no test waits for them), and the head run file.
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { git, put, tempDir } from './fixtures/repo.mjs';
+import { git, pick, put, rng, tempDir } from './fixtures/repo.mjs';
 import * as P from './proc.mjs';
 import { HEAD_RUN_REFUSED, TEST, baselineFrom, changes, clear, editableRoots, ensureDir, extract, gitOut, headRunDoc, isSource, rel, restore, runIn } from './proc.mjs';
 
@@ -111,6 +112,94 @@ test('should put back the base content and file modes and delete added files whe
   assert.deepEqual([readFileSync(join(fx.scratch, 'a.txt'), 'utf8'), mode('a.txt')], ['base a\n', 0o644]);
   assert.deepEqual([readFileSync(join(fx.scratch, 'run.sh'), 'utf8'), mode('run.sh')], ['echo base\n', 0o755]);
   assert.equal(existsSync(join(fx.scratch, 'new.txt')), false);
+});
+
+// ---------------------------------------------------------------- extract with a per-run tree cache (ADR 0017 Interface row 7)
+
+// Every entry under root: [path, kind, mode, symlink target or sha256 of the content]. Two trees with equal listings are byte-identical for the engine.
+function listing(root) {
+  const out = [];
+  const walk = d => {
+    for (const n of readdirSync(join(root, d)).sort()) {
+      const r = d ? `${d}/${n}` : n, st = lstatSync(join(root, r));
+      if (st.isSymbolicLink()) out.push([r, 'link', st.mode & 0o7777, readlinkSync(join(root, r))]);
+      else if (st.isDirectory()) { out.push([r, 'dir', st.mode & 0o7777]); walk(r); }
+      else out.push([r, 'file', st.mode & 0o7777, createHash('sha256').update(readFileSync(join(root, r))).digest('hex')]);
+    }
+  };
+  walk('');
+  return out;
+}
+
+// a repo whose head has an executable, symlinks (relative, to a dir, dangling, absolute), names with spaces and unicode, a few random names and an empty dir
+// (git keeps no empty dir, so neither tree may have one)
+function oddRepo(t, seed) {
+  const fx = tempDir(t, 'mutation-proc-');
+  mkdirSync(fx.repo); mkdirSync(fx.scratch);
+  git(fx.repo, 'init', '-q');
+  const rand = rng(seed), chars = [...'abcXYZ019 _-.=+,@~()[]{}éüñßøΩж中文😀'];
+  const names = new Set();
+  while (names.size < 6) {
+    const n = Array.from({ length: 1 + Math.floor(rand() * 12) }, () => pick(rand, chars)).join('').trim();
+    if (n && !/^\.+$/.test(n) && !n.startsWith('-')) names.add(n.normalize('NFC'));
+  }
+  const files = { 'run.sh': '#!/bin/sh\necho hi\n', 'dir with space/ünïcødé 文件.txt': 'u\n', 'src/a.mjs': 'export const a = 1;\n' };
+  [...names].forEach((n, i) => { files[`fuzz/${n}`] = `fuzz ${i} ${n}\n`; });
+  put(fx.repo, files);
+  chmodSync(join(fx.repo, 'run.sh'), 0o755);
+  symlinkSync('src/a.mjs', join(fx.repo, 'link.mjs'));
+  symlinkSync('src', join(fx.repo, 'srclink'));
+  symlinkSync('../nowhere', join(fx.repo, 'src/dangling'));
+  symlinkSync('/etc/hostname', join(fx.repo, 'abs link'));
+  mkdirSync(join(fx.repo, 'empty'));
+  git(fx.repo, 'add', '-A');
+  git(fx.repo, 'commit', '-qm', 'odd');
+  return { ...fx, head: git(fx.repo, 'rev-parse', 'HEAD') };
+}
+
+test('should give a copied tree the same paths, modes, symlink targets and contents as a fresh extract when a run asks for several trees of one rev', async t => {
+  for (const seed of [1, 7, 42]) {
+    const fx = oddRepo(t, seed);
+    const fresh = mkdtempSync(join(fx.scratch, 'mut-'));
+    await extract(fx.repo, fx.head, fresh);
+    const cache = new Map();
+    const trees = [mkdtempSync(join(fx.scratch, 'mut-')), mkdtempSync(join(fx.scratch, 'mut-'))];
+    await Promise.all(trees.map(d => extract(fx.repo, fx.head, d, cache)));
+    const late = mkdtempSync(join(fx.scratch, 'mut-'));
+    await extract(fx.repo, fx.head, late, cache);
+    const want = listing(fresh);
+    assert.ok(want.some(([p, k, m]) => p === 'run.sh' && k === 'file' && (m & 0o111) !== 0), 'the executable keeps its mode');
+    const link = want.find(([p]) => p === 'srclink');
+    assert.deepEqual([link[1], link[3]], ['link', 'src'], 'a symlink to a dir stays a symlink with its target');
+    assert.ok(!want.some(([p]) => p === 'empty'), 'git archive keeps no empty dir');
+    for (const d of [...trees, late]) assert.deepEqual(listing(d), want, `seed ${seed}`);
+    assert.deepEqual([statSync(trees[0]).mode & 0o777, statSync(late).mode & 0o777], [statSync(fresh).mode & 0o777, statSync(fresh).mode & 0o777]);
+  }
+});
+
+test('should copy later trees without running git again when the cache of the run already holds the rev', async t => {
+  const fx = oddRepo(t, 3);
+  const cache = new Map();
+  await extract(fx.repo, fx.head, mkdtempSync(join(fx.scratch, 'mut-')), cache);
+  const want = listing(readdirSync(fx.scratch).map(n => join(fx.scratch, n)).find(p => existsSync(join(p, 'run.sh'))));
+  renameSync(fx.repo, `${fx.repo}-gone`); // git archive can no longer find the repo: only a copy can make the next tree
+  const next = mkdtempSync(join(fx.scratch, 'mut-'));
+  await extract(fx.repo, fx.head, next, cache);
+  assert.deepEqual(listing(next), want);
+  // a new cache (another run) shares nothing: it has to ask git, which fails
+  await assert.rejects(extract(fx.repo, fx.head, mkdtempSync(join(fx.scratch, 'mut-')), new Map()), new RegExp(`^Error: archive ${fx.head}: `));
+});
+
+test('should fail with the same message as an uncached extract and keep no tree source when git archive fails', async t => {
+  const fx = oddRepo(t, 5);
+  const bad = 'f'.repeat(40);
+  const plain = await extract(fx.repo, bad, mkdtempSync(join(fx.scratch, 'mut-'))).catch(e => e.message);
+  const cache = new Map();
+  const cached = await Promise.all([1, 2].map(() => extract(fx.repo, bad, mkdtempSync(join(fx.scratch, 'mut-')), cache).catch(e => e.message)));
+  assert.match(plain, new RegExp(`^archive ${bad}: `));
+  assert.deepEqual(cached, [plain, plain]);
+  assert.equal(cache.size, 0, 'a failed extract is not cached: the next tree asks git again');
+  assert.deepEqual(readdirSync(fx.scratch).filter(n => !n.startsWith('mut-')), [], 'the failed source dir is removed');
 });
 
 // ---------------------------------------------------------------- ensureDir, clear
