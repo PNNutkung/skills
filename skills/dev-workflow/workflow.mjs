@@ -84,14 +84,24 @@ const writeJson = (run, name, obj) => {
   renameSync(tmp, f);
 };
 
+// the runner of the mutation check: paired-agent-tdd's direct-run.mjs. ADR 0017 row 4: the built-in one runs in this process (its runDirect() as the engine's
+// o.inproc, ADR 0008 A18), no node process per test command; trust is probelib's rule: the same real path as the direct-run.mjs beside this skill, nothing else
+const BUILT_IN_RUNNER = join(HERE, '..', 'paired-agent-tdd', 'direct-run.mjs');
+async function inprocOf(runner) {
+  let trusted = false;
+  try { trusted = realpathSync(runner) === realpathSync(BUILT_IN_RUNNER); } catch { /* missing: the spawn path says so */ }
+  if (!trusted) return {};
+  const { runDirect } = await import(pathToFileURL(BUILT_IN_RUNNER).href);
+  return typeof runDirect === 'function' ? { inproc: runDirect } : {};
+}
+
 /**
  * Runs the mutation engine on the branch's committed changes (base...HEAD) and writes RUN/mutation.json. -> { errors, usage? }: errors [] when the gate is open.
  * Survivors always close it; WORKFLOW_MUTATION_SCORE_MIN only limits the skipped, inconclusive and unverifiable mutants. A changed file with 0 mutants is ignored.
  */
-async function mutationGate({ env, root, run, state, scoreMin }) {
+async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN_RUNNER }) {
   if (!state.testCmd) return { errors: ['the mutation check needs the test command once: next --test-cmd \'<command with {file}>\' (one test file per run; kept in the run)'] };
   const mutDir = resolve(env.MUTATION_DIR || join(HERE, '..', 'mutation'));
-  const runner = join(HERE, '..', 'paired-agent-tdd', 'direct-run.mjs');
   if (!existsSync(join(mutDir, 'engine.mjs'))) return { errors: [`the mutation skill is not at ${mutDir} (set MUTATION_DIR)`] };
   if (!existsSync(runner)) return { errors: [`the paired-agent-tdd runner is not at ${runner}`] };
   const mimp = f => import(pathToFileURL(join(mutDir, f)).href);
@@ -128,7 +138,7 @@ async function mutationGate({ env, root, run, state, scoreMin }) {
     return { errors: count ? [`mutation check: ${count} mutant(s) on ${sources.join(', ')} and no test file reaches them: add tests`] : [] };
   }
   try {
-    r = await runMutation({ repo: root, base, head: 'HEAD', tests, cmd: state.testCmd, runner, max: 'unlimited', budget: 'none', scoreMin, equivalent, procEnv: env, procCwd: root });
+    r = await runMutation({ repo: root, base, head: 'HEAD', tests, cmd: state.testCmd, runner, ...await inprocOf(runner), max: 'unlimited', budget: 'none', scoreMin, equivalent, procEnv: env, procCwd: root });
   } catch (e) {
     if (e instanceof UsageError) return { errors: [`mutation check: ${e.message}`], usage: true };
     throw e;
@@ -147,8 +157,8 @@ async function mutationGate({ env, root, run, state, scoreMin }) {
   return { errors };
 }
 
-/** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, dodMjs }. */
-export async function main(argv, { env = process.env, cwd = process.cwd(), gh, dodMjs } = {}) {
+/** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, dodMjs, mutationRunner } (mutationRunner: tests only, another runner file). */
+export async function main(argv, { env = process.env, cwd = process.cwd(), gh, dodMjs, mutationRunner } = {}) {
   try {
     cwd = realCwd(cwd);
     const flags = readFlags(env);
@@ -204,7 +214,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     const r = cmd === 'skip' ? (v.answer ? skip(state, ev.answers, v.answer) : (() => { throw new Usage('skip needs --answer A<n>'); })()) : advance(state, ev);
     // out of tdd the mutation gate runs too (ADR 0011): its errors join the step's own, so the agent sees both at once
     if (cmd === 'next' && state.step === 'tdd' && flags.mutationCheck) {
-      const m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin });
+      const m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, ...mutationRunner ? { runner: mutationRunner } : {} });
       if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...m.errors, ...r.errors] } };
       if (m.errors.length) return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...m.errors] } };
     }
