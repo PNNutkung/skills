@@ -14,6 +14,9 @@ import { PARALLEL, inPool, normalize, pick, processState, recordExits, rng, spaw
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MUTATE = join(HERE, 'mutate.mjs');
 const hasPython = spawnSync('python3', ['--version']).status === 0;
+// the test command: -S skips site.py (no site-packages import: the fixture imports only src/ and the stdlib), about 4 ms CPU less per python start.
+// The golden checks below keep the command they were captured with (GOLDEN_CMD).
+const PY = 'python3 -S {file}', GOLDEN_CMD = 'python3 {file}';
 
 // Honors the runner flags, logs its argv, runs the command after `--` in --cwd, then prints the ledger line a real runner prints (ZT-RUN <id> exit=<n>).
 // config.sh FAKE_EXIT fakes 86/124 for every call, FAKE_MUTANT_EXIT for every mutant run. A sh script, run directly (probelib RunnerExec): no node start per call.
@@ -115,7 +118,7 @@ function stubDir(fx, fake) {
 const mutateArgs = (fx, sd, cmd, runner, args) => ['--repo', fx.repo, '--base', fx.base, '--head', fx.head, '--scratch', fx.scratch, '--cmd', cmd,
   '--runner', runner ?? join(sd, 'stub-runner'), '--jobs', '2', ...args];
 
-async function mutate(fx, args = [], fake = {}, { cmd = 'python3 {file}', runner } = {}) {
+async function mutate(fx, args = [], fake = {}, { cmd = PY, runner } = {}) {
   const sd = stubDir(fx, fake);
   const r = await inProc(mutateArgs(fx, sd, cmd, runner, args));
   return { ...r, out: parsed(r.stdout), calls: readCalls(join(sd, 'calls.log')) };
@@ -310,7 +313,7 @@ function filesFixture(t) {
   writeFileSync(join(sd, 'config.sh'), stubConfig());
   return { repo, scratch: join(dir, 'scratch'), runner: join(sd, 'stub-runner') };
 }
-const filesArgs = (fx, args) => ['--repo', fx.repo, '--scratch', fx.scratch, '--cmd', 'python3 {file}', '--runner', fx.runner, '--jobs', '2', ...args];
+const filesArgs = (fx, args) => ['--repo', fx.repo, '--scratch', fx.scratch, '--cmd', PY, '--runner', fx.runner, '--jobs', '2', ...args];
 const runMutateRaw = (fx, args) => inProc(filesArgs(fx, args));
 const runMutate = async (fx, args) => JSON.parse((await runMutateRaw(fx, args)).stdout);
 
@@ -412,12 +415,12 @@ const flagEnv = flags => {
   return { ...env, ...flags };
 };
 const common = (fx, stub, cmd) => ['--repo', fx.repo, '--base', fx.base, '--head', fx.head, '--cmd', cmd, '--runner', stub.runner, '--jobs', '2'];
-async function mutateProc(fx, { args = [], flags = {}, cmd = 'python3 {file}', node = false } = {}) {
+async function mutateProc(fx, { args = [], flags = {}, cmd = PY, node = false } = {}) {
   const stub = procStub(fx, { node }), t0 = performance.now();
   const r = await inProc([...common(fx, stub, cmd), '--scratch', mkdtempSync(join(fx.dir, 'scr-')), ...args], { env: flagEnv(flags) });
   return { ...r, out: parsed(r.stdout), ms: performance.now() - t0, stub };
 }
-function headRun(fx, { args = [], flags = {}, cmd = 'python3 {file}' } = {}) {
+function headRun(fx, { args = [], flags = {}, cmd = PY } = {}) {
   const stub = procStub(fx), file = join(mkdtempSync(join(fx.dir, 'ho-')), 'head.json');
   const r = spawnSync(process.execPath, [TESTPROBE, ...common(fx, stub, cmd), '--scratch', mkdtempSync(join(fx.dir, 'scr-')), '--head-out', file, ...args], { encoding: 'utf8', env: flagEnv(flags) });
   assert.equal(r.status, 0, r.stderr);
@@ -449,7 +452,7 @@ test('should print byte-identical output and make the same runner calls as befor
   const fx = fixture(t);
   const variants = [ALL_OFF, { ...ALL_OFF, [FLAGS.max]: 'unlimited' }, { ...ALL_OFF, [FLAGS.max]: '' }];
   for (const flags of variants) {
-    const r = await mutateProc(fx, { flags });
+    const r = await mutateProc(fx, { flags, cmd: GOLDEN_CMD });
     assert.equal(r.status, 0, r.stderr);
     const got = { stdout: r.stdout, calls: normalCalls(fx, r.stub.calls()) };
     assert.equal(got.stdout, MUTATE_GOLDEN.stdout, JSON.stringify(flags));
@@ -519,7 +522,7 @@ test('should run its own baseline when the head run file is missing, unreadable 
 
 test('should ignore --baseline-from and print exactly what it printed before when ZT_MUTATION_BASELINE_REUSE_ENABLED=false', { skip }, async t => {
   const fx = fixture(t);
-  const r = await mutateProc(fx, { args: ['--baseline-from', headRun(fx)], flags: ALL_OFF });
+  const r = await mutateProc(fx, { args: ['--baseline-from', headRun(fx, { cmd: GOLDEN_CMD })], flags: ALL_OFF, cmd: GOLDEN_CMD });
   assert.equal(r.stdout, MUTATE_GOLDEN.stdout);
   assert.deepEqual(normalCalls(fx, r.stub.calls()), MUTATE_GOLDEN.calls);
 });
@@ -611,7 +614,7 @@ const bothWays = async (argv, { env = process.env, cwd } = {}) => {
 
 test('should exit 0 and print one JSON line with the verdicts when the CLI runs a fixture end to end', { skip }, t => {
   const fx = fixture(t), sd = stubDir(fx);
-  const r = spawnCli(MUTATE, mutateArgs(fx, sd, 'python3 {file}', undefined, []));
+  const r = spawnCli(MUTATE, mutateArgs(fx, sd, PY, undefined, []));
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stderr, '');
   assert.equal(r.stdout.split('\n').length, 2, 'one line and its newline');
@@ -626,7 +629,7 @@ test('should give byte-identical stdout, stderr and exit code spawned and in-pro
   git(noTests.repo, 'commit', '-qm', 'drop tests');
   noTests.head = git(noTests.repo, 'rev-parse', 'HEAD');
   const sdNo = stubDir(noTests);
-  const run = (f, s, args, runner) => mutateArgs(f, s, 'python3 {file}', runner, args);
+  const run = (f, s, args, runner) => mutateArgs(f, s, PY, runner, args);
   const cases = {
     'diff mode, every verdict': [run(fx, sd, [])],
     'diff mode, --max and --kill-exits': [run(fx, sd, ['--max', '3', '--kill-exits', '1'])],
@@ -654,7 +657,7 @@ const FUZZ_PIECES = [['--max', '2'], ['--max', 'x'], ['--max'], ['--jobs', '0'],
 
 test('should give the same result spawned and in-process when argv is random: unknown flags, missing values, odd values (fuzz)', { skip }, async t => {
   const rand = rng(4242), fx = fixture(t), sd = stubDir(fx);
-  const base = [['--repo', fx.repo], ['--base', fx.base], ['--head', fx.head], ['--scratch', fx.scratch], ['--cmd', 'python3 {file}'], ['--runner', join(sd, 'stub-runner')]];
+  const base = [['--repo', fx.repo], ['--base', fx.base], ['--head', fx.head], ['--scratch', fx.scratch], ['--cmd', PY], ['--runner', join(sd, 'stub-runner')]];
   const cases = Array.from({ length: 30 }, () => {
     const argv = [...base.filter(() => rand() < 0.85).flat(), ...Array.from({ length: Math.floor(rand() * 4) }, () => pick(rand, FUZZ_PIECES)).flat(), '--max', '2'];
     return { argv, env: flagEnv(rand() < 0.2 ? { [FLAGS.strict]: pick(rand, ['true', 'nope', '']) } : {}) };
@@ -666,9 +669,9 @@ test('should give the same result spawned and in-process when argv is random: un
 test('should leave process.env, the cwd, argv and exitCode as they were and never call process.exit when main runs in-process', { skip }, async t => {
   const fx = fixture(t), sd = stubDir(fx), before = processState();
   const cases = [
-    [mutateArgs(fx, sd, 'python3 {file}', undefined, []), { env: flagEnv({ ...ALL_OFF, [FLAGS.max]: '1' }), cwd: fx.dir }],
+    [mutateArgs(fx, sd, PY, undefined, []), { env: flagEnv({ ...ALL_OFF, [FLAGS.max]: '1' }), cwd: fx.dir }],
     [['--bogus'], {}],
-    [mutateArgs(fx, sd, 'python3 {file}', undefined, []), { env: flagEnv({ [FLAGS.reuse]: 'maybe' }) }],
+    [mutateArgs(fx, sd, PY, undefined, []), { env: flagEnv({ [FLAGS.reuse]: 'maybe' }) }],
   ];
   for (const [argv, opts] of cases) {
     const { value, exits } = await recordExits(() => main(argv, opts));
@@ -686,7 +689,7 @@ test('should resolve relative paths against the injected cwd, like the CLI start
   const links = mkdtempSync(join(tmpdir(), 'mut-link-')), linked = join(links, 'dir');
   t.after(() => rmSync(links, { recursive: true, force: true }));
   symlinkSync(fx.dir, linked);
-  const argv = ['--repo', 'repo', '--base', fx.base, '--head', fx.head, '--scratch', 'scratch', '--cmd', 'python3 {file}', '--runner', 'stub/stub-runner', '--jobs', '2'];
+  const argv = ['--repo', 'repo', '--base', fx.base, '--head', fx.head, '--scratch', 'scratch', '--cmd', PY, '--runner', 'stub/stub-runner', '--jobs', '2'];
   const { spawned, inproc } = await bothWays(argv, { cwd: linked });
   assert.equal(spawned.code, 0, spawned.stderr);
   assert.deepEqual(inproc, spawned);
@@ -698,7 +701,7 @@ test('should resolve relative paths against the injected cwd, like the CLI start
 });
 
 test('should share no state between two in-process calls when a failing call comes first', { skip }, async t => {
-  const fx = fixture(t), sd = stubDir(fx), argv = mutateArgs(fx, sd, 'python3 {file}', undefined, []);
+  const fx = fixture(t), sd = stubDir(fx), argv = mutateArgs(fx, sd, PY, undefined, []);
   const fresh = await main(argv);
   const bad = await main(argv, { env: flagEnv({ [FLAGS.max]: 'zero' }) });
   assert.equal(bad.code, 2);
@@ -715,7 +718,7 @@ const DIRECT_RUN = join(HERE, '..', 'paired-agent-tdd', 'direct-run.mjs');
 test('should give the same mutants and verdicts with --runner-inprocess as with the spawned direct runner when --runner is direct-run.mjs (RunnerFlag, Parity)', { skip }, async t => {
   const fx = fixture(t);
   const slim = r => { const o = JSON.parse(r.stdout); return { ...o, summary: o.summary.replace(/\(run \S+\)/g, ''), mutants: o.mutants.map(({ run, ...m }) => ({ ...m, run: typeof run })) }; };
-  const argv = extra => mutateArgs(fx, stubDir(fx, {}), 'python3 {file}', DIRECT_RUN, ['--max', '3', ...extra]);
+  const argv = extra => mutateArgs(fx, stubDir(fx, {}), PY, DIRECT_RUN, ['--max', '3', ...extra]);
   const [spawned, inproc] = await Promise.all([inProc(argv([])), inProc(argv(['--runner-inprocess']))]);
   assert.equal(inproc.status, 0, inproc.stderr);
   assert.deepEqual(slim(inproc), slim(spawned));
@@ -738,7 +741,7 @@ test('should run the direct runner in this process when --runner-inprocess is gi
 
 test('should exit 2 naming the fix when --runner-inprocess is given with a runner that is not direct-run.mjs (RunnerFlag)', async t => {
   const fx = fixture(t);
-  const r = await inProc(mutateArgs(fx, stubDir(fx, {}), 'python3 {file}', undefined, ['--runner-inprocess']));
+  const r = await inProc(mutateArgs(fx, stubDir(fx, {}), PY, undefined, ['--runner-inprocess']));
   assert.equal(r.status, 2);
   assert.match(r.stderr, /^mutate: --runner-inprocess needs --runner to be the built-in direct-run.mjs of paired-agent-tdd/);
 });
