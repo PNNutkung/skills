@@ -17,6 +17,7 @@
  "flaky-tests/version-compare": {"status": "enforced", "enforcers": ["ratchet:version-regex"], "reason": ""},
  "flaky-tests/timing-shape": {"status": "judgment", "enforcers": [], "reason": "a text scan cannot tell a time assert from any other number assert"},
  "flaky-tests/timing-gap": {"status": "judgment", "enforcers": [], "reason": "the gap is a ratio of two values the test sets; no check reads it yet"},
+ "flaky-tests/poll-keeps-check": {"status": "judgment", "enforcers": [], "reason": "only a planted bug shows whether a polling test still catches it; no check plants one yet"},
  "flaky-tests/abba-order": {"status": "partial", "enforcers": ["skills/verify/perfrun.mjs#runPerf"], "reason": "verify perf entries run in ABBA order; a hand-written benchmark loop is not checked"},
  "paths/macos-links": {"status": "judgment", "enforcers": [], "reason": "a fact about macOS that explains the other paths rules; nothing to check"},
  "paths/realpath-compare": {"status": "partial", "enforcers": ["ratchet:path-relative", "rules/checks/main-realpath.mjs"], "reason": "the ratchet counts relative( calls and the check covers hook main guards; other compares (===, startsWith) are not seen"},
