@@ -277,3 +277,23 @@ test('should time the CI test run into test-cpu.txt and pass it to the time chec
   assert.match(run, /\{ time node rules\/checks\/run-tests\.mjs [^}]*2>&3 ; \} 3>&2 2> test-cpu\.txt/);
   assert.match(yml, /run: node rules\/checks\/test-time\.mjs test-time\.jsonl --cpu test-cpu\.txt\n/);
 });
+
+test('should exit 2 with ok false and no CPU note when --cpu is given but the arguments, a flag or the timings file are wrong', t => {
+  const d = tmp(t), f = join(d, 't.jsonl'), empty = join(d, 'empty.jsonl'), cpu = join(d, 'test-cpu.txt');
+  writeFileSync(f, jsonl([{ file: 'a.test.mjs', ms: 1000 }, { suite: 40000 }]));
+  writeFileSync(empty, '');
+  writeFileSync(cpu, '1 2\n');
+  const cases = [
+    [[f, '--cpu'], {}, /^usage: test-time\.mjs <timings\.jsonl> \[--cpu <cpu\.txt>\]/],
+    [[f, '--cpu', '--x'], {}, /^usage: /],
+    [['--cpu', cpu], {}, /^usage: /],
+    [[f, '--cpu', cpu], { [FLAG.suite]: 'fast' }, /CHECKS_TEST_SUITE_SECONDS_MAX=fast is not valid/],
+    [[join(d, 'nope.jsonl'), '--cpu', cpu], {}, /^cannot read .*nope\.jsonl: /],
+    [[empty, '--cpu', cpu], {}, /^no test file timings in /],
+  ];
+  for (const [argv, env, error] of cases) {
+    const r = main(argv, env);
+    assert.deepEqual([r.code, r.out.ok, r.notes, 'cpu' in r.out], [2, false, [], false], argv.join(' '));
+    assert.match(r.out.error, error, argv.join(' '));
+  }
+});
