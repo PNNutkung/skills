@@ -424,7 +424,7 @@ Trade-offs we accepted:
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:e66cde2b756b0368 -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:5dcdc1c346ca149c -->
 
 - [ ] Sections (happy, fail, edge): The full report has Why, Expected outcome, If we do nothing, How we know, in this order, after the Branch line and before Summary. (A3)
 - [ ] Sources (happy, fail, edge): Each value comes from, in order: PR body, linked issue, docs/verify/<slug>.md + ADR, commits. Each value names its source. (A1)
@@ -437,7 +437,7 @@ Trade-offs we accepted:
 - [ ] Reuse (happy, fail, edge): The check uses ticket-writer/why.mjs when installed. Without it, a warning goes to stderr and only the 4 headings are checked. (A7)
 - [ ] Lang (happy, fail, edge): Headings are en or th, the language of the PR or ticket. Default en. (A8)
 - [ ] Flag (happy, fail, edge): BRANCH_SUMMARY_WHY_ENABLED, default true. false gives the old report and old check. Any other value is a hard error that names true/false. (A6)
-- [ ] Compat (happy, fail, edge): BRANCH_SUMMARY_FORMAT_CHECK_ENABLED keeps its meaning. With the new flag false, output is the same as plugin 2.11.0. (A15)
+- [ ] Compat (happy, fail, edge): BRANCH_SUMMARY_FORMAT_CHECK_ENABLED keeps its meaning. With the new flag false, output is the same as plugin 2.12.0. (A15)
 - [ ] Fuzz (happy, fail, edge): Fuzz tests feed random markdown to the check: it never throws and only returns ok or a list of problems. (A10)
 - [ ] SkillCap (happy, fail, edge): SKILL.md stays at most 16,000 bytes. New text goes to report-format.md. (S1)
 - [ ] Docs (happy, fail, edge): README flags table row, ADR 0015, plugin version bump, CHANGELOG/README of branch-summary. (A16)
