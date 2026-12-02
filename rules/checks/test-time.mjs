@@ -9,6 +9,10 @@
 //             CHECKS_TEST_FILE_WARN_SECONDS_MAX (default 20, `unlimited` turns it off), and once for the suite over CHECKS_TEST_SUITE_WARN_SECONDS_MAX
 //             (default 100, `unlimited` turns it off). Prints one JSON line. Exit 0 ok, 1 over a cap, 2 usage error, no timings, or a flag value
 //             that is not valid.
+//   cpu       node rules/checks/test-time.mjs test-time.jsonl --cpu test-cpu.txt
+//             test-cpu.txt holds "<user> <sys>" CPU seconds of the run (bash: TIMEFORMAT='%U %S'; time ...). Adds "cpu": <user+sys> to the JSON line and
+//             prints a GitHub notice `the test suite took W s wall, C CPU-s` (stderr), to follow CPU work over time (CpuTrend, ADR 0017). A missing or
+//             garbled file gives a note on stderr instead; it never changes the exit code.
 import { readFileSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,20 +84,37 @@ export const warnLines = (warn, caps, suiteWarn = null) => [
   ...(suiteWarn ? [`::warning::the test suite took ${suiteWarn.sec} s, over the warn level of ${suiteWarn.max} s (${capText(caps.suite)})`] : []),
 ];
 
-/** The check CLI: argv after the script, env -> { code, out } */
-export function main(argv, env = process.env) {
-  if (argv.length !== 1 || argv[0].startsWith('-')) return { code: 2, out: { ok: false, error: 'usage: test-time.mjs <timings.jsonl> (written by this file as a node --test reporter)' } };
-  let caps, timings;
-  try { caps = readCaps(env); } catch (e) { return { code: 2, out: { ok: false, error: e.message } }; }
-  try { timings = parseTimings(readFileSync(argv[0], 'utf8')); } catch (e) { return { code: 2, out: { ok: false, error: `cannot read ${argv[0]}: ${e.message}` } }; }
-  if (!timings.files.length) return { code: 2, out: { ok: false, error: `no test file timings in ${argv[0]}: did the reporter run?` } };
-  const r = checkTimings(timings, caps);
-  return { code: r.ok ? 0 : 1, out: { ...r, caps } };
+/** The CPU file of the run -> { cpu: user+sys seconds, to a tenth } or { note } when it is missing or does not hold two plain numbers. Never throws. */
+export function readCpu(path) {
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch (e) { return { note: `note: no CPU time for the trend: cannot read ${path}: ${e.code ?? e.message}` }; }
+  const m = /^\s*(\d+(?:\.\d+)?)[ \t]+(\d+(?:\.\d+)?)\s*$/.exec(text);
+  if (!m) return { note: `note: no CPU time for the trend: ${path} does not hold "<user> <sys>" seconds: ${JSON.stringify(text.slice(0, 40))}` };
+  return { cpu: Math.round((Number(m[1]) + Number(m[2])) * 10) / 10 };
 }
 
+const USAGE = 'usage: test-time.mjs <timings.jsonl> [--cpu <cpu.txt>] (timings written by this file as a node --test reporter)';
+/** The check CLI: argv after the script, env -> { code, out, notes } (notes: lines for stderr that change nothing) */
+export function main(argv, env = process.env) {
+  const args = [...argv];
+  const at = args.indexOf('--cpu');
+  const cpuFile = at === -1 ? null : args.splice(at, 2)[1];
+  if (args.length !== 1 || args[0].startsWith('-') || (at !== -1 && (cpuFile === undefined || cpuFile.startsWith('-')))) return { code: 2, out: { ok: false, error: USAGE }, notes: [] };
+  let caps, timings;
+  try { caps = readCaps(env); } catch (e) { return { code: 2, out: { ok: false, error: e.message }, notes: [] }; }
+  try { timings = parseTimings(readFileSync(args[0], 'utf8')); } catch (e) { return { code: 2, out: { ok: false, error: `cannot read ${args[0]}: ${e.message}` }, notes: [] }; }
+  if (!timings.files.length) return { code: 2, out: { ok: false, error: `no test file timings in ${args[0]}: did the reporter run?` }, notes: [] };
+  const r = checkTimings(timings, caps);
+  const cpu = cpuFile === null ? {} : readCpu(cpuFile);
+  return { code: r.ok ? 0 : 1, out: { ...r, caps, ...('cpu' in cpu && { cpu: cpu.cpu }) }, notes: cpu.note ? [cpu.note] : [] };
+}
+
+/** The GitHub notice for the CPU trend, or none when the CPU time is unknown. */
+export const cpuNotice = out => (Number.isFinite(out?.cpu) ? [`::notice::the test suite took ${out.suiteSec ?? '?'} s wall, ${out.cpu} CPU-s`] : []);
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { code, out } = main(process.argv.slice(2));
-  for (const line of warnLines(out.warn ?? [], out.caps ?? {}, out.suiteWarn)) console.error(line);
+  const { code, out, notes } = main(process.argv.slice(2));
+  for (const line of [...warnLines(out.warn ?? [], out.caps ?? {}, out.suiteWarn), ...notes, ...cpuNotice(out)]) console.error(line);
   console.log(JSON.stringify(out));
   process.exitCode = code;
 }

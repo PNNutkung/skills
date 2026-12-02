@@ -45,11 +45,14 @@ jobs:
         run: npm install -g eslint@9 && python -m pip install ruff
       # run-tests.mjs runs node --test with the slowest files first (rules/checks/test-times.json), cores + 1 at once (rules/performance.md). The
       # timings reporter writes each test file's wall time and the run's (rules/checks/test-time.mjs); spec stays the console output.
+      # bash's time writes the run's user and sys CPU seconds (children included) to test-cpu.txt; the tests' own stderr goes to the log through fd 3.
+      # The step's bash -e -o pipefail still fails it when a test fails.
       - name: Run tests
         shell: bash
         run: |
-          node rules/checks/run-tests.mjs --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=./rules/checks/test-time.mjs --test-reporter-destination=test-time.jsonl
+          TIMEFORMAT='%U %S'
+          { time node rules/checks/run-tests.mjs --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=./rules/checks/test-time.mjs --test-reporter-destination=test-time.jsonl 2>&3 ; } 3>&2 2> test-cpu.txt
       # The timings, for refreshing rules/checks/test-times.json (run-tests.mjs --write-times) and for tracking test time over time (#36).
       - name: Upload test timings
         if: always() && matrix.os == 'ubuntu-latest' && matrix.node == 24
@@ -60,10 +63,11 @@ jobs:
           if-no-files-found: ignore
       # Time caps (rules/performance.md): 30 s per test file and 120 s for the suite, on the node 24 Ubuntu job only. Measured on this job
       # (2026-11-23): suite 78-107 s, slowest file about 20 s; node 22 and 26 and macOS are slower (node 22: two files at about 30.5 s).
+      # --cpu: a notice with the run's wall and CPU seconds, and "cpu" in the JSON line, to follow CPU work over time (never fails the step).
       - name: Test time caps
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         shell: bash
-        run: node rules/checks/test-time.mjs test-time.jsonl
+        run: node rules/checks/test-time.mjs test-time.jsonl --cpu test-cpu.txt
       # The retro ratchet (.ratchet.json): no rule's count goes up in any file.
       - name: Ratchet
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
