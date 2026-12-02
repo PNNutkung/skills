@@ -88,9 +88,7 @@ const writeJson = (run, name, obj) => {
 // o.inproc, ADR 0008 A18), no node process per test command; trust is probelib's rule: the same real path as the direct-run.mjs beside this skill, nothing else
 const BUILT_IN_RUNNER = join(HERE, '..', 'paired-agent-tdd', 'direct-run.mjs');
 async function inprocOf(runner) {
-  let trusted = false;
-  try { trusted = realpathSync(runner) === realpathSync(BUILT_IN_RUNNER); } catch { /* missing: the spawn path says so */ }
-  if (!trusted) return {};
+  if (realCwd(runner) !== realCwd(BUILT_IN_RUNNER)) return {}; // realCwd: the real path, or the path itself when it is missing (the spawn path then says so)
   const { runDirect } = await import(pathToFileURL(BUILT_IN_RUNNER).href);
   return typeof runDirect === 'function' ? { inproc: runDirect } : {};
 }
