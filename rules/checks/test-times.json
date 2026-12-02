@@ -16,6 +16,7 @@
   "rules/checks/inproc-cwd.test.mjs": 201,
   "rules/checks/main-realpath.test.mjs": 138,
   "rules/checks/rule-enforcers.test.mjs": 524,
+  "rules/checks/run-tests.shard.test.mjs": 400,
   "rules/checks/run-tests.test.mjs": 11342,
   "rules/checks/test-names.test.mjs": 1196,
   "rules/checks/test-time.test.mjs": 1745,
