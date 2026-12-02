@@ -13,7 +13,7 @@ const REASON = 'half is not part of this change, judged equivalent for the test'
 
 test('should kill the mutants of the tested line and report the untested line as survivors when it runs on a change (Module happy)', async t => {
   const fx = calcRepo(t);
-  const r = await runMutation(calcOpts(fx));
+  const r = await runMutation(calcOpts(fx, { inproc: undefined })); // the spawned runner path: direct-run.mjs started as its own process;
   assert.ok(r.available >= 4, `available ${r.available}`);
   assert.deepEqual(r.tests, { run: ['test/calc.test.mjs'], notUsable: [] });
   const killed = r.mutants.filter(m => m.line === KILLED_LINE), survived = r.mutants.filter(m => m.line === SURVIVOR_LINE);

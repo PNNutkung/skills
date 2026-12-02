@@ -1,11 +1,12 @@
 // Test fixtures for the skills/mutation tests (ADR 0011): a tiny git repo with a JS module and a node:test file. Not a test file itself.
 // src/calc.mjs line 2 (isBig) is pinned by test/calc.test.mjs on both sides of its boundary, so each of its mutants is killed; line 6 (half) is never
-// tested, so each of its mutants survives. Tests run through paired-agent-tdd's direct-run.mjs (no sandbox needed), one `node <file>` per test file.
+// tested, so each of its mutants survives. Tests run through paired-agent-tdd's direct-run.mjs (no sandbox needed, in this process by default), one `node <file>` per test file.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runDirect } from '../../paired-agent-tdd/direct-run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const MUTATION_DIR = join(HERE, '..');
@@ -57,8 +58,9 @@ export function calcRepo(t, { source = CALC, testText = TEST_CALC, extra = {} } 
   return { ...fx, base, head };
 }
 
-/** The runMutation options for the calc fixture. */
-export const calcOpts = (fx, more = {}) => ({ repo: fx.repo, base: fx.base, head: fx.head, scratch: fx.scratch, cmd: NODE_CMD, runner: DIRECT_RUNNER, jobs: 4, timeout: 60, ...more });
+/** The runMutation options for the calc fixture. The runner runs in this process (inproc: direct-run.mjs runDirect, proc.runIn's in-process path, ADR 0008 A18):
+ * no node start per command. `inproc: undefined` in `more` spawns DIRECT_RUNNER instead (engine.test.mjs's first test and cli.test.mjs keep that path covered). */
+export const calcOpts = (fx, more = {}) => ({ repo: fx.repo, base: fx.base, head: fx.head, scratch: fx.scratch, cmd: NODE_CMD, runner: DIRECT_RUNNER, inproc: runDirect, jobs: 4, timeout: 60, ...more });
 
 /** A seeded generator, so a failing fuzz case can be replayed. */
 export const rng = seed => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
