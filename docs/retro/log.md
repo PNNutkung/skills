@@ -18,3 +18,4 @@ One line per retro (the retro skill appends it).
 | 2026-11-27 | claude/project-thread-emmq9d | 2 | 44993609 | 4 | 4 | 1 | 1 |
 | 2026-12-01 | claude/project-thread-wyft1p | 6 | 153795738 | 3 | 3 | 2 | 0 |
 | 2026-12-01 | claude/project-thread-v5lcn2 | 1 | 59227519 | 6 | 6 | 6 | 0 |
+| 2026-12-02 | claude/project-thread-m0kmyo (PR #57; issues #58 for P5, #59 for P6) | 1 | 53891549 | 10 | 10 | 9 | 0 |

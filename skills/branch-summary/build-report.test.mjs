@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import test from 'node:test';
+import test, { describe } from 'node:test';
 
 import * as mod from './build-report.mjs';
 
@@ -19,6 +19,10 @@ const here = (name) => new URL(name, import.meta.url);
 const template = readFileSync(here('./report-template.html'), 'utf8');
 const hostile = readFileSync(here('./fixtures/hostile-report.md'), 'utf8');
 const count = (text, pattern) => (text.match(pattern) || []).length;
+// The 4 why sections (ADR 0015) that a report needs while BRANCH_SUMMARY_WHY_ENABLED is at its default (true).
+const WHY_BLOCK = '## Why\n\nunknown: no PR body\n\n## Expected outcome\n\nnot measurable: a fixture\n\n## If we do nothing\n\nunknown: ask the author\n\n## How we know\n\n- this test _(source: build-report.test.mjs)_\n\n';
+const WHY_LINES = '**Why**: unknown: no PR body\n**Expected outcome**: not measurable: a fixture\n**If we do nothing**: unknown: ask the author\n**How we know**: this test _(source: build-report.test.mjs)_\n';
+const withWhy = (md) => md.replace(/^## Summary/m, WHY_BLOCK + '## Summary');
 
 function dataOf(html) {
   const m = html.match(/<script type="application\/json" id="md-source">([\s\S]*?)<\/script>/);
@@ -70,13 +74,13 @@ test('should write the report file when run with two paths', () => {
   const dir = mkdtempSync(join(tmpdir(), 'branch-summary-test-'));
   const mdPath = join(dir, 'report.md');
   const htmlPath = join(dir, 'report.html');
-  writeFileSync(mdPath, hostile);
+  writeFileSync(mdPath, withWhy(hostile));
   const run = spawnSync(process.execPath, [fileURLToPath(here('./build-report.mjs')), mdPath, htmlPath], {
     encoding: 'utf8',
   });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), htmlPath);
-  assert.equal(dataOf(readFileSync(htmlPath, 'utf8')), hostile);
+  assert.equal(dataOf(readFileSync(htmlPath, 'utf8')), withWhy(hostile));
 });
 
 test('should write the report file when run through a symlinked skill directory', () => {
@@ -86,13 +90,14 @@ test('should write the report file when run through a symlinked skill directory'
   symlinkSync(fileURLToPath(here('./')), link);
   const mdPath = join(dir, 'report.md');
   const htmlPath = join(dir, 'report.html');
-  writeFileSync(mdPath, '# Linked\n**Branch**: `x` | **Base**: `main` | **Files**: 1\nbody');
+  const linked = '# Linked\n**Branch**: `x` | **Base**: `main` | **Files**: 1\n' + WHY_LINES + 'body';
+  writeFileSync(mdPath, linked);
   const run = spawnSync(process.execPath, [join(link, 'build-report.mjs'), mdPath, htmlPath], {
     encoding: 'utf8',
   });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), htmlPath);
-  assert.equal(dataOf(readFileSync(htmlPath, 'utf8')), '# Linked\n**Branch**: `x` | **Base**: `main` | **Files**: 1\nbody');
+  assert.equal(dataOf(readFileSync(htmlPath, 'utf8')), linked);
 });
 
 const cspOf = (html) => html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
@@ -305,7 +310,7 @@ function runCli(markdown, env = baseEnv) {
 }
 
 test('should write HTML byte for byte equal to buildReport when the report is valid and the flag is unset (Gate)', () => {
-  for (const md of [FULL, FAST]) {
+  for (const md of [withWhy(FULL), FAST.replace('\nFixes', '\n' + WHY_LINES + '\nFixes')]) {
     const { run, htmlPath } = runCli(md);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stderr, '');
@@ -325,9 +330,9 @@ test('should exit 1, name report-format.md and write no HTML when the report has
 
 test('should build the hostile fixture into the same HTML as buildReport when the gate is on (Gate)', () => {
   assert.deepEqual(checkReport(hostile), { ok: true, missing: [] });
-  const { run, htmlPath } = runCli(hostile);
+  const { run, htmlPath } = runCli(withWhy(hostile));
   assert.equal(run.status, 0, run.stderr);
-  assert.equal(readFileSync(htmlPath, 'utf8'), buildReport(hostile, template));
+  assert.equal(readFileSync(htmlPath, 'utf8'), buildReport(withWhy(hostile), template));
 });
 
 test('should refuse the hostile fixture without its Summary when the gate is on (Gate)', () => {
@@ -360,4 +365,54 @@ test('should exit 2 naming the valid values and write nothing when the flag is n
     assert.match(run.stderr, new RegExp(`BRANCH_SUMMARY_FORMAT_CHECK_ENABLED=${value} is not valid: use true or false`));
     assert.ok(!existsSync(htmlPath));
   }
+});
+
+// --- ADR 0015 Compat: with BRANCH_SUMMARY_WHY_ENABLED=false the gate is the one of plugin 2.12.0 ---
+
+describe('Compat', () => {
+  // The old fixtures and what the 2.12.0 gate said about each (the expectations of the Gate tests above).
+  const OLD = [
+    [FULL, { ok: true, missing: [] }],
+    [FAST, { ok: true, missing: [] }],
+    [hostile, { ok: true, missing: [] }],
+    [FULL.replace('## Summary\n', ''), { ok: false, missing: ['## Summary'] }],
+    [FULL.replace('## Test Coverage\n', ''), { ok: false, missing: ['## Test Coverage'] }],
+    [FAST + '\n## Diagrams\n', { ok: false, missing: ['## Summary', '## Test Coverage'] }],
+    ['', { ok: false, missing: ['# <title>', '## Summary', '## Test Coverage'] }],
+  ];
+
+  test('should give the 2.12.0 result for every old fixture when why is off', () => {
+    for (const [md, want] of OLD) {
+      assert.deepEqual(checkReport(md, { why: false }), want);
+      assert.deepEqual(checkReport(md), want);
+    }
+  });
+
+  test('should agree with the 2.12.0 oracle on random markdown when why is off', () => {
+    const next = rng(Number(process.env.FUZZ_SEED) || 20261201);
+    for (let i = 0; i < 1500; i++) {
+      const { text, parts } = randomReport(next);
+      assert.deepEqual(checkReport(text, { why: false }), oracle(parts), `case ${i}:\n${text}`);
+    }
+  });
+
+  test('should build the same HTML as 2.12.0 or refuse the same reports when the why flag is false', () => {
+    const env = { ...baseEnv, BRANCH_SUMMARY_WHY_ENABLED: 'false' };
+    for (const [md, want] of OLD) {
+      const { run, htmlPath } = runCli(md, env);
+      assert.equal(run.status, want.ok ? 0 : 1, run.stderr);
+      if (want.ok) assert.equal(readFileSync(htmlPath, 'utf8'), buildReport(md, template));
+      else assert.ok(!existsSync(htmlPath));
+      assert.ok(!/Why|ticket-writer/.test(run.stderr), run.stderr);
+    }
+  });
+
+  test('should refuse the old reports that lack the sections when the why flag is true', () => {
+    for (const [md, want] of OLD.filter(([, w]) => w.ok)) {
+      const r = checkReport(md, { why: true });
+      assert.equal(r.ok, false);
+      assert.equal(want.ok, true);
+      assert.equal(r.missing.length, 4);
+    }
+  });
 });

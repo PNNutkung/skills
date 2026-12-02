@@ -92,7 +92,16 @@ export function describeExpect(entry) {
   return parts.join('; ');
 }
 
-/** -> { pass, why[] } for one run: { code, output, timedOut, seconds }. */
+// A recorded output can hold several runs (a real-run log: run 2 failed, run 4 passed); only its last `verdict:` line counts (retro P7).
+// `verdict (run 3, after-B): pass` counts too. -> the first word after the colon, lower case, or null when there is no verdict line.
+const VERDICT_RE = /^[ \t]*verdict(?:[ \t]*\([^)\n]*\))?[ \t]*:[ \t]*([A-Za-z-]+)/gim;
+export function lastVerdict(output) {
+  let last = null;
+  for (const m of String(output ?? '').matchAll(VERDICT_RE)) last = m[1].toLowerCase();
+  return last;
+}
+
+/** -> { pass, why[] } for one run: { code, output, timedOut, seconds }; an output with `verdict:` lines also needs its last one to say pass. */
 export function judge(entry, { code, output, timedOut, seconds } = {}) {
   const out = String(output ?? '');
   if (timedOut) return { pass: false, why: [`timeout after ${seconds}s`] };
@@ -104,6 +113,8 @@ export function judge(entry, { code, output, timedOut, seconds } = {}) {
   if (e.error) why.push(e.error);
   else if (e.kind === 'text' && !out.includes(e.text)) why.push(`output does not contain "${e.text}"`);
   else if (e.kind === 'regex' && !matches(e.re, out)) why.push(`output does not match ${entry.expect}`);
+  const last = lastVerdict(out);
+  if (last !== null && last !== 'pass') why.push(`the last verdict: line says "${last}": an older pass does not count`);
   return { pass: why.length === 0, why };
 }
 
