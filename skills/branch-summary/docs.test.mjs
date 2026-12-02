@@ -8,6 +8,7 @@ import * as report from './build-report.mjs';
 
 const read = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const SKILL_BYTES_MAX = 16000;
+const SKILL_BYTES_WARN = 15000; // a warning only: the budget shows before it is gone (retro P10)
 const skill = read('./SKILL.md');
 const original = read('./fixtures/skill-sections-3-5.orig.md');
 const formatText = () => read('./report-format.md');
@@ -16,6 +17,15 @@ const formatText = () => read('./report-format.md');
 function capProblem(text) {
   const bytes = Buffer.byteLength(text, 'utf8');
   return bytes <= SKILL_BYTES_MAX ? null : `SKILL.md is ${bytes} bytes, over 16,000: move long text into report-format.md`;
+}
+
+// The file-kinds block as it was in SKILL.md Section 2 before it moved to report-format.md (retro P10), frozen here word for word.
+const FILE_KINDS_ORIG = "### Handling new, deleted, renamed, binary, generated, and non-code files\n\n- **Renamed/moved files**: The `--stat -M` output shows `old_path => new_path`. Treat these as moves, not add+delete. Note the rename and only analyze content changes (if any) within the file.\n\n- **New files** (added on the branch): There is no \"before\" to diff. Use the Read tool to read the full file and summarize its purpose, public API, and how it integrates with existing code. If the new file exceeds 500 lines, read only the first 200 lines plus class/function signatures (use the Grep tool to find `def`, `class`, `function`, `export` declaration patterns). Summarize structure rather than reading line-by-line.\n\n- **Deleted files**: The file no longer exists on disk. Use `git show <base>:<file>` via the Bash tool to retrieve the original content and explain why it was removed (merged elsewhere, obsolete, replaced by another file). If the deleted file exceeds 500 lines, read only the first 100 lines and any class/function signatures to understand its purpose. Focus on explaining why it was removed, not documenting its full contents.\n\n- **Binary files and lock files** (images, compiled assets, `package-lock.json`, `poetry.lock`, `*.pyc`): Do not attempt to read or diff these. Simply note that they changed and, for lock files, mention whether dependencies were added or removed based on the corresponding manifest file (e.g., `requirements.txt`, `package.json`).\n\n- **Generated/vendored code**: Detect by path patterns (`*_generated.*`, `*_pb2.py`, `*_pb2_grpc.py`, `vendor/`, `__snapshots__/`, `*.gen.go`, `*.gen.ts`, `node_modules/`). Treat like binary files: note that they changed, identify the source (e.g., \"regenerated from `*.proto`\"), skip detailed analysis.\n\n- **Submodule changes**: `--stat` shows these as `Subproject commit` lines. Note the submodule name and the old/new commit SHAs. Do not attempt to read or diff submodule contents. Summarize as: \"`<submodule>` updated from `<old-sha>` to `<new-sha>`\".\n\n- **Non-code files** (config, YAML, Dockerfile, requirements.txt, CI files, documentation): Group these separately as \"Configuration and Documentation\" rather than forcing them into module groups. Apply a lighter analysis: what changed, why, and any risk (e.g., new dependency version, changed environment variable, loosened security config).\n";
+
+// The warn level, as a pure function: a message between the warn level and the cap, else null (over the cap is capProblem's).
+function capWarning(text) {
+  const bytes = Buffer.byteLength(text, 'utf8');
+  return bytes > SKILL_BYTES_WARN && bytes <= SKILL_BYTES_MAX ? `SKILL.md is ${bytes} bytes, over the 15,000 warn level (cap 16,000): move the next long text into report-format.md` : null;
 }
 
 // The lines of `orig` that are not in `target`, in order: each line must be found after the one before it.
@@ -44,6 +54,28 @@ test('should fail with a message naming report-format.md when SKILL.md is over 1
 test('should count bytes, not characters, and pass at exactly 16,000 bytes when the text is at the cap (CapTest)', () => {
   assert.equal(capProblem('x'.repeat(16000)), null);
   assert.match(capProblem('é'.repeat(8001)), /^SKILL\.md is 16002 bytes/);
+});
+
+test('should print a warning, not fail, when SKILL.md is over the 15,000-byte warn level', (t) => {
+  const warning = capWarning(skill);
+  if (warning) { t.diagnostic(`warning: ${warning}`); process.emitWarning(warning, 'SkillSizeWarning'); }
+  assert.equal(capProblem(skill), null);
+});
+
+test('should return a warning only when SKILL.md is between 15,001 and 16,000 bytes', () => {
+  assert.equal(capWarning('x'.repeat(15000)), null);
+  assert.equal(capWarning('x'.repeat(15001)), 'SKILL.md is 15001 bytes, over the 15,000 warn level (cap 16,000): move the next long text into report-format.md');
+  assert.match(capWarning('x'.repeat(16000)), /^SKILL\.md is 16000 bytes, over the 15,000 warn level/);
+  assert.equal(capWarning('x'.repeat(16001)), null);
+});
+
+test('should hold the file-kinds block word for word in report-format.md and only a pointer to it in SKILL.md when the block moved', () => {
+  const moved = FILE_KINDS_ORIG;
+  assert.ok(moved.startsWith('### Handling new, deleted, renamed, binary, generated, and non-code files\n'), 'the frozen copy starts at the heading');
+  assert.deepEqual(lostLines(moved, formatText()), []);
+  for (const line of moved.split('\n').filter((l) => l.startsWith('- **'))) assert.ok(!skill.includes(line), `SKILL.md still holds ${line.slice(0, 40)}`);
+  const head = skill.slice(0, skill.indexOf('## Section 3 -- Report format'));
+  assert.match(head, /^### Handling new, deleted, renamed, binary, generated, and non-code files\n\n.*"File kinds" in `\$SK\/report-format\.md`/m);
 });
 
 test('should hold every line that left SKILL.md unchanged and in order when report-format.md is read (NoLoss)', () => {

@@ -102,19 +102,7 @@ Do NOT run `git diff <base>...HEAD` for the full diff upfront. Instead:
 
 ### Handling new, deleted, renamed, binary, generated, and non-code files
 
-- **Renamed/moved files**: The `--stat -M` output shows `old_path => new_path`. Treat these as moves, not add+delete. Note the rename and only analyze content changes (if any) within the file.
-
-- **New files** (added on the branch): There is no "before" to diff. Use the Read tool to read the full file and summarize its purpose, public API, and how it integrates with existing code. If the new file exceeds 500 lines, read only the first 200 lines plus class/function signatures (use the Grep tool to find `def`, `class`, `function`, `export` declaration patterns). Summarize structure rather than reading line-by-line.
-
-- **Deleted files**: The file no longer exists on disk. Use `git show <base>:<file>` via the Bash tool to retrieve the original content and explain why it was removed (merged elsewhere, obsolete, replaced by another file). If the deleted file exceeds 500 lines, read only the first 100 lines and any class/function signatures to understand its purpose. Focus on explaining why it was removed, not documenting its full contents.
-
-- **Binary files and lock files** (images, compiled assets, `package-lock.json`, `poetry.lock`, `*.pyc`): Do not attempt to read or diff these. Simply note that they changed and, for lock files, mention whether dependencies were added or removed based on the corresponding manifest file (e.g., `requirements.txt`, `package.json`).
-
-- **Generated/vendored code**: Detect by path patterns (`*_generated.*`, `*_pb2.py`, `*_pb2_grpc.py`, `vendor/`, `__snapshots__/`, `*.gen.go`, `*.gen.ts`, `node_modules/`). Treat like binary files: note that they changed, identify the source (e.g., "regenerated from `*.proto`"), skip detailed analysis.
-
-- **Submodule changes**: `--stat` shows these as `Subproject commit` lines. Note the submodule name and the old/new commit SHAs. Do not attempt to read or diff submodule contents. Summarize as: "`<submodule>` updated from `<old-sha>` to `<new-sha>`".
-
-- **Non-code files** (config, YAML, Dockerfile, requirements.txt, CI files, documentation): Group these separately as "Configuration and Documentation" rather than forcing them into module groups. Apply a lighter analysis: what changed, why, and any risk (e.g., new dependency version, changed environment variable, loosened security config).
+When the branch renames, adds or deletes files, or changes binary, lock, generated, vendored, submodule or non-code files, read "File kinds" in `$SK/report-format.md` before you analyze them: it says how to treat each kind.
 
 ### Reading surrounding context
 
