@@ -43,7 +43,7 @@ export function orderFiles(files, times, key = f => f) {
 /** "i/n" -> {index, total}; throws naming the fix unless i and n are whole numbers with 1 <= i <= n. */
 export function parseShard(v) {
   const m = /^(\d+)\/(\d+)$/.exec(String(v ?? '').trim());
-  if (!m || Number(m[2]) < 1 || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) throw new Error(`--shard ${v} is not valid: use i/n with 1 <= i <= n`);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) throw new Error(`--shard ${v} is not valid: use i/n with 1 <= i <= n`);
   return { index: Number(m[1]), total: Number(m[2]) };
 }
 
