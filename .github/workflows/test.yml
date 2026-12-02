@@ -16,7 +16,7 @@ jobs:
   # The three newest Node LTS majors on each OS. macOS runs the sandbox tests through its built-in sandbox-exec; Ubuntu runs them
   # through bwrap, which the runner image ships.
   test:
-    name: node ${{ matrix.node }} on ${{ matrix.os }}
+    name: node ${{ matrix.node }} on ${{ matrix.os }}${{ matrix.shard && format(' (shard {0}/{1})', matrix.shard, matrix.shards) || '' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -24,6 +24,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         node: [22, 24, 26]
+        # The capped job runs as 2 shards side by side (ADR 0017): its CPU floor (CPU-s / 4 cores) passed 120 s, so one runner cannot get under the cap.
+        # Each shard keeps the 30 s file cap and the 120 s suite cap; run-tests.mjs --shard deals the files so the shards take about the same time.
+        exclude:
+          - os: ubuntu-latest
+            node: 24
+        include:
+          - { os: ubuntu-latest, node: 24, shard: 1, shards: 2 }
+          - { os: ubuntu-latest, node: 24, shard: 2, shards: 2 }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,7 +41,7 @@ jobs:
           node-version: ${{ matrix.node }}
       # Tests this branch adds are named should ... when ... (rules/test-naming.md); one runner is enough.
       - name: Check added test names
-        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node rules/checks/test-names.mjs --base "origin/${{ github.base_ref || 'main' }}"
       - uses: actions/setup-python@v6
@@ -49,19 +57,22 @@ jobs:
       # The step's bash -e -o pipefail still fails it when a test fails.
       - name: Run tests
         shell: bash
+        env:
+          # empty outside the 2 node 24 Ubuntu shards: the whole suite
+          SHARD: ${{ matrix.shard && format('--shard {0}/{1}', matrix.shard, matrix.shards) || '' }}
         run: |
           TIMEFORMAT='%U %S'
           { time node rules/checks/run-tests.mjs --test-reporter=spec --test-reporter-destination=stdout \
-            --test-reporter=./rules/checks/test-time.mjs --test-reporter-destination=test-time.jsonl 2>&3 ; } 3>&2 2> test-cpu.txt
+            --test-reporter=./rules/checks/test-time.mjs --test-reporter-destination=test-time.jsonl $SHARD 2>&3 ; } 3>&2 2> test-cpu.txt
       # The timings, for refreshing rules/checks/test-times.json (run-tests.mjs --write-times) and for tracking test time over time (#36).
       - name: Upload test timings
         if: always() && matrix.os == 'ubuntu-latest' && matrix.node == 24
         uses: actions/upload-artifact@v5
         with:
-          name: test-time
+          name: test-time${{ matrix.shard && format('-{0}-of-{1}', matrix.shard, matrix.shards) || '' }}
           path: test-time.jsonl
           if-no-files-found: ignore
-      # Time caps (rules/performance.md): 30 s per test file and 120 s for the suite, on the node 24 Ubuntu job only. Measured on this job
+      # Time caps (rules/performance.md): 30 s per test file and 120 s for the suite, on each node 24 Ubuntu shard only. Measured on this job
       # (2026-11-23): suite 78-107 s, slowest file about 20 s; node 22 and 26 and macOS are slower (node 22: two files at about 30.5 s).
       # --cpu: a notice with the run's wall and CPU seconds, and "cpu" in the JSON line, to follow CPU work over time (never fails the step).
       - name: Test time caps
@@ -70,7 +81,7 @@ jobs:
         run: node rules/checks/test-time.mjs test-time.jsonl --cpu test-cpu.txt
       # The retro ratchet (.ratchet.json): no rule's count goes up in any file.
       - name: Ratchet
-        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node skills/retro/ratchet.mjs check --ci
 
