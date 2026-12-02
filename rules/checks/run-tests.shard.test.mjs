@@ -58,13 +58,17 @@ test('should read i/n with 1 <= i <= n and throw naming the fix when a --shard v
   assert.throws(() => parseArgs(['--shard']), /--shard needs i\/n/);
 });
 
-test('should run only its shard of the files and exit 2 with the fix when the shard is not valid when it runs with --shard', t => {
+test('should run only its shard of the files, run nothing for an empty shard and exit 2 with the fix for a bad shard when it runs with --shard', t => {
   const d = tmp(t);
   for (const f of ['a', 'b', 'c']) writeFileSync(join(d, `${f}.test.mjs`), "import { test } from 'node:test'; test('t', () => {});\n");
   writeFileSync(join(d, 'times.json'), JSON.stringify({ 'a.test.mjs': 3000, 'b.test.mjs': 2000, 'c.test.mjs': 1000 }));
   const files = ['a.test.mjs', 'b.test.mjs', 'c.test.mjs'];
   const dry = s => JSON.parse(spawnSync(process.execPath, [RUN, '--dry-run', '--times', 'times.json', '--shard', s, ...files], { cwd: d, encoding: 'utf8', env: cleanEnv() }).stdout).args.filter(a => a.endsWith('.test.mjs'));
   assert.deepEqual([dry('1/2'), dry('2/2')], [['a.test.mjs'], ['b.test.mjs', 'c.test.mjs']]);
+  // more shards than files: an empty shard must not start node --test with no file (it would find every test file by itself)
+  const empty = spawnSync(process.execPath, [RUN, '--shard', '3/3', 'a.test.mjs', 'b.test.mjs'], { cwd: d, encoding: 'utf8', env: cleanEnv() });
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.deepEqual(JSON.parse(empty.stdout), { ok: true, shard: '3/3', files: 0 });
   const bad = spawnSync(process.execPath, [RUN, '--shard', '3/2', ...files], { cwd: d, encoding: 'utf8', env: cleanEnv() });
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /--shard 3\/2 is not valid/);

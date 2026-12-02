@@ -137,7 +137,10 @@ function run(argv, env = process.env, cwd = process.cwd()) {
   const listed = o.files.length ? o.files : gitFiles(cwd);
   if (!listed) return { code: 2, error: 'git ls-files failed: run inside the repo, or name the test files' };
   const times = readTimes(timesFile);
-  const args = nodeArgs({ files: shardFiles(orderFiles(listed, times, key), times, shard, key), pass: o.pass, concurrency });
+  const files = shardFiles(orderFiles(listed, times, key), times, shard, key);
+  // a shard with no file runs nothing: node --test with no file would find every test file by itself
+  if (shard && !files.length) return { code: 0, print: JSON.stringify({ ok: true, shard: o.shard, files: 0 }) };
+  const args = nodeArgs({ files, pass: o.pass, concurrency });
   if (o.dryRun) return { code: 0, print: JSON.stringify({ cores: availableParallelism(), concurrency, args }) };
   return { args };
 }
