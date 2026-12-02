@@ -146,7 +146,7 @@ Run `node "$SK/build-report.mjs" sources [--base <base>]` once, from the repo. I
 
 | Host | First | Then | Else |
 |---|---|---|---|
-| GitHub | `gh pr view`, `gh issue view` (the `sources` command runs them) | the GitHub MCP connector (pull request and issue read tools) | `--pr-body <file>` / `--issue-body <file>` |
+| GitHub | `gh pr view`, `gh issue view`, then `gh api` REST when they fail (the `sources` command runs them) | the GitHub MCP connector (pull request and issue read tools) | `--pr-body <file>` / `--issue-body <file>` |
 | GitLab | `glab mr view`, `glab issue view` (the `sources` command runs them) | the GitLab MCP connector (merge request and issue read tools) | `--pr-body <file>` / `--issue-body <file>` |
 | Jira id (`PROJ-123`) | the Atlassian MCP connector, when this session has one | - | write the id and `unknown: <how to find it>` |
 | Any other host, or no tool | - | an MCP connector for the host, if there is one | `--pr-body <file>` / `--issue-body <file>`, then docs/verify, ADRs and commits |

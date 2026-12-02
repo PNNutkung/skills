@@ -126,6 +126,31 @@ describe('NoPr', () => {
     assert.match(r.out.notes.join('\n'), /gh issue view 20 failed/);
   });
 
+  test('should read the PR and the issue through gh api REST when gh pr view and gh issue view fail with the GraphQL 403', () => {
+    const dir = repo('https://github.com/acme/web.git');
+    const forbidden = { status: 1, stderr: 'GraphQL: Resource not accessible by integration (repository.pullRequest)\nHTTP 403\n' };
+    const { run, calls } = fakeRunner({
+      'gh pr view': forbidden,
+      'gh issue view': forbidden,
+      'gh api repos/acme/web/pulls?head=acme%3Afeat%2F20-cache&state=open': { json: [{ number: 7, body: body('Pages are slow.'), updated_at: '2026-12-01T10:00:00Z' }] },
+      'gh api repos/acme/web/issues/20': { json: { number: 20, body: body('Pages are slow.'), updated_at: '2026-11-30T10:00:00Z' } },
+    });
+    const r = sources(['--base', 'main'], { cwd: dir, run });
+    assert.equal(r.code, 0, r.error);
+    assert.deepEqual(calls, [
+      'gh pr view --json body,updatedAt,number',
+      'gh api repos/acme/web/pulls?head=acme%3Afeat%2F20-cache&state=open',
+      'gh issue view 20 --json body,updatedAt',
+      'gh api repos/acme/web/issues/20',
+    ]);
+    assert.deepEqual(r.out.sources.slice(0, 2), [
+      { name: 'PR #7 body', kind: 'pr', updatedAt: '2026-12-01T10:00:00Z' },
+      { name: 'issue #20', kind: 'issue', updatedAt: '2026-11-30T10:00:00Z' },
+    ]);
+    assert.deepEqual(r.out.merged.why, { text: 'Pages are slow.', source: 'PR #7 body' });
+    assert.match(r.out.notes.join('\n'), /gh pr view failed: GraphQL: Resource not accessible.*read through gh api/);
+  });
+
   test('should use the user files and call no CLI when --pr-body and --issue-body are given', () => {
     const dir = repo('https://github.com/acme/web.git');
     writeFileSync(join(dir, 'pr.md'), body('From the file.'));

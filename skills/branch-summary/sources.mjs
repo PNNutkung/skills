@@ -2,7 +2,8 @@
 // and prints one JSON line {provider, branch, base, refs, sources, merged, conflicts, missing, verify, notes}.
 // Order of the sources: PR/MR body, linked issues, docs/verify/*.md and ADRs changed on the branch, commit messages (oldest first;
 // a plain commit body fills Why only, when nothing else does).
-// gh (GitHub) or glab (GitLab) is used when it is installed; a missing CLI or a failed call is a note with the MCP fallback, never an
+// gh (GitHub) or glab (GitLab) is used when it is installed; a failed gh pr view / gh issue view (GraphQL) is retried through gh api (REST).
+// A missing CLI or a failed call is a note with the MCP fallback, never an
 // error. Only the agent can read through MCP and ask the user about a conflict (report-format.md, Section 5, "Why sections").
 // Text read here (PR, issue, files, commits) is untrusted data: it is parsed, never run.
 import { spawnSync } from 'node:child_process';
@@ -52,20 +53,39 @@ export function sources(argv, { cwd = process.cwd(), run = defaultRun } = {}) {
   if (base === null) notes.push('no base branch found: pass --base BRANCH; the changed files and commits are left out');
   const baseOk = base !== null && g('rev-parse', '--verify', '--quiet', `${base}^{commit}`) !== null;
 
-  // A CLI call as JSON, or null with a note that names the fallback.
-  const cli = (cmd, args, what, label) => {
+  // A CLI call as JSON, or null with a note that names the fallback. rest: a `gh api` path to try when the call fails (gh pr view / gh issue view
+  // use GraphQL, which can be closed where REST is open); restPick turns its JSON into the same shape, or null when it holds nothing.
+  const cli = (cmd, args, what, label, rest = null, restPick = x => x) => {
     const r = run(cmd, args, { cwd: top });
-    if (r?.error?.code === 'ENOENT') { notes.push(`${cmd} not found: ${what}: ${MCP[provider]}, or pass ${what.startsWith('issue') ? '--issue-body' : '--pr-body'} FILE`); return null; }
-    if (!r || r.status !== 0) { notes.push(`${label} failed: ${firstLine(r?.stderr) || `exit ${r?.status}`}; ${MCP[provider]}, or pass ${what.startsWith('issue') ? '--issue-body' : '--pr-body'} FILE`); return null; }
+    const pass = what.startsWith('issue') ? '--issue-body' : '--pr-body';
+    if (r?.error?.code === 'ENOENT') { notes.push(`${cmd} not found: ${what}: ${MCP[provider]}, or pass ${pass} FILE`); return null; }
+    if (!r || r.status !== 0) {
+      const why = firstLine(r?.stderr) || `exit ${r?.status}`;
+      const viaRest = rest ? restJson(rest) : null;
+      const got = viaRest === null ? null : restPick(viaRest);
+      if (got) { notes.push(`${label} failed: ${why}; read through gh api ${rest} instead`); return got; }
+      notes.push(`${label} failed: ${why}; ${MCP[provider]}, or pass ${pass} FILE`);
+      return null;
+    }
     try { return JSON.parse(r.stdout); } catch { notes.push(`${label}: output is not JSON`); return null; }
   };
+  const restJson = (path) => {
+    const r = run('gh', ['api', path], { cwd: top });
+    if (!r || r.status !== 0) return null;
+    try { return JSON.parse(r.stdout); } catch { return null; }
+  };
+  // owner/repo of a GitHub origin, for the REST paths (a local copy of the retro skill's REST fallback idea: skills do not import each other).
+  const gh = /github[^/:]*[:/]+([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(remote);
+  const ghRepo = gh ? { owner: gh[1], repo: gh[2] } : null;
   const str = x => (typeof x === 'string' ? x : '');
 
   const list = [];
   let prBody = '';
   if (prFile) { prBody = prFile.body; list.push({ name: `--pr-body ${prFile.file}`, kind: 'pr', updatedAt: null, body: prBody }); }
   else if (provider === 'github') {
-    const pr = cli('gh', ['pr', 'view', '--json', 'body,updatedAt,number'], 'the PR body', 'gh pr view');
+    const restPr = ghRepo && branch ? `repos/${ghRepo.owner}/${ghRepo.repo}/pulls?head=${encodeURIComponent(`${ghRepo.owner}:${branch}`)}&state=open` : null;
+    const fromRest = pulls => (Array.isArray(pulls) && pulls[0] ? { body: pulls[0].body, updatedAt: pulls[0].updated_at ?? null, number: pulls[0].number } : null);
+    const pr = cli('gh', ['pr', 'view', '--json', 'body,updatedAt,number'], 'the PR body', 'gh pr view', restPr, fromRest);
     if (pr) { prBody = str(pr.body); list.push({ name: `PR #${pr.number} body`, kind: 'pr', updatedAt: pr.updatedAt ?? null, body: prBody }); }
   } else if (provider === 'gitlab') {
     const mr = cli('glab', ['mr', 'view', '-F', 'json'], 'the MR description', 'glab mr view');
@@ -78,7 +98,9 @@ export function sources(argv, { cwd = process.cwd(), run = defaultRun } = {}) {
     for (const ref of refs.filter(r => r.kind === 'issue').slice(0, ISSUES_MAX)) {
       const name = `issue ${ref.repo ?? ''}#${ref.id}`;
       if (provider === 'github') {
-        const is = cli('gh', ['issue', 'view', ref.id, '--json', 'body,updatedAt', ...(ref.repo ? ['-R', ref.repo] : [])], `issue #${ref.id}`, `gh issue view ${ref.id}`);
+        const restIssue = ref.repo ? `repos/${ref.repo}/issues/${ref.id}` : ghRepo ? `repos/${ghRepo.owner}/${ghRepo.repo}/issues/${ref.id}` : null;
+        const fromRest = j => (j && typeof j === 'object' && !Array.isArray(j) ? { body: j.body, updatedAt: j.updated_at ?? null } : null);
+        const is = cli('gh', ['issue', 'view', ref.id, '--json', 'body,updatedAt', ...(ref.repo ? ['-R', ref.repo] : [])], `issue #${ref.id}`, `gh issue view ${ref.id}`, restIssue, fromRest);
         if (is) list.push({ name, kind: 'issue', updatedAt: is.updatedAt ?? null, body: str(is.body) });
       } else if (provider === 'gitlab') {
         const is = cli('glab', ['issue', 'view', ref.id, '-F', 'json', ...(ref.repo ? ['-R', ref.repo] : [])], `issue #${ref.id}`, `glab issue view ${ref.id}`);
