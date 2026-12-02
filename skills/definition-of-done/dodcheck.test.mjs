@@ -250,3 +250,33 @@ test('should leave checkDod as before when an item sets a time target without a 
   const dod = timed('<= 80 s');
   assert.ok(!checkDod(dod, ctx()).some(e => /timeFloor/.test(e)));
 });
+
+// ---------- plugin version in item text vs backwardCompat (retro P4) ----------
+const compatAt = (version) => { const d = goodDod(); d.required.backwardCompat = { ...d.required.backwardCompat, value: `the report is exactly as plugin ${version}` }; return d; };
+
+test('should refuse an item and name both versions when its text names a plugin version other than the backwardCompat one', () => {
+  const d = compatAt('2.12.0'); d.items[0].text = 'With the flag false, output is the same as plugin 2.11.0';
+  const errs = checkDod(d, ctx());
+  assert.equal(errs.length, 1, errs.join('\n'));
+  assert.match(errs[0], /^AC1: names plugin 2\.11\.0 but backwardCompat says plugin 2\.12\.0/);
+});
+
+test('should pass when the item text names the same plugin version as backwardCompat', () => {
+  const d = compatAt('2.12.0'); d.items[0].text = 'With the flag false, output is the same as plugin 2.12.0';
+  assert.deepEqual(checkDod(d, ctx()), []);
+});
+
+test('should pass an older plugin version when the item source quotes that version', () => {
+  const d = compatAt('2.12.0');
+  d.items[1].text = 'CSV opens in Excel as in plugin 2.11.0';
+  d.items[1].source = { kind: 'ticket', ref: 'acme/web#42', quote: 'เพื่อเอาไปเปิดใน Excel' };
+  assert.match(checkDod(d, ctx()).join('\n'), /AC2: names plugin 2\.11\.0/);
+  const t = { ...ctx(), ticket: `${TICKET}keep it as in plugin 2.11.0\n` };
+  d.items[1].source = { kind: 'ticket', ref: 'acme/web#42', quote: 'keep it as in plugin 2.11.0' };
+  assert.deepEqual(checkDod(d, t), []);
+});
+
+test('should not compare versions when backwardCompat names no plugin version', () => {
+  const d = goodDod(); d.items[0].text = 'Same output as plugin 1.0.0';
+  assert.deepEqual(checkDod(d, ctx()), []);
+});

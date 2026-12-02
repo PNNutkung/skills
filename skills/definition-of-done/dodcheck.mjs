@@ -78,6 +78,24 @@ function itemProblems(item, ctx) {
 }
 
 /** -> list of error strings; empty means the DoD may be exported. Never throws. */
+// `plugin X.Y.Z` in an item's text must be the version backwardCompat names (the base's plugin.json), so a stale number written while
+// drafting cannot reach the ADR (retro P4). An older version on purpose is fine when the item's own source quotes it.
+const PLUGIN_VERSION = /\bplugin\s+v?(\d+\.\d+\.\d+)\b/gi;
+function pluginVersionProblems(items, compat) {
+  const values = isObj(compat) ? (Array.isArray(compat.value) ? compat.value : [compat.value]) : [];
+  const want = [...new Set(values.flatMap(v => [...String(v ?? '').matchAll(PLUGIN_VERSION)].map(m => m[1])))];
+  if (want.length !== 1) return [];
+  const errors = [];
+  for (const item of items) {
+    if (!isObj(item) || typeof item.text !== 'string') continue;
+    const quote = String(isObj(item.source) ? item.source.quote ?? '' : '');
+    for (const v of new Set([...item.text.matchAll(PLUGIN_VERSION)].map(m => m[1]))) {
+      if (v !== want[0] && !quote.includes(v)) errors.push(`${item.id}: names plugin ${v} but backwardCompat says plugin ${want[0]}: write plugin ${want[0]}, or quote the source that names ${v}`);
+    }
+  }
+  return errors;
+}
+
 export function checkDod(dod, ctx = {}) {
   try {
     const errors = [];
@@ -99,6 +117,7 @@ export function checkDod(dod, ctx = {}) {
       const why = sourceProblem(r.source, ctx);
       if (why) errors.push(`${k}: ${why.startsWith('source') ? why : `source ${why}`}`);
     }
+    errors.push(...pluginVersionProblems(items, required.backwardCompat));
     if (dod.unconfirmed !== undefined && !Array.isArray(dod.unconfirmed)) errors.push('unconfirmed must be a list');
     for (const u of Array.isArray(dod.unconfirmed) ? dod.unconfirmed : []) errors.push(`unconfirmed: ${norm(isObj(u) ? u.question : u) || '(empty question)'}`);
     return errors;
