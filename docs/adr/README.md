@@ -18,4 +18,5 @@
 | [13](0013-rule-enforcers.md) | Rule enforcers | Accepted | `rules/**`, `skills/retro/**`, `docs/retro/rule-hits.json`, `README.md`, `.claude-plugin/*.json`, `docs/adr/**`, `docs/verify/rule-enforcers.md` |
 | [14](0014-verify-perf.md) | Verify perf | Accepted | `skills/verify/**`, `README.md`, `docs/adr/**`, `.claude-plugin/plugin.json`, `rules/checks/flag-defaults-e2e.mjs` |
 | [15](0015-branch-summary-why.md) | Branch summary why | Accepted | `skills/branch-summary/**`, `README.md`, `.claude-plugin/**`, `docs/adr/**`, `docs/verify/**`, `rules/checks/flag-defaults-e2e.mjs` |
+| [17](0017-ci-cap-58.md) | Ci cap 58 | Accepted | `**/*.test.mjs`, `skills/**/test-*.mjs`, `skills/**/fixtures/**`, `rules/checks/**`, `rules/performance.md`, `.github/workflows/test.yml`, `skills/paired-agent-tdd/**`, `skills/zero-trust-review/**`, `docs/adr/**`, `docs/verify/**` |
 <!-- /adr-index -->
