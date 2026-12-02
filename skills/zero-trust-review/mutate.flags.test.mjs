@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HERE, PY, GOLDEN_CMD, writeExec, readCalls, git, put, TEST_CALC, fixture, inProc, parsed, mutate, skip, FLAGS, ALL_OFF, flagEnv } from './mutate-fixture.mjs';
+import { HERE, PY, GOLDEN_CMD, writeExec, readCalls, git, put, TEST_CALC, fixture, inProc, parsed, mutate, skip, FLAGS, ALL_OFF, flagEnv } from './fixtures/mutate.mjs';
 // ---- ZT_MUTATION_BASELINE_REUSE_ENABLED, ZT_MUTATION_BUDGET_STRICT_ENABLED, ZT_TEST_PROCESS_MAX
 const TESTPROBE = join(HERE, 'testprobe.mjs');
 const SLEEP_SEC = 30;

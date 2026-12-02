@@ -1,14 +1,14 @@
-// Shared fixtures for mutate.test.mjs and mutate.flags.test.mjs (split so each file stays under the 20 s warn level on CI, ADR 0017): fixture git repos,
-// the sh stub runner and the in-process main() call.
+// Shared fixtures for mutate.test.mjs and mutate.flags.test.mjs (ADR 0017 split them so each file stays under the 20 s warn level on CI). Kept under
+// fixtures/, so the mutation gate treats them as test support: fixture git repos, the sh stub runner and the in-process main() call.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { main } from './mutate.mjs';
+import { main } from '../mutate.mjs';
 
 
-const HERE = dirname(fileURLToPath(import.meta.url));
+const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'); // the skill folder, not fixtures/
 const MUTATE = join(HERE, 'mutate.mjs');
 const hasPython = spawnSync('python3', ['--version']).status === 0;
 // the test command: -S skips site.py (no site-packages import: the fixture imports only src/ and the stdlib), about 4 ms CPU less per python start.

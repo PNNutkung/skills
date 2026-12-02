@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PARALLEL, inPool, normalize, pick, processState, recordExits, rng, spawnCli, spawnCliAsync } from './cli-harness.mjs';
 import { main } from './mutate.mjs';
-import { copyOf, HERE, MUTATE, PY, STUB, writeExec, stubConfig, git, put, CALC, fixture, inProc, stubDir, mutateArgs, mutate, skip, FLAGS, ALL_OFF, flagEnv } from './mutate-fixture.mjs';
+import { copyOf, HERE, MUTATE, PY, STUB, writeExec, stubConfig, git, put, CALC, fixture, inProc, stubDir, mutateArgs, mutate, skip, FLAGS, ALL_OFF, flagEnv } from './fixtures/mutate.mjs';
 
 // One default run (the default fixture, no args, no fake exit) shared by the tests that only read what it did (ADR 0008 A6): each of them ran this same run on its own.
 // The git status before the run is taken here too, for the test that checks the repo is untouched.
