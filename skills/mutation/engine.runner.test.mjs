@@ -3,7 +3,8 @@
 // extracted again, how the budget stops the loop, and what a reused verdict carries, in well under a second per run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { calcOpts, calcRepo } from './fixtures/repo.mjs';
 import { runMutation } from './engine.mjs';
@@ -166,4 +167,25 @@ test('should keep the plain reason when the test fails outside the sandbox too',
   const inproc = async () => ({ exit: 1 });
   const r = await runMutation(calcOpts(fx, { inproc, jobs: 1, cmd: 'false {file}' }));
   assert.equal(r.reason, 'unverifiable: no changed test file passes on HEAD');
+});
+
+test('should extract HEAD once per run and copy every other tree when a run starts a baseline tree, several workers and a replacement tree', async t => {
+  const fx = abcRepo(t);
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  const bin = join(fx.dir, 'bin'), log = join(fx.dir, 'archives.log');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = archive ] && echo x >> '${log}'; done\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  t.after(() => { process.env.PATH = path; });
+  const archives = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0);
+  for (const run of [1, 2]) {
+    // the first mutant run of each worker ends without its stamp: that worker's tree is replaced
+    const { inproc, calls } = fakeRunner(call => (call.n < 2 ? { exit: 0, stamp: false } : { exit: 1 }));
+    const r = await runMutation(calcOpts(fx, { inproc, jobs: 2 }));
+    assert.ok(r.mutants.length >= 4, String(r.mutants.length));
+    assert.ok(distinct(calls) >= 3, `run ${run}: two worker trees and at least one replacement, got ${distinct(calls)}`);
+    assert.equal(archives(), run, `run ${run}: one git archive per run, and the next run does not reuse this run's source`);
+    assert.deepEqual(readdirSync(fx.scratch).filter(n => !n.startsWith('mut-')), [], 'the extracted source is removed after the run');
+  }
 });

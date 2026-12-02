@@ -74,9 +74,10 @@ function options(opts) {
 }
 
 // A pristine tree: HEAD extracted by git (symlink-safe), plus the linked dirs (venv ...) as symlinks to the real ones.
-async function newTree(o, scratch, linked) {
+// sources: this run's extract cache (proc.extract): HEAD is extracted once per run, every tree is a copy of that.
+async function newTree(o, scratch, linked, sources) {
   const tree = mkdtempSync(join(scratch, 'mut-'));
-  await extract(o.repo, o.head, tree);
+  await extract(o.repo, o.head, tree, sources);
   o.link.forEach((name, i) => { clear(tree, name); symlinkSync(linked[i], join(tree, name)); });
   return tree;
 }
@@ -202,6 +203,7 @@ export async function runMutation(opts = {}) {
 
   const ownScratch = !o.scratch;
   const scratchDir = o.scratch ? resolve(o.scratch) : mkdtempSync(join(tmpdir(), 'mutation-'));
+  const sources = new Map(); // this run's extracted HEAD (proc.extract cache): never shared with another run
   try {
     mkdirSync(scratchDir, { recursive: true });
     const scratch = realpathSync(scratchDir);
@@ -214,7 +216,7 @@ export async function runMutation(opts = {}) {
     const baseline = reused && (reused.exits ? { reused: true } : { reused: false, reason: reused.reason });
     const toRun = picked.filter(m => !earlier.has(m.id));
     const workers = Array.from({ length: Math.min(o.jobs, Math.max(1, toRun.length)) }, () => ({ tree: null }));
-    const [baseTree] = await Promise.all([reused?.exits ? null : newTree(o, scratch, linked), ...workers.map(async w => { w.tree = await newTree(o, scratch, linked); })]);
+    const [baseTree] = await Promise.all([reused?.exits ? null : newTree(o, scratch, linked, sources), ...workers.map(async w => { w.tree = await newTree(o, scratch, linked, sources); })]);
     const base = reused?.exits ? reused.exits.map(exit => ({ exit })) : await pool(tests, o.jobs, f => runIn(o, baseTree, o.cmd.replaceAll('{file}', () => shq(f))));
     if (baseTree) discard(baseTree);
     const strip = ({ newLine, ...m }) => m;
@@ -255,7 +257,7 @@ export async function runMutation(opts = {}) {
           if (v.result === 'killed' && v.by) killers.set(mutant.file, v.by);
           results[i] = { ...mutant, ...v };
           report(i);
-          if (dirty) { discard(w.tree); w.tree = stop.signal.aborted ? null : await newTree(o, scratch, linked); }
+          if (dirty) { discard(w.tree); w.tree = stop.signal.aborted ? null : await newTree(o, scratch, linked, sources); }
         }
       }));
     } finally {
@@ -265,6 +267,7 @@ export async function runMutation(opts = {}) {
     }
     return finish({ ...extra, tests: { run: usable, notUsable: tests.filter(t => !usable.includes(t)) } }, results);
   } finally {
+    for (const src of sources.values()) await src.then(discard, () => {});
     if (ownScratch) discard(scratchDir);
   }
 }
