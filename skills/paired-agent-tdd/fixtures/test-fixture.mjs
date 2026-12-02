@@ -176,7 +176,8 @@ export function crashingZt(fx) {
 
 // Like the real runner: each command leaves a marker in live/ while it lasts and logs how many it saw (peak.log), next to the runner file, shared by every process of a gate.
 // A sh script like STUB: the marker is the shell's pid, removed when the command ends (SIGTERM kills the command).
-// hold(want, polls) makes each command wait, before it starts, until `want` commands are live at once, the test writes release, or polls x 10 ms passed
+// hold(want, polls) makes each command wait, before it starts, until `want` commands are live at once, the test writes release, or polls x 10 ms passed;
+// after it ends it stays live up to polls x 10 ms more (until release), so a command started past a cap of `want` shows in the count.
 // (tdd.zproc.test.mjs: the commands overlap by polling for the state a check needs, not by a fixed sleep in each test). No hold file: no wait.
 export const PEAK_STUB = `#!/bin/sh
 d=\${0%/*}
@@ -212,6 +213,14 @@ pid=$!
 trap 'kill -KILL $pid 2>/dev/null' TERM
 wait $pid
 code=$?
+# held: stay live for up to polls x 10 ms more (or until release), logging the count, so a command the gate starts past the cap meets this one
+if [ -f "$d/hold" ]; then
+  i=0
+  while [ ! -f "$d/release" ] && [ "$i" -lt "$polls" ]; do
+    live "$d"/live/*; echo "$c" >> "$d/peak.log"
+    sleep 0.01; i=$((i + 1))
+  done
+fi
 rm -f "$me"
 echo "ZT-RUN stub exit=$code" >&2
 exit $code

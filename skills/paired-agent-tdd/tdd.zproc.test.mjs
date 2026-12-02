@@ -1,6 +1,7 @@
 // Offline check of ZT_TEST_PROCESS_MAX at the gates (zproc): a sh runner counts the test commands that run at once. tdd.mjs runs in-process through the shared fixture (test-fixture.mjs). Run: node --test tdd.zproc.test.mjs
 // No fixed sleeps (#38): the runner holds each command until the state a check needs is there. Unset: the commands wait for release, which the test writes once
-// waitFor sees the overlap it checks. Capped: each command waits until the cap is full (a command past the cap would show in the count) or 50 ms at most.
+// waitFor sees the overlap it checks. Capped: each command waits until the cap is full or 50 ms at most, and stays live 50 ms after it ends, so a command the
+// gate starts past the cap meets the others and shows in the count (review of PR #60: with coverage left out of the shares, this test now fails 5 of 5).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { put, ON_ENV, plannedWith, peakRunner, CALC, calcTest } from './fixtures/test-fixture.mjs';
