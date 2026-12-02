@@ -28,6 +28,9 @@ test('should give every file to exactly one shard, keep the slowest-first order 
   // ties: equal load goes to the shard with fewer files; a file with no time weighs 0, so it never breaks a tie against a 1 ms file
   assert.deepEqual(shardFiles(['x', 'y'], { x: 0, y: 0 }, { index: 2, total: 2 }), ['y']);
   assert.deepEqual(shardFiles(['k', 'u', 'v'], { k: 1 }, { index: 2, total: 2 }), ['u', 'v']);
+  // a shard with no file yet starts at exactly 0: a load is the plain sum of its file times, even past 2^53 ms where adding 1 is lost to rounding
+  const huge = { f0: 2, f1: 2, f2: 2 ** 53 + 2, f3: 2 ** 53, f4: 2 ** 53 };
+  assert.deepEqual(shardFiles(Object.keys(huge), huge, { index: 1, total: 2 }), ['f0', 'f2']);
 });
 
 test('should cover every file exactly once over all shards when the files, their times and the shard count are random (fuzz)', () => {
