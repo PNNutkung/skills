@@ -37,6 +37,8 @@ Put that line at the top of each Bash call. `<run>` is the absolute run folder `
 
 `node "$SK/dod.mjs" open --repo . --slug <slug>` (slug: lowercase, digits, `-`). No repo, or no write access: say so and keep the DoD in `<run>` only.
 
+A run expires after 8 h idle; then every command says `run expired` and names the fix. Continue with `node "$SK/dod.mjs" open --repo . --slug <slug> --resume [<old run>]` (no path: the newest run of this slug and repo). It copies the old run's files, except the ticket approval, into a new run; never copy them by hand. `DOD_RESUME_ENABLED=false` turns it off.
+
 ## 2. Facts first
 
 Facts are your job, never the user's. Send a low-tier subagent (haiku, read-only) to find what the code does today, which specs and ADRs exist, and what the ticket says; it reports facts with `file:line`. Judgment and every question to the user stay in this session. Save the ticket word for word: `gh issue view <n> --comments > <run>/ticket.md` (GitLab `glab issue view`, Jira `acli jira workitem view`), or the Write tool for a pasted ticket or one read through MCP.
@@ -54,6 +56,7 @@ Map the request as a design tree. The **frontier** is every question whose prere
 - Brainstorm requirements only (should there be an undo? a limit?). Architecture and UI variants are a later step.
 - Every DoD covers five **required sections**: feature flag and its default, backward compatibility, non-goals, the environment to verify in, and the test tiers. One that does not apply still needs the user's "not relevant".
 - Every DoD also says **why** (the problem today, with evidence), the **expected outcome** (per outcome: metric, today, target, and the DoD items that prove it; or `notMeasurable` with the user's accepted answer) and the **cost of inaction** ("no clear cost" only with an accepted answer). Ask for the target and the cost; never guess them ([ticket-writer](../ticket-writer/SKILL.md), ADR 0012).
+- For each state the change reads (a folder, a file, a lock, a marker), ask two edge questions: what if it is empty, and what if two sessions use it at once (retro of PR #70: review found both after the DoD).
 - `kinds` default to happy, fail, edge; narrow them only with the user's reason (`kindsReason`).
 - An item with a wall-time target (`<= 80 s`, `under 2 min`, `ไม่เกิน 60 วิ`) needs `timeFloor: {cpuSeconds, cores}` from one measured run (the shell's `time`: user+sys), and its largest target must be at least cpuSeconds / cores; `timeFloor: {none: "<why>"}` for a limit that is not a speed target, such as a timeout. `check` refuses it otherwise (`DOD_TIME_FLOOR_CHECK_ENABLED=false` turns this off; [rules/performance.md](../../rules/performance.md)).
 - Save each question when you ask it, whole, to `<run>/questions.md`: your analysis at that moment, read back into the ADR later and never rewritten (`dod.mjs questions` and `check` name an answer whose question is missing). Every option needs at least one pro and one con:

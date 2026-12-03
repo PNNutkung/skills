@@ -45,3 +45,23 @@ test('should have an eval for each behavior the user cares most about when the e
 test('should explain the ADR path when SKILL.md describes the grill and the hand-off', () => {
   for (const re of [/questions\.md/, /one pro and one con/, /touches/, /<run>\/dod\.json/, /DOD_ADR_PRECOMMIT_HOOK_ENABLED=false/, /dodFile/, /do not edit/i]) assert.match(skill, re, String(re));
 });
+
+// SkillDoc / happy
+test('should tell the agent to use open --resume after an expiry when SKILL.md describes the session', () => {
+  assert.match(skill, /dod\.mjs"? open[^\n]*--resume/);
+  assert.match(skill, /expir[^\n]*\n?[^\n]*--resume|--resume[^\n]*expir/i);
+});
+
+// SkillDoc / fail
+test('should forbid copying the old run by hand when SKILL.md explains open --resume', () => {
+  const para = skill.split(/\n\s*\n/).find(p => p.includes('--resume'));
+  assert.ok(para, 'a paragraph names --resume');
+  assert.match(para, /by hand/i);
+});
+
+// SkillDoc / edge
+test('should list DOD_RESUME_ENABLED with its default when the README flags table and the dod.mjs header describe the flags', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, /^\| `DOD_RESUME_ENABLED` \| `true` \\\| `false` \| `true` \|[^\n]*--resume/m);
+  assert.match(read('dod.mjs').split('\nimport ')[0], /open [^\n]*--resume/);
+});
