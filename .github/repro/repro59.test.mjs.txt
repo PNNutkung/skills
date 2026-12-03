@@ -130,13 +130,13 @@ test('nondeterministic: differing exit codes across HEAD runs', t => {
   for (let k = 0; k < N; k++) {
     const counter = join(fx.dir, 'counter' + k);
     mkdirSync(counter);
-    put(fx.repo, { 'tests/flaky.sh': 'i=0; while ! mkdir "' + counter + '/$i" 2>/dev/null; do i=$((i+1)); done; exit $((i % 2))\n' });
+    put(fx.repo, { 'tests/flaky.sh': 'i=0; echo "start $$ $(pwd)" >> "' + counter + '.log"; while ! mkdir "' + counter + '/$i" 2>>"' + counter + '.err"; do i=$((i+1)); done; echo "claim $$ $i $(pwd)" >> "' + counter + '.log"; exit $((i % 2))\n' });
     git(fx.repo, 'add', '-A'); git(fx.repo, 'commit', '-qm', 'flaky' + k);
     const { out } = probe({ ...fx, head: git(fx.repo, 'rev-parse', 'HEAD'), scratch: join(fx.dir, 'scratch' + k) }, ['--tests', 'tests/flaky.sh']);
     const [r] = out.tests;
     const claimed = readdirSync(counter).sort();
     if (!r.flake.nondeterministic || claimed.join() !== '0,1,2,3,4' || [r.head.exit, r.base.exit, ...r.flake.exits].some(e => e !== 0 && e !== 1))
-      bad.push({ k, head: r.head, base: r.base, exits: r.flake.exits, nd: r.flake.nondeterministic, claimed, tail: r.tail });
+      bad.push({ k, head: r.head, base: r.base, exits: r.flake.exits, nd: r.flake.nondeterministic, claimed, log: readFileSync(counter + '.log', 'utf8'), err: existsSync(counter + '.err') ? readFileSync(counter + '.err', 'utf8') : '' });
   }
   if (bad.length) console.error('REPRO', JSON.stringify(bad));
   assert.equal(bad.length, 0);
