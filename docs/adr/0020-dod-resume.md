@@ -246,6 +246,20 @@ Recommended: A
 Answer: approved (Interface in ADR 0020 and the new #31 text)
 Trade-off accepted: later changes need a new approval
 
+### A14: A file in the old run that others can write (umask 000 or 002) while the run folder itself is 0700: what should resume do?
+
+Context: zero-trust review M2; WSL CI runs with umask 000; DoD item UnsafeFile (A5) refuses any file writable by others
+Options considered (the agent's analysis when the question was asked):
+- (A) copy it when the run folder is 0700 (no one else can reach a file inside it)
+  - pro: resume works for users with umask 002 or 000
+  - con: the file's own mode bits are not checked
+- (B) refuse it: exit 1, as UnsafeFile says today
+  - pro: strictest rule
+  - con: resume fails for every umask 002 or 000 user
+Recommended: A
+Answer: A (copy it when the run folder is 0700 (no one else can reach a file inside it))
+Trade-off accepted: the file's own mode bits are not checked
+
 ## Interface
 
 One new flag, `DOD_RESUME_ENABLED` (default `true`). One new option, `open --resume [OLD_RUN]`. One new file in each run, `run.json`. `open` without `--resume` prints the same JSON as before.
@@ -296,10 +310,11 @@ Trade-offs we accepted:
 - A11: an 8 h idle still expires (by design)
 - A12: one more file in the skill
 - A13: later changes need a new approval
+- A14: the file's own mode bits are not checked
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:2359c14ee2c0b5ba -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:7ebc48198e9ad4e5 -->
 
 - [ ] ResumePath (happy, fail, edge): `dod.mjs open --repo DIR --slug S --resume <old run>` opens a new run, copies the old run's files into it and prints {run, marker, resumed: <old run>, copied: [file names]} (T1)
 - [ ] ResumeSearch (happy, fail, edge): `open --slug S --resume` with no path resumes the newest run (by start time) of the same slug and the same repo (from the old run's run.json; a run without run.json matches by slug only); a run of another slug or another repo is never picked (A1)
@@ -310,7 +325,7 @@ Trade-offs we accepted:
 - [ ] MissingPath (happy, fail, edge): `--resume <path>` where the path does not exist or is not a run folder directly under the run base exits 2, makes no new run and writes no marker (T4)
 - [ ] NoMatch (happy, fail, edge): `--resume` with no path and no run of the same slug and repo opens a new empty run as today and prints resumed: null (A3)
 - [ ] NotExpired (happy, fail, edge): an old run that a fresh (not expired) marker of any session points to exits 2, names that session, and makes no new run (A4)
-- [ ] UnsafeFile (happy, fail, edge): an old run folder that is not private (symlink, not mine, writable by group or others) or a top-level entry in it that is a symlink, not mine or writable by others exits 1 naming the file, and makes no new run and no marker (A5)
+- [ ] UnsafeFile (happy, fail, edge): an old run folder that is not private (a symlink, not mine, or not 0700) or a top-level entry in it that is a symlink, not a regular file or not mine exits 1 naming the file, and makes no new run and no marker; inside a 0700 run folder a file that others could write by its own mode is copied (A14)
 - [ ] CarryMeta (happy, fail, edge): open writes <run>/run.json {repo, slug, started, whyFields} (0600); recordAdr adds adrFiles to it; resume carries whyFields and adrFiles into the new marker and run.json and adds resumedFrom; an old run without run.json resumes with whyFields true and no adrFiles (A6)
 - [ ] FlagOff (happy, fail, edge): DOD_RESUME_ENABLED=false makes `open --resume` a usage error (exit 2) that names the flag; `open` without --resume behaves as before; any value other than true/false (any case) or empty is a hard error (exit 2) (A7)
 - [ ] ExpiredHint (happy, fail, edge): when this session's marker exists but is expired, every command that needs a run fails with a message that says the run expired and names `dod.mjs open --resume` and the old run folder (exit 2, as before) (A8)
