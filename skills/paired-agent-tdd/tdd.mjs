@@ -447,6 +447,18 @@ function tagsOf(ctx, g, rev, claimed = []) {
   }
   return { rows, bad, tagged: new Set(rows.map(r => `${r.file}::${r.test}::${r.dod}::${r.kind}`)) };
 }
+/** The matrix resume hands the next run: the saved rows (rows.json), the last return's rows and the tag rows at `rev`, each once. A row stays only while its test is in its file at `rev`; a late row stays anyway (it credits nothing). */
+function resumeMatrix(ctx, g, prev, rev) {
+  const saved = [...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? []), ...(prev?.matrix ?? [])];
+  const tags = tagsOf(ctx, g, rev, saved)?.rows ?? [];
+  const seen = new Set();
+  return [...saved, ...tags].filter(r => {
+    const live = r.late || isNamed(ctx, ctx.plan.repo, rev, r);
+    if (!live || seen.has(rowKey(r))) return false;
+    seen.add(rowKey(r));
+    return true;
+  });
+}
 const badTagText = b => `${b.file}:${b.line} ${b.text}: ${b.why}`;
 /** The claimed rows that still name a test, plus the tag rows. A claimed row whose test is gone is a phantom, unless a tag in the same file now closes its pair (a rename). */
 function withTags(claimed, tags, named, phantom) {
@@ -523,7 +535,7 @@ function resume(ctx, retPath, only, flags = {}) {
   for (const g of only ? [group(plan, only)] : plan.groups) {
     const prev = ret?.groups?.[g.id], red = gateAge(ctx, g, 'red'), green = gateAge(ctx, g, 'green');
     // the matrix: what the gates saw (rows.json, refreshed by every dod call) and the last return's rows (late ones too), each only while its test still exists in its file
-    const seenRows = new Set(), matrix = [...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? []), ...(prev?.matrix ?? []), ...(tagsOf(ctx, g, green.cur, [...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? []), ...(prev?.matrix ?? [])])?.rows ?? [])].filter(r => (r.late || isNamed(ctx, plan.repo, green.cur, r)) && !seenRows.has(rowKey(r)) && seenRows.add(rowKey(r)));
+    const matrix = resumeMatrix(ctx, g, prev, green.cur);
     const fz = green.gate?.frozen, retest = !!prev?.retest || !!green.gate?.retest || (!!fz?.changed?.length && fz.removed === 0); // tests only GREW since RED: a strengthening, which --retest sanctions
     // what the last NAVIGATOR said is evidence the gates cannot give (a tautology, a token edge test): it stands while the files the gate judged have not changed since
     const knownRed = prev?.red?.verdict === 'FAIL' ? prev.red.defects ?? [] : [], knownGreen = prev?.green?.verdict === 'FAIL' ? prev.green.defects ?? [] : [], redPassed = prev?.red?.verdict === 'PASS';

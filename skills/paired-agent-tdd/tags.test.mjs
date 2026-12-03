@@ -110,13 +110,22 @@ function fuzzCase(rnd, lang) {
     const r = rnd(), pad = rnd() < 0.3 ? '  ' : '';
     if (r < 0.3) { const dod = pick(ALL_IDS), kind = pick(ALL_KINDS); out.push({ text: pick(STYLE[lang])(`${dod} / ${kind}`), kind: 'tag', dod, tagKind: kind }); }
     else if (r < 0.42) out.push({ text: rnd() < 0.5 ? '' : '   ', kind: 'blank' });
-    else if (r < 0.52) out.push({ text: pad + pick(STYLE[lang])(pick(NOTE)), kind: 'comment' });
-    else if (r < 0.58) out.push({ text: `${pad}@${pick(['pytest.mark.slow', 'decorate', 'x.y(1)'])}`, kind: 'decorator' });
+    else if (r < 0.52) {
+      if (lang === 'js' && rnd() < 0.4) { // a block comment over several lines; a tag or a test line inside it is part of the comment
+        const inner = [` * ${pick(NOTE)}`, ` * ${pick(ALL_IDS)} / ${pick(ALL_KINDS)}`, `  test('should hide ${i} when commented', () => {`];
+        for (const text of [`${pad}/* ${pick(NOTE)}`, ...inner.filter(() => rnd() < 0.7), `${pad} */`]) out.push({ text, kind: 'comment' });
+      } else out.push({ text: pad + pick(STYLE[lang])(pick(NOTE)), kind: 'comment' });
+    }
+    else if (r < 0.58) {
+      if (rnd() < 0.4) for (const text of [`${pad}@${pick(['pytest.mark.parametrize', 'x.y'])}(`, `${pad}    ${pick(['"x", [1, 2],', '1, (2, 3),', '{"a": [1]},'])}`, `${pad})`]) out.push({ text, kind: 'decorator' }); // one decorator over 3 lines
+      else out.push({ text: `${pad}@${pick(['pytest.mark.slow', 'decorate', 'x.y(1)'])}`, kind: 'decorator' });
+    }
     else if (r < 0.8) {
       const name = lang === 'js' ? `should ${pick(['add', 'fail', 'stop'])} ${i} when ${pick(['empty', 'full'])}` : `test_should_${pick(['add', 'stop'])}_${i}_when_${pick(['empty', 'full'])}`;
       const q = pick(["'", '"', '`']);
       const text = lang === 'js' ? `${pad}${pick(['test', 'it', 'test.only'])}(${q}${name}${q}, () => {` : `${pad}${rnd() < 0.3 ? 'async ' : ''}def ${name}():`;
-      out.push({ text, kind: 'test', name });
+      if (lang === 'js' && rnd() < 0.25) { out.push({ text: `${pad}test(`, kind: 'call' }); out.push({ text: `${pad}  ${q}${name}${q},`, kind: 'test', name }); } // the title on the next line
+      else out.push({ text, kind: 'test', name });
     } else {
       let junk = 'x';
       for (let k = Math.floor(rnd() * 20); k > 0; k--) junk += JUNK[Math.floor(rnd() * JUNK.length)];
