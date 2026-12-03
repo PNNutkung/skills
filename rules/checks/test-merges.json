@@ -1,5 +1,8 @@
 {
   "skills/zero-trust-review/mutate.test.mjs::should trust a matching head run that says the test fails on HEAD, and run nothing": "skills/zero-trust-review/mutate.flags.test.mjs::should trust the head run and run nothing when a matching head run says the test fails on HEAD",
   "skills/zero-trust-review/mutate.test.mjs::should never run more test processes at once than ZT_TEST_PROCESS_MAX, with the same verdicts": "skills/zero-trust-review/mutate.flags.test.mjs::should never run more test processes at once than ZT_TEST_PROCESS_MAX and keep the same verdicts when the cap is set",
-  "skills/zero-trust-review/mutate.test.mjs::should combine baseline reuse with the process cap without losing a verdict": "skills/zero-trust-review/mutate.flags.test.mjs::should lose no verdict when baseline reuse and the process cap are both on"
+  "skills/zero-trust-review/mutate.test.mjs::should combine baseline reuse with the process cap without losing a verdict": "skills/zero-trust-review/mutate.flags.test.mjs::should lose no verdict when baseline reuse and the process cap are both on",
+  "skills/verify/perf-e2e.test.mjs::should pass with faster by and both sides shown when HEAD is faster than the merge base with main (flags: defaults)": "skills/verify/perf-run.test.mjs::should pass with a faster by line when the after side is clearly faster",
+  "skills/verify/perf-e2e.test.mjs::should fail with no measurable difference when both sides sleep the same": "skills/verify/perf-run.test.mjs::should fail with a why line when a faster claim shows no measurable difference",
+  "skills/verify/perf-e2e.test.mjs::should fail a notSlower claim when HEAD is six times slower than the before command": "skills/verify/perf-run.test.mjs::should fail with slower by when a notSlower claim is measurably slower"
 }

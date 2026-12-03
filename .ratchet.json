@@ -30,6 +30,9 @@
     "plugin-version-pin": {},
     "spawn-async-timeout": {},
     "test-serial": {},
+    "timing-verdict": {
+      "skills/verify/perf-run.test.mjs": 1
+    },
     "version-regex": {}
   },
   "patterns": {
@@ -56,6 +59,10 @@
     "test-serial": {
       "regex": "test-concurrency[= ]1\\b|concurrency:\\s*(1|false)\\b",
       "glob": "**/*.{mjs,yml}"
+    },
+    "timing-verdict": {
+      "regex": "claim:\\s*['\"](faster|notSlower)['\"].*\\b(sleeper\\(|sleep )(0*[1-9]|0*\\.\\d*[1-9])",
+      "glob": "**/*.test.mjs"
     },
     "version-regex": {
       "regex": "version,\\s*/[^/\\n]*\\[\\d-\\d\\]",
