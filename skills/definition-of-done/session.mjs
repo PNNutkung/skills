@@ -67,9 +67,11 @@ export function open({ repo, slug, session, env = process.env, now = Date.now(),
   const started = new Date(now).toISOString();
   const whyFields = resume ? resume.meta.whyFields !== false : true;
   const adrFiles = resume ? [...resume.meta.adrFiles] : [];
-  for (const { name, data } of resume?.files ?? []) writeFileSync(join(run, name), data, { mode: 0o600, flag: 'wx' });
-  const meta = { repo: top, slug, started, whyFields, adrFiles, ...(resume ? { resumedFrom: resume.run } : {}) };
-  writeFileSync(join(run, RUN_META), JSON.stringify(meta) + '\n', { mode: 0o600, flag: 'wx' });
+  try {
+    for (const { name, data } of resume?.files ?? []) writeFileSync(join(run, name), data, { mode: 0o600, flag: 'wx' });
+    const meta = { repo: top, slug, started, whyFields, adrFiles, ...(resume ? { resumedFrom: resume.run } : {}) };
+    writeFileSync(join(run, RUN_META), JSON.stringify(meta) + '\n', { mode: 0o600, flag: 'wx' });
+  } catch (e) { rmSync(run, { recursive: true, force: true }); throw e; } // no half-made run for a later search to pick
   rmSync(f, { force: true }); // a stale or planted marker (a symlink goes, never its target)
   writeFileSync(f, JSON.stringify({ run, repo: top, slug, session, started, whyFields, ...(adrFiles.length ? { adrFiles } : {}) }) + '\n', { mode: 0o600, flag: 'wx' });
   if (!readActive({ session, env })) { rmSync(f, { force: true }); throw new Error('the new marker did not verify: the session would not be guarded'); }

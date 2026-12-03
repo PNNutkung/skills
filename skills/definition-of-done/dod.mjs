@@ -166,7 +166,6 @@ function openCmd(v, session, env) {
   if (!v.repo || !v.slug) throw new Usage('open needs --repo DIR --slug SLUG');
   const resumeOn = enabled(env, RESUME_ENV, true); // checked on every open: an invalid value stops here
   if (!v.resume) {
-    if (v.files.length) throw new Usage(`open takes no positional argument (${v.files[0]}): did you mean --resume ${v.files[0]}?`);
     return open({ repo: v.repo, slug: v.slug, session, env });
   }
   if (!resumeOn) throw new Usage(`--resume is off (${RESUME_ENV}=false): unset it, or open without --resume`);
@@ -176,7 +175,7 @@ function openCmd(v, session, env) {
   let from = v.files[0];
   if (!from) {
     const repo = topLevel(resolve(v.repo));
-    const picked = pickRun(listRuns({ env }), { slug: v.slug, repo });
+    const picked = pickRun(listRuns({ env }).filter(c => c.copyable > 0), { slug: v.slug, repo });
     if (!picked) return { ...open({ repo: v.repo, slug: v.slug, session, env }), resumed: null, copied: [] };
     from = picked.run;
   }
@@ -187,7 +186,11 @@ function openCmd(v, session, env) {
 function noRun(session, env) {
   const old = expiredRun({ session, env });
   if (!old) return new Usage('no active run: dod.mjs open first');
-  return new Usage(`run expired (idle over ${IDLE_MS / 3600e3} h): dod.mjs open --repo ${old.repo} --slug ${old.slug} --resume ${old.run}`);
+  let resumeOn = true;
+  try { resumeOn = enabled(env, RESUME_ENV, true); } catch { /* the open will name the bad value */ }
+  const q = p => JSON.stringify(String(p));
+  if (!resumeOn) return new Usage(`run expired (idle over ${IDLE_MS / 3600e3} h): ${RESUME_ENV}=false, so dod.mjs open a new run; the old one is ${q(old.run)}`);
+  return new Usage(`run expired (idle over ${IDLE_MS / 3600e3} h): dod.mjs open --repo ${q(old.repo)} --slug ${old.slug} --resume ${q(old.run)}`);
 }
 
 function writeAdr(dod, ctx, active, session, env, why = true) {

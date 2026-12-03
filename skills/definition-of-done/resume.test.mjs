@@ -31,7 +31,7 @@ const FILES = {
   'ticket-new.md': 'the rendered ticket\n',
   'blob.bin': Buffer.from(Array.from({ length: 256 }, (_, i) => i)),
 };
-const ADR = '/repo/docs/adr/0001-csv.md';
+const adrOf = fx => join(fx.top, 'docs', 'adr', '0001-csv.md');
 const past = () => new Date(Date.now() - S.IDLE_MS - 60e3);
 const expire = marker => { const t = past(); utimesSync(marker, t, t); };
 const names = dir => (existsSync(dir) ? readdirSync(dir).sort() : []);
@@ -56,7 +56,7 @@ function oldRun(fx, { slug = 'csv', expired = true } = {}) {
   mkdirSync(join(run, 'ptdd'), { mode: 0o700 });
   writeFileSync(join(run, 'ptdd', 'dod.json'), '[]\n', { mode: 0o600 });
   S.approve({ session, env: fx.env });
-  S.recordAdr({ session, env: fx.env, files: [ADR] });
+  S.recordAdr({ session, env: fx.env, files: [adrOf(fx)] });
   if (expired) expire(marker);
   return { run, marker, session };
 }
@@ -239,14 +239,19 @@ test('should throw an unsafe error naming the file when a top-level entry is a s
 });
 
 // UnsafeFile / edge
-test('should throw an unsafe error naming the file when others can write it, and the folder when others can write the run', () => {
+test('should copy a file others could write when the run folder is 0700, and refuse a run folder others or the group can reach', () => {
   const fx = fixture();
   const old = oldRun(fx);
   chmodSync(join(old.run, 'ticket.md'), 0o666);
-  assert.throws(() => R.readOld({ run: old.run, env: fx.env }), isUnsafe('ticket.md'));
+  chmodSync(join(old.run, 'answers.md'), 0o664);
+  const names = R.readOld({ run: old.run, env: fx.env }).files.map(f => f.name);
+  assert.ok(names.includes('ticket.md') && names.includes('answers.md'), 'umask 000 / 002 files inside a private run are copied');
   const old2 = oldRun(fx);
   chmodSync(old2.run, 0o777);
   assert.throws(() => R.readOld({ run: old2.run, env: fx.env }), e => !(e instanceof R.ResumeError) && /unsafe/.test(e.message));
+  const old3 = oldRun(fx);
+  chmodSync(old3.run, 0o750);
+  assert.throws(() => R.readOld({ run: old3.run, env: fx.env }), e => !(e instanceof R.ResumeError) && /must be 0700/.test(e.message));
 });
 
 test('should refuse a run folder when it is a symlink under the run base', () => {
@@ -276,9 +281,9 @@ test('should keep whyFields in the marker and add adrFiles to run.json when reco
   const fx = fixture();
   const session = `s-${fx.id}`;
   const { run } = S.open({ repo: fx.repo, slug: 'csv', session, env: fx.env });
-  S.recordAdr({ session, env: fx.env, files: [ADR] });
+  S.recordAdr({ session, env: fx.env, files: [adrOf(fx)] });
   assert.equal(S.readActive({ session, env: fx.env }).whyFields, true);
-  assert.deepEqual(json(join(run, R.RUN_META)).adrFiles, [ADR]);
+  assert.deepEqual(json(join(run, R.RUN_META)).adrFiles, [adrOf(fx)]);
 });
 
 // ResumePath / happy
@@ -321,7 +326,7 @@ test('should carry the files again and point resumedFrom at the last run when a 
   assert.equal(next.resumed, first.run);
   assert.equal(json(join(next.run, R.RUN_META)).resumedFrom, first.run);
   for (const [name, data] of Object.entries(FILES)) assert.ok(readFileSync(join(next.run, name)).equals(Buffer.from(data)), name);
-  assert.deepEqual(S.readActive({ session: 'third', env: fx.env }).adrFiles, [ADR]);
+  assert.deepEqual(S.readActive({ session: 'third', env: fx.env }).adrFiles, [adrOf(fx)]);
 });
 
 // CarryMeta / happy
@@ -329,15 +334,15 @@ test('should carry whyFields and adrFiles into the new marker and run.json and a
   const fx = fixture();
   const old = oldRun(fx);
   const resume = R.readOld({ run: old.run, env: fx.env });
-  assert.deepEqual(resume.meta, { whyFields: true, adrFiles: [ADR] });
+  assert.deepEqual(resume.meta, { whyFields: true, adrFiles: [adrOf(fx)] });
   const r = S.open({ repo: fx.repo, slug: 'csv', session: 'new', env: fx.env, resume });
   const active = S.readActive({ session: 'new', env: fx.env });
   assert.equal(active.whyFields, true);
-  assert.deepEqual(active.adrFiles, [ADR]);
+  assert.deepEqual(active.adrFiles, [adrOf(fx)]);
   const meta = json(join(r.run, R.RUN_META));
   assert.equal(mode(join(r.run, R.RUN_META)), 0o600);
   assert.deepEqual({ repo: meta.repo, slug: meta.slug, whyFields: meta.whyFields, adrFiles: meta.adrFiles, resumedFrom: meta.resumedFrom },
-    { repo: fx.top, slug: 'csv', whyFields: true, adrFiles: [ADR], resumedFrom: old.run });
+    { repo: fx.top, slug: 'csv', whyFields: true, adrFiles: [adrOf(fx)], resumedFrom: old.run });
 });
 
 test('should carry whyFields false when the old session was opened before the why fields were required', () => {
@@ -528,4 +533,44 @@ test('should not trust an entry when it is a symlink, another user owns it, othe
 test('should check the owner against my own uid when no uid is passed on a system with uids', () => {
   assert.equal(R.trusted(fake({ uid: ME + 1 })), false);
   assert.equal(R.trusted(fake({ uid: ME })), true);
+});
+
+// ---------- zero-trust review fixes ----------
+
+// NotExpired / fail
+test('should throw a ResumeError when a live session already resumed the old run', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  S.open({ repo: fx.repo, slug: 'csv', session: `live-${fx.id}`, env: fx.env, resume: R.readOld({ run: old.run, env: fx.env }) });
+  assert.throws(() => R.readOld({ run: old.run, env: fx.env }), isResumeError(new RegExp(`held by session live-${fx.id}`)));
+});
+
+// ResumeSearch / edge
+test('should count the files a search would copy when it lists the runs', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const empty = S.open({ repo: fx.repo, slug: 'csv', session: `empty-${fx.id}`, env: fx.env }).run;
+  const list = R.listRuns({ env: fx.env });
+  assert.equal(list.find(c => c.run === empty).copyable, 0);
+  assert.ok(list.find(c => c.run === old.run).copyable >= 4);
+});
+
+// CarryMeta / fail
+test('should carry only ADR paths inside the old repo when run.json names others', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const meta = json(join(old.run, R.RUN_META));
+  meta.adrFiles = [adrOf(fx), '/etc/passwd', join(fx.top, 'src', 'app.js'), join(fx.top, 'docs', '..', '..', 'x.md')];
+  rmSync(join(old.run, R.RUN_META));
+  writeFileSync(join(old.run, R.RUN_META), JSON.stringify(meta), { mode: 0o600 });
+  assert.deepEqual(R.readOld({ run: old.run, env: fx.env }).meta.adrFiles, [adrOf(fx)]);
+});
+
+// UnsafeFile / edge
+test('should leave no new run behind when a write fails while the resumed run is made', () => {
+  const fx = fixture();
+  const before = names(fx.base);
+  const bad = { run: '/x', files: [{ name: 'run.json', data: Buffer.from('{}') }], meta: { whyFields: true, adrFiles: [] } };
+  assert.throws(() => S.open({ repo: fx.repo, slug: 'csv', session: `half-${fx.id}`, env: fx.env, resume: bad }));
+  assert.deepEqual(names(fx.base), before);
 });

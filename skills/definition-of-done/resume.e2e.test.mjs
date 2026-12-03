@@ -360,3 +360,30 @@ test('should resume the named run and not the newest one when open --resume name
   assert.equal(r.json.resumed, first);
   assert.equal(readFileSync(join(r.json.run, 'answers.md'), 'utf8'), 'A1: older\ntime: t\n');
 });
+
+// ResumeSearch / fail
+test('should skip an empty newer run and resume the older run with files when open --resume has no path', () => {
+  const sp = space();
+  const full = open(sp, 's-full', SLUG).json.run;
+  writeFileSync(join(full, 'answers.md'), 'A1: kept\ntime: t\n', { mode: 0o600 });
+  expire(markerOf(sp, 's-full'));
+  const empty = open(sp, 's-full', SLUG).json.run;
+  cli(sp, {}, 'close', '--session', 's-full');
+  const r = open(sp, 's-full', SLUG, {}, '--resume');
+  assert.equal(r.code, 0, r.err);
+  assert.notEqual(r.json.resumed, empty);
+  assert.equal(r.json.resumed, full);
+  assert.deepEqual(r.json.copied, ['answers.md']);
+});
+
+// ExpiredHint / edge
+test('should not point to --resume when the run expired and DOD_RESUME_ENABLED is false', () => {
+  const sp = space();
+  const run = open(sp, 's-off', SLUG).json.run;
+  expire(markerOf(sp, 's-off'));
+  const r = cli(sp, { DOD_RESUME_ENABLED: 'false' }, 'questions', '--session', 's-off');
+  assert.equal(r.code, 2);
+  assert.match(r.err, /run expired/);
+  assert.doesNotMatch(r.err, /--resume/);
+  assert.ok(r.err.includes(run));
+});

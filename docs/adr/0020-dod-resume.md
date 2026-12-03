@@ -232,6 +232,20 @@ Recommended: A
 Answer: A (a new module resume.mjs: pure pickRun (choose the old run from candidates) + readOld (check and read every file into memory first); session.open({resumeFrom}) opens only after all checks pass, then writes the files and run.json)
 Trade-off accepted: one more file in the skill
 
+### A13: Approve the Interface in ADR 0020 and the new #31 text?
+
+Context: step 3 lock; the Interface section and dod.mjs render output for issue #31 (ticket-check passed)
+Options considered (the agent's analysis when the question was asked):
+- (A) approve both as written
+  - pro: TDD starts on an agreed interface
+  - con: later changes need a new approval
+- (B) change parts first
+  - pro: the user shapes the interface
+  - con: TDD waits
+Recommended: A
+Answer: approved (Interface in ADR 0020 and the new #31 text)
+Trade-off accepted: later changes need a new approval
+
 ## Interface
 
 One new flag, `DOD_RESUME_ENABLED` (default `true`). One new option, `open --resume [OLD_RUN]`. One new file in each run, `run.json`. `open` without `--resume` prints the same JSON as before.
@@ -255,14 +269,14 @@ flowchart LR
   - `pickRun(candidates, {slug, repo})` (pure) -> the candidate with the latest `started` whose `slug` equals `slug` and whose `repo` equals `repo` or is `null` (a run made before this change); `null` when none. A candidate is `{run, slug, repo, started}`.
   - `slugOf(folderName)` (pure) -> the slug of a run folder name `<slug>-<ISO time with - for :>-<pid>`, or `null`.
   - `listRuns({env})` -> candidates for every private folder directly under the run base: `run.json` when it is a private file with a string `repo`, else the slug from the folder name, `repo: null` and the folder's mtime as `started`.
-  - `readOld({run, env, now})` -> `{run, files: [{name, data}], meta: {whyFields, adrFiles}}`. Throws `ResumeError` (exit 2) when `run` is not an existing folder directly under the real run base, or when a marker in the marker folder that is private and fresh (`now - mtime <= IDLE_MS`) names it (`held by session <id>`). Throws `Error` (exit 1) when the folder or a top-level entry is a symlink, not the user's, or writable by group or others (`unsafe <name>`). Top-level regular files except `NOT_COPIED` are read into memory; folders are skipped; nothing is written. `meta` comes from the old `run.json` (`whyFields` true and `adrFiles` empty when it is absent or bad).
+  - `readOld({run, env, now})` -> `{run, files: [{name, data}], meta: {whyFields, adrFiles}}`. Throws `ResumeError` (exit 2) when `run` is not an existing folder directly under the real run base, or when a marker in the marker folder that is private and fresh (`now - mtime <= IDLE_MS`) names it (`held by session <id>`). Throws `Error` (exit 1) when the folder is a symlink, not the user's or not 0700, or when a top-level entry is a symlink, not a regular file or not the user's (`unsafe <name>`). A file's own group/other bits are not checked: no one else can reach it inside a 0700 folder, and the agent's Write tool follows the umask (002 or 000 on some machines; zero-trust review M2). Top-level regular files except `NOT_COPIED` are read into memory; folders are skipped; nothing is written. A fresh marker whose run's `run.json` says `resumedFrom` this run also holds it (review M3). Only `adrFiles` inside the old repo that end in `.md` are carried (review L1). `meta` comes from the old `run.json` (`whyFields` true and `adrFiles` empty when it is absent or bad).
   - `ResumeError extends Error`.
 - `skills/definition-of-done/session.mjs`:
   - `open({repo, slug, session, env, now, resume})`: `resume` is `readOld`'s result or absent. All checks run before the run folder is made. It writes `<run>/run.json` `{repo, slug, started, whyFields, adrFiles}` (0600) for every new run, plus `resumedFrom` when resuming; with `resume` it writes each file (0600, `wx`) and puts `whyFields` and `adrFiles` from `resume.meta` into the marker. It returns `{run, marker}` as today, plus `{resumed, copied}` with `resume`.
   - `recordAdr`: also writes `adrFiles` into `run.json`, and keeps `whyFields` in the marker (today it drops it).
   - `expiredRun({session, env, now})` -> `{run, repo, slug}` when this session's marker is private and points to a private run but is older than `IDLE_MS`; else `null`. Never throws (the hook imports this file).
 - `skills/definition-of-done/flags.mjs`: no change; `dod.mjs` reads `enabled(env, 'DOD_RESUME_ENABLED', true)` only when `--resume` is given, and always validates it on `open` (an invalid value exits 2 even without `--resume`).
-- `skills/definition-of-done/dod.mjs`: `--resume` is a boolean option; `OLD_RUN` is the first positional after `open`. With no `OLD_RUN`: `listRuns` + `pickRun`; none found -> `open` as today with `resumed: null, copied: []`. Every `no active run` error becomes `run expired (idle over 8 h): dod.mjs open --repo <repo> --slug <slug> --resume <old run>` when `expiredRun` finds one. `ResumeError` exits 2.
+- `skills/definition-of-done/dod.mjs`: `--resume` is a boolean option; `OLD_RUN` is the first positional after `open`. With no `OLD_RUN`: `listRuns` + `pickRun` over runs with at least one file to copy (an empty run is never picked, review M1); none found -> `open` as today with `resumed: null, copied: []`. Every `no active run` error becomes `run expired (idle over 8 h): dod.mjs open --repo <repo> --slug <slug> --resume <old run>` when `expiredRun` finds one (with `DOD_RESUME_ENABLED=false` it names the old run and says to open a new one). `ResumeError` exits 2.
 - Docs: `SKILL.md` (after an expiry use `open --resume`; never copy by hand), `README.md` flags table row, header of `dod.mjs`.
 
 ## Consequences
@@ -281,6 +295,7 @@ Trade-offs we accepted:
 - A10: 3 open items until the merge
 - A11: an 8 h idle still expires (by design)
 - A12: one more file in the skill
+- A13: later changes need a new approval
 
 ## Definition of done
 

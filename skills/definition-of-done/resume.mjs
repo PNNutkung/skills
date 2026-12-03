@@ -43,24 +43,31 @@ function readMeta(run) {
   } catch { return null; }
 }
 
-/** Every private folder directly under the run base, as {run, slug, repo, started}. */
+/** How many files open --resume would copy from run (0: an empty run, never worth resuming by search). */
+function copyableCount(run) {
+  try { return readdirSync(run).filter(n => n !== RUN_META && !NOT_COPIED.includes(n) && lstatSync(join(run, n)).isFile()).length; } catch { return 0; }
+}
+
+/** Every private folder directly under the run base, as {run, slug, repo, started, copyable}. */
 export function listRuns({ env = process.env } = {}) {
   let base;
   try { base = realpathSync(runBase(env)); } catch { return []; }
   const out = [];
-  for (const name of readdirSync(base)) {
+  let names;
+  try { names = readdirSync(base); } catch { return []; }
+  for (const name of names) {
     const run = join(base, name);
     let st;
     try { st = lstatSync(run); } catch { continue; }
     if (!trusted(st, 'dir')) continue;
-    const m = readMeta(run);
-    if (m && typeof m.repo === 'string' && typeof m.slug === 'string') out.push({ run, slug: m.slug, repo: m.repo, started: String(m.started ?? '') });
-    else { const slug = slugOf(name); if (slug) out.push({ run, slug, repo: null, started: new Date(st.mtimeMs).toISOString() }); }
+    const m = readMeta(run), copyable = copyableCount(run);
+    if (m && typeof m.repo === 'string' && typeof m.slug === 'string') out.push({ run, slug: m.slug, repo: m.repo, started: String(m.started ?? ''), copyable });
+    else { const slug = slugOf(name); if (slug) out.push({ run, slug, repo: null, started: new Date(st.mtimeMs).toISOString(), copyable }); }
   }
   return out;
 }
 
-/** The session whose fresh, private marker points to run, or null. */
+/** The session whose fresh, private marker points to run, or to a run resumed from it; else null. */
 function holder(run, env, now) {
   let names;
   try { names = readdirSync(markerDir(env)); } catch { return null; }
@@ -69,7 +76,9 @@ function holder(run, env, now) {
       const f = join(markerDir(env), name), st = lstatSync(f);
       if (!trusted(st, 'file') || now - st.mtimeMs > IDLE_MS) continue;
       const m = JSON.parse(readFileSync(f, 'utf8'));
-      if (typeof m.run === 'string' && resolve(m.run) === run) return typeof m.session === 'string' ? m.session : basename(name, '.json');
+      if (typeof m.run !== 'string') continue;
+      // the run itself, or a live run that was resumed from it (a second resume would make a second live copy)
+      if (resolve(m.run) === run || readMeta(resolve(m.run))?.resumedFrom === run) return typeof m.session === 'string' ? m.session : basename(name, '.json');
     } catch { /* not a marker */ }
   }
   return null;
@@ -83,19 +92,25 @@ export function readOld({ run, env = process.env, now = Date.now() } = {}) {
   const path = resolve(run);
   let st;
   try { st = lstatSync(path); } catch { throw new ResumeError(`no such run: ${run}`); }
+  let parent;
+  try { parent = realpathSync(dirname(path)); } catch { parent = null; }
+  if (parent !== base) throw new ResumeError(`not a run folder directly under ${base}: ${run}`);
   if (st.isSymbolicLink()) throw new Error(`unsafe ${path}: a symlink`);
-  if (!st.isDirectory() || dirname(path) !== base) throw new ResumeError(`not a run folder directly under ${base}: ${run}`);
-  if (!trusted(st, 'dir')) throw new Error(`unsafe ${path}: not private`);
+  if (!st.isDirectory()) throw new ResumeError(`not a run folder directly under ${base}: ${run}`);
+  if (!trusted(st, 'dir') || (st.mode & 0o077) !== 0) throw new Error(`unsafe ${path}: not private (the run folder must be 0700)`);
   const held = holder(path, env, now);
   if (held) throw new ResumeError(`the run is held by session ${held} (not expired): close it there first, or wait`);
   const files = [];
   for (const name of readdirSync(path).sort()) {
     const f = join(path, name), s = lstatSync(f);
-    if (!trusted(s, s.isDirectory() ? 'dir' : 'file')) throw new Error(`unsafe ${f}: a symlink, not a regular file, not yours, or writable by others`);
-    if (s.isDirectory() || NOT_COPIED.includes(name) || name === RUN_META) continue;
+    if (s.isDirectory() || NOT_COPIED.includes(name) || name === RUN_META) continue; // folders are not copied
+    // inside a 0700 folder of mine no one else can reach a file, so its own group/other bits (umask 002 or 000) do not matter
+    if (!trusted({ ...s, mode: 0, isFile: () => s.isFile(), isDirectory: () => s.isDirectory(), isSymbolicLink: () => s.isSymbolicLink() }, 'file')) throw new Error(`unsafe ${f}: a symlink, not a regular file, or not yours`);
     files.push({ name, data: readFileSync(f) });
   }
   const m = readMeta(path);
-  const adrFiles = Array.isArray(m?.adrFiles) ? m.adrFiles.filter(x => typeof x === 'string') : [];
+  // run.json sits in a folder the agent may write: carry only ADR paths inside the old run's repo, as .md files
+  const repo = typeof m?.repo === 'string' ? m.repo : null;
+  const adrFiles = repo && Array.isArray(m.adrFiles) ? m.adrFiles.filter(x => typeof x === 'string' && x.startsWith(repo + '/') && !x.split('/').includes('..') && x.endsWith('.md')) : [];
   return { run: path, files, meta: { whyFields: m?.whyFields !== false, adrFiles } };
 }
