@@ -46,10 +46,11 @@ jobs:
           [ -f "$FILE" ] || { echo "no test file $FILE"; exit 2; }
           echo "image: ${ImageOS:-?} ${ImageVersion:-?}; node $(node --version)"
           out=$(mktemp -d)
-          if [ "$LOAD" = true ]; then (while :; do node rules/checks/run-tests.mjs > /dev/null 2>&1; done) & load=$!; fi
+          # the load loop ignores the suite's own result (it may go over its time caps under this load); only the hunted runs count
+          if [ "$LOAD" = true ]; then (set +e; while :; do node rules/checks/run-tests.mjs > /dev/null 2>&1; done) & load=$!; fi
           export FILE PATTERN out
           seq "$RUNS" | xargs -P "$PARALLEL" -I{} sh -c 'node --test --test-name-pattern="$PATTERN" "$FILE" > "$out/{}.log" 2>&1 || echo {}' > "$out/failed"
-          [ -n "${load:-}" ] && kill "$load" 2>/dev/null
+          if [ -n "${load:-}" ]; then kill "$load" 2>/dev/null || true; fi
           failed=$(wc -l < "$out/failed" | tr -d ' ')
           echo "failed $failed of $RUNS runs"
           for n in $(head -3 "$out/failed"); do echo "::group::run $n"; grep -v '^# ' "$out/$n.log" | tail -60; echo "::endgroup::"; done
