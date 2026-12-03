@@ -377,9 +377,13 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
   const headRun = speedOf(plan.speed).gateReuse ? gatePath(ctx, `${gate}.head.json`) : null;
   const mutTests = !mut.off && !quick && !hit ? [...g.tests, ...extraTests(ctx, snap, g.src)] : g.tests; // A21: the changed tests and the existing tests that reach a changed source
   const mutates = !mut.off && !quick, share = processShares(ctx.zt.testProcessMax, { mutate: mutates, cover: !!plan.cover });
+  // Together, the mutation probe reads a copy taken before the probes start (#50, ADR 0018): the test probe rewrites the head file while it runs, and reading that
+  // would make reuse depend on which probe is first. In turn, the test probe has always ended first, so its fresh head run is read (as before).
+  const baselineFrom = headRun && share.together ? gatePath(ctx, `${gate}.head.prev.json`) : headRun;
+  if (baselineFrom && baselineFrom !== headRun) { if (existsSync(headRun)) writeSafe(ctx.run, baselineFrom, readFileSync(headRun, 'utf8')); else rmSync(baselineFrom, { force: true }); }
   const parts = [
     () => child(ctx, 'testprobe.mjs', baseDeps, snap, g.tests, 'gp', ['--flake', String(FLAKE_RUNS), ...(g.src.some(f => !lib.isSource(f)) ? ['--src', g.src.join(',')] : []), ...(headRun ? ['--head-out', headRun] : [])], share.probe), // a config file the tests need is reverted too
-    () => (mut.off ? { reason: 'switched off in the plan' } : quick ? { reason: QUICK_REASON } : child(ctx, 'mutate.mjs', baseDeps, snap, mutTests, 'gm', ['--max', String(mut.max ?? MUTATION.max), '--budget', String(mut.budget ?? MUTATION.budget), ...kill, ...(headRun ? ['--baseline-from', headRun] : [])], share.mutate)),
+    () => (mut.off ? { reason: 'switched off in the plan' } : quick ? { reason: QUICK_REASON } : child(ctx, 'mutate.mjs', baseDeps, snap, mutTests, 'gm', ['--max', String(mut.max ?? MUTATION.max), '--budget', String(mut.budget ?? MUTATION.budget), ...kill, ...(baselineFrom ? ['--baseline-from', baselineFrom] : [])], share.mutate)),
     () => coverage(ctx, g, snap, baseDeps),
   ];
   const inTurn = async () => { const r = []; for (const p of parts) r.push(await p()); return r; }; // a cap too small to split: one part after the other, each within it

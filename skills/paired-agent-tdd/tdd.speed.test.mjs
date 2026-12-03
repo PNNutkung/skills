@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SPEED_OFF_ENV } from './speed.mjs';
-import { put, TEST_ALPHA, TEST_BETA, dod, RET, BETA_ROW, verify, ON_ENV, testRuns, plannedWith, redThenCode, ZT_OFF_ENV, ALL_OFF_ENV, BAD_ZT, crashingZt } from './fixtures/test-fixture.mjs';
+import { put, TEST_ALPHA, TEST_BETA, dod, RET, BETA_ROW, verify, ON_ENV, testRuns, plannedWith, redThenCode, ZT_OFF_ENV, ALL_OFF_ENV, BAD_ZT, crashingZt, orderedZt } from './fixtures/test-fixture.mjs';
 
 test('pquick: green --quick runs no mutants, says so, and marks its gate file quick; without it the gate mutates as before', async t => {
   const { fx } = await plannedWith(t, ON_ENV, { files: { 'src/calc.sh': 'echo 1\n' } });
@@ -98,6 +98,32 @@ test('preuse: with gate reuse on, the mutation probe takes its baseline from the
   const off = await run(SPEED_OFF_ENV);
   await off.tdd('green', ['--group', 'a']); await off.tdd('green', ['--group', 'a']);
   assert.deepEqual(['baseline' in off.gate('a.green.json').mutation, existsSync(join(off.run, 'gates', 'a.green.head.json'))], [false, false]);
+});
+
+test('should run its own baseline on the first green run and reuse the last run on the second when the test probe writes its head file before the mutation probe reads', async t => {
+  const calc = { plan: { dod: [{ id: 'AC1', text: 'f gives 2', source: 'assumed', kinds: ['happy'] }], groups: [{ id: 'a', tests: ['tests/test_calc.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] } };
+  const { fx } = await plannedWith(t, ON_ENV, calc);
+  put(fx.repo, { 'tests/test_calc.sh': `# test_ac1_happy\n${process.execPath} -e "import('./src/calc.mjs').then(m => process.exit(m.f() === 2 ? 0 : 1))"\n` });
+  await fx.tdd('red', ['--group', 'a']);
+  put(fx.repo, { 'src/calc.mjs': 'export const f = () => 1 + 1;\n' });
+  const env = { ...ON_ENV, ZT_DIR: orderedZt(fx) }; // ZT_DIR is read when tdd.mjs loads: a fresh process
+  const first = await fx.cli('green', ['--group', 'a'], env);
+  assert.match(first.out, /^GREEN a ok=true/, first.out + first.err);
+  assert.deepEqual(fx.gate('a.green.json').mutation.baseline, { reused: false, reason: 'no head run file' }, 'the first run reads no head run, even though this run already wrote one');
+  assert.match((await fx.cli('green', ['--group', 'a'], env)).out, /^GREEN a ok=true/);
+  assert.deepEqual(fx.gate('a.green.json').mutation.baseline, { reused: true }, 'the second run reuses the head run the first run left');
+});
+
+test('should reuse the head run the test probe just wrote on the first green run when ZT_TEST_PROCESS_MAX makes the probes run one after the other', async t => {
+  const calc = { plan: { dod: [{ id: 'AC1', text: 'f gives 2', source: 'assumed', kinds: ['happy'] }], groups: [{ id: 'a', tests: ['tests/test_calc.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] } };
+  const env = { ...ON_ENV, ZT_TEST_PROCESS_MAX: '1' };
+  const { fx } = await plannedWith(t, env, calc);
+  put(fx.repo, { 'tests/test_calc.sh': `# test_ac1_happy\n${process.execPath} -e "import('./src/calc.mjs').then(m => process.exit(m.f() === 2 ? 0 : 1))"\n` });
+  await fx.tdd('red', ['--group', 'a'], env);
+  put(fx.repo, { 'src/calc.mjs': 'export const f = () => 1 + 1;\n' });
+  assert.match((await fx.tdd('green', ['--group', 'a'], env)).out, /^GREEN a ok=true/);
+  assert.deepEqual(fx.gate('a.green.json').mutation.baseline, { reused: true }, 'in turn the test probe has ended first: its head run is read');
+  assert.equal(existsSync(join(fx.run, 'gates', 'a.green.head.prev.json')), false, 'no copy is needed in turn');
 });
 
 test('fstrict: a zero-trust-review flag that is not valid at gate time never gives a GREEN: green (and red, final) stop with the fix', async t => {

@@ -127,12 +127,14 @@ test('nondeterministic: differing exit codes across HEAD runs', t => {
   const fx = fixture(t, { head: {} });
   const counter = join(fx.dir, 'counter');
   mkdirSync(counter);
-  // mkdir is atomic, so every concurrent run claims a distinct index and exits with its parity
-  put(fx.repo, { 'tests/flaky.sh': 'i=0; while ! mkdir "' + counter + '/$i" 2>/dev/null; do i=$((i+1)); done; exit $((i % 2))\n' });
+  // every concurrent run claims a distinct index and exits with its parity. The claim is the shell's own O_EXCL create (set -C, then `true >`), not mkdir:
+  // the uutils mkdir of Ubuntu 26.04 lets two runs create one name (#59, ADR 0018). `true`, not `:`, so a refused create never ends the shell.
+  put(fx.repo, { 'tests/flaky.sh': 'set -C; i=0; while ! { true > "' + counter + '/$i"; } 2>/dev/null; do i=$((i+1)); done; exit $((i % 2))\n' });
   git(fx.repo, 'add', '-A'); git(fx.repo, 'commit', '-qm', 'flaky');
   const { out } = probe({ ...fx, head: git(fx.repo, 'rev-parse', 'HEAD') }, ['--tests', 'tests/flaky.sh']);
   const [r] = out.tests;
-  assert.equal(r.flake.nondeterministic, true);
+  assert.deepEqual(readdirSync(counter).sort(), ['0', '1', '2', '3', '4'], 'head, base and 3 flake runs each claim one index');
+  assert.equal(r.flake.nondeterministic, true, JSON.stringify(r));
   assert.equal(r.flake.exits.length, 3);
   assert.match(out.summary, /tests\/flaky\.sh.*nondeterministic/);
 });

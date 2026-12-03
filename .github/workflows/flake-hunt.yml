@@ -1,0 +1,57 @@
+name: flake-hunt
+# Runs one test many times on one runner to catch a flaky test and show how it fails (ADR 0018). Start it by hand (Actions > flake-hunt > Run workflow)
+# or call it from another workflow. It changes nothing; it exits 1 when any run failed. The output keeps the first 3 failing runs.
+on:
+  workflow_dispatch:
+    inputs:
+      file: { description: 'test file, e.g. skills/zero-trust-review/testprobe.test.mjs', required: true, type: string }
+      pattern: { description: 'test name pattern (node --test-name-pattern)', required: true, type: string }
+      runs: { description: 'how many runs', default: '200', type: string }
+      parallel: { description: 'runs at once', default: '8', type: string }
+      os: { description: 'runner', default: ubuntu-latest, type: choice, options: [ubuntu-latest, macos-latest] }
+      node: { description: 'Node major', default: '22', type: string }
+      load: { description: 'run the whole suite at the same time as CPU load', default: false, type: boolean }
+  workflow_call:
+    inputs:
+      file: { required: true, type: string }
+      pattern: { required: true, type: string }
+      runs: { default: '200', type: string }
+      parallel: { default: '8', type: string }
+      os: { default: ubuntu-latest, type: string }
+      node: { default: '22', type: string }
+      load: { default: false, type: boolean }
+permissions:
+  contents: read
+jobs:
+  hunt:
+    name: hunt ${{ inputs.pattern }} (node ${{ inputs.node }} on ${{ inputs.os }}, ${{ inputs.runs }} runs)
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ inputs.node }}
+      # Inputs reach the shell only as env values, never inside the script text.
+      - name: run the test again and again
+        shell: bash
+        env:
+          FILE: ${{ inputs.file }}
+          PATTERN: ${{ inputs.pattern }}
+          RUNS: ${{ inputs.runs }}
+          PARALLEL: ${{ inputs.parallel }}
+          LOAD: ${{ inputs.load }}
+        run: |
+          [[ "$RUNS" =~ ^[1-9][0-9]*$ && "$PARALLEL" =~ ^[1-9][0-9]*$ ]] || { echo "runs and parallel must be whole numbers above 0"; exit 2; }
+          [ -f "$FILE" ] || { echo "no test file $FILE"; exit 2; }
+          echo "image: ${ImageOS:-?} ${ImageVersion:-?}; node $(node --version)"
+          out=$(mktemp -d)
+          # the load loop ignores the suite's own result (it may go over its time caps under this load); only the hunted runs count
+          if [ "$LOAD" = true ]; then (set +e; while :; do node rules/checks/run-tests.mjs > /dev/null 2>&1; done) & load=$!; fi
+          export FILE PATTERN out
+          seq "$RUNS" | xargs -P "$PARALLEL" -I{} sh -c 'node --test --test-name-pattern="$PATTERN" "$FILE" > "$out/{}.log" 2>&1 || echo {}' > "$out/failed"
+          if [ -n "${load:-}" ]; then kill "$load" 2>/dev/null || true; fi
+          failed=$(wc -l < "$out/failed" | tr -d ' ')
+          echo "failed $failed of $RUNS runs"
+          for n in $(head -3 "$out/failed"); do echo "::group::run $n"; { grep -v '^# ' "$out/$n.log" || true; } | tail -60; echo "::endgroup::"; done
+          [ "$failed" = 0 ]
