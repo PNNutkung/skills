@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 export const IDLE_MS = 8 * 3600e3; // a grill can pause for a working day; every CLI call refreshes it
 export const APPROVAL_FILE = '.ticket-ok';
 export const RENDERED_FILE = 'ticket-new.md';
+export const RUN_META = 'run.json'; // {repo, slug, started, whyFields, adrFiles[, resumedFrom]}: what open --resume carries over (ADR 0020)
 const SESSION_RE = /^[A-Za-z0-9-]{1,80}$/;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const DOD_MJS = join(dirname(fileURLToPath(import.meta.url)), 'dod.mjs');
@@ -27,7 +28,7 @@ const privateDir = p => { const st = lstatSync(p); return st.isDirectory() && !s
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 
 export const markerDir = (env = process.env) => env.DOD_MARKER_DIR || join(homedir(), '.cache', 'definition-of-done');
-const runBase = (env = process.env) => env.DOD_RUN_BASE || join(tmpdir(), `dod-${uid() ?? 'user'}`);
+export const runBase = (env = process.env) => env.DOD_RUN_BASE || join(tmpdir(), `dod-${uid() ?? 'user'}`);
 const configDir = (env = process.env) => env.DOD_CONFIG_DIR || join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'definition-of-done');
 export function markerPath(session, env) {
   if (typeof session !== 'string' || !SESSION_RE.test(session)) throw new Error('bad session id');
@@ -47,8 +48,9 @@ export function readActive({ session, env = process.env, now = Date.now() } = {}
   } catch { return null; }
 }
 
-/** Open a session: run folder (0700) and marker (0600). Throws while one is active. */
-export function open({ repo, slug, session, env = process.env, now = Date.now() } = {}) {
+/** Open a session: run folder (0700) and marker (0600). Throws while one is active.
+ *  resume: readOld's result (resume.mjs); every check ran before this, so the new run gets its files, whyFields and adrFiles. */
+export function open({ repo, slug, session, env = process.env, now = Date.now(), resume } = {}) {
   const f = markerPath(session, env);
   if (typeof slug !== 'string' || !SLUG_RE.test(slug)) throw new Error(`bad slug ${JSON.stringify(slug)}: ${SLUG_RE}`);
   const active = readActive({ session, env });
@@ -57,15 +59,21 @@ export function open({ repo, slug, session, env = process.env, now = Date.now() 
   const base = runBase(env);
   mkdirSync(base, { recursive: true, mode: 0o700 });
   if (!privateDir(base)) throw new Error(`unsafe run base ${base}`);
-  const run = join(realpathSync(base), `${slug}-${new Date(now).toISOString().replaceAll(':', '-')}-${process.pid}`);
-  mkdirSync(run, { mode: 0o700 });
   const md = markerDir(env);
   mkdirSync(md, { recursive: true, mode: 0o700 });
   if (!privateDir(md)) throw new Error(`unsafe marker dir ${md}`);
+  const run = join(realpathSync(base), `${slug}-${new Date(now).toISOString().replaceAll(':', '-')}-${process.pid}`);
+  mkdirSync(run, { mode: 0o700 });
+  const started = new Date(now).toISOString();
+  const whyFields = resume ? resume.meta.whyFields !== false : true;
+  const adrFiles = resume ? [...resume.meta.adrFiles] : [];
+  for (const { name, data } of resume?.files ?? []) writeFileSync(join(run, name), data, { mode: 0o600, flag: 'wx' });
+  const meta = { repo: top, slug, started, whyFields, adrFiles, ...(resume ? { resumedFrom: resume.run } : {}) };
+  writeFileSync(join(run, RUN_META), JSON.stringify(meta) + '\n', { mode: 0o600, flag: 'wx' });
   rmSync(f, { force: true }); // a stale or planted marker (a symlink goes, never its target)
-  writeFileSync(f, JSON.stringify({ run, repo: top, slug, session, started: new Date(now).toISOString(), whyFields: true }) + '\n', { mode: 0o600, flag: 'wx' });
+  writeFileSync(f, JSON.stringify({ run, repo: top, slug, session, started, whyFields, ...(adrFiles.length ? { adrFiles } : {}) }) + '\n', { mode: 0o600, flag: 'wx' });
   if (!readActive({ session, env })) { rmSync(f, { force: true }); throw new Error('the new marker did not verify: the session would not be guarded'); }
-  return { run, marker: f };
+  return resume ? { run, marker: f, resumed: resume.run, copied: resume.files.map(x => x.name) } : { run, marker: f };
 }
 
 /** Record the ADR files `dod.mjs adr` wrote, so hooks/dod-guard.mjs lets the agent edit them and no other ADR. */
@@ -73,10 +81,32 @@ export function recordAdr({ session, files, env = process.env } = {}) {
   const active = readActive({ session, env });
   if (!active) throw new Error('no active run: dod.mjs open first');
   const f = markerPath(session, env);
-  const m = { run: active.run, repo: active.repo, slug: active.slug, session: active.session, started: active.started, adrFiles: [...new Set([...active.adrFiles, ...files])] };
+  const adrFiles = [...new Set([...active.adrFiles, ...files])];
+  const m = { run: active.run, repo: active.repo, slug: active.slug, session: active.session, started: active.started, adrFiles, whyFields: active.whyFields };
   rmSync(f, { force: true });
   writeFileSync(f, JSON.stringify(m) + '\n', { mode: 0o600, flag: 'wx' });
-  return m.adrFiles;
+  writeMeta(active.run, { adrFiles }); // open --resume carries them over
+  return adrFiles;
+}
+
+/** Merge fields into <run>/run.json; a missing or unsafe one is written fresh from what the run knows. */
+function writeMeta(run, fields) {
+  const f = join(run, RUN_META);
+  let m = {};
+  try { if (privateFile(lstatSync(f))) m = JSON.parse(readFileSync(f, 'utf8')) ?? {}; } catch { /* write it fresh */ }
+  rmSync(f, { force: true });
+  writeFileSync(f, JSON.stringify({ ...m, ...fields }) + '\n', { mode: 0o600, flag: 'wx' });
+}
+
+/** This session's run when its marker is trusted but older than IDLE_MS (the run expired), else null. Never throws. */
+export function expiredRun({ session, env = process.env, now = Date.now() } = {}) {
+  try {
+    const f = markerPath(session, env), st = lstatSync(f);
+    if (!privateFile(st) || now - st.mtimeMs <= IDLE_MS || !privateDir(dirname(f))) return null;
+    const m = JSON.parse(readFileSync(f, 'utf8'));
+    if (typeof m.run !== 'string' || !privateDir(m.run)) return null;
+    return { run: m.run, repo: m.repo, slug: m.slug };
+  } catch { return null; }
 }
 
 /** Refresh the idle clock of this session's marker, if active. */

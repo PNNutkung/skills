@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // CLI of the definition-of-done skill. Every command prints one JSON line on stdout.
 //   open --repo DIR --slug SLUG          open a DoD session: run folder + marker (hooks/dod-guard.mjs reads it when DOD_GUARD_ENABLED=true)
+//   open --repo DIR --slug SLUG --resume [OLD_RUN]
+//                                        continue an expired run (ADR 0020): OLD_RUN, or the newest run of this slug and repo; copies its files
+//                                        except .ticket-ok, and its whyFields and adrFiles ($DOD_RESUME_ENABLED=false: a usage error)
 //   questions                            questions.md as adr will read it: every question has two options or more, each with a pro and a con (run it after each save)
 //                                        and every answer in answers.md has its question saved ($DOD_QUESTIONS_CHECK_ENABLED=false: not the answers)
 //   check --dod FILE                     the gate: every item and required section quoted, no open question, questions.md as `questions` checks it
@@ -39,7 +42,8 @@ import { checkAdrSources, checkAnswersHaveQuestions, checkQuestions, renderAdr }
 import { FlagError, enabled } from './flags.mjs';
 import { HOOK_ENV, adrTarget, findAdrsFor, installHook, repoFiles, stagedRenames, syncRepo, topLevel, writeIndex } from './adrio.mjs';
 import { checkDod, checkTimeFloors, checkWhy, exportPtdd, exportQa, renderMarkdown, renderPrTop, renderTicket, sectionsAvailable, ticketCheck, verifyResults } from './dodcheck.mjs';
-import { RENDERED_FILE, approve, close, open, readActive, recordAdr, toolFor, touch, trust } from './session.mjs';
+import { ResumeError, listRuns, pickRun, readOld } from './resume.mjs';
+import { IDLE_MS, RENDERED_FILE, approve, close, expiredRun, open, readActive, recordAdr, toolFor, touch, trust } from './session.mjs';
 
 const COMMANDS = ['open', 'questions', 'check', 'render', 'ticket-check', 'tools', 'export', 'adr', 'adr-check', 'adrs', 'approve', 'trust', 'close'];
 const NEEDS_RUN = new Set(['questions', 'check', 'render', 'ticket-check', 'export', 'adr', 'adr-check', 'approve']);
@@ -47,6 +51,7 @@ const DOD_MJS = fileURLToPath(import.meta.url);
 const QUESTIONS_ENV = 'DOD_QUESTIONS_CHECK_ENABLED';
 const TIME_FLOOR_ENV = 'DOD_TIME_FLOOR_CHECK_ENABLED';
 export const TICKET_WHY_ENV = 'DOD_TICKET_WHY_ENABLED';
+export const RESUME_ENV = 'DOD_RESUME_ENABLED';
 const PR_TOP_FILE = 'pr-top.md';
 const USAGE = `usage: dod.mjs ${COMMANDS.join(' | ')} [--session ID]; see the header of dod.mjs`;
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -74,12 +79,12 @@ export function run(cmd, v, env = process.env) {
   if (cmd === 'trust') { if (!v.cli) throw new Usage('trust needs --cli NAME'); return trust({ cli: v.cli, env }); }
   if (cmd === 'adrs') return adrs(v, env);
   if (!session) throw new Usage('no session id: pass --session, or ask the user for it');
-  if (cmd === 'open') { if (!v.repo || !v.slug) throw new Usage('open needs --repo DIR --slug SLUG'); return open({ repo: v.repo, slug: v.slug, session, env }); }
+  if (cmd === 'open') return openCmd(v, session, env);
   if (cmd === 'close') return close({ session, env });
   if (cmd === 'export' && (!['ptdd', 'qa'].includes(v.to) || !v.out)) throw new Usage('export needs --to ptdd|qa and --out DIR');
   if (cmd === 'questions') {
     const active = readActive({ session, env });
-    if (!active) throw new Usage('no active run: dod.mjs open first');
+    if (!active) throw noRun(session, env);
     const questions = readOr(join(active.run, 'questions.md'));
     const errors = checkQuestions(questions);
     if (enabled(env, QUESTIONS_ENV, true)) errors.push(...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), questions));
@@ -87,7 +92,7 @@ export function run(cmd, v, env = process.env) {
   }
   if (cmd !== 'approve' && !v.dod) throw new Usage(`${cmd} needs --dod FILE`);
   const active = NEEDS_RUN.has(cmd) ? readActive({ session, env }) : null;
-  if (!active) throw new Usage('no active run: dod.mjs open first');
+  if (!active) throw noRun(session, env);
   touch({ session, env });
   if (cmd === 'approve') return approve({ session, env });
 
@@ -157,6 +162,34 @@ export function run(cmd, v, env = process.env) {
   return { ok: true, requirements: join(out, 'requirements.json'), answers: join(out, 'answers.md'), ticket: join(out, 'ticket.md') };
 }
 
+function openCmd(v, session, env) {
+  if (!v.repo || !v.slug) throw new Usage('open needs --repo DIR --slug SLUG');
+  const resumeOn = enabled(env, RESUME_ENV, true); // checked on every open: an invalid value stops here
+  if (!v.resume) {
+    if (v.files.length) throw new Usage(`open takes no positional argument (${v.files[0]}): did you mean --resume ${v.files[0]}?`);
+    return open({ repo: v.repo, slug: v.slug, session, env });
+  }
+  if (!resumeOn) throw new Usage(`--resume is off (${RESUME_ENV}=false): unset it, or open without --resume`);
+  if (v.files.length > 1) throw new Usage('open --resume takes one old run folder');
+  const active = readActive({ session, env });
+  if (active) throw new Error(`a run is active: ${active.run}`);
+  let from = v.files[0];
+  if (!from) {
+    const repo = topLevel(resolve(v.repo));
+    const picked = pickRun(listRuns({ env }), { slug: v.slug, repo });
+    if (!picked) return { ...open({ repo: v.repo, slug: v.slug, session, env }), resumed: null, copied: [] };
+    from = picked.run;
+  }
+  return open({ repo: v.repo, slug: v.slug, session, env, resume: readOld({ run: from, env }) });
+}
+
+/** The error when no run is active: after an expiry it names the resume command (ADR 0020). */
+function noRun(session, env) {
+  const old = expiredRun({ session, env });
+  if (!old) return new Usage('no active run: dod.mjs open first');
+  return new Usage(`run expired (idle over ${IDLE_MS / 3600e3} h): dod.mjs open --repo ${old.repo} --slug ${old.slug} --resume ${old.run}`);
+}
+
 function writeAdr(dod, ctx, active, session, env, why = true) {
   const target = adrTarget(active.repo, dod.slug);
   const r = renderAdr({ dod, answers: ctx.answers, questions: ctx.questions, ticket: ctx.ticket, number: target.n, date: new Date().toISOString().slice(0, 10), sections: why });
@@ -192,7 +225,7 @@ function adrs(v, env) {
 function main(argv) {
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['session', 'repo', 'slug', 'dod', 'to', 'out', 'lang', 'posted', 'system', 'cli', 'ticket-url'].map(k => [k, { type: 'string' }]).concat(['fallback', 'pr', 'touches', 'sync', 'staged', 'install-hook'].map(k => [k, { type: 'boolean' }]))) });
+    parsed = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['session', 'repo', 'slug', 'dod', 'to', 'out', 'lang', 'posted', 'system', 'cli', 'ticket-url'].map(k => [k, { type: 'string' }]).concat(['fallback', 'pr', 'touches', 'sync', 'staged', 'install-hook', 'resume'].map(k => [k, { type: 'boolean' }]))) });
   } catch (e) { process.stderr.write(`dod: ${e.message}\n${USAGE}\n`); process.exit(2); }
   try {
     const result = run(parsed.positionals[0], { ...parsed.values, files: parsed.positionals.slice(1) });
@@ -200,7 +233,7 @@ function main(argv) {
     process.exit(result.ok === false ? 1 : 0);
   } catch (e) {
     process.stderr.write(`dod: ${e.message}\n`);
-    process.exit(e instanceof Usage || e instanceof FlagError || /a run is active|bad session id|bad slug/.test(e.message) ? 2 : 1);
+    process.exit(e instanceof Usage || e instanceof FlagError || e instanceof ResumeError || /a run is active|bad session id|bad slug/.test(e.message) ? 2 : 1);
   }
 }
 

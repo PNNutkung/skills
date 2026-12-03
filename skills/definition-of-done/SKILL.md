@@ -37,6 +37,8 @@ Put that line at the top of each Bash call. `<run>` is the absolute run folder `
 
 `node "$SK/dod.mjs" open --repo . --slug <slug>` (slug: lowercase, digits, `-`). No repo, or no write access: say so and keep the DoD in `<run>` only.
 
+A run expires after 8 h idle; then every command says `run expired` and names the fix. Continue with `node "$SK/dod.mjs" open --repo . --slug <slug> --resume [<old run>]` (no path: the newest run of this slug and repo). It copies the old run's files, except the ticket approval, into a new run; never copy them by hand. `DOD_RESUME_ENABLED=false` turns it off.
+
 ## 2. Facts first
 
 Facts are your job, never the user's. Send a low-tier subagent (haiku, read-only) to find what the code does today, which specs and ADRs exist, and what the ticket says; it reports facts with `file:line`. Judgment and every question to the user stay in this session. Save the ticket word for word: `gh issue view <n> --comments > <run>/ticket.md` (GitLab `glab issue view`, Jira `acli jira workitem view`), or the Write tool for a pasted ticket or one read through MCP.

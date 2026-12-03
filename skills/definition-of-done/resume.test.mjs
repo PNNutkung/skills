@@ -1,0 +1,422 @@
+// Tests for resume.mjs (pickRun, slugOf, listRuns, readOld) and the session.mjs side of `open --resume` (ADR 0020): run.json, the copy,
+// the carried whyFields / adrFiles, and expiredRun. Every test points DOD_MARKER_DIR, DOD_RUN_BASE and DOD_CONFIG_DIR at a temp dir.
+// Expiry is real: the marker's mtime is set older than IDLE_MS, or `now` is moved past it.
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as R from './resume.mjs';
+import * as S from './session.mjs';
+
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dod-resume-')));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+let n = 0;
+function fixture() {
+  const dir = join(tmp, `f${n++}`);
+  const repo = join(dir, 'repo');
+  mkdirSync(repo, { recursive: true });
+  execFileSync('git', ['-C', repo, 'init', '-q']);
+  const env = { DOD_MARKER_DIR: join(dir, 'markers'), DOD_RUN_BASE: join(dir, 'runs'), DOD_CONFIG_DIR: join(dir, 'config') };
+  return { repo, top: realpathSync(repo), env, base: env.DOD_RUN_BASE, markers: env.DOD_MARKER_DIR, id: n };
+}
+
+const FILES = {
+  'questions.md': 'Q1: Which pages?\n(A) both\n  + a\n  - b\n(B) sales\n  + c\n  - d\nrecommended: A\ntime: t\n',
+  'answers.md': 'A1: A\ntime: t\n',
+  'ticket.md': 'title: Export reports\nผู้ใช้อยาก export รายงานเป็น CSV\n',
+  'dod.json': '{"slug":"csv","items":[]}\n',
+  'other-name.json': '{"slug":"csv","note":"a DoD JSON with another name"}\n',
+  'ticket-new.md': 'the rendered ticket\n',
+  'blob.bin': Buffer.from(Array.from({ length: 256 }, (_, i) => i)),
+};
+const ADR = '/repo/docs/adr/0001-csv.md';
+const past = () => new Date(Date.now() - S.IDLE_MS - 60e3);
+const expire = marker => { const t = past(); utimesSync(marker, t, t); };
+const names = dir => (existsSync(dir) ? readdirSync(dir).sort() : []);
+const mode = f => lstatSync(f).mode & 0o777;
+const json = f => JSON.parse(readFileSync(f, 'utf8'));
+const iso = ms => new Date(ms).toISOString();
+const folder = (slug, ms, pid = 4242) => `${slug}-${iso(ms).replaceAll(':', '-')}-${pid}`;
+function snapshot(dir) {
+  return Object.fromEntries(readdirSync(dir).sort().map(name => {
+    const st = lstatSync(join(dir, name));
+    return [name, { mode: st.mode, data: st.isFile() ? readFileSync(join(dir, name)).toString('base64') : 'dir' }];
+  }));
+}
+const isResumeError = re => e => e instanceof R.ResumeError && re.test(e.message);
+const isUnsafe = name => e => !(e instanceof R.ResumeError) && /unsafe/.test(e.message) && e.message.includes(name);
+
+/** An old run opened by a real session, with files, an approval, a recorded ADR and (by default) an expired marker. */
+function oldRun(fx, { slug = 'csv', expired = true } = {}) {
+  const session = `old-${fx.id}-${n++}`;
+  const { run, marker } = S.open({ repo: fx.repo, slug, session, env: fx.env });
+  for (const [name, data] of Object.entries(FILES)) writeFileSync(join(run, name), data, { mode: 0o600 });
+  mkdirSync(join(run, 'ptdd'), { mode: 0o700 });
+  writeFileSync(join(run, 'ptdd', 'dod.json'), '[]\n', { mode: 0o600 });
+  S.approve({ session, env: fx.env });
+  S.recordAdr({ session, env: fx.env, files: [ADR] });
+  if (expired) expire(marker);
+  return { run, marker, session };
+}
+const noNewRun = (fx, before, session) => {
+  assert.deepEqual(names(fx.base), before, 'no new run folder');
+  assert.equal(existsSync(join(fx.markers, `${session}.json`)), false, 'no marker');
+};
+
+// ---------- pickRun (pure) ----------
+const cand = (run, slug, repo, ms) => ({ run, slug, repo, started: iso(ms) });
+const T = Date.parse('2026-12-01T00:00:00.000Z');
+
+// ResumeSearch / happy
+test('should pick the newest run of the same slug and repo when several runs exist', () => {
+  const list = [cand('/r/a', 'csv', '/repo', T), cand('/r/b', 'csv', '/repo', T + 3e3), cand('/r/c', 'csv', '/repo', T + 1e3)];
+  assert.equal(R.pickRun(list, { slug: 'csv', repo: '/repo' }).run, '/r/b');
+});
+
+// ResumeSearch / edge
+test('should match a run by slug only when it has no repo because it was made before run.json', () => {
+  const list = [cand('/r/a', 'csv', '/repo', T), cand('/r/old', 'csv', null, T + 5e3)];
+  assert.equal(R.pickRun(list, { slug: 'csv', repo: '/repo' }).run, '/r/old');
+  assert.equal(R.pickRun([cand('/r/old', 'csv', null, T)], { slug: 'csv', repo: '/repo' }).run, '/r/old');
+});
+
+// ResumeSearch / fail
+test('should never pick a run of another repo when it is the newest run of the slug', () => {
+  const list = [cand('/r/mine', 'csv', '/repo', T), cand('/r/theirs', 'csv', '/other', T + 9e3)];
+  assert.equal(R.pickRun(list, { slug: 'csv', repo: '/repo' }).run, '/r/mine');
+  assert.equal(R.pickRun([cand('/r/theirs', 'csv', '/other', T)], { slug: 'csv', repo: '/repo' }), null);
+});
+
+// OtherSlug / fail
+test('should never pick a run of another slug when it is the newest run under the run base', () => {
+  const list = [cand('/r/mine', 'csv', '/repo', T), cand('/r/x', 'report', '/repo', T + 9e3), cand('/r/y', 'report', null, T + 8e3)];
+  assert.equal(R.pickRun(list, { slug: 'csv', repo: '/repo' }).run, '/r/mine');
+  assert.equal(R.pickRun(list.slice(1), { slug: 'csv', repo: '/repo' }), null);
+});
+
+// OtherSlug / edge
+test('should tell a slug from a longer slug that starts with it when the folder names are read', () => {
+  assert.equal(R.slugOf(folder('csv-export', T)), 'csv-export');
+  assert.equal(R.slugOf(folder('csv', T)), 'csv');
+  const list = [cand('/r/a', R.slugOf(folder('csv-export', T + 9e3)), null, T + 9e3), cand('/r/b', R.slugOf(folder('csv', T)), null, T)];
+  assert.equal(R.pickRun(list, { slug: 'csv', repo: '/repo' }).run, '/r/b');
+});
+
+test('should return null when there is no candidate', () => {
+  assert.equal(R.pickRun([], { slug: 'csv', repo: '/repo' }), null);
+});
+
+// ---------- slugOf (pure) ----------
+test('should read the slug when the folder name has a slug, a time and a pid', () => {
+  assert.equal(R.slugOf('report-csv-2026-12-03T10-20-30.123Z-4567'), 'report-csv');
+  assert.equal(R.slugOf('a-2026-12-03T10-20-30.123Z-1'), 'a');
+  assert.equal(R.slugOf('9-lives--2026-12-03T10-20-30.123Z-1'), '9-lives-');
+});
+
+test('should return null when the folder name is not a run folder name', () => {
+  for (const bad of ['', 'csv', 'csv-4567', 'csv-2026-12-03T10-20-30.123Z', 'CSV-2026-12-03T10-20-30.123Z-1', '-csv-2026-12-03T10-20-30.123Z-1',
+    'csv-2026-12-03T10:20:30.123Z-1', 'csv-2026-12-03T10-20-30.123Z-x1', '../csv-2026-12-03T10-20-30.123Z-1', 'csv 2026-12-03T10-20-30.123Z-1']) {
+    assert.equal(R.slugOf(bad), null, bad);
+  }
+});
+
+// ---------- listRuns ----------
+test('should read repo, slug and started from run.json when the run has one, and the folder name and mtime when it has none', () => {
+  const fx = fixture();
+  const { run } = S.open({ repo: fx.repo, slug: 'csv', session: `s-${fx.id}`, env: fx.env });
+  const legacy = join(fx.base, folder('legacy', T));
+  mkdirSync(legacy, { mode: 0o700 });
+  utimesSync(legacy, new Date(T), new Date(T));
+  const list = R.listRuns({ env: fx.env });
+  const mine = list.find(c => c.run === run), old = list.find(c => c.run === legacy);
+  assert.equal(mine.repo, fx.top);
+  assert.equal(mine.slug, 'csv');
+  assert.equal(mine.started, json(join(run, R.RUN_META)).started);
+  assert.equal(old.repo, null);
+  assert.equal(old.slug, 'legacy');
+  assert.equal(new Date(old.started).getTime(), T);
+});
+
+test('should skip a folder when others can write it, and a plain file, when runs are listed', () => {
+  const fx = fixture();
+  mkdirSync(fx.base, { recursive: true, mode: 0o700 });
+  const open = join(fx.base, folder('csv', T));
+  mkdirSync(open, { mode: 0o700 });
+  chmodSync(open, 0o777);
+  writeFileSync(join(fx.base, folder('csv', T + 1e3)), 'x', { mode: 0o600 });
+  assert.deepEqual(R.listRuns({ env: fx.env }), []);
+});
+
+test('should return no candidates when the run base does not exist yet', () => {
+  const fx = fixture();
+  assert.deepEqual(R.listRuns({ env: fx.env }), []);
+});
+
+// ---------- readOld ----------
+// CopySet / happy
+test('should read every private top-level file except .ticket-ok byte for byte when the old run expired', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const r = R.readOld({ run: old.run, env: fx.env });
+  assert.equal(r.run, old.run);
+  const got = Object.fromEntries(r.files.filter(f => f.name !== R.RUN_META).map(f => [f.name, Buffer.from(f.data)]));
+  assert.deepEqual(Object.keys(got).sort(), Object.keys(FILES).sort());
+  for (const [name, data] of Object.entries(FILES)) assert.ok(got[name].equals(Buffer.from(data)), name);
+  assert.deepEqual(R.NOT_COPIED, ['.ticket-ok']);
+});
+
+// CopySet / fail
+test('should skip folders and change nothing in the old run when its files are read', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const before = snapshot(old.run);
+  const r = R.readOld({ run: old.run, env: fx.env });
+  assert.ok(!r.files.some(f => f.name === 'ptdd' || f.name.includes('/')));
+  assert.deepEqual(snapshot(old.run), before);
+});
+
+// MissingPath / fail
+test('should throw a ResumeError when the old run path does not exist', () => {
+  const fx = fixture();
+  oldRun(fx);
+  assert.throws(() => R.readOld({ run: join(fx.base, folder('csv', T)), env: fx.env }), R.ResumeError);
+});
+
+// MissingPath / edge
+test('should throw a ResumeError when the path is not a run folder directly under the run base', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const outside = join(tmp, `outside-${fx.id}`);
+  mkdirSync(outside, { mode: 0o700 });
+  writeFileSync(join(fx.base, 'plain-file'), 'x', { mode: 0o600 });
+  for (const p of [outside, join(old.run, 'ptdd'), fx.base, join(fx.base, 'plain-file'), fx.repo]) {
+    assert.throws(() => R.readOld({ run: p, env: fx.env }), e => e instanceof R.ResumeError, p);
+  }
+});
+
+// NotExpired / fail
+test('should throw a ResumeError naming the session when its fresh marker still points to the old run', () => {
+  const fx = fixture();
+  const old = oldRun(fx, { expired: false });
+  const before = names(fx.base);
+  assert.throws(() => R.readOld({ run: old.run, env: fx.env }), isResumeError(new RegExp(`held by session ${old.session}`)));
+  noNewRun(fx, before, 'new');
+});
+
+// NotExpired / edge
+test('should name another session when its fresh private marker points to the old run, and ignore a marker others can write', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const other = join(fx.markers, 'other-session.json');
+  writeFileSync(other, JSON.stringify({ run: old.run, repo: fx.top, slug: 'csv', session: 'other-session', started: iso(Date.now()) }) + '\n', { mode: 0o600 });
+  assert.throws(() => R.readOld({ run: old.run, env: fx.env }), isResumeError(/held by session other-session/));
+  chmodSync(other, 0o666);
+  assert.equal(R.readOld({ run: old.run, env: fx.env }).run, old.run);
+});
+
+// NotExpired / happy
+test('should read the old run when its marker is older than IDLE_MS, by mtime or by now', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  assert.equal(R.readOld({ run: old.run, env: fx.env }).run, old.run);
+  const fresh = oldRun(fx, { expired: false });
+  assert.equal(R.readOld({ run: fresh.run, env: fx.env, now: Date.now() + S.IDLE_MS + 60e3 }).run, fresh.run);
+});
+
+// UnsafeFile / fail
+test('should throw an unsafe error naming the file when a top-level entry is a symlink', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const target = join(tmp, `target-${fx.id}.md`);
+  writeFileSync(target, 'A1: planted\n', { mode: 0o600 });
+  rmSync(join(old.run, 'answers.md'));
+  symlinkSync(target, join(old.run, 'answers.md'));
+  const before = names(fx.base);
+  assert.throws(() => R.readOld({ run: old.run, env: fx.env }), isUnsafe('answers.md'));
+  noNewRun(fx, before, 'new');
+});
+
+// UnsafeFile / edge
+test('should throw an unsafe error naming the file when others can write it, and the folder when others can write the run', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  chmodSync(join(old.run, 'ticket.md'), 0o666);
+  assert.throws(() => R.readOld({ run: old.run, env: fx.env }), isUnsafe('ticket.md'));
+  const old2 = oldRun(fx);
+  chmodSync(old2.run, 0o777);
+  assert.throws(() => R.readOld({ run: old2.run, env: fx.env }), e => !(e instanceof R.ResumeError) && /unsafe/.test(e.message));
+});
+
+test('should refuse a run folder when it is a symlink under the run base', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const link = join(fx.base, folder('csv', T));
+  symlinkSync(old.run, link);
+  assert.throws(() => R.readOld({ run: link, env: fx.env }));
+});
+
+// ---------- session.open with resume, run.json, recordAdr ----------
+test('should write a private run.json with repo, slug, started, whyFields and adrFiles when a run opens', () => {
+  const fx = fixture();
+  const { run } = S.open({ repo: fx.repo, slug: 'csv', session: `s-${fx.id}`, env: fx.env });
+  const f = join(run, R.RUN_META);
+  assert.equal(mode(f), 0o600);
+  const meta = json(f);
+  assert.equal(meta.repo, fx.top);
+  assert.equal(meta.slug, 'csv');
+  assert.ok(!Number.isNaN(Date.parse(meta.started)));
+  assert.equal(meta.whyFields, true);
+  assert.deepEqual(meta.adrFiles, []);
+  assert.equal('resumedFrom' in meta, false);
+});
+
+test('should keep whyFields in the marker and add adrFiles to run.json when recordAdr runs', () => {
+  const fx = fixture();
+  const session = `s-${fx.id}`;
+  const { run } = S.open({ repo: fx.repo, slug: 'csv', session, env: fx.env });
+  S.recordAdr({ session, env: fx.env, files: [ADR] });
+  assert.equal(S.readActive({ session, env: fx.env }).whyFields, true);
+  assert.deepEqual(json(join(run, R.RUN_META)).adrFiles, [ADR]);
+});
+
+// ResumePath / happy
+test('should return the old run and the copied names and write each file 0600 when open gets the result of readOld', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  chmodSync(join(old.run, 'answers.md'), 0o644);
+  const r = S.open({ repo: fx.repo, slug: 'csv', session: 'new', env: fx.env, resume: R.readOld({ run: old.run, env: fx.env }) });
+  assert.notEqual(r.run, old.run);
+  assert.equal(r.marker, join(fx.markers, 'new.json'));
+  assert.equal(r.resumed, old.run);
+  assert.deepEqual(r.copied.filter(c => c !== R.RUN_META).sort(), Object.keys(FILES).sort());
+  for (const [name, data] of Object.entries(FILES)) {
+    assert.ok(readFileSync(join(r.run, name)).equals(Buffer.from(data)), name);
+    assert.equal(mode(join(r.run, name)), 0o600, name);
+  }
+  assert.equal(existsSync(join(r.run, 'ptdd')), false, 'folders are not copied');
+  assert.equal(S.readActive({ session: 'new', env: fx.env }).run, r.run);
+});
+
+// ResumePath / fail
+test('should make no new run folder when open with resume fails because a run is already active', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const resume = R.readOld({ run: old.run, env: fx.env });
+  const { run } = S.open({ repo: fx.repo, slug: 'csv', session: 'busy', env: fx.env });
+  const before = names(fx.base), files = names(run);
+  assert.throws(() => S.open({ repo: fx.repo, slug: 'csv', session: 'busy', env: fx.env, resume }), /a run is active/);
+  assert.deepEqual(names(fx.base), before);
+  assert.deepEqual(names(run), files);
+});
+
+// ResumePath / edge
+test('should carry the files again and point resumedFrom at the last run when a resumed run is resumed', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const first = S.open({ repo: fx.repo, slug: 'csv', session: 'second', env: fx.env, resume: R.readOld({ run: old.run, env: fx.env }) });
+  expire(first.marker);
+  const next = S.open({ repo: fx.repo, slug: 'csv', session: 'third', env: fx.env, resume: R.readOld({ run: first.run, env: fx.env }) });
+  assert.equal(next.resumed, first.run);
+  assert.equal(json(join(next.run, R.RUN_META)).resumedFrom, first.run);
+  for (const [name, data] of Object.entries(FILES)) assert.ok(readFileSync(join(next.run, name)).equals(Buffer.from(data)), name);
+  assert.deepEqual(S.readActive({ session: 'third', env: fx.env }).adrFiles, [ADR]);
+});
+
+// CarryMeta / happy
+test('should carry whyFields and adrFiles into the new marker and run.json and add resumedFrom when a run is resumed', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const resume = R.readOld({ run: old.run, env: fx.env });
+  assert.deepEqual(resume.meta, { whyFields: true, adrFiles: [ADR] });
+  const r = S.open({ repo: fx.repo, slug: 'csv', session: 'new', env: fx.env, resume });
+  const active = S.readActive({ session: 'new', env: fx.env });
+  assert.equal(active.whyFields, true);
+  assert.deepEqual(active.adrFiles, [ADR]);
+  const meta = json(join(r.run, R.RUN_META));
+  assert.equal(mode(join(r.run, R.RUN_META)), 0o600);
+  assert.deepEqual({ repo: meta.repo, slug: meta.slug, whyFields: meta.whyFields, adrFiles: meta.adrFiles, resumedFrom: meta.resumedFrom },
+    { repo: fx.top, slug: 'csv', whyFields: true, adrFiles: [ADR], resumedFrom: old.run });
+});
+
+test('should carry whyFields false when the old session was opened before the why fields were required', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const f = join(old.run, R.RUN_META);
+  const meta = json(f);
+  rmSync(f);
+  writeFileSync(f, JSON.stringify({ ...meta, whyFields: false }) + '\n', { mode: 0o600 });
+  S.open({ repo: fx.repo, slug: 'csv', session: 'new', env: fx.env, resume: R.readOld({ run: old.run, env: fx.env }) });
+  assert.equal(S.readActive({ session: 'new', env: fx.env }).whyFields, false);
+});
+
+// CarryMeta / edge
+test('should resume with whyFields true and no adrFiles when the old run has no run.json', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  rmSync(join(old.run, R.RUN_META));
+  const resume = R.readOld({ run: old.run, env: fx.env });
+  assert.deepEqual(resume.meta, { whyFields: true, adrFiles: [] });
+  const r = S.open({ repo: fx.repo, slug: 'csv', session: 'new', env: fx.env, resume });
+  const active = S.readActive({ session: 'new', env: fx.env });
+  assert.equal(active.whyFields, true);
+  assert.deepEqual(active.adrFiles, []);
+  assert.equal(json(join(r.run, R.RUN_META)).resumedFrom, old.run);
+});
+
+// CarryMeta / fail
+test('should use whyFields true and no adrFiles when the old run.json is not valid JSON', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  rmSync(join(old.run, R.RUN_META));
+  writeFileSync(join(old.run, R.RUN_META), '{not json', { mode: 0o600 });
+  assert.deepEqual(R.readOld({ run: old.run, env: fx.env }).meta, { whyFields: true, adrFiles: [] });
+});
+
+// ApproveAgain / happy
+test('should not approve the new run until the user approves again when the old run was approved', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  assert.equal(S.ticketApproved(old.run), true);
+  const r = S.open({ repo: fx.repo, slug: 'csv', session: 'new', env: fx.env, resume: R.readOld({ run: old.run, env: fx.env }) });
+  assert.equal(S.ticketApproved(r.run), false);
+  S.approve({ session: 'new', env: fx.env });
+  assert.equal(S.ticketApproved(r.run), true);
+});
+
+// ApproveAgain / edge
+test('should leave .ticket-ok out of the read files, the copied names and the new run when a run is resumed', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  assert.ok(existsSync(join(old.run, '.ticket-ok')));
+  const resume = R.readOld({ run: old.run, env: fx.env });
+  assert.ok(!resume.files.some(f => f.name === '.ticket-ok'));
+  const r = S.open({ repo: fx.repo, slug: 'csv', session: 'new', env: fx.env, resume });
+  assert.ok(!r.copied.includes('.ticket-ok'));
+  assert.equal(existsSync(join(r.run, '.ticket-ok')), false);
+});
+
+// ---------- expiredRun ----------
+// ExpiredHint / edge
+test('should name the run, repo and slug when this session marker is older than IDLE_MS', () => {
+  const fx = fixture();
+  const session = `s-${fx.id}`;
+  const { run, marker } = S.open({ repo: fx.repo, slug: 'csv', session, env: fx.env });
+  assert.equal(S.expiredRun({ session, env: fx.env }), null, 'a fresh marker is not expired');
+  assert.deepEqual(S.expiredRun({ session, env: fx.env, now: Date.now() + S.IDLE_MS + 60e3 }), { run, repo: fx.top, slug: 'csv' });
+  expire(marker);
+  assert.deepEqual(S.expiredRun({ session, env: fx.env }), { run, repo: fx.top, slug: 'csv' });
+});
+
+test('should return null and never throw when there is no marker, the marker is not private or the session id is bad', () => {
+  const fx = fixture();
+  const session = `s-${fx.id}`;
+  assert.equal(S.expiredRun({ session, env: fx.env }), null);
+  const { marker } = S.open({ repo: fx.repo, slug: 'csv', session, env: fx.env });
+  expire(marker);
+  chmodSync(marker, 0o666);
+  assert.equal(S.expiredRun({ session, env: fx.env }), null);
+  assert.equal(S.expiredRun({ session: '../x', env: fx.env }), null);
+  assert.equal(S.expiredRun({ env: fx.env }), null);
+});
