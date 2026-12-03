@@ -70,5 +70,17 @@
   "date": "2026-12-02",
   "branch": "claude/project-thread-m0kmyo",
   "finding": "F9"
+ },
+ {
+  "rule": "flaky-tests/atomic-claim",
+  "date": "2026-12-03",
+  "branch": "claude/project-thread-569dnx",
+  "finding": "F1"
+ },
+ {
+  "rule": "flaky-tests/no-shared-file",
+  "date": "2026-12-03",
+  "branch": "claude/project-thread-569dnx",
+  "finding": "F4"
  }
 ]

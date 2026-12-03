@@ -47,7 +47,7 @@ Judgment and every question to the user stay in this session. Send these to suba
 
 ## 0. Intake
 
-`node "$SK/workflow.mjs" open --slug <slug>`; add `--measure` when the work is about speed or size. It prints the run folder (`~/.cache/dev-workflow/...`, never in the repo). Before the first question a low-tier subagent writes `<run>/facts.md` (what the code does today, with `file:line`) and, with `--measure`, `<run>/measure.md` (the numbers the questions will rest on). `next` refuses without them.
+First `git fetch origin <default branch>` and start the branch from the fetched tip: a fresh clone's local ref can be days old, and step 3 reads the next ADR number and plugin version from it. Then `node "$SK/workflow.mjs" open --slug <slug>`; add `--measure` when the work is about speed or size. It prints the run folder (`~/.cache/dev-workflow/...`, never in the repo). Before the first question a low-tier subagent writes `<run>/facts.md` (what the code does today, with `file:line`) and, with `--measure`, `<run>/measure.md` (the numbers the questions will rest on). `next` refuses without them.
 
 ## 1. Definition of done
 
