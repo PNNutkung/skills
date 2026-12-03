@@ -420,3 +420,84 @@ test('should return null and never throw when there is no marker, the marker is 
   assert.equal(S.expiredRun({ session: '../x', env: fx.env }), null);
   assert.equal(S.expiredRun({ env: fx.env }), null);
 });
+
+// ---------- edges found by the mutation gate ----------
+
+// ResumeSearch / edge
+test('should keep the first candidate when two runs of the same slug and repo started at the same time', () => {
+  const list = [cand('/r/first', 'csv', '/repo', T), cand('/r/second', 'csv', '/repo', T)];
+  assert.equal(R.pickRun(list, { slug: 'csv', repo: '/repo' }).run, '/r/first');
+});
+
+// ResumeSearch / edge
+test('should match a run by slug only when its run.json is a symlink', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  const real = join(tmp, `meta-${fx.id}.json`);
+  writeFileSync(real, readFileSync(join(old.run, 'run.json')), { mode: 0o600 });
+  rmSync(join(old.run, 'run.json'));
+  symlinkSync(real, join(old.run, 'run.json'));
+  const c = R.listRuns({ env: fx.env }).find(x => x.run === old.run);
+  assert.equal(c.repo, null);
+  assert.equal(c.slug, 'csv');
+});
+
+// NotExpired / edge
+test('should still count a marker as fresh when it is exactly IDLE_MS old', () => {
+  const fx = fixture();
+  const old = oldRun(fx, { expired: false });
+  const t = new Date(Date.parse('2026-12-01T00:00:00.000Z'));
+  utimesSync(old.marker, t, t);
+  const mtime = lstatSync(old.marker).mtimeMs;
+  assert.throws(() => R.readOld({ run: old.run, env: fx.env, now: mtime + S.IDLE_MS }), isResumeError(/held by session/));
+  assert.equal(R.readOld({ run: old.run, env: fx.env, now: mtime + S.IDLE_MS + 1 }).run, old.run);
+});
+
+// NotExpired / edge
+test('should read the old run when a fresh marker of another session points to a different run', () => {
+  const fx = fixture();
+  const old = oldRun(fx);
+  oldRun(fx, { slug: 'other', expired: false });
+  assert.equal(R.readOld({ run: old.run, env: fx.env }).run, old.run);
+});
+
+// MissingPath / fail
+test('should throw a ResumeError when readOld gets no run folder', () => {
+  const fx = fixture();
+  oldRun(fx);
+  assert.throws(() => R.readOld({ env: fx.env }), isResumeError(/needs a run folder/));
+  assert.throws(() => R.readOld({ run: '', env: fx.env }), isResumeError(/needs a run folder/));
+});
+
+// CarryMeta / happy
+test('should return every recorded ADR file when recordAdr adds one', () => {
+  const fx = fixture();
+  const session = `rec-${fx.id}`;
+  S.open({ repo: fx.repo, slug: 'csv', session, env: fx.env });
+  assert.deepEqual(S.recordAdr({ session, env: fx.env, files: ['/a.md'] }), ['/a.md']);
+  assert.deepEqual(S.recordAdr({ session, env: fx.env, files: ['/b.md'] }), ['/a.md', '/b.md']);
+});
+
+// CarryMeta / edge
+test('should write run.json again when recordAdr runs on a run whose run.json is gone', () => {
+  const fx = fixture();
+  const session = `gone-${fx.id}`;
+  const { run } = S.open({ repo: fx.repo, slug: 'csv', session, env: fx.env });
+  rmSync(join(run, 'run.json'));
+  S.recordAdr({ session, env: fx.env, files: ['/a.md'] });
+  assert.deepEqual(json(join(run, 'run.json')).adrFiles, ['/a.md']);
+  assert.equal(mode(join(run, 'run.json')), 0o600);
+});
+
+// ExpiredHint / edge
+test('should give no expired run when the marker is exactly IDLE_MS old or its run folder is gone', () => {
+  const fx = fixture();
+  const old = oldRun(fx, { expired: false });
+  const t = new Date(Date.parse('2026-12-01T00:00:00.000Z'));
+  utimesSync(old.marker, t, t);
+  const mtime = lstatSync(old.marker).mtimeMs;
+  assert.equal(S.expiredRun({ session: old.session, env: fx.env, now: mtime + S.IDLE_MS }), null);
+  assert.equal(S.expiredRun({ session: old.session, env: fx.env, now: mtime + S.IDLE_MS + 1 }).run, old.run);
+  rmSync(old.run, { recursive: true });
+  assert.equal(S.expiredRun({ session: old.session, env: fx.env, now: mtime + S.IDLE_MS + 1 }), null);
+});

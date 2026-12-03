@@ -324,3 +324,39 @@ test('should still fail check on the resumed run with the same open question whe
   assert.equal(gate.code, 1, gate.out + gate.err);
   assert.match(gate.out, /unconfirmed: Q7/);
 });
+
+// ---------- usage edges found by the mutation gate ----------
+
+// MissingPath / fail
+test('should exit 2 and make no run when open has a repo but no slug', () => {
+  const sp = space();
+  const r = cli(sp, {}, 'open', '--repo', repo, '--resume', '--session', 's-noslug');
+  assert.equal(r.code, 2);
+  assert.match(r.err, /open needs --repo DIR --slug SLUG/);
+  assertNoRun(sp, [], 's-noslug');
+});
+
+// MissingPath / fail
+test('should exit 2 and make no run when open --resume gets two old run folders', () => {
+  const sp = space();
+  const r = open(sp, 's-two', SLUG, {}, '--resume', '/tmp/a', '/tmp/b');
+  assert.equal(r.code, 2);
+  assert.match(r.err, /takes one old run folder/);
+  assertNoRun(sp, [], 's-two');
+});
+
+// ResumePath / edge
+test('should resume the named run and not the newest one when open --resume names an older run', () => {
+  const sp = space();
+  const first = open(sp, 's-older', SLUG).json.run;
+  writeFileSync(join(first, 'answers.md'), 'A1: older\ntime: t\n', { mode: 0o600 });
+  expire(markerOf(sp, 's-older'));
+  cli(sp, {}, 'close', '--session', 's-older');
+  const second = open(sp, 's-newer', SLUG).json.run;
+  writeFileSync(join(second, 'answers.md'), 'A1: newer\ntime: t\n', { mode: 0o600 });
+  cli(sp, {}, 'close', '--session', 's-newer');
+  const r = open(sp, 's-pick', SLUG, {}, '--resume', first);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.resumed, first);
+  assert.equal(readFileSync(join(r.json.run, 'answers.md'), 'utf8'), 'A1: older\ntime: t\n');
+});
