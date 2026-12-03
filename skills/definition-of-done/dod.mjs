@@ -108,7 +108,7 @@ export function run(cmd, v, env = process.env) {
     const inRun = resolve(v.dod).startsWith(realpathSync(active.run) + '/') || resolve(v.dod).startsWith(resolve(active.run) + '/');
     const md = inRun ? join(dirname(resolve(v.dod)), `${dod.slug}.md`) : join(active.repo, 'docs', 'dod', `${dod.slug}.md`);
     mkdirSync(dirname(md), { recursive: true });
-    writeFileSync(md, renderMarkdown(dod));
+    writeFileSync(md, renderMarkdown(dod), inRun ? { mode: 0o600 } : undefined); // private in the run folder: open --resume refuses a file others can write
     return { ok: true, items: dod.items.length, markdown: md };
   }
   if (errors.length) return { ok: false, errors: ['the DoD does not pass check; fix it first', ...errors] };
