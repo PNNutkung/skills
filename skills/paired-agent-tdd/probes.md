@@ -99,7 +99,7 @@ The judge marks a survivor equivalent (no input can tell the mutant from the ori
 
 ## verify (`tdd.mjs verify --run RUN --ret return.json`)
 
-- **DoD closure** (`gates.mjs closure`): for each DoD item and required kind, a matrix row counts only if (1) its test name exists in its file now as a whole identifier (a claim is not a fact; `test_ac2` is not `test_ac2_happy`), (2) the name carries the item id set apart by non-alphanumerics (`ac10` never serves `ac1`) and stands for that one (item, kind) only, (3) the file is one of the owning group's tests, (4) it is not a `late` row (a strengthening pass after GREEN cannot have failed at RED), (5) the file **failed at RED** (`fails` or `fails-to-load`) and **passes at GREEN** (`exercises-change`), and (6) that group's last GREEN gate was `ok` (not flaky, tests unchanged since RED or sanctioned, no survivors). All read from the gate files. Gaps are named (`AC2/edge: missing | unproven`); `dod-matrix.md` is the table.
+- **DoD closure** (`gates.mjs closure`): for each DoD item and required kind, a matrix row counts only if (1) its test name exists in its file now as a whole identifier (a claim is not a fact; `test_ac2` is not `test_ac2_happy`), (2) the name carries the item id set apart by non-alphanumerics (`ac10` never serves `ac1`), or a `<Id> / <kind>` tag sits above the test (ADR 0019), and it stands for that one (item, kind) only, (3) the file is one of the owning group's tests, (4) it is not a `late` row (a strengthening pass after GREEN cannot have failed at RED), (5) the file **failed at RED** (`fails` or `fails-to-load`) and **passes at GREEN** (`exercises-change`), and (6) that group's last GREEN gate was `ok` (not flaky, tests unchanged since RED or sanctioned, no survivors). All read from the gate files. Gaps are named (`AC2/edge: missing | unproven`); `dod-matrix.md` is the table.
 - `overridden`: a navigator said PASS where its gate was not ok or never ran.
 - `unfixed`: a reviewer finding whose quoted code is still in its file after the fixers (a nit is reported, never sent to a fixer, so never `unfixed`).
 - `integration`: `ok`, `<file> exited N`, or `not run`; anything but `ok` is listed under `notDone`.
@@ -108,15 +108,28 @@ The judge marks a survivor equivalent (no input can tell the mutant from the ori
 - Gates that run tests (`red`, `green`, `final`, `verify`, `preflight`, and `plan` up front) read zero-trust-review's probe flags with its own reader: a value that is not valid stops them with exit 2 and the fix. `ZT_TEST_PROCESS_MAX` caps one gate as a whole; `green` splits it between its test probe, mutation probe and coverage, or runs them in turn when it is too small. A mutation probe that errors makes `green` not ok (every flag off: ignored, as in v2.0.0). `dod --stage green` does not accept a `--quick` gate.
 - `proofcheck.mjs` re-checks every reviewer proof against the tree the reviewer saw (`reviewed.json`) and the ledger.
 
-## Naming rule (after `verify`, before the commit)
+## Naming rule and the DoD tag (ADR 0019)
 
 The repo-wide rule is [`rules/test-naming.md`](../../rules/test-naming.md); tool use follows [`rules/tool-discipline.md`](../../rules/tool-discipline.md).
 
-The DoD closure matches a row to its test by the `test_ac<ID>_<kind>_…` name, so those names stay until `verify` passes: renamed earlier, the pair is reported `missing`. When the repo has a test naming rule:
+With `PTDD_DOD_TAG_ENABLED` (default `true`) agents write each test's final name from the first commit, in the repo's form (default Python `test_should_<expected>_when_<state>`, TS/JS `should <expected> when <state>`), and put the DoD pair in a tag comment on the line above it:
 
-1. Rename each `test_ac<ID>_<kind>_…` the run added to a name that states the expected behavior and the state that triggers it: Python `test_should_<behavior>_when_<state>`, TS/JS `should <behavior> when <state>`. Keep the id in a section comment (`# AC1 happy`), not in the name. A rename changes no logic, so the lead may do it, or the group's fixer.
-2. Stage the files and run the guard: `python3 ${TEST_NAME_GUARD_BIN:-$HOME/.claude/hooks/test-name-guard.py} --staged`. Exit 1 lists the names still to rename; exit 0 is clean. The hook is [`hooks/test-name-guard`](../../hooks/test-name-guard) in this repo. Registered in the settings, it also denies a `git commit` that adds a bad name, so this step gets the run there first. Without the hook, check the names by hand against the rule.
-3. Run the full suite after the rename, since the tests changed name. Do not re-run `verify`: it would report the renamed rows as missing.
+```js
+// AC1 / happy
+test('should join words with a dash when the title has spaces', () => { ... });
+```
+
+```python
+# AC2 / edge
+@pytest.mark.slow
+def test_should_cut_at_max_length_when_title_is_long(): ...
+```
+
+- The tag is a comment line whose whole text is `<Id> / <kind>` (`//`, `#` or a one-line `/* */`). Only blank lines, other comment lines and decorator lines may sit between it and the test line. A trailing comment on the test line is no tag.
+- `dod`, `verify` and `resume` read the tags of each group's test files at the snapshot they judge and add a row per tag to the agent's rows: a tag alone closes its pair, and a test renamed after its row was saved keeps its pair (the old name is dropped, not reported as a phantom). Ids in names (`test_ac1_happy`) still count.
+- One test stands for one pair: a second tag on the same test is a bad tag. A bad tag (no test line under it, an unknown id, a kind other than happy, fail or edge) is listed (`bad tags:` in `dod`, `dod.badTags` in `verify`) and not counted; it never fails a gate by itself, the gap it leaves does.
+- `PTDD_DOD_TAG_ENABLED=false`: no tag is read, the id must be in the name, and the prompts are the ones before ADR 0019. Any other value stops `tdd.mjs` with exit 2.
+- No rename step: the names are final. Before the commit, run the guard on the staged files: `python3 ${TEST_NAME_GUARD_BIN:-$HOME/.claude/hooks/test-name-guard.py} --staged` (exit 1 lists bad names; the hook is [`hooks/test-name-guard`](../../hooks/test-name-guard)). Without the hook, check the names by hand against the rule.
 
 ## The repair loop (`workflow.js`), stated
 

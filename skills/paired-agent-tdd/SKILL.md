@@ -18,7 +18,7 @@ TDD (RED, GREEN) as **driver/navigator pairs**, one pipeline per file group, run
 - [ ] 1 tdd.mjs plan ok; agent count shown (confirm if > 25)
 - [ ] 2 Workflow run; compact return read, saved as $RUN/return.json
 - [ ] 3 tdd.mjs verify: DoD closure, unfixed, overridden, notDone, proofcheck
-- [ ] 3b Rename test_ac* to the naming rule; guard passes
+- [ ] 3b Names per the rule, tags above; guard passes
 - [ ] 4 Full suite and lint on changed files, once; record the run; report
 ```
 
@@ -67,7 +67,7 @@ Workflow({ scriptPath: "$SK/workflow.js", args: <$RUN/args.json> })
 node $SK/tdd.mjs verify --run $RUN --ret $RUN/return.json
 ```
 
-It prints `{dod{covered,total,gaps}, final, overridden, unfixed, notDone, proofcheck}` and writes `$RUN/dod-matrix.md`. **Not done while** a DoD gap, `final: false`, an `overridden` entry, an `unfixed` finding or a `notDone` entry remains; say so with the numbers. Then rename tests to the naming rule (probes.md), run the full suite once and lint the changed files. Report: DoD matrix, blocked groups, findings by proof status, assumed DoD items, and the judge's equivalent mutants (final report) for the PR body.
+It prints `{dod{covered,total,gaps}, final, overridden, unfixed, notDone, proofcheck}` and writes `$RUN/dod-matrix.md`. **Not done while** a DoD gap, `final: false`, an `overridden` entry, an `unfixed` finding or a `notDone` entry remains; say so with the numbers. Names are final (`should <expected> when <state>` + `// <Id> / <kind>` tag; probes.md): run the full suite, lint changed files. Report: DoD matrix, blocked groups, findings by proof status, assumed DoD items, and the judge's equivalent mutants for the PR body.
 
 **Record every real run** after `verify`: `node $SK/record.mjs --run $RUN --ret $RUN/return.json --transcript <the Workflow transcript dir> --note "<job>" --append $SK/runs.md`.
 

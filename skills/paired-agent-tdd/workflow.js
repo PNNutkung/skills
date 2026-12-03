@@ -36,11 +36,11 @@ function plan(g, integration, findingGroups, solo = 0, writer = false) {
 
 // GENERATED:matrix (node graph.mjs --write)
 
-function checkMatrix(items, rows, files) {
+function checkMatrix(items, rows, files, tagged = null) { // tagged: Set of file::test::dod::kind read from `<Id> / <kind>` tags (ADR 0019)
   const good = [], bad = [], used = {};
   for (const r of rows || []) {
     const it = items.find(i => i.id === (r && r.dod)), name = String((r && r.test) || ''), key = r && r.file + '::' + name;
-    const carries = !!it && new RegExp('(^|[^A-Za-z0-9])' + it.id + '($|[^A-Za-z0-9])', 'i').test(name);
+    const carries = !!it && (new RegExp('(^|[^A-Za-z0-9])' + it.id + '($|[^A-Za-z0-9])', 'i').test(name) || !!(tagged && tagged.has(r.file + '::' + name + '::' + r.dod + '::' + r.kind)));
     const why = !it ? 'unknown DoD id' : !['happy', 'fail', 'edge'].includes(r.kind) ? 'kind must be happy, fail or edge'
       : !files.includes(r.file) ? 'file is not one of the group test files' : !carries ? 'test name must carry its DoD id set apart by non-alphanumerics (test_' + it.id.toLowerCase() + '_happy)'
       : used[key] && used[key] !== r.dod + '/' + r.kind ? 'test ' + name + ' already stands for ' + used[key] : '';
@@ -90,6 +90,16 @@ const dry = A.mode === 'plan'
 const FAST = A.mode === 'fast' || (A.mode === 'plan' && A.fast === true) // a `fast` key alone means nothing: only the dry run of a fast plan (mode "plan" replaces mode "fast") carries it
 // args.speed (tdd.mjs plan, from the PTDD_* speed flags; ADR 0001): missing is every flag off, and then every prompt and step below is the one v2.0.0 had: the resume cache keys on those bytes
 const SP = speedOf(A.speed)
+// ADR 0019 (PTDD_DOD_TAG_ENABLED, set by tdd.mjs plan as args.dodTag): tests take the repo's name form and a `<Id> / <kind>` comment above them. Missing or false: every prompt and schema below is as before.
+// This script cannot read files: a row's `tag: true` is the agent's claim, taken here; tdd.mjs dod and verify read the tags from the files and decide.
+const TAG_ON = A.dodTag === true
+const tagSet = rows => (TAG_ON ? new Set((rows || []).filter(r => r && r.tag === true).map(r => r.file + '::' + r.test + '::' + r.dod + '::' + r.kind)) : null)
+const chkMatrix = (items, rows, files) => checkMatrix(items, rows, files, tagSet(rows))
+const NAMES = TAG_ON
+  ? 'name every test in the repo\'s test-name form (default should <expected> when <state>), with no id in the name, and put a comment line `// <Id> / <kind>` (`# <Id> / <kind>` in Python), e.g. `// AC1 / happy`, directly above its test line (only blank lines, other comments or decorators between)'
+  : 'every test name MUST contain its item id set apart by non-alphanumerics, e.g. test_ac1_happy_...'
+const ROW_TEST = TAG_ON ? '(test = the exact function name; tag = true when its `<Id> / <kind>` comment sits above it)' : '(test = the exact function name)'
+const NAMED = TAG_ON ? 'with its `<Id> / <kind>` tag above it' : 'named with its id'
 // ADR 0011: fast mode with the test writer (PTDD_TEST_WRITER_ENABLED, set by tdd.mjs plan as args.testWriter): a test writer writes a group's tests, a code driver its code, a judge
 // marks final-gate survivors equivalent. Everything for it is behind TW, so a plan without it produces the prompts and schemas it always did.
 const TW = FAST && A.testWriter === true
@@ -151,7 +161,7 @@ async function runR(node, prompt, o, id) {
 // ---------------------------------------------------------------- schemas
 const STR = { type: 'string' }
 const INT = { type: 'integer' }
-const ROW = { type: 'object', properties: { dod: STR, kind: { enum: ['happy', 'fail', 'edge'] }, test: STR, file: STR }, required: ['dod', 'kind', 'test', 'file'] }
+const ROW = { type: 'object', properties: { dod: STR, kind: { enum: ['happy', 'fail', 'edge'] }, test: STR, file: STR, ...(TAG_ON ? { tag: { type: 'boolean' } } : {}) }, required: ['dod', 'kind', 'test', 'file'] }
 const OOS = { type: 'array', items: { type: 'object', properties: { file: STR, line: INT, why: STR }, required: ['file', 'why'] } }
 const REUSE = { enum: ['codebase', 'docs', 'oss', 'none'] }
 const DEFECT = { type: 'object', properties: { cls: { enum: ['test', 'impl', 'gap', 'scope', 'env'] }, file: STR, line: INT, what: STR, fix: STR }, required: ['cls', 'what'] }
@@ -219,7 +229,7 @@ function strengthenPrompt(g, o) {
   return [
     head(g, 'driver: ' + (gaps.length || wrong.length ? 'STRENGTHEN' : 'RESTORE') + ' the tests; the implementation is done and passes', 'red-driver'),
     'DEFINITION OF DONE:\n' + dodLines(g),
-    gaps.length ? 'These mutants SURVIVED, so no test pins that code. Add or sharpen tests so each one would fail; every new test must PASS on the current code. Never weaken, skip or delete a test. Name new tests with their DoD id set apart by non-alphanumerics (test_ac1_edge_...).\n' + defectLines(gaps) : '',
+    gaps.length ? 'These mutants SURVIVED, so no test pins that code. Add or sharpen tests so each one would fail; every new test must PASS on the current code. Never weaken, skip or delete a test. ' + (TAG_ON ? 'Name new tests in the repo\'s test-name form (default should <expected> when <state>) with a `// <Id> / <kind>` comment directly above each one (e.g. `// AC1 / edge`).' : 'Name new tests with their DoD id set apart by non-alphanumerics (test_ac1_edge_...).') + '\n' + defectLines(gaps) : '',
     wrong.length ? 'These tests are outright WRONG: they assert behavior the DoD text does not ask for. Correct each assertion IN PLACE so it matches the DoD text (keep the test name, never delete or skip a test); every corrected test must PASS on the current code.\n' + defectLines(wrong) : '',
     back.length ? 'The frozen tests changed since RED, or a DoD pair is no longer closed. Undo that: compare each test file with the version the RED gate saw (`git show <snapshot>:<file>`, snapshot = the "snapshot" field of ' + RUN + '/gates/' + g.id + '.red.json) and put back every test that was removed, skipped, loosened or renamed; tests added on purpose stay.\n' + defectLines(back) : '',
     leadNote(g), FENCE(g.tests), TOOLS, PRECEDENT, o.solo === false ? ALONE : strengthenLoop(g, gaps.length > 0 || wrong.length > 0 || o.retest),
@@ -230,23 +240,23 @@ function redPrompt(g, o) {
   if (o.strengthen || o.restore || o.fixWrong) return strengthenPrompt(g, o)
   return [
     head(g, 'driver: write the FAILING tests (RED) for this group', 'red-driver'),
-    'DEFINITION OF DONE (one test per item and kind; every test name MUST contain its item id set apart by non-alphanumerics, e.g. test_ac1_happy_...; one test serves one item and kind only; a kind you cannot test is a defect to report, not to skip):\n' + dodLines(g),
+    'DEFINITION OF DONE (one test per item and kind; ' + NAMES + '; one test serves one item and kind only; a kind you cannot test is a defect to report, not to skip):\n' + dodLines(g),
     FENCE(g.tests), TOOLS, RESEARCH, PRECEDENT,
     'Each new test must fail for the RIGHT reason: an assertion about behavior that does not exist yet, not a typo.',
     o.defects ? 'FIX EXACTLY THESE DEFECTS FROM THE CHECK (and nothing else):\n' + defectLines(o.defects) : '', leadNote(g), redLoop(g),
-    'RETURN: matrix = one row per test {dod, kind, test, file} (test = the exact function name); files = test files touched; outOfScope; reuse; gateOk; gateRuns; remaining; notes (<= 400 chars). ' + cap('red-driver'),
+    'RETURN: matrix = one row per test {dod, kind, test, file} ' + ROW_TEST + '; files = test files touched; outOfScope; reuse; gateOk; gateRuns; remaining; notes (<= 400 chars). ' + cap('red-driver'),
   ].filter(Boolean).join('\n\n')
 }
 // fast mode: the one driver of a group. RED is proven by the gate BEFORE any source exists, then the tests are frozen; GREEN is proven by the same gate as in the default pipeline.
 function fastDriverPrompt(g) {
   return [
     head(g, 'driver: RED then GREEN in one pass (fast mode: one navigator judges both gates after you)', 'tdd-driver'),
-    'DEFINITION OF DONE (one test per item and kind; every test name MUST contain its item id set apart by non-alphanumerics, e.g. test_ac1_happy_...; one test serves one item and kind only; a kind you cannot test is a defect to report, not to skip):\n' + dodLines(g),
+    'DEFINITION OF DONE (one test per item and kind; ' + NAMES + '; one test serves one item and kind only; a kind you cannot test is a defect to report, not to skip):\n' + dodLines(g),
     FENCE(g.tests.concat(g.src)), TOOLS, RESEARCH, PRECEDENT, leadNote(g),
     'STEP 1, RED: write ONLY the tests; each must fail for the RIGHT reason (an assertion about behavior that does not exist yet, not a typo). Run each file once and read why it fails, then run `' + gateCmd('red', g) + '` and `' + dodCmd(g, 'red') + '` (one --row per test you wrote) until both print ok=true: fix the tests, run both again. Write no source before that.',
     'STEP 2, GREEN: the tests are now FROZEN (' + g.tests.join(', ') + '): never edit, skip, loosen or delete one and never run the RED gate again (from your first source edit it keeps the RED you had as the reference, so an edited test fails GREEN); a test that is wrong goes under testDefects. Write the minimum code in the src files until the tests pass, then run `' + gateCmd('green', g) + '` and read every reason after "not ok:": failing or flaky tests, no signal, scope, coverage: fix the code, run it again. A surviving mutant is a TEST gap and the tests are frozen: list it under testGaps and stop. At most ONE cleanup pass, only for a duplicated block (3+ copies) or dead code you added, then run the gate again.' + quickRuns(g, false),
     KEEP.replace('At most 3 gate runs;', 'At most 3 gate runs per step;') + ADMIT,
-    'RETURN: matrix = one row per test {dod, kind, test, file} (test = the exact function name); files = test files; srcFiles = source files touched; cleanup; reuse; testDefects; testGaps; outOfScope; gateOk (the GREEN gate); gateRuns; remaining; notes (<= 400 chars). ' + cap('tdd-driver'),
+    'RETURN: matrix = one row per test {dod, kind, test, file} ' + ROW_TEST + '; files = test files; srcFiles = source files touched; cleanup; reuse; testDefects; testGaps; outOfScope; gateOk (the GREEN gate); gateRuns; remaining; notes (<= 400 chars). ' + cap('tdd-driver'),
   ].filter(Boolean).join('\n\n')
 }
 function greenPrompt(g, o) {
@@ -271,14 +281,14 @@ function testWriterPrompt(g, o) {
   const later = notes.length || surv.length || defects.length
   return [
     head(g, 'test writer: ' + (later ? 'you own the tests of this group; the code exists now and was written by a separate code driver against your tests' : 'write the FAILING tests (RED) for this group; a separate code driver writes the code after you, against your tests'), 'test-writer'),
-    'DEFINITION OF DONE (one test per item and kind; every test name MUST contain its item id set apart by non-alphanumerics, e.g. test_ac1_happy_...; one test serves one item and kind only):\n' + dodLines(g),
+    'DEFINITION OF DONE (one test per item and kind; ' + NAMES + '; one test serves one item and kind only):\n' + dodLines(g),
     'PLAN FILES: tests ' + g.tests.join(', ') + '; code ' + g.src.join(', ') + '. Read existing code only as it is at BASE ' + base8 + ' (`git show ' + base8 + ':<file>`); never read the group\'s source files in the working tree: your tests come from the DoD and the Interface, not from the code.',
     IFACE, FENCE(g.tests), TOOLS, RESEARCH, PRECEDENT,
     notes.length ? 'TEST-IS-WRONG NOTES from the code driver (it may not edit a test). For each: when the DoD text or the Interface agrees with the note, correct that test in place (keep its name); otherwise keep the test and return the note under rejected with your reason (the code driver gets it).\n' + noteLines(notes) : '',
     surv.length ? 'These mutants SURVIVED the final gate (every changed line) and the judge did not mark them equivalent: no test fails with them. Add or sharpen tests so each would fail; every new test must PASS on the current code; never weaken, skip or delete a test. Then also run `' + TDD + ' final --run ' + RUN + ' --again`.\n' + survivorLines(surv) : '',
     defects.length ? 'FIX EXACTLY THESE TEST DEFECTS FROM THE CHECK (a gap: add or sharpen a test; a changed frozen test: put it back; a wrong test: correct it in place):\n' + defectLines(defects) : '',
     leadNote(g), later ? rewriteLoop(g, o.solo === false) : 'Each new test must fail for the RIGHT reason: an assertion about behavior that does not exist yet, not a typo. Write no source file. ' + redLoop(g),
-    'RETURN: done; rejected = [{test, reason}] for each note you did not accept (else empty); matrix = one row per test {dod, kind, test, file} (test = the exact function name); files = test files touched; outOfScope; reuse; gateOk; gateRuns; remaining; notes (<= 400 chars). ' + cap('test-writer'),
+    'RETURN: done; rejected = [{test, reason}] for each note you did not accept (else empty); matrix = one row per test {dod, kind, test, file} ' + ROW_TEST + '; files = test files touched; outOfScope; reuse; gateOk; gateRuns; remaining; notes (<= 400 chars). ' + cap('test-writer'),
   ].filter(Boolean).join('\n\n')
 }
 function codeDriverPrompt(g, o) {
@@ -310,7 +320,7 @@ function redNavPrompt(g, rows, chk, recheck, n) {
     'DEFINITION OF DONE:\n' + dodLines(g) + '\nDRIVER MATRIX (a claim):\n' + (rows || []).map(r => r.dod + '/' + r.kind + ' ' + r.test + ' (' + r.file + ')').join('\n'),
     chk.missing.length || chk.bad.length ? 'KNOWN GAPS (code-checked): ' + knownGaps(chk) : '',
     recheck ? 'RE-CHECK ' + n + ' after a rework. Defects reported before:\n' + defectLines(recheck) + '\nVerify each is really fixed; the output above is fresh.' : '',
-    'CHECK: (1) the gate: every file fails now; "fails-to-load" only when the code under test does not exist yet; "passes-already" needs a stated reason or it is a defect. (2) every matrix row is a real test in that file, named with its id, asserting what the DoD text requires: no tautology, no assertion of the implementation, no mocking of the unit under test. (3) ' + PRECEDENT + ' (4) gap-hunting: legitimate inputs the new check would wrongly reject, and kinds covered by a token test only. (5) scope: only ' + g.tests.join(', ') + ' changed (the gate lists strays).',
+    'CHECK: (1) the gate: every file fails now; "fails-to-load" only when the code under test does not exist yet; "passes-already" needs a stated reason or it is a defect. (2) every matrix row is a real test in that file, ' + NAMED + ', asserting what the DoD text requires: no tautology, no assertion of the implementation, no mocking of the unit under test. (3) ' + PRECEDENT + ' (4) gap-hunting: legitimate inputs the new check would wrongly reject, and kinds covered by a token test only. (5) scope: only ' + g.tests.join(', ') + ' changed (the gate lists strays).',
     NAV_TAIL + cap('red-navigator'),
   ].filter(Boolean).join('\n\n')
 }
@@ -318,7 +328,7 @@ function redNavPrompt(g, rows, chk, recheck, n) {
 const WRONG = 'WRONG TEST' // the prefix by which the one navigator of a one-driver group says that a test (not just a weak one) is wrong: the repair corrects it in place instead of restoring the RED version
 const WRONG_RE = new RegExp('^\\s*' + WRONG, 'i') // read leniently: a model that writes "wrong test ..." or indents it still means it
 const isWrongTest = d => d.cls === 'test' && WRONG_RE.test(String(d.what || ''))
-const mergedNavNote = (g, o) => 'ALSO judge RED: run `' + gateCmd('red', g) + '` then `' + dodCmd(g, 'red', o.rows) + '` once (their output is ground truth for RED). RED CHECK: every test file fails now by an assertion (fails-to-load is right only when the code under test did not exist yet); every matrix row is a real test named with its id, asserting what the DoD text requires: no tautology, no assertion of the implementation, no mocking of the unit under test; no kind covered by a token test only. ' + PRECEDENT + ' The tests are frozen: report a weak RED test as cls gap (repaired by adding or sharpening tests, never by removing one); report a test that is outright WRONG (it asserts behavior the DoD text does not ask for) as cls test with `what` starting `' + WRONG + ' <test name>:` (it is corrected in place); anything softer goes in notes.' // a matrix gap needs no line here: a one-driver group that left one is blocked before any navigator
+const mergedNavNote = (g, o) => 'ALSO judge RED: run `' + gateCmd('red', g) + '` then `' + dodCmd(g, 'red', o.rows) + '` once (their output is ground truth for RED). RED CHECK: every test file fails now by an assertion (fails-to-load is right only when the code under test did not exist yet); every matrix row is a real test ' + NAMED + ', asserting what the DoD text requires: no tautology, no assertion of the implementation, no mocking of the unit under test; no kind covered by a token test only. ' + PRECEDENT + ' The tests are frozen: report a weak RED test as cls gap (repaired by adding or sharpening tests, never by removing one); report a test that is outright WRONG (it asserts behavior the DoD text does not ask for) as cls test with `what` starting `' + WRONG + ' <test name>:` (it is corrected in place); anything softer goes in notes.' // a matrix gap needs no line here: a one-driver group that left one is blocked before any navigator
 // PTDD_GATE_REUSE_ENABLED: the navigator's gate reuses the driver's last full run on byte-identical files (tdd.mjs green --reuse, keyed by gatecache.mjs)
 const REUSE_NOTE = ' --reuse: when the group files, the snapshot and the gate arguments are byte-identical to the driver\'s last full run, the gate reuses its test probe, mutants and coverage and re-runs only the flake check (the output says so); anything else runs it in full.'
 function greenNavPrompt(g, o) {
@@ -403,7 +413,7 @@ async function build(g) {
   // What a maker that stopped on a failing gate still knew (and what `tdd.mjs resume` read off the gate files): the next pass starts from that list, so no check is
   // spent on a failure that is already known. A PASS is never taken from a maker: only a navigator on fresh gate facts can end a stage.
   const admit = r => (r && r.gateOk === false && Array.isArray(r.remaining) && r.remaining.length ? r.remaining.slice(0, 6) : null)
-  let chk = checkMatrix(items, st.matrix, g.tests), driver = {}, retest = !!(R && R.retest) // retest: set by a strengthening pass (cls gap) only, never by an unsanctioned edit
+  let chk = chkMatrix(items, st.matrix, g.tests), driver = {}, retest = !!(R && R.retest) // retest: set by a strengthening pass (cls gap) only, never by an unsanctioned edit
   const testDefects = [], tdKey = t => JSON.stringify([t.file, t.line, t.why])
   // `tdd.mjs resume` read the gate files and said: the sandbox is broken (env) or the same defects already stalled (hold). Nothing is spent until the lead changes that.
   if (R && (R.next === 'env' || R.next === 'hold')) return stop('paused', (R.next === 'env' ? 'environment, not code: ' : 'held: ') + clip(R.why, 400)) // paused, not blocked: nothing is reviewed until the lead has decided
@@ -445,7 +455,7 @@ async function build(g) {
     check: (n, before) => as('red-navigator', redNavPrompt(g, st.matrix, chk, before, n), NAV, lab('red-navigator', g.id, 'recheck', n)),
     repair: async (defects, k) => {
       const again = await as('red-driver', redPrompt(g, { defects }), RED_DRIVER, lab('red-driver', g.id, 'rework', k), mk)
-      if (again) { st.matrix = again.matrix || st.matrix; st.files = again.files || st.files; chk = checkMatrix(items, st.matrix, g.tests); driver = drv(again) }
+      if (again) { st.matrix = again.matrix || st.matrix; st.files = again.files || st.files; chk = chkMatrix(items, st.matrix, g.tests); driver = drv(again) }
       return admit(again)
     },
   })
@@ -489,7 +499,7 @@ async function build(g) {
     if (tests.length) jobs.push(() => as('test-writer', testWriterPrompt(g, { defects: tests, solo }), TEST_WRITER, lab('test-writer', g.id, 'strengthen', k), mk))
     const res = await parallel(jobs), cd = code.length ? res[0] : null, tw = res[code.length ? 1 : 0]
     if (cd) driver = { ...drv(cd), testGaps: (cd.testGaps || []).length ? cd.testGaps : undefined }
-    if (tests.length && tw && (tw.matrix || []).length) { st.matrix = tw.matrix; chk = checkMatrix(items, st.matrix, g.tests) }
+    if (tests.length && tw && (tw.matrix || []).length) { st.matrix = tw.matrix; chk = chkMatrix(items, st.matrix, g.tests) }
     const notes = cd ? wrongOf(cd) : []
     if (notes.length) return notes.map(n => ({ cls: 'test', what: WRONG + ' ' + n.test + ': ' + clip(n.reason, 300) + ' (a testWrong note of the code driver)' }))
     return solo ? admit(res[0]) : null
@@ -498,10 +508,10 @@ async function build(g) {
   async function writerPath() {
     let tw = await as('test-writer', testWriterPrompt(g, {}), TEST_WRITER, 'test-writer:' + g.id)
     if (!tw) return stop('failed', 'test-writer returned nothing')
-    chk = checkMatrix(items, tw.matrix, g.tests)
+    chk = chkMatrix(items, tw.matrix, g.tests)
     if ((chk.missing.length || chk.bad.length) && takeRepair(g)) { // before any code: one rework closes the matrix, as the default RED stage does
       const again = await as('test-writer', testWriterPrompt(g, { defects: gaps(chk), solo: true }), TEST_WRITER, 'test-writer:' + g.id + ':matrix', mk)
-      if (again) { tw = again; chk = checkMatrix(items, tw.matrix, g.tests) }
+      if (again) { tw = again; chk = chkMatrix(items, tw.matrix, g.tests) }
     }
     st.matrix = tw.matrix || []
     st.files = tw.files || []
@@ -515,7 +525,7 @@ async function build(g) {
       if (!takeRepair(g)) return stop('paused', 'the run-wide repair budget (' + BUDGET + ') is spent with testWrong notes open: ' + clip(notes[0].test, 100) + ' | continue with tdd.mjs resume')
       const fix = await as('test-writer', testWriterPrompt(g, { notes }), TEST_WRITER, lab('test-writer', g.id, 'wrong', k), mk)
       if (!fix) return stop('failed', 'test-writer returned nothing for a testWrong note')
-      if ((fix.matrix || []).length) { st.matrix = fix.matrix; chk = checkMatrix(items, st.matrix, g.tests) }
+      if ((fix.matrix || []).length) { st.matrix = fix.matrix; chk = chkMatrix(items, st.matrix, g.tests) }
       cd = await as('code-driver', codeDriverPrompt(g, { rejected: (fix.rejected || []).filter(n => n && n.test) }), CODE_DRIVER, lab('code-driver', g.id, 'again', k), mk)
       if (!cd) return stop('failed', 'code-driver returned nothing after the test writer answered its notes')
     }
@@ -536,7 +546,7 @@ async function build(g) {
   else if (oneDriver) {
     const r = await as('tdd-driver', fastDriverPrompt(g), TDD_DRIVER, 'tdd-driver:' + g.id)
     if (!r) return stop('failed', 'tdd-driver returned nothing')
-    chk = checkMatrix(items, r.matrix, g.tests)
+    chk = chkMatrix(items, r.matrix, g.tests)
     st.matrix = r.matrix || []
     st.files = r.files || []
     testDefects.push(...(r.testDefects || []))
@@ -558,11 +568,11 @@ async function build(g) {
     if (from === 'red') {
       let r = await as('red-driver', redPrompt(g, {}), RED_DRIVER, 'red-driver:' + g.id)
       if (!r) return stop('failed', 'red-driver returned nothing')
-      chk = checkMatrix(items, r.matrix, g.tests)
+      chk = chkMatrix(items, r.matrix, g.tests)
       if ((chk.missing.length || chk.bad.length) && takeRepair(g)) { // code-checked before any navigator is paid for; it spends one repair of the run's budget
         log(g.id + ': matrix incomplete (' + chk.missing.length + ' missing, ' + chk.bad.length + ' unusable): one rework before the check')
         const again = await as('red-driver', redPrompt(g, { defects: gaps(chk) }), RED_DRIVER, 'red-driver:' + g.id + ':matrix')
-        if (again) { r = again; chk = checkMatrix(items, r.matrix, g.tests) }
+        if (again) { r = again; chk = chkMatrix(items, r.matrix, g.tests) }
       }
       st.matrix = r.matrix || []
       st.files = r.files || []

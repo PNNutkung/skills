@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FlagError, INPROCESS_RUNNER_FLAG, enabled, inprocessRunner, oneOf, positiveInt } from './flags.mjs';
+import * as flags from './flags.mjs'; // ADR 0019: read through the namespace, so a missing export fails its own tests only
 
 test('should read true and false in any case, and use the default when the flag is unset or empty', () => {
   for (const [v, d, want] of [['true', false, true], ['TRUE', false, true], [' False ', true, false], ['false', true, false], [undefined, true, true], ['', false, false]]) {
@@ -43,4 +44,19 @@ test('should run the direct runner in-process by default and as its own process 
 
 test('should stop with the fix when PTDD_INPROCESS_RUNNER_ENABLED is neither true nor false (RunnerFlag)', () => {
   assert.throws(() => inprocessRunner({ PTDD_INPROCESS_RUNNER_ENABLED: 'yes' }), e => e instanceof FlagError && e.message === 'PTDD_INPROCESS_RUNNER_ENABLED=yes is not valid: use true or false');
+});
+
+// FlagOff / happy
+test('should read the DoD tag on by default and off when PTDD_DOD_TAG_ENABLED is false in any case', () => {
+  assert.equal(flags.DOD_TAG_FLAG, 'PTDD_DOD_TAG_ENABLED');
+  for (const [v, want] of [[undefined, true], ['', true], ['true', true], ['TRUE', true], ['false', false], ['FALSE', false]]) assert.equal(flags.dodTag({ PTDD_DOD_TAG_ENABLED: v }), want, String(v));
+  assert.equal(flags.dodTag({}), true);
+});
+
+// FlagOff / fail
+test('should stop with an error naming the flag and the value when PTDD_DOD_TAG_ENABLED is neither true nor false', () => {
+  assert.equal(typeof flags.dodTag, 'function');
+  for (const v of ['maybe', '1', 'on']) {
+    assert.throws(() => flags.dodTag({ PTDD_DOD_TAG_ENABLED: v }), e => e instanceof FlagError && e.message === `PTDD_DOD_TAG_ENABLED=${v} is not valid: use true or false`, v);
+  }
 });

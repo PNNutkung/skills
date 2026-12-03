@@ -10,13 +10,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const JS_FILE = /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$|(^|\/)__tests__\/.*\.(ts|tsx|js|jsx)$/;
-export const PY_FILE = /(^|\/)(tests?|__tests__)\/.*\.py$|(^|\/)(test_[^/]*|[^/]*_test)\.py$/;
-const JS_CASE = /^\+\s*(?:test|it)(?:\.(?:only|skip))?(?:\.each\(.*?\))?\(\s*(['"`])(.*?)\1/;
-const PY_DEF = /^\+\s*(?:async\s+)?def\s+(test_\w*)\s*\(/;
-export const JS_TITLE = /^should\s+\S.*\s+when\s+\S.*$/;
+import { JS_CALL_SRC, JS_CASE_SRC, JS_FILE, JS_TITLE, PY_DEF_SRC, PY_DEF_START_SRC, PY_FILE, PY_NAME } from '../../skills/paired-agent-tdd/testlines.mjs'; // the patterns live in the skill (ADR 0019 A12)
+
+export { JS_FILE, JS_TITLE, PY_FILE, PY_NAME };
+const JS_CASE = new RegExp(`^\\+\\s*${JS_CASE_SRC}`);
+const PY_DEF = new RegExp(`^\\+\\s*${PY_DEF_SRC}`);
 export const MERGES = 'rules/checks/test-merges.json';
-export const PY_NAME =/^test_should_[a-z0-9]+(?:_[a-z0-9]+)*_when_[a-z0-9]+(?:_[a-z0-9]+)*$/;
 
 // `--- `/`+++ ` are file headers only between a `diff --git` line and the first hunk: inside a hunk they are a removed `-- ...` or an added `++ ...` line
 function* lines(diff) {
@@ -54,8 +53,8 @@ export function badNames(diff) {
 
 // ADR 0008 A8: a branch may drop a test only when its assertions moved into another one, listed in rules/checks/test-merges.json as
 // { "<file>::<old name>": "<file>::<new name>" }. A removed test: a deleted `test(`/`it(`/`def test_` line whose name the diff adds nowhere (a move or an edited line is no removal).
-const JS_ANY = /^[-+]\s*(?:test|it)(?:\.(?:only|skip))?(?:\.each\(.*?\))?\(\s*(['"`])(.*?)\1/;
-const PY_ANY = /^[-+]\s*(?:async\s+)?def\s+(test_\w*)\s*\(/;
+const JS_ANY = new RegExp(`^[-+]\\s*${JS_CASE_SRC}`);
+const PY_ANY = new RegExp(`^[-+]\\s*${PY_DEF_SRC}`);
 const caseName = (file, raw) => (JS_FILE.test(file) && JS_ANY.exec(raw)?.[2]) || (PY_FILE.test(file) && PY_ANY.exec(raw)?.[1]) || null;
 
 /** The tests a unified diff removes: [{ file, name }]. Each time the diff adds a name again in a test file, one removal of that name is a move or an edit
@@ -83,8 +82,8 @@ export function removedTests(diff) {
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Whether `text` (the content of test file `file`) declares a test named exactly `name`: a test(/it( call with that title, or a def of that python test. */
-export const declares = (file, text, name) => (JS_FILE.test(file) && new RegExp(`^\\s*(?:test|it)(?:\\.(?:only|skip))?(?:\\.each\\(.*?\\))?\\(\\s*(['"\`])${esc(name)}\\1`, 'm').test(text))
-  || (PY_FILE.test(file) && new RegExp(`^\\s*(?:async\\s+)?def\\s+${esc(name)}\\s*\\(`, 'm').test(text));
+export const declares = (file, text, name) => (JS_FILE.test(file) && new RegExp(`^\\s*${JS_CALL_SRC}(['"\`])${esc(name)}\\1`, 'm').test(text))
+  || (PY_FILE.test(file) && new RegExp(`^\\s*${PY_DEF_START_SRC}${esc(name)}\\s*\\(`, 'm').test(text));
 
 /** The removed tests the merge map does not account for. exists(file, name) -> whether the target test is there (the CLI reads the working tree). */
 export const unmapped = (removed, merges, exists = () => true) => removed.filter(r => {

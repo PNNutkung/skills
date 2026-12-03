@@ -53,7 +53,8 @@ const imp = f => import(pathToFileURL(join(ZT, f)).href);
 const lib = await imp('probelib.mjs');
 const { createRunDir, markerDir, readMarker, resolveRun, writeSafe } = await imp('runctx.mjs');
 const { FENCE_ENV, OLD_FENCE_ENV, clearFence, writeFence } = await import('./fence.mjs');
-const { FlagError, enabled, inprocessRunner, mutationFlags, positiveInt } = await import('./flags.mjs');
+const { FlagError, dodTag, enabled, inprocessRunner, mutationFlags, positiveInt } = await import('./flags.mjs');
+const { readTags } = await import('./tags.mjs');
 const { runDirect } = await import('./direct-run.mjs');
 const { resolveDod } = await import('./dodfile.mjs');
 const { cacheName, gateKey, readEntry, writeEntry } = await import('./gatecache.mjs');
@@ -75,6 +76,7 @@ const short = sha => String(sha).slice(0, 8);
 const readZt = cx => { try { return ztFlags.probeFlags(cx.env); } catch (e) { if (e instanceof ztFlags.FlagError) fail(2, e.message); throw e; } };
 // every flag off (no plan.speed, both zero-trust-review switches false, no process cap): the v2.0.0 gate, which read no mutation probe error
 // PTDD_MUTATION_SCORE_MIN, PTDD_MUTATION_MAX, PTDD_TEST_WRITER_ENABLED (ADR 0011): read by every command from its own env; a value that is not valid stops it with the fix
+const readDodTag = cx => { try { return dodTag(cx.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } };
 const readMut = cx => { try { return mutationFlags(cx.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } };
 const writerMode = ctx => ctx.plan.mode === 'fast' && ctx.mut.testWriter; // fast mode with the test writer: only it changes a test after RED
 const legacyGate = ctx => !ctx.plan.speed && ctx.zt.budgetStrict === false && ctx.zt.baselineReuse === false && ctx.zt.testProcessMax === null;
@@ -185,12 +187,13 @@ function load(cx, o, testing = false) {
   const linked = (plan.link ?? []).map(n => realpathSync(join(plan.repo, n)));
   const env = [...(plan.env ?? []), ...(plan.env ?? []).some(e => e.startsWith('PYTHONDONTWRITEBYTECODE=')) ? [] : ['PYTHONDONTWRITEBYTECODE=1']];
   const ro = [...linked, ...lib.editableRoots(linked, plan.repo), ...(plan.ro ?? []).map(p => abs(cx, p))];
+  const tagOn = readDodTag(cx); // ADR 0019: every command that reads rows reads tags the same way
   const runner = runnerOf(cx, plan, o), zt = testing ? readZt(cx) : null, mut = testing ? readMut(cx) : null, inproc = testing && inprocOf(cx, runner) ? { inproc: runDirect } : {};
   mkdirSync(join(run, 'gates'), { recursive: true, mode: 0o700 });
   mkdirSync(join(run, 'diff'), { recursive: true, mode: 0o700 });
   // ZT_TEST_PROCESS_MAX caps the whole gate: this process's own test commands share one limiter, and `green` splits the cap with the probes it starts (processShares)
   const slots = zt?.testProcessMax ? { slots: lib.limiter(zt.testProcessMax) } : {};
-  return Object.assign(cx, { run, plan, linked, zt, mut, jobs: plan.jobs ?? 4, probe: { runner, env, ro, timeout: plan.timeout ?? 120, tail: TAIL_KEPT, ...slots, ...inproc, procEnv: cx.env, procCwd: cx.cwd } });
+  return Object.assign(cx, { run, plan, linked, zt, mut, dodTag: tagOn, jobs: plan.jobs ?? 4, probe: { runner, env, ro, timeout: plan.timeout ?? 120, tail: TAIL_KEPT, ...slots, ...inproc, procEnv: cx.env, procCwd: cx.cwd } });
 }
 const gatePath = (ctx, name) => join(ctx.run, 'gates', name);
 const writeGate = (ctx, name, obj) => writeSafe(ctx.run, gatePath(ctx, name), `${JSON.stringify(obj)}\n`);
@@ -416,6 +419,23 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
 }
 
 const escapeRe = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * ADR 0019: the `<Id> / <kind>` tags in a group's test files at `rev` -> { rows, bad, tagged (Set of file::test::dod::kind) }, or null with PTDD_DOD_TAG_ENABLED=false.
+ * A tag is a fact read from the file, so its row needs no agent's claim.
+ */
+function tagsOf(ctx, g, rev) {
+  if (!ctx.dodTag) return null;
+  const ids = ctx.plan.dod.map(d => d.id), rows = [], bad = [];
+  for (const file of g.tests) { const t = readTags(file, showText(ctx, ctx.plan.repo, rev, file), ids); rows.push(...t.tags.map(({ dod, kind, test, file: f }) => ({ dod, kind, test, file: f }))); bad.push(...t.bad); }
+  return { rows, bad, tagged: new Set(rows.map(r => `${r.file}::${r.test}::${r.dod}::${r.kind}`)) };
+}
+const badTagText = b => `${b.file}:${b.line} ${b.text}: ${b.why}`;
+/** The claimed rows that still name a test, plus the tag rows. A claimed row whose test is gone is a phantom, unless a tag in the same file now closes its pair (a rename). */
+function withTags(claimed, tags, named, phantom) {
+  const tagPair = new Set((tags?.rows ?? []).map(r => `${r.file}::${r.dod}::${r.kind}`)), seen = new Set();
+  const kept = claimed.filter(r => named(r) || (!tagPair.has(`${r.file}::${r.dod}::${r.kind}`) && phantom.push(`${r.dod}/${r.kind}: ${r.test} is not in ${r.file}`), false));
+  return [...kept, ...(tags?.rows ?? [])].filter(r => !seen.has(rowKey(r)) && seen.add(rowKey(r)));
+}
 const isNamed = (cx, repo, rev, r) => typeof r.test === 'string' && r.test !== '' && new RegExp(`(?<![A-Za-z0-9_])${escapeRe(r.test)}(?![A-Za-z0-9_])`).test(showText(cx, repo, rev, r.file));
 
 /** A gate file only speaks for the tree it ran on: the files it judged, as they are now, against the snapshot it ran. -> { gate, cur (a snapshot of those files now), stale (the files edited since) } */
@@ -437,10 +457,10 @@ function dodCheck(ctx, gid, stage, rowTexts) {
   const { plan } = ctx, g = group(plan, gid);
   if (stage !== 'red' && stage !== 'green') fail(2, 'dod needs --stage red|green');
   const parsed = rowTexts.map(parseRow), { gate, cur, stale } = gateAge(ctx, g, stage), reasons = [], phantom = [];
-  const rows = parsed.filter(Boolean).filter(r => isNamed(ctx, plan.repo, cur, r) || (phantom.push(`${r.dod}/${r.kind}: ${r.test} is not in ${r.file}`), false));
+  const tags = tagsOf(ctx, g, cur), rows = withTags(parsed.filter(Boolean), tags, r => isNamed(ctx, plan.repo, cur, r), phantom);
   const verdicts = name => Object.fromEntries((readGate(ctx, name)?.tests ?? []).map(t => [t.file, t.verdict]));
   const greenGate = readGate(ctx, `${gid}.green.json`);
-  const c = groupClosure(plan, gid, rows, verdicts(`${gid}.red.json`), verdicts(`${gid}.green.json`), greenGate?.ok === true && !greenGate.quick, stage); // a quick run skipped the mutants: it closes nothing
+  const c = groupClosure(plan, gid, rows, verdicts(`${gid}.red.json`), verdicts(`${gid}.green.json`), greenGate?.ok === true && !greenGate.quick, stage, tags?.tagged); // a quick run skipped the mutants: it closes nothing
   const unreadable = rowTexts.length - parsed.filter(Boolean).length;
   if (unreadable) reasons.push(`${unreadable} --row not in the form ID:kind:test:file`);
   if (!gate) reasons.push(`no ${stage.toUpperCase()} gate on record: run \`tdd.mjs ${stage}\` first`);
@@ -449,17 +469,18 @@ function dodCheck(ctx, gid, stage, rowTexts) {
   else if (stage === 'green' && gate.quick) reasons.push('the GREEN gate is quick (--quick: no mutants), not final: run it without --quick');
   if (phantom.length) reasons.push(`rows with no such test: ${phantom.join('; ')}`);
   if (c.gaps.length) reasons.push(`DoD gaps: ${c.gaps.join(', ')}`);
-  return { ok: reasons.length === 0, reasons, c, rows, cur };
+  return { ok: reasons.length === 0, reasons, c, rows, cur, badTags: tags?.bad }; // a bad tag is reported, never a reason: the gap it leaves already is one
 }
 const rowKey = r => [r.file, r.test, r.dod, r.kind].join('::');
 function dod(ctx, gid, stage, rowTexts) {
-  const { ok, reasons, c, rows, cur } = dodCheck(ctx, gid, stage, rowTexts);
+  const { ok, reasons, c, rows, cur, badTags } = dodCheck(ctx, gid, stage, rowTexts);
   if (rows.length) { // the matrix survives an agent that dies or a run that is killed: `resume` reads it back. Only rows that name a real test, merged with the earlier rows that still do (a partial call must not shrink it)
     const kept = (readGate(ctx, `${gid}.rows.json`)?.rows ?? []).filter(r => isNamed(ctx, ctx.plan.repo, cur, r)), seen = new Set();
     writeGate(ctx, `${gid}.rows.json`, { stage, rows: [...kept, ...rows].filter(r => !seen.has(rowKey(r)) && seen.add(rowKey(r))) });
   }
   say(ctx, [`DOD ${gid} stage=${stage} ok=${ok} covered ${c.covered}/${c.total}${c.shared.length ? ` (also owned by another group: ${c.shared.join(', ')})` : ''}`, ...(ok ? [] : [`  not ok: ${reasons.join('; ')}`]),
-    ...c.items.map(i => `  ${i.id}: ${Object.entries(i.kinds).map(([k, v]) => `${k} ${v.status}${v.tests.length ? ` (${v.tests.join(', ')})` : ''}`).join(', ')}`)]);
+    ...c.items.map(i => `  ${i.id}: ${Object.entries(i.kinds).map(([k, v]) => `${k} ${v.status}${v.tests.length ? ` (${v.tests.join(', ')})` : ''}`).join(', ')}`),
+    ...(badTags?.length ? [`  bad tags: ${badTags.map(badTagText).join('; ')}`] : [])]);
 }
 
 /**
@@ -484,7 +505,7 @@ function resume(ctx, retPath, only, flags = {}) {
   for (const g of only ? [group(plan, only)] : plan.groups) {
     const prev = ret?.groups?.[g.id], red = gateAge(ctx, g, 'red'), green = gateAge(ctx, g, 'green');
     // the matrix: what the gates saw (rows.json, refreshed by every dod call) and the last return's rows (late ones too), each only while its test still exists in its file
-    const seenRows = new Set(), matrix = [...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? []), ...(prev?.matrix ?? [])].filter(r => (r.late || isNamed(ctx, plan.repo, green.cur, r)) && !seenRows.has(rowKey(r)) && seenRows.add(rowKey(r)));
+    const seenRows = new Set(), matrix = [...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? []), ...(prev?.matrix ?? []), ...(tagsOf(ctx, g, green.cur)?.rows ?? [])].filter(r => (r.late || isNamed(ctx, plan.repo, green.cur, r)) && !seenRows.has(rowKey(r)) && seenRows.add(rowKey(r)));
     const fz = green.gate?.frozen, retest = !!prev?.retest || !!green.gate?.retest || (!!fz?.changed?.length && fz.removed === 0); // tests only GREW since RED: a strengthening, which --retest sanctions
     // what the last NAVIGATOR said is evidence the gates cannot give (a tautology, a token edge test): it stands while the files the gate judged have not changed since
     const knownRed = prev?.red?.verdict === 'FAIL' ? prev.red.defects ?? [] : [], knownGreen = prev?.green?.verdict === 'FAIL' ? prev.green.defects ?? [] : [], redPassed = prev?.red?.verdict === 'PASS';
@@ -639,16 +660,19 @@ async function verify(ctx, retPath) {
   const reviewed = readGate(ctx, 'reviewed.json')?.snapshot;
   const { snap, reused: finalReused } = await final(ctx, true, false, verifyReuses(speedOf(plan.speed)));
   const fin = readGate(ctx, 'final.json'), untrusted = untrustedByFinal(plan, speedOf(plan.speed), ret.courierSkipped, fin);
-  const rows = {}, redMap = {}, greenMap = {}, greenOk = {}, phantom = [];
+  const rows = {}, redMap = {}, greenMap = {}, greenOk = {}, phantom = [], tagged = new Set(), badTags = [];
   const snapNow = snapOf(ctx, planFiles(plan)); // a claimed test must exist by name in its file now: a row is a claim, the file is the fact
   const named = r => isNamed(ctx, plan.repo, snapNow, r);
   for (const g of plan.groups) {
-    rows[g.id] = (ret.groups?.[g.id]?.matrix ?? []).filter(r => named(r) || (phantom.push(`${r.dod}/${r.kind}: ${r.test} is not in ${r.file}`), false));
+    const tags = tagsOf(ctx, g, snapNow);
+    rows[g.id] = withTags(ret.groups?.[g.id]?.matrix ?? [], tags, named, phantom);
+    for (const k of tags?.tagged ?? []) tagged.add(k);
+    badTags.push(...(tags?.bad ?? []).map(badTagText));
     redMap[g.id] = fileMap(g.id, 'red'); greenMap[g.id] = fileMap(g.id, 'green');
     const gate = readGate(ctx, `${g.id}.green.json`);
     greenOk[g.id] = gate?.ok === true && !gate.quick && !untrusted?.groups.includes(g.id); // flaky, changed-since-RED or surviving-mutant groups credit nothing, nor a run that skipped the mutants, nor a gate the final contradicts
   }
-  const c = closure(plan, rows, redMap, greenMap, greenOk);
+  const c = closure(plan, rows, redMap, greenMap, greenOk, ctx.dodTag ? tagged : null);
   writeSafe(ctx.run, join(ctx.run, 'dod-matrix.md'), `${closureMarkdown(c)}\n`);
   const overridden = plan.groups.flatMap(g => ['red', 'green'].flatMap(stage => {
     const gate = readGate(ctx, `${g.id}.${stage}.json`);
@@ -669,7 +693,7 @@ async function verify(ctx, retPath) {
   // courier skipped (PTDD_COURIER_SKIP_ENABLED): verify is the check, so a failing final is work left, whatever state the fixers' own gates gave the groups
   const finalLeft = !untrusted ? [] : untrusted.run ? [`run: final gate not ok: ${(fin.reasons ?? []).join('; ')}`]
     : untrusted.groups.map(id => `${id}: final gate not ok (its tests fail with the whole change: ${fin.together.filter(r => r.exit !== 0 && group(plan, id).tests.includes(r.file)).map(r => r.file).join(', ')})`);
-  const res = { integration, dod: { covered: c.covered, total: c.total, gaps: c.gaps, phantom }, final: readGate(ctx, 'final.json')?.ok, overridden, unfixed, notDone: Object.entries(ret.groups ?? {}).filter(([, v]) => v.state !== 'done').map(([k, v]) => `${k}: ${v.state}`).concat(integration && integration !== 'ok' ? [`integration: ${integration}`] : [], finalLeft), ...(fast ? { fast } : {}), ...(finalReused ? { finalReused } : {}), proofcheck: proof, snapshot: snap, report: join(ctx.run, 'dod-matrix.md') };
+  const res = { integration, dod: { covered: c.covered, total: c.total, gaps: c.gaps, phantom, ...(ctx.dodTag ? { badTags } : {}) }, final: readGate(ctx, 'final.json')?.ok, overridden, unfixed, notDone: Object.entries(ret.groups ?? {}).filter(([, v]) => v.state !== 'done').map(([k, v]) => `${k}: ${v.state}`).concat(integration && integration !== 'ok' ? [`integration: ${integration}`] : [], finalLeft), ...(fast ? { fast } : {}), ...(finalReused ? { finalReused } : {}), proofcheck: proof, snapshot: snap, report: join(ctx.run, 'dod-matrix.md') };
   writeGate(ctx, 'verify.json', res);
   emit(ctx, 1, `${JSON.stringify(res)}\n`);
 }
@@ -699,13 +723,14 @@ function interfaceOf(cx, repo, plan, fromAdr) { // -> { error } | { text }
 // ---------------------------------------------------------------- plan command
 async function cmdPlan(cx, o) {
   // flags first: a value that is not valid, or an old name, stops the plan before any work
-  let fence, cap, speed, mutFlags;
+  let fence, cap, speed, mutFlags, tagFlag;
   try {
     speed = readSpeed(cx.env); // ADR 0001: PTDD_PIPELINE_MODE and the four speed switches, read once here and carried in the args and plan.json
     fence = enabled(cx.env, FENCE_ENV, false, { renamedFrom: OLD_FENCE_ENV }); // opt-in: hooks/ptdd-guard.mjs fences the subagents to their group's files
     cap = positiveInt(cx.env, 'PTDD_AGENT_MAX', { renamedFrom: 'PTDD_AGENT_CAP' }); // opt-in hard ceiling, enforced by workflow.js
     mutFlags = mutationFlags(cx.env); // ADR 0011: read again by every gate from its own env
     inprocessRunner(cx.env); // read again where each command runs its tests: it changes how a command starts, never a result
+    tagFlag = dodTag(cx.env); // ADR 0019: the Workflow's own matrix check needs it (it cannot read files); tdd.mjs commands read it again
   } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; }
   readZt(cx); // and zero-trust-review's probe flags, which every gate passes on to its probes
   let plan;
@@ -751,7 +776,7 @@ async function cmdPlan(cx, o) {
   // `fast` is set here and nowhere else, and only for mode "fast" (it survives the Workflow's own mode: "plan", a dry run, replaces args.mode). A `fast` key of the user's plan.json is
   // dropped from the args: it would switch the one-driver pipeline on while the gates stay standard (no firstSnapshot). Without mode "fast" the args are what they always were.
   const { fast: _userFast, ...fullArgs } = full;
-  const args = { ...fullArgs, skillDir: HERE, ztDir: ZT, runDir: run, sandbox: backend, preflight: pre.verdict, ...(mode === 'fast' ? { fast: true } : {}), ...(testWriter ? { testWriter: true, interface: iface.text.slice(0, 4000) } : {}), ...(cap ? { agentCap: cap } : {}), ...(spArgs ? { speed: spArgs } : {}) };
+  const args = { ...fullArgs, skillDir: HERE, ztDir: ZT, runDir: run, ...(tagFlag ? { dodTag: true } : {}), sandbox: backend, preflight: pre.verdict, ...(mode === 'fast' ? { fast: true } : {}), ...(testWriter ? { testWriter: true, interface: iface.text.slice(0, 4000) } : {}), ...(cap ? { agentCap: cap } : {}), ...(spArgs ? { speed: spArgs } : {}) };
   writeSafe(run, join(run, 'args.json'), `${JSON.stringify(args)}\n`);
   if (fence) writeFence(run, full, markerDir(cx.env));
   emit(cx, 2, `plan ok: ${plan.groups.length} group(s), ${fromDod.note ?? `${plan.dod.length} DoD item(s)`}, base ${short(base)}, sandbox ${backend}, preflight ${pre.verdict}, mode ${mode === 'fast' ? 'fast' : 'standard'};${spArgs ? ` speed flags ${Object.entries(spArgs).map(([k, v]) => `${k}=${v}`).join(' ')};` : ''} Workflow args in ${join(run, 'args.json')}\n`); // only the exact string "fast" selects fast: a typo ("Fast") is visibly standard
