@@ -131,8 +131,10 @@ success node 26 on ubuntu-latest
 
 ## VerifyIssue
 env: cloud container (Linux)
-run: node skills/ticket-writer/ticket.mjs issue-check --body verify-issue.md, then gh issue create
-result: open (draft written and checked; waiting for Nut to approve the target before it is posted)
+run: node skills/ticket-writer/ticket.mjs issue-check --body verify-issue.md, then gh api repos/PNNutkung/skills/issues (Nut approved the target: "A", 2026-12-03)
+result: pass
 ```
 {"ok":true,"errors":[]}
+68 https://github.com/PNNutkung/skills/issues/68
+verify: the test-runner presets need the DoD id in a passing test name, which the should/when naming rule forbids
 ```
