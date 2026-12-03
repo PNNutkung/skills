@@ -17,6 +17,8 @@
  "flaky-tests/version-compare": {"status": "enforced", "enforcers": ["ratchet:version-regex"], "reason": ""},
  "flaky-tests/timing-shape": {"status": "judgment", "enforcers": [], "reason": "a text scan cannot tell a time assert from any other number assert"},
  "flaky-tests/timing-gap": {"status": "judgment", "enforcers": [], "reason": "the gap is a ratio of two values the test sets; no check reads it yet"},
+ "flaky-tests/atomic-claim": {"status": "judgment", "enforcers": [], "reason": "one use in the repo; a text scan cannot tell a lock from a plain mkdir (ADR 0018 A7)"},
+ "flaky-tests/no-shared-file": {"status": "judgment", "enforcers": [], "reason": "two parallel steps sharing a path is data flow, not text; no check reads it (ADR 0018 A7)"},
  "flaky-tests/poll-keeps-check": {"status": "judgment", "enforcers": [], "reason": "only a planted bug shows whether a polling test still catches it; no check plants one yet"},
  "flaky-tests/abba-order": {"status": "partial", "enforcers": ["skills/verify/perfrun.mjs#runPerf"], "reason": "verify perf entries run in ABBA order; a hand-written benchmark loop is not checked"},
  "paths/macos-links": {"status": "judgment", "enforcers": [], "reason": "a fact about macOS that explains the other paths rules; nothing to check"},

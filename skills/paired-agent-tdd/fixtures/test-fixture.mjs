@@ -174,6 +174,17 @@ export function crashingZt(fx) {
   return zt;
 }
 
+// a copy of zero-trust-review whose probes run in a fixed order (#50): the mutation probe starts its real code only after the test probe has exited,
+// so the test probe has always written its --head-out file before the mutation probe reads --baseline-from. No time limit: the probe always ends.
+export function orderedZt(fx) {
+  const zt = join(fx.dir, 'zt-ordered'), done = join(zt, 'testprobe.done');
+  execFileSync('cp', ['-R', join(HERE, '..', 'zero-trust-review'), zt]);
+  for (const f of ['testprobe', 'mutate']) cpSync(join(zt, `${f}.mjs`), join(zt, `${f}.real.mjs`));
+  writeFileSync(join(zt, 'testprobe.mjs'), `import { writeFileSync } from 'node:fs';\nprocess.on('exit', () => writeFileSync(${JSON.stringify(done)}, ''));\nawait import('./testprobe.real.mjs');\n`);
+  writeFileSync(join(zt, 'mutate.mjs'), `import { existsSync, rmSync } from 'node:fs';\nimport { setTimeout as sleep } from 'node:timers/promises';\nwhile (!existsSync(${JSON.stringify(done)})) await sleep(10);\nrmSync(${JSON.stringify(done)});\nconst { main } = await import('./mutate.real.mjs');\nconst r = await main(process.argv.slice(2));\nprocess.stdout.write(r.stdout);\nif (r.code) { process.stderr.write(r.stderr); process.exit(r.code); }\n`);
+  return zt;
+}
+
 // Like the real runner: each command leaves a marker in live/ while it lasts and logs how many it saw (peak.log), next to the runner file, shared by every process of a gate.
 // A sh script like STUB: the marker is the shell's pid, removed when the command ends (SIGTERM kills the command).
 // hold(want, polls) makes each command wait, before it starts, until `want` commands are live at once, the test writes release, or polls x 10 ms passed;
