@@ -4,6 +4,7 @@ touches:
   - "skills/verify/perf-e2e.test.mjs"
   - "rules/flaky-tests.md"
   - "rules/enforcers.json"
+  - ".ratchet.json"
   - ".claude-plugin/**"
   - "docs/adr/**"
 ---
@@ -60,6 +61,12 @@ What changed:
 ### Backward compatibility
 
 No product code changes. No flag changes. Only tests and rules.
+
+### Retro (Nut, 2026-12-03: P1 A, P2 A, P3 B)
+
+- P1: the ratchet rule `timing-verdict` (`.ratchet.json`) counts lines in `*.test.mjs` with a `faster` or `notSlower` claim and a real sleep above 0. Count today: 1 (the CLI test that joins the claim and target reasons; its after side must sleep so the target miss is certain). The count may only go down. A planted copy of the old perf-run test raised it from 1 to 5 and `ratchet check --ci` failed.
+- P2: issue #72 audits the other test files that mix real sleeps with time asserts.
+- P3: flake-hunt stays manual.
 
 ## Consequences
 

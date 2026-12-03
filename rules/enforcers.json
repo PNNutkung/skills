@@ -17,7 +17,7 @@
  "flaky-tests/version-compare": {"status": "enforced", "enforcers": ["ratchet:version-regex"], "reason": ""},
  "flaky-tests/timing-shape": {"status": "judgment", "enforcers": [], "reason": "a text scan cannot tell a time assert from any other number assert"},
  "flaky-tests/timing-gap": {"status": "judgment", "enforcers": [], "reason": "the gap is two values the test sets; no check reads it yet"},
- "flaky-tests/timing-verdict": {"status": "judgment", "enforcers": [], "reason": "a text scan cannot tell a verdict assert on real timings from one on injected timings (ADR 0021)"},
+ "flaky-tests/timing-verdict": {"status": "partial", "enforcers": ["ratchet:timing-verdict"], "reason": "the ratchet counts verify perf claim entries with a real sleep above 0 on the same line; a sleep in a fixture or a variable is not seen (ADR 0021, retro P1)"},
  "flaky-tests/atomic-claim": {"status": "judgment", "enforcers": [], "reason": "one use in the repo; a text scan cannot tell a lock from a plain mkdir (ADR 0018 A7)"},
  "flaky-tests/no-shared-file": {"status": "judgment", "enforcers": [], "reason": "two parallel steps sharing a path is data flow, not text; no check reads it (ADR 0018 A7)"},
  "flaky-tests/image-change-hunt": {"status": "judgment", "enforcers": [], "reason": "a person or agent decides when a failure is new on an image; flake-hunt is the tool, not a check (retro of PR #64, P1)"},

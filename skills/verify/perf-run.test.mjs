@@ -332,7 +332,7 @@ describe('PerfKind', () => {
   test('should join the claim and target reasons in one why line when a real entry with both runs through the CLI', async () => {
     // a real run: the target miss is certain (no shell command ends in 0.01 s with a 0.05 s sleep); the claim verdict is not checked
     const s = await opened(['Pa']);
-    s.plan([perfEntry('Pa', { claim: 'faster', target: 0.01, before: sleeper(0.05) }, { run: sleeper(0.05) })]);
+    s.plan([perfEntry('Pa', { claim: 'faster', target: 0.01, before: sleeper(0) }, { run: sleeper(0.05) })]);
     const r = await s.cli(['run']);
     assert.equal(r.code, 1);
     const sec = section(s.md(), 'Pa');
