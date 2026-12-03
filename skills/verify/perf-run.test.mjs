@@ -16,8 +16,6 @@ const main = async (argv, deps) => {
 
 const SESSION = 'perf-sess';
 const NOTES = { limiter: 'the sleep in the command', matters: 'every caller waits for it' };
-// strict p limits for the equal-sides cases: the chance that two equal sides look different stays near 1 in 1000
-const STRICT = { VERIFY_PERF_RUNS_MIN: '7', VERIFY_PERF_P_MAX: '0.001' };
 
 /** Opens a run on a perf fixture whose ADR lists items; -> { repo, run, log, cli, md(), lines(), ... }. */
 async function opened(items, { flags = {}, repoOpts } = {}) {
@@ -45,6 +43,13 @@ const timedPerf = (e, ms, opts = {}) => runPerf(e, {
   env: {}, timeoutSec: 10, runsMin: 5, pMax: 0.05, repo: tmpdir(), runDir: tmpdir(),
   run: async () => ({ code: 0, output: TOOL_LINE, timedOut: false, ms }), ...opts,
 });
+const BEFORE = 'the before command';
+/** runPerf with injected timings per side: the before command takes before ms and the after command after ms, plus a 0-2 ms wiggle so not every sample ties. */
+const sidedPerf = (e, { before, after }, opts = {}) => {
+  let n = 0;
+  const run = async cmd => ({ code: 0, output: TOOL_LINE, timedOut: false, ms: (cmd === BEFORE ? before : after) + (n++ % 3) });
+  return timedPerf(e, 0, { run, ...opts });
+};
 const worktrees = git => git('worktree', 'list', '--porcelain').split('\n').filter(l => l.startsWith('worktree ')).length;
 
 describe('Serial', () => {
@@ -251,43 +256,47 @@ describe('BaseSide', () => {
 });
 
 describe('Claim', () => {
+  // Verdicts come from injected timings, never from real sleeps: on a busy macOS runner a process start adds 0.03 to 0.20 s,
+  // so a real gap hides in that noise (issue #65, ADR 0021, rules/flaky-tests.md timing-verdict).
   test('should pass with a faster by line when the after side is clearly faster', async () => {
-    const s = await opened(['Pa']);
-    s.plan([perfEntry('Pa', { claim: 'faster', before: sleeper(0.1) }, { run: sleeper(0.01) })]);
-    const r = await s.cli(['run']);
-    assert.equal(r.code, 0, JSON.stringify(r.out));
-    const sec = section(s.md(), 'Pa');
-    assert.match(sec, /^result: pass$/m);
-    assert.match(sec, /^perf: faster by \d+\.\d+ s \([\d.]+ %\), p = 0\.0[0-4]\d \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
-    assert.match(sec, /^limiter: the sleep in tool\.sh$/m);
-    assert.match(sec, /^matters: every caller waits for the tool$/m);
-    assert.doesNotMatch(sec, /^why:/m);
+    const r = await sidedPerf(perfEntry('Pa', { claim: 'faster', before: BEFORE }), { before: 100, after: 10 });
+    assert.deepEqual(r.why, []);
+    assert.match(r.extra[0], /^perf: faster by 0\.09 s \(\d+\.\d %\), p = 0\.004 \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/);
+    assert.ok(r.extra.includes('limiter: the sleep in tool.sh'));
+    assert.ok(r.extra.includes('matters: every caller waits for the tool'));
   });
 
   test('should fail with a why line when a faster claim shows no measurable difference', async () => {
-    const s = await opened(['Pa'], { flags: STRICT });
-    s.plan([perfEntry('Pa', { claim: 'faster', before: sleeper(0.02) }, { run: sleeper(0.02) })]);
-    const r = await s.cli(['run']);
-    assert.equal(r.code, 1);
-    const sec = section(s.md(), 'Pa');
-    assert.match(sec, /^why: no measurable difference \(p = 0\.\d{3}\) for a faster claim$/m);
-    assert.match(sec, /^perf: no measurable difference, p = 0\.\d{3} \(Mann-Whitney U, one-sided, 7 \+ 7 runs\)$/m);
+    const r = await sidedPerf(perfEntry('Pa', { claim: 'faster', before: BEFORE }), { before: 20, after: 20 }, { runsMin: 7, pMax: 0.001 });
+    assert.equal(r.why.length, 1);
+    assert.match(r.why[0], /^no measurable difference \(p = 0\.\d{3}\) for a faster claim$/);
+    assert.match(r.extra[0], /^perf: no measurable difference, p = 0\.\d{3} \(Mann-Whitney U, one-sided, 7 \+ 7 runs\)$/);
   });
 
   test('should fail with slower by when a notSlower claim is measurably slower', async () => {
-    const s = await opened(['Pa']);
-    s.plan([perfEntry('Pa', { claim: 'notSlower', before: sleeper(0.01) }, { run: sleeper(0.1) })]);
-    const r = await s.cli(['run']);
-    assert.equal(r.code, 1);
-    const sec = section(s.md(), 'Pa');
-    assert.match(sec, /^why: slower by \d+\.\d+ s \(p = 0\.0[0-4]\d\) for a notSlower claim$/m);
-    assert.match(sec, /^perf: slower by /m);
+    const r = await sidedPerf(perfEntry('Pa', { claim: 'notSlower', before: BEFORE }), { before: 10, after: 100 });
+    assert.equal(r.why.length, 1);
+    assert.match(r.why[0], /^slower by 0\.09 s \(p = 0\.004\) for a notSlower claim$/);
+    assert.match(r.extra[0], /^perf: slower by /);
   });
 
   test('should pass a notSlower claim when the sides are equal', async () => {
-    const s = await opened(['Pa'], { flags: STRICT });
-    s.plan([perfEntry('Pa', { claim: 'notSlower', before: sleeper(0.02) }, { run: sleeper(0.02) })]);
-    assert.equal((await s.cli(['run'])).code, 0);
+    const r = await sidedPerf(perfEntry('Pa', { claim: 'notSlower', before: BEFORE }), { before: 20, after: 20 }, { runsMin: 7, pMax: 0.001 });
+    assert.deepEqual(r.why, []);
+  });
+
+  test('should write the perf, before, after, limiter and matters lines in the section when a real claim runs through the CLI', async () => {
+    // a real run: only the shape of the lines is checked, never the verdict (rules/flaky-tests.md timing-shape)
+    const s = await opened(['Pa']);
+    s.plan([perfEntry('Pa', { claim: 'faster', before: sleeper(0) }, { run: sleeper(0) })]);
+    const r = await s.cli(['run']);
+    const sec = section(s.md(), 'Pa');
+    assert.match(sec, new RegExp(`^result: ${r.code === 0 ? 'pass' : 'fail'}$`, 'm'));
+    assert.match(sec, /^perf: (faster by \d+\.\d+ s \([\d.]+ %\), |slower by \d+\.\d+ s \([\d.]+ %\), |no measurable difference, )p = \d\.\d{3} \(Mann-Whitney U, one-sided, 5 \+ 5 runs\)$/m);
+    assert.match(sec, /^before: median \d+\.\d+ s, min \d+\.\d+ s, max \d+\.\d+ s, runs 5, errors 0, warm-up: 1$/m);
+    assert.match(sec, /^after: median \d+\.\d+ s, min \d+\.\d+ s, max \d+\.\d+ s, runs 5, errors 0, warm-up: 1$/m);
+    assert.match(sec, /^limiter: the sleep in tool\.sh$/m);
+    assert.match(sec, /^matters: every caller waits for the tool$/m);
   });
 });
 
@@ -314,14 +323,22 @@ describe('PerfKind', () => {
   });
 
   test('should fail when the claim holds but the target is missed in an entry with both', async () => {
+    const r = await sidedPerf(perfEntry('Pa', { claim: 'faster', target: 0.01, before: BEFORE }), { before: 150, after: 50 });
+    assert.deepEqual(r.why, ['median 0.05 s above target 0.01 s']);
+    assert.match(r.extra[0], /^perf: faster by /);
+    assert.equal(r.extra[1], 'target: median 0.05 s > 0.01 s');
+  });
+
+  test('should join the claim and target reasons in one why line when a real entry with both runs through the CLI', async () => {
+    // a real run: the target miss is certain (no shell command ends in 0.01 s with a 0.05 s sleep); the claim verdict is not checked
     const s = await opened(['Pa']);
-    s.plan([perfEntry('Pa', { claim: 'faster', target: 0.01, before: sleeper(0.15) }, { run: sleeper(0.05) })]);
+    s.plan([perfEntry('Pa', { claim: 'faster', target: 0.01, before: sleeper(0.05) }, { run: sleeper(0.05) })]);
     const r = await s.cli(['run']);
     assert.equal(r.code, 1);
     const sec = section(s.md(), 'Pa');
-    assert.match(sec, /^perf: faster by /m);
+    assert.match(sec, /^why: (.+; )?median \d+\.\d+ s above target 0\.01 s$/m);
     assert.match(sec, /^target: median \d+\.\d+ s > 0\.01 s$/m);
-    assert.match(sec, /^why: median \d+\.\d+ s above target 0\.01 s$/m);
+    assert.match(sec, /^perf: /m);
   });
 
   test('should turn run milliseconds into seconds when the timings are given', async () => {
