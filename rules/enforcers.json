@@ -26,6 +26,7 @@
  "paths/realpath-compare": {"status": "partial", "enforcers": ["ratchet:path-relative", "rules/checks/main-realpath.mjs"], "reason": "the ratchet counts relative( calls and the check covers hook main guards; other compares (===, startsWith) are not seen"},
  "paths/linked-test": {"status": "partial", "enforcers": ["rules/checks/inproc-cwd.mjs"], "reason": "only in-process mains need a linked-folder test; other path compares are not checked"},
  "paths/inproc-cwd": {"status": "enforced", "enforcers": ["rules/checks/inproc-cwd.mjs"], "reason": ""},
+ "paths/explicit-mode": {"status": "judgment", "enforcers": [], "reason": "whether a later check reads a file's mode is data flow, not text; the WSL CI job (umask 000) catches a miss late (retro of PR #70, P1)"},
  "performance/parallel-tests": {"status": "enforced", "enforcers": ["ratchet:test-serial"], "reason": ""},
  "performance/run-tests": {"status": "partial", "enforcers": ["rules/checks/run-tests.test.mjs"], "reason": "the test pins CI to run-tests.mjs; nothing stops a plain node --test run locally"},
  "performance/shard": {"status": "partial", "enforcers": ["rules/checks/run-tests.test.mjs", "rules/checks/run-tests.shard.test.mjs"], "reason": "the test pins the 2 shards of the node 24 Ubuntu job and their caps; when to add a shard is judgment"},
