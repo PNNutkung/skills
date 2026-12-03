@@ -52,3 +52,7 @@ export function percent(env, name, dflt) {
 // TEST_WRITER: fast mode splits the one driver into a test writer and a code driver
 export const MUTATION_FLAGS = { scoreMin: 'PTDD_MUTATION_SCORE_MIN', max: 'PTDD_MUTATION_MAX', testWriter: 'PTDD_TEST_WRITER_ENABLED' };
 export const mutationFlags = env => ({ scoreMin: percent(env, MUTATION_FLAGS.scoreMin, 100), max: positiveInt(env, MUTATION_FLAGS.max), testWriter: enabled(env, MUTATION_FLAGS.testWriter, true) });
+
+/** ADR 0019: the DoD gate also reads the `<Id> / <kind>` tag comment above a test (false: the id must be in the test name, as before). */
+export const DOD_TAG_FLAG = 'PTDD_DOD_TAG_ENABLED';
+export const dodTag = env => enabled(env, DOD_TAG_FLAG, true);

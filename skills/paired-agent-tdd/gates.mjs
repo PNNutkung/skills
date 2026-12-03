@@ -92,11 +92,11 @@ export function validatePlan(plan, ticketText) {
  * (test_ac1_happy; ac10 never serves ac1), and that test name does not already stand for another (dod, kind).
  * -> { missing: [{dod, kind}] required pairs with no valid row, bad: [{row, why}] rows that cannot count, good: the rows that can }
  */
-export function checkMatrix(items, rows, files) {
+export function checkMatrix(items, rows, files, tagged = null) { // tagged: Set of file::test::dod::kind read from `<Id> / <kind>` tags (ADR 0019)
   const good = [], bad = [], used = {};
   for (const r of rows || []) {
     const it = items.find(i => i.id === (r && r.dod)), name = String((r && r.test) || ''), key = r && r.file + '::' + name;
-    const carries = !!it && new RegExp('(^|[^A-Za-z0-9])' + it.id + '($|[^A-Za-z0-9])', 'i').test(name);
+    const carries = !!it && (new RegExp('(^|[^A-Za-z0-9])' + it.id + '($|[^A-Za-z0-9])', 'i').test(name) || !!(tagged && tagged.has(r.file + '::' + name + '::' + r.dod + '::' + r.kind)));
     const why = !it ? 'unknown DoD id' : !['happy', 'fail', 'edge'].includes(r.kind) ? 'kind must be happy, fail or edge'
       : !files.includes(r.file) ? 'file is not one of the group test files' : !carries ? 'test name must carry its DoD id set apart by non-alphanumerics (test_' + it.id.toLowerCase() + '_happy)'
       : used[key] && used[key] !== r.dod + '/' + r.kind ? 'test ' + name + ' already stands for ' + used[key] : '';
@@ -198,8 +198,8 @@ export function pickAffected(testPaths, textOf, srcPaths, own, cap = 12) {
  * A row is re-validated here (checkMatrix: id carried, one test = one pair, the group's own file); a `late` row (written by a strengthening pass after GREEN)
  * cannot have failed at RED, so it never credits a pair; a group whose last GREEN gate was not ok credits nothing.
  */
-export function closure(plan, rows, red, green, greenOk = {}) {
-  const valid = Object.fromEntries(plan.groups.map(g => [g.id, checkMatrix(g.dod.map(id => ({ id, kinds: [] })), rows[g.id] ?? [], g.tests).good.filter(r => !r.late)]));
+export function closure(plan, rows, red, green, greenOk = {}, tagged = null) {
+  const valid = Object.fromEntries(plan.groups.map(g => [g.id, checkMatrix(g.dod.map(id => ({ id, kinds: [] })), rows[g.id] ?? [], g.tests, tagged).good.filter(r => !r.late)]));
   const items = plan.dod.map(d => {
     const need = d.kinds ?? KINDS, groups = plan.groups.filter(g => g.dod.includes(d.id));
     const kinds = Object.fromEntries(need.map(k => {
@@ -226,10 +226,10 @@ export function parseRow(text) {
  * An item that another group also owns can be closed there, so its gaps are listed as `shared`, not as blockers.
  * -> { covered, total, gaps (blocking), shared, items }
  */
-export function groupClosure(plan, gid, rows, red, green, greenOk, stage = 'green') {
+export function groupClosure(plan, gid, rows, red, green, greenOk, stage = 'green', tagged = null) {
   const g = plan.groups.find(x => x.id === gid), mine = plan.dod.filter(d => g.dod.includes(d.id));
   const assumed = stage === 'red' ? Object.fromEntries(g.tests.map(f => [f, 'exercises-change'])) : green;
-  const c = closure({ groups: [g], dod: mine }, { [gid]: rows }, { [gid]: red }, { [gid]: assumed }, stage === 'red' ? {} : { [gid]: greenOk });
+  const c = closure({ groups: [g], dod: mine }, { [gid]: rows }, { [gid]: red }, { [gid]: assumed }, stage === 'red' ? {} : { [gid]: greenOk }, tagged);
   const shared = new Set(mine.filter(d => plan.groups.some(o => o.id !== gid && o.dod.includes(d.id))).map(d => d.id));
   const blocking = c.gaps.filter(x => !shared.has(x.split('/')[0])), loose = c.gaps.filter(x => shared.has(x.split('/')[0]));
   return { ...c, gaps: blocking, shared: loose, covered: c.covered, total: c.total };

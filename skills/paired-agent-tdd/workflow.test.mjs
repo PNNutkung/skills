@@ -807,4 +807,23 @@ for (const cap of [undefined, 0, -3, '3', 1.5, null]) {
   assert.deepEqual([r.out.stats.capped, r.out.stats.agentCap], [0, null], 'only a positive integer turns the cap on: ' + JSON.stringify(cap));
 }
 
-console.log('ok - paired-agent-tdd workflow.js: 29 scenarios');
+
+// ADR 0019 (args.dodTag, from PTDD_DOD_TAG_ENABLED): a row whose name has no id counts in the Workflow's own matrix check only with the flag on and the row's tag claim;
+// tdd.mjs reads the real tags from the files later. Off (missing, or anything but true): the prompts and the check are as before.
+{
+  const one = [grp('a')], tagged = g => rows(g).map(r => ({ ...r, test: `should keep the ${r.kind} case when a is written`, tag: true }));
+  const untagged = g => tagged(g).map(({ tag, ...r }) => r);
+  const red = m => ({ 'red-driver:a': { matrix: m(one[0]), files: one[0].tests, reuse: 'codebase' } });
+  r = await play({ dodTag: true, groups: one }, red(tagged));
+  const matrixRework = x => x.by('red-driver:a:matrix').length;
+  assert.deepEqual([r.out.groups.a.state, matrixRework(r)], ['done', 0], 'tagged rows close the matrix: no matrix rework');
+  assert.match(r.by('red-driver:a')[0].prompt, /`\/\/ <Id> \/ <kind>`/, 'the driver is asked for the tag');
+  assert.match(r.by('red-driver:a')[0].prompt, /should <expected> when <state>/);
+  for (const [args, m, why] of [[{ dodTag: true }, untagged, 'no tag claim'], [{}, tagged, 'flag missing'], [{ dodTag: 'true' }, tagged, 'flag not exactly true'], [{ dodTag: false }, tagged, 'flag off']]) {
+    const x = await play({ ...args, groups: one }, red(m));
+    assert.equal(matrixRework(x), 1, `${why}: a row with no id in its name is sent back for one matrix rework`);
+    if (args.dodTag !== true) assert.doesNotMatch(x.by('red-driver:a')[0].prompt, /<Id> \/ <kind>/, `${why}: the prompt is the one before ADR 0019`);
+  }
+}
+
+console.log('ok - paired-agent-tdd workflow.js: 30 scenarios');

@@ -304,7 +304,7 @@ test('pmode: plan.mode "fast" or "paired" overrides PTDD_PIPELINE_MODE; the flag
 });
 
 test('fcompat: with every speed flag off, plan writes the v2.0.0 args and plan.json: no speed key, no mode key, no fast key', async t => {
-  const { fx, args } = await plannedWith(t, SPEED_OFF_ENV);
+  const { fx, args } = await plannedWith(t, { ...SPEED_OFF_ENV, PTDD_DOD_TAG_ENABLED: 'false' }); // ADR 0019: the DoD tag is on by default and adds args.dodTag
   assert.deepEqual(Object.keys(args), ['repo', 'cmd', 'mutation', 'dod', 'groups', 'scratch', 'base', 'run', 'skillDir', 'ztDir', 'runDir', 'sandbox', 'preflight']);
   assert.deepEqual(Object.keys(plan_(fx)), ['repo', 'cmd', 'mutation', 'dod', 'groups', 'scratch', 'base', 'run']);
   const fast = await plannedWith(t, SPEED_OFF_ENV, FAST);

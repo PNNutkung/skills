@@ -174,6 +174,7 @@ test('pquick: dod --stage green does not accept a quick GREEN gate: it ran no mu
   const q = await dod(fx, 'green');
   assert.match(q.out, /^DOD a stage=green ok=false/, q.out);
   assert.match(q.out, /the GREEN gate is quick \(--quick: no mutants\), not final: run it without --quick/);
+  assert.match(q.out, / covered 0\/\d+/, 'a quick gate closes no pair');
   await fx.tdd('green', ['--group', 'a']);
   assert.match((await dod(fx, 'green')).out, /^DOD a stage=green ok=true/);
 });
