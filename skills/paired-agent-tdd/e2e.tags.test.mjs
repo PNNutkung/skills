@@ -162,3 +162,27 @@ test('should stop plan, dod and resume with exit 2 naming the flag and the value
     assert.deepEqual([r.status, r.err.trim()], [2, want], cmd);
   }
 });
+
+// TagAnchor / fail
+// TagAccepted / fail
+test('should credit nothing when a tagged test is written after GREEN or a tag names an id of another group', async t => {
+  const F = 'tests/a.test.mjs', plan = { cmd: 'sh bin/check.sh {file}', dod: [{ id: 'AC1', text: 'x', source: 'assumed' }, { id: 'AC2', text: 'y', source: 'assumed' }], groups: [{ id: 'a', tests: [F], src: ['src/a.txt'], dod: ['AC1'], after: [] }, { id: 'b', tests: ['tests/b.test.mjs'], src: ['src/b.txt'], dod: ['AC2'], after: [] }] };
+  const fx = fixture(t, { files: { 'bin/check.sh': CHECK_SH }, plan });
+  const p = await fx.tdd('plan', ['--plan', join(fx.dir, 'plan.json')]);
+  fx.run = JSON.parse(p.out.trim().split('\n').pop()).runDir;
+  const head = ["import { test } from 'node:test';", '// check: grep -qs a src/a.txt', '', '// AC1 / happy', call('should h when x'), '', '// AC1 / fail', call('should f when x'), '', '// AC2 / happy', call('should claim another group when x'), ''];
+  put(fx.repo, { [F]: head.join('\n') });
+  assert.match((await fx.tdd('red', ['--group', 'a'])).out, /^RED a ok=true/);
+  put(fx.repo, { 'src/a.txt': 'a\n' });
+  assert.match((await fx.tdd('green', ['--group', 'a'])).out, /^GREEN a ok=true/);
+  const before = await fx.tdd('dod', ['--group', 'a', '--stage', 'green']);
+  assert.match(before.out, /covered 2\/3/, before.out);
+  assert.match(before.out, /bad tags: .*AC2 \/ happy: id belongs to another group/, before.out);
+  put(fx.repo, { [F]: [...head, '// AC1 / edge', call('should e when x'), ''].join('\n') }); // a strengthening pass after GREEN
+  assert.match((await fx.tdd('green', ['--group', 'a', '--retest'])).out, /^GREEN a ok=true/);
+  const after = await fx.tdd('dod', ['--group', 'a', '--stage', 'green']);
+  assert.match(after.out, /covered 2\/3/, `a test that did not exist at RED never closes a pair: ${after.out}`);
+  const ret = { groups: { a: { state: 'done', red: { verdict: 'PASS' }, green: { verdict: 'PASS' }, matrix: [] } }, clusters: [] };
+  const v = await verify(fx, ret);
+  assert.deepEqual([v.dod.covered, v.dod.gaps.includes('AC1/edge: missing')], [2, true], JSON.stringify(v.dod));
+});

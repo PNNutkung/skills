@@ -423,10 +423,28 @@ const escapeRe = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * ADR 0019: the `<Id> / <kind>` tags in a group's test files at `rev` -> { rows, bad, tagged (Set of file::test::dod::kind) }, or null with PTDD_DOD_TAG_ENABLED=false.
  * A tag is a fact read from the file, so its row needs no agent's claim.
  */
-function tagsOf(ctx, g, rev) {
+function tagsOf(ctx, g, rev, claimed = []) {
   if (!ctx.dodTag) return null;
-  const ids = ctx.plan.dod.map(d => d.id), rows = [], bad = [];
-  for (const file of g.tests) { const t = readTags(file, showText(ctx, ctx.plan.repo, rev, file), ids); rows.push(...t.tags.map(({ dod, kind, test, file: f }) => ({ dod, kind, test, file: f }))); bad.push(...t.bad); }
+  const ids = ctx.plan.dod.map(d => d.id), pair = r => `${r.file}::${r.dod}::${r.kind}`;
+  const read = at => {
+    const rows = [], bad = [];
+    for (const file of g.tests) {
+      const t = readTags(file, showText(ctx, ctx.plan.repo, at, file), ids);
+      for (const { dod, kind, test, file: f, line } of t.tags) {
+        if (g.dod.includes(dod)) rows.push({ dod, kind, test, file: f });
+        else bad.push({ file: f, line, text: `${dod} / ${kind}`, why: 'id belongs to another group' });
+      }
+      bad.push(...t.bad);
+    }
+    return { rows, bad };
+  };
+  const { rows, bad } = read(rev);
+  // a test that did not stand for its pair at RED cannot have failed for it: like a `late` row, its tag credits nothing (the RED snapshot had no tag and no named row for that pair)
+  const redSnap = readGate(ctx, `${g.id}.red.json`)?.snapshot;
+  if (redSnap && redSnap !== rev) {
+    const atRed = new Set([...read(redSnap).rows, ...claimed.filter(r => r && !r.late && isNamed(ctx, ctx.plan.repo, redSnap, r))].map(pair));
+    for (const r of rows) if (!atRed.has(pair(r))) r.late = true;
+  }
   return { rows, bad, tagged: new Set(rows.map(r => `${r.file}::${r.test}::${r.dod}::${r.kind}`)) };
 }
 const badTagText = b => `${b.file}:${b.line} ${b.text}: ${b.why}`;
@@ -457,7 +475,7 @@ function dodCheck(ctx, gid, stage, rowTexts) {
   const { plan } = ctx, g = group(plan, gid);
   if (stage !== 'red' && stage !== 'green') fail(2, 'dod needs --stage red|green');
   const parsed = rowTexts.map(parseRow), { gate, cur, stale } = gateAge(ctx, g, stage), reasons = [], phantom = [];
-  const tags = tagsOf(ctx, g, cur), rows = withTags(parsed.filter(Boolean), tags, r => isNamed(ctx, plan.repo, cur, r), phantom);
+  const saved = readGate(ctx, `${gid}.rows.json`)?.rows ?? [], tags = tagsOf(ctx, g, cur, [...parsed.filter(Boolean), ...saved]), rows = withTags(parsed.filter(Boolean), tags, r => isNamed(ctx, plan.repo, cur, r), phantom);
   const verdicts = name => Object.fromEntries((readGate(ctx, name)?.tests ?? []).map(t => [t.file, t.verdict]));
   const greenGate = readGate(ctx, `${gid}.green.json`);
   const c = groupClosure(plan, gid, rows, verdicts(`${gid}.red.json`), verdicts(`${gid}.green.json`), greenGate?.ok === true && !greenGate.quick, stage, tags?.tagged); // a quick run skipped the mutants: it closes nothing
@@ -505,7 +523,7 @@ function resume(ctx, retPath, only, flags = {}) {
   for (const g of only ? [group(plan, only)] : plan.groups) {
     const prev = ret?.groups?.[g.id], red = gateAge(ctx, g, 'red'), green = gateAge(ctx, g, 'green');
     // the matrix: what the gates saw (rows.json, refreshed by every dod call) and the last return's rows (late ones too), each only while its test still exists in its file
-    const seenRows = new Set(), matrix = [...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? []), ...(prev?.matrix ?? []), ...(tagsOf(ctx, g, green.cur)?.rows ?? [])].filter(r => (r.late || isNamed(ctx, plan.repo, green.cur, r)) && !seenRows.has(rowKey(r)) && seenRows.add(rowKey(r)));
+    const seenRows = new Set(), matrix = [...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? []), ...(prev?.matrix ?? []), ...(tagsOf(ctx, g, green.cur, [...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? []), ...(prev?.matrix ?? [])])?.rows ?? [])].filter(r => (r.late || isNamed(ctx, plan.repo, green.cur, r)) && !seenRows.has(rowKey(r)) && seenRows.add(rowKey(r)));
     const fz = green.gate?.frozen, retest = !!prev?.retest || !!green.gate?.retest || (!!fz?.changed?.length && fz.removed === 0); // tests only GREW since RED: a strengthening, which --retest sanctions
     // what the last NAVIGATOR said is evidence the gates cannot give (a tautology, a token edge test): it stands while the files the gate judged have not changed since
     const knownRed = prev?.red?.verdict === 'FAIL' ? prev.red.defects ?? [] : [], knownGreen = prev?.green?.verdict === 'FAIL' ? prev.green.defects ?? [] : [], redPassed = prev?.red?.verdict === 'PASS';
@@ -664,7 +682,7 @@ async function verify(ctx, retPath) {
   const snapNow = snapOf(ctx, planFiles(plan)); // a claimed test must exist by name in its file now: a row is a claim, the file is the fact
   const named = r => isNamed(ctx, plan.repo, snapNow, r);
   for (const g of plan.groups) {
-    const tags = tagsOf(ctx, g, snapNow);
+    const tags = tagsOf(ctx, g, snapNow, [...(ret.groups?.[g.id]?.matrix ?? []), ...(readGate(ctx, `${g.id}.rows.json`)?.rows ?? [])]);
     rows[g.id] = withTags(ret.groups?.[g.id]?.matrix ?? [], tags, named, phantom);
     for (const k of tags?.tagged ?? []) tagged.add(k);
     badTags.push(...(tags?.bad ?? []).map(badTagText));

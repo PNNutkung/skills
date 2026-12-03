@@ -67,7 +67,7 @@ Workflow({ scriptPath: "$SK/workflow.js", args: <$RUN/args.json> })
 node $SK/tdd.mjs verify --run $RUN --ret $RUN/return.json
 ```
 
-It prints `{dod{covered,total,gaps}, final, overridden, unfixed, notDone, proofcheck}` and writes `$RUN/dod-matrix.md`. **Not done while** a DoD gap, `final: false`, an `overridden` entry, an `unfixed` finding or a `notDone` entry remains; say so with the numbers. Names are final (`should <expected> when <state>` + `// <Id> / <kind>` tag; probes.md): run the full suite, lint changed files. Report: DoD matrix, blocked groups, findings by proof status, assumed DoD items, and the judge's equivalent mutants for the PR body.
+It prints `{dod{covered,total,gaps,badTags}, final, overridden, unfixed, notDone, proofcheck}` and writes `$RUN/dod-matrix.md`. **Not done while** a DoD gap, `final: false`, an `overridden` entry, an `unfixed` finding or a `notDone` entry remains; say so with the numbers. Names are final (`should <expected> when <state>` + `// <Id> / <kind>` tag; probes.md): run the suite, lint changed files. Report: DoD matrix, blocked groups, findings by proof status, assumed DoD items, and the judge's equivalent mutants for the PR body.
 
 **Record every real run** after `verify`: `node $SK/record.mjs --run $RUN --ret $RUN/return.json --transcript <the Workflow transcript dir> --note "<job>" --append $SK/runs.md`.
 
@@ -145,7 +145,7 @@ A group is judged on the base plus **only its own files** (never another group's
 
 - **Lead-only.** The lead plans, launches, reads, verifies; it writes no test or code (a one-line fix it fully understands excepted).
 - **A verifier is always a separate node**: it did not write the work, runs the gate first, and takes no claim it did not see in a gate or a file.
-- **DoD closure.** One test per (id, kind), its name carrying the id (`test_ac1_happy`); a pair counts only if its test file failed at RED and passes at GREEN (`verify`, from gate files).
+- **DoD closure.** One test per (id, kind), tagged `// AC1 / happy` (or id in name); a pair counts only if its test file failed at RED and passes at GREEN (`verify`, from gate files).
 - **Repair loop (R4).** No stage is one shot: the maker runs the real gate and `dod` (3 runs at most); only a navigator on fresh gate facts ends a stage. Defects go back until PASS, no progress (`blocked`) or `rounds`; one run-wide budget pays every repair (spent: `paused` until `resume`). `unverifiable` is the environment. A survivor is a test gap (strengthen, never weaken). [`probes.md`](./probes.md) "The repair loop".
 - **Frozen tests.** GREEN never edits a test; a wrong test is reported (`testDefects`, or a `testWrong` note to the test writer), not patched.
 - **Hard scope fence.** Each maker prompt names the only files it may edit; `final` lists any other changed file.

@@ -164,3 +164,30 @@ test('should never throw and read each tag only right above its test when lines 
     }
   }
 });
+
+// TagAccepted / edge
+test('should read the tag when a decorator or a block comment spans several lines between it and the test', () => {
+  const py = read('tests/test_a.py', ['# AC1 / happy', '@pytest.mark.parametrize(', '    "x", [1, 2],', ')', PY_TEST]);
+  assert.deepEqual(short(py), { tags: ['AC1/happy test_should_add_when_given_two'], bad: [] });
+  const js = read('tests/a.test.mjs', ['// AC2 / fail', '/*', ' * why: see the ticket', ' const x = 1;', ' */', JS_TEST]);
+  assert.deepEqual(short(js), { tags: ['AC2/fail should add when given two numbers'], bad: [] });
+});
+
+// TagAccepted / edge
+test('should read the tag when the test title sits on the line after the test call', () => {
+  const r = read('tests/a.test.mjs', ['// AC1 / edge', 'test(', "  'should split the title when the line is long',", '  () => {});']);
+  assert.deepEqual(short(r), { tags: ['AC1/edge should split the title when the line is long'], bad: [] });
+});
+
+// TagPlace / edge
+test('should give no test the tag when the test line sits inside a block comment', () => {
+  const r = read('tests/a.test.mjs', ['// AC1 / happy', '/*', JS_TEST, '*/', 'const x = 1;']);
+  assert.deepEqual(short(r), { tags: [], bad: ['1 no test line under it'] });
+});
+
+// BadTag / edge
+test('should treat a comment that only looks like a path or a url as a plain comment when it names no DoD id form', () => {
+  const r = read('tests/test_a.py', ['#!/usr/bin/env python3', '# https://example.com/doc', '# AC1 / happy', PY_TEST]);
+  assert.deepEqual(short(r), { tags: ['AC1/happy test_should_add_when_given_two'], bad: [] });
+  assert.deepEqual(short(read('tests/a.test.mjs', ['// see https://example.com/a/b', '// AC1 / happy', JS_TEST])), { tags: ['AC1/happy should add when given two numbers'], bad: [] });
+});
