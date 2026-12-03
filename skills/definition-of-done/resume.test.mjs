@@ -501,3 +501,31 @@ test('should give no expired run when the marker is exactly IDLE_MS old or its r
   rmSync(old.run, { recursive: true });
   assert.equal(S.expiredRun({ session: old.session, env: fx.env, now: mtime + S.IDLE_MS + 1 }), null);
 });
+
+// ---------- trusted (pure, on fake lstat results) ----------
+const ME = typeof process.getuid === 'function' ? process.getuid() : 1000;
+const fake = ({ file = true, dir = false, link = false, uid = ME, mode = 0o600 } = {}) =>
+  ({ isFile: () => file, isDirectory: () => dir, isSymbolicLink: () => link, uid, mode });
+
+// UnsafeFile / happy
+test('should trust a private file or folder of mine when it is no symlink and no one else can write it', () => {
+  assert.equal(R.trusted(fake(), 'file', ME), true);
+  assert.equal(R.trusted(fake({ file: false, dir: true, mode: 0o700 }), 'dir', ME), true);
+  assert.equal(R.trusted(fake({ uid: ME + 1 }), 'file', null), true, 'no uid (Windows): owner not checked');
+});
+
+// UnsafeFile / fail
+test('should not trust an entry when it is a symlink, another user owns it, others can write it or it is the wrong kind', () => {
+  assert.equal(R.trusted(fake({ link: true }), 'file', ME), false);
+  assert.equal(R.trusted(fake({ uid: ME + 1 }), 'file', ME), false);
+  assert.equal(R.trusted(fake({ mode: 0o620 }), 'file', ME), false);
+  assert.equal(R.trusted(fake({ mode: 0o602 }), 'file', ME), false);
+  assert.equal(R.trusted(fake({ file: false }), 'file', ME), false, 'a FIFO or socket is no regular file');
+  assert.equal(R.trusted(fake(), 'dir', ME), false);
+});
+
+// UnsafeFile / edge
+test('should check the owner against my own uid when no uid is passed on a system with uids', () => {
+  assert.equal(R.trusted(fake({ uid: ME + 1 })), false);
+  assert.equal(R.trusted(fake({ uid: ME })), true);
+});

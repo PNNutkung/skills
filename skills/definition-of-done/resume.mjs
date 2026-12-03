@@ -11,9 +11,12 @@ const RUN_NAME_RE = /^([a-z0-9][a-z0-9-]{0,63})-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d
 /** A resume problem the caller can fix (missing path, run in use, flag off): dod.mjs exits 2. */
 export class ResumeError extends Error {}
 
-const uid = () => (typeof process.getuid === 'function' ? process.getuid() : undefined);
-const mine = st => uid() === undefined || st.uid === uid();
-const othersWrite = st => (st.mode & 0o022) !== 0;
+const uid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
+/** True when an lstat result is a real file (kind 'file') or folder ('dir'), not a symlink, owned by me (no uid: Windows) and not writable by others. */
+export function trusted(st, kind, me = uid()) {
+  const isKind = kind === 'dir' ? st.isDirectory() : st.isFile();
+  return isKind && !st.isSymbolicLink() && (me === null || st.uid === me) && (st.mode & 0o022) === 0;
+}
 
 /** The slug of a run folder name `<slug>-<ISO time, : as ->-<pid>`, or null. */
 export function slugOf(name) {
@@ -34,7 +37,7 @@ export function pickRun(candidates, { slug, repo } = {}) {
 function readMeta(run) {
   try {
     const f = join(run, RUN_META), st = lstatSync(f);
-    if (!st.isFile() || st.isSymbolicLink() || !mine(st) || othersWrite(st)) return null;
+    if (!trusted(st, 'file')) return null;
     const m = JSON.parse(readFileSync(f, 'utf8'));
     return m && typeof m === 'object' ? m : null;
   } catch { return null; }
@@ -49,7 +52,7 @@ export function listRuns({ env = process.env } = {}) {
     const run = join(base, name);
     let st;
     try { st = lstatSync(run); } catch { continue; }
-    if (!st.isDirectory() || st.isSymbolicLink() || !mine(st) || othersWrite(st)) continue;
+    if (!trusted(st, 'dir')) continue;
     const m = readMeta(run);
     if (m && typeof m.repo === 'string' && typeof m.slug === 'string') out.push({ run, slug: m.slug, repo: m.repo, started: String(m.started ?? '') });
     else { const slug = slugOf(name); if (slug) out.push({ run, slug, repo: null, started: new Date(st.mtimeMs).toISOString() }); }
@@ -64,7 +67,7 @@ function holder(run, env, now) {
   for (const name of names.filter(n => n.endsWith('.json'))) {
     try {
       const f = join(markerDir(env), name), st = lstatSync(f);
-      if (!st.isFile() || st.isSymbolicLink() || !mine(st) || othersWrite(st) || now - st.mtimeMs > IDLE_MS) continue;
+      if (!trusted(st, 'file') || now - st.mtimeMs > IDLE_MS) continue;
       const m = JSON.parse(readFileSync(f, 'utf8'));
       if (typeof m.run === 'string' && resolve(m.run) === run) return typeof m.session === 'string' ? m.session : basename(name, '.json');
     } catch { /* not a marker */ }
@@ -82,15 +85,14 @@ export function readOld({ run, env = process.env, now = Date.now() } = {}) {
   try { st = lstatSync(path); } catch { throw new ResumeError(`no such run: ${run}`); }
   if (st.isSymbolicLink()) throw new Error(`unsafe ${path}: a symlink`);
   if (!st.isDirectory() || dirname(path) !== base) throw new ResumeError(`not a run folder directly under ${base}: ${run}`);
-  if (!mine(st) || othersWrite(st)) throw new Error(`unsafe ${path}: not private`);
+  if (!trusted(st, 'dir')) throw new Error(`unsafe ${path}: not private`);
   const held = holder(path, env, now);
   if (held) throw new ResumeError(`the run is held by session ${held} (not expired): close it there first, or wait`);
   const files = [];
   for (const name of readdirSync(path).sort()) {
     const f = join(path, name), s = lstatSync(f);
-    if (s.isSymbolicLink() || !mine(s) || othersWrite(s)) throw new Error(`unsafe ${f}: a symlink, not yours, or writable by others`);
+    if (!trusted(s, s.isDirectory() ? 'dir' : 'file')) throw new Error(`unsafe ${f}: a symlink, not a regular file, not yours, or writable by others`);
     if (s.isDirectory() || NOT_COPIED.includes(name) || name === RUN_META) continue;
-    if (!s.isFile()) throw new Error(`unsafe ${f}: not a regular file`);
     files.push({ name, data: readFileSync(f) });
   }
   const m = readMeta(path);
