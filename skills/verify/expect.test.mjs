@@ -126,3 +126,26 @@ test('should refuse a must-fail entry with no expect and accept one with an expe
   }
   assert.deepEqual(lintExpect({ id: 'X', run: 'node a.mjs', exit: 0 }), []);
 });
+
+test('should fail and name the last verdict when a newer verdict: fail line follows an older verdict: pass', () => {
+  const entry = { id: 'RealRun', run: 'run4.sh', expect: '/^verdict: pass$/m' };
+  const r = ok(entry, '# Run 1\nverdict: pass\n\n# Run 2\nverdict: fail\n');
+  assert.equal(r.pass, false);
+  assert.match(r.why.join('\n'), /the last verdict: line says "fail"/);
+});
+
+test('should pass when an older verdict: fail line is followed by a newer verdict: pass line', () => {
+  const entry = { id: 'RealRun', run: 'run4.sh', expect: '/^verdict: pass$/m' };
+  const r = ok(entry, '# Run 2\nverdict: fail\n\n# Run 3\nverdict (run 3, after-B): pass, with finding 4 open\n\n# Run 4\nverdict: pass\n');
+  assert.deepEqual(r, { pass: true, why: [] });
+});
+
+test('should judge by the last verdict line when it carries a label in brackets before the colon', () => {
+  const r = ok({ id: 'RealRun', run: 'run.sh', expect: 'Run' }, '# Run 3\nverdict: pass\nverdict (run 4, after-B): fail\n');
+  assert.equal(r.pass, false);
+  assert.match(r.why.join('\n'), /the last verdict: line says "fail"/);
+});
+
+test('should leave the result to the exit and the expect when the output has no verdict: line', () => {
+  assert.deepEqual(ok({ id: 'X', run: 'node cli.mjs', expect: 'wrote' }, 'wrote 3 rows\n'), { pass: true, why: [] });
+});

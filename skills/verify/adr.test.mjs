@@ -107,3 +107,7 @@ test('should return no outcomes when the ADR has no Expected outcome section or 
   // a `### Expected outcome` inside a code block is not the section
   assert.deepEqual(adrOutcomes('```\n### Expected outcome\n\n| Metric | Today | Target | Proven by |\n|---|---|---|---|\n| a | 0 | 1 | X |\n```\n'), []);
 });
+
+test('should find a flag name when it ends in _MIN', () => {
+  assert.deepEqual(flagNames('set VERIFY_PERF_RUNS_MIN to 7 and WORKFLOW_MUTATION_SCORE_MIN to 90'), ['VERIFY_PERF_RUNS_MIN', 'WORKFLOW_MUTATION_SCORE_MIN']);
+});

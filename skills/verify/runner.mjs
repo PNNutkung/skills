@@ -3,16 +3,18 @@ import { spawn } from 'node:child_process';
 
 // set by node --test in its children; a nested `node --test` would then print v8 frames instead of its report
 const DROP_ENV = ['NODE_TEST_CONTEXT'];
+const NS_PER_MS = 1e6;
 
-/** -> Promise<{ code, output, timedOut, seconds }>; never rejects. */
+/** -> Promise<{ code, output, timedOut, seconds, ms }>; never rejects. ms is the measured wall time (perf entries, ADR 0014). */
 export function runCommand(cmd, { cwd, env, timeoutSec = Infinity }) {
   return new Promise(done => {
     const childEnv = { ...env };
     for (const k of DROP_ENV) delete childEnv[k];
     const chunks = [];
+    const started = process.hrtime.bigint();
     let timedOut = false, timer = null;
     // 'error' and 'close' can both fire; the promise keeps the first result
-    const finish = r => { clearTimeout(timer); done({ ...r, output: Buffer.concat(chunks).toString('utf8') + (r.extra ?? ''), timedOut, seconds: timeoutSec }); };
+    const finish = r => { clearTimeout(timer); done({ ...r, output: Buffer.concat(chunks).toString('utf8') + (r.extra ?? ''), timedOut, seconds: timeoutSec, ms: Number(process.hrtime.bigint() - started) / NS_PER_MS }); };
     let child;
     try {
       child = spawn('bash', ['-c', cmd], { cwd, env: childEnv, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });

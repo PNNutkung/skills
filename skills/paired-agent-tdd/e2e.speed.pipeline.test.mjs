@@ -5,7 +5,7 @@
 //   node --test e2e.speed.pipeline.test.mjs        (E2E_REAL=1: the zero-trust-review sandbox instead of the direct runner)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPEED_ENV, done, only, runWith } from './test-e2e-speed.mjs';
+import { SPEED_ENV, done, only, runWith } from './fixtures/test-e2e-speed.mjs';
 
 test('should give the group with no after one tdd-driver and one navigator over both gates when PTDD_PIPELINE_MODE=fast is set alone (pmode)', async () => {
   const r = await runWith(only(SPEED_ENV.pipeline));

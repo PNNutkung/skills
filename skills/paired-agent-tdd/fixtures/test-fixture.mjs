@@ -6,18 +6,21 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SPEED_ENV, SPEED_OFF_ENV } from './speed.mjs';
-import { main } from './tdd.mjs';
+import { SPEED_ENV, SPEED_OFF_ENV } from '../speed.mjs';
+import { main } from '../tdd.mjs';
 
-export const HERE = dirname(fileURLToPath(import.meta.url));
+export const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'); // the skill folder: this helper lives in fixtures/
 export const TDD = join(HERE, 'tdd.mjs');
 Object.assign(process.env, SPEED_OFF_ENV); // the tests above the speed section test the v2.0.0 pipeline; the speed section sets its flags per command
+// ADR 0011: these plans hold an inline dod[], which a fast plan with the test writer on refuses; the tdd.mutation*.test.mjs files set the flag per command
+process.env.PTDD_TEST_WRITER_ENABLED = 'false';
 export const hasPython = spawnSync('python3', ['--version']).status === 0;
 
 // Honors the runner flags, then runs the command after `--` in --cwd with the --env pairs. Each command line goes to calls.log next to the script; config.json {"exit": N}
-// fakes N (86/124/127) for every run. A sh script, run directly (probelib runs a runner that is not a node file itself): no node start per test command.
+// fakes N (86/124/127) for every run. A sh script, run directly (probelib runs a runner that is not a node file itself): no node start per test command, and
+// shell built-ins only around the command (its folder by ${0%/*}, config.json by read and case, the --env pairs exported before exec): sh and the command are its only launches.
 export const STUB = `#!/bin/sh
-d=$(dirname "$0")
+d=\${0%/*}
 if [ "$1" = --check ]; then echo stub; exit 0; fi
 n=$#; cwd=.; cmd=0; log=
 while [ "$n" -gt 0 ]; do
@@ -31,10 +34,13 @@ while [ "$n" -gt 0 ]; do
   esac
 done
 printf '%s\\n' "$log" >> "$d/calls.log"
-fake=$(sed -n 's/.*"exit": *\\([0-9][0-9]*\\).*/\\1/p' "$d/config.json")
+c=; fake=
+read -r c < "$d/config.json"
+case $c in *'"exit":'*) v=\${c##*'"exit":'}; v=\${v#"\${v%%[! ]*}"}; fake=\${v%%[!0-9]*} ;; esac
 if [ -n "$fake" ] && [ "$fake" != 0 ]; then exit "$fake"; fi
 cd "$cwd" || exit 1
-exec env "$@"
+while [ "$#" -gt 0 ]; do case $1 in *=*) export "$1"; shift ;; *) break ;; esac; done
+exec "$@"
 `;
 export const writeRunner = (file, text) => { writeFileSync(file, text); chmodSync(file, 0o755); return file; };
 
@@ -118,7 +124,8 @@ export const resumeOf = async (fx, args = []) => { const r = await fx.tdd('resum
 export const continueOf = fx => JSON.parse(readFileSync(join(fx.run, 'continue.json'), 'utf8')).groups;
 export const ROW = { dod: 'AC1', kind: 'happy', test: 'test_ac1_happy', file: 'tests/test_alpha.sh' };
 
-export const PY_TEST = 'cd "$(dirname "$0")/.." && python3 -c "from src.calc import sign; assert sign(5) == 1"\n';
+// -S: no site.py (the test imports only src/); ${0%/*} instead of dirname: no extra launch per run
+export const PY_TEST = 'cd "${0%/*}/.." && python3 -S -c "from src.calc import sign; assert sign(5) == 1"\n';
 
 export const RET = (matrix, extra = {}) => ({
   groups: { a: { state: 'done', red: { verdict: 'PASS' }, green: { verdict: 'PASS' }, matrix: [{ dod: 'AC1', kind: 'happy', test: 'test_ac1_happy', file: 'tests/test_alpha.sh' }] },
@@ -169,8 +176,11 @@ export function crashingZt(fx) {
 
 // Like the real runner: each command leaves a marker in live/ while it lasts and logs how many it saw (peak.log), next to the runner file, shared by every process of a gate.
 // A sh script like STUB: the marker is the shell's pid, removed when the command ends (SIGTERM kills the command).
+// hold(want, polls) makes each command wait, before it starts, until `want` commands are live at once, the test writes release, or polls x 10 ms passed;
+// after it ends it stays live up to polls x 10 ms more (until release), so a command started past a cap of `want` shows in the count.
+// (tdd.zproc.test.mjs: the commands overlap by polling for the state a check needs, not by a fixed sleep in each test). No hold file: no wait.
 export const PEAK_STUB = `#!/bin/sh
-d=$(dirname "$0")
+d=\${0%/*}
 if [ "$1" = --check ]; then echo stub; exit 0; fi
 n=$#; cwd=.; cmd=0
 while [ "$n" -gt 0 ]; do
@@ -183,16 +193,34 @@ while [ "$n" -gt 0 ]; do
     *) shift; n=$((n - 1)) ;;
   esac
 done
+live() { c=$#; }
 mkdir -p "$d/live"
 me="$d/live/$$"
 : > "$me"
-ls "$d/live" | wc -l >> "$d/peak.log"
+live "$d"/live/*; echo "$c" >> "$d/peak.log"
+if [ -f "$d/hold" ]; then
+  trap 'rm -f "$me"; exit 143' TERM
+  read -r want polls < "$d/hold"; i=0
+  while [ ! -f "$d/release" ] && [ "$i" -lt "$polls" ]; do
+    live "$d"/live/*; [ "$c" -ge "$want" ] && break
+    sleep 0.01; i=$((i + 1))
+  done
+fi
 cd "$cwd" || { rm -f "$me"; exit 1; }
-env "$@" &
+while [ "$#" -gt 0 ]; do case $1 in *=*) export "$1"; shift ;; *) break ;; esac; done
+"$@" &
 pid=$!
 trap 'kill -KILL $pid 2>/dev/null' TERM
 wait $pid
 code=$?
+# held: stay live for up to polls x 10 ms more (or until release), logging the count, so a command the gate starts past the cap meets this one
+if [ -f "$d/hold" ]; then
+  i=0
+  while [ ! -f "$d/release" ] && [ "$i" -lt "$polls" ]; do
+    live "$d"/live/*; echo "$c" >> "$d/peak.log"
+    sleep 0.01; i=$((i + 1))
+  done
+fi
 rm -f "$me"
 echo "ZT-RUN stub exit=$code" >&2
 exit $code
@@ -200,8 +228,14 @@ exit $code
 export const peakRunner = fx => {
   const d = mkdtempSync(join(fx.dir, 'peak-')), runner = writeRunner(join(d, 'peak-runner'), PEAK_STUB);
   fx.runner = runner;
-  return { reset: () => rmSync(join(d, 'peak.log'), { force: true }), peak: () => { try { return Math.max(0, ...readFileSync(join(d, 'peak.log'), 'utf8').split('\n').filter(Boolean).map(Number)); } catch { return 0; } } };
+  const off = () => { for (const f of ['peak.log', 'hold', 'release']) rmSync(join(d, f), { force: true }); };
+  return {
+    reset: off,
+    hold: (want, polls) => { off(); writeFileSync(join(d, 'hold'), `${want} ${polls}\n`); },
+    release: () => writeFileSync(join(d, 'release'), ''),
+    peak: () => { try { return Math.max(0, ...readFileSync(join(d, 'peak.log'), 'utf8').split('\n').filter(Boolean).map(Number)); } catch { return 0; } },
+  };
 };
-export const CALC = repo => ({ cover: 'sleep 0.2; : > {out}', dod: [{ id: 'AC1', text: 'f gives 2 and g gives 3', source: 'assumed', kinds: ['happy'] }],
+export const CALC = repo => ({ cover: ': > {out}', dod: [{ id: 'AC1', text: 'f gives 2 and g gives 3', source: 'assumed', kinds: ['happy'] }],
   groups: [{ id: 'a', tests: ['tests/test_calc.sh', 'tests/test_calc2.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] });
-export const calcTest = (name, fn, want) => `# ${name}\nsleep 0.2\n${process.execPath} -e "import('./src/calc.mjs').then(m => process.exit(m.${fn}() === ${want} ? 0 : 1))"\n`;
+export const calcTest = (name, fn, want) => `# ${name}\n${process.execPath} -e "import('./src/calc.mjs').then(m => process.exit(m.${fn}() === ${want} ? 0 : 1))"\n`;

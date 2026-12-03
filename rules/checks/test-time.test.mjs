@@ -200,3 +200,100 @@ test('should exit with the same code and print the suite warning on stderr when 
   assert.equal(bad.code, 2);
   assert.equal(bad.out.error, `${FLAG.suiteWarn}=soon is not valid: use a whole number of seconds above 0, or unlimited`);
 });
+
+// ---------------------------------------------------------------- CPU time of the run (CpuTrend, ADR 0017 row 10): trend only, never fails the job
+
+test('should add the user+sys CPU seconds to the JSON line and print a notice with wall and CPU time when the CPU file holds two numbers', t => {
+  const d = tmp(t), f = join(d, 't.jsonl'), cpu = join(d, 'test-cpu.txt'), over = join(d, 'o.jsonl');
+  writeFileSync(f, jsonl([{ file: 'a.test.mjs', ms: 1000 }, { suite: 40000 }]));
+  writeFileSync(cpu, '180.123 42.36\n');
+  const r = cli([f, '--cpu', cpu]);
+  assert.deepEqual([r.code, r.out.ok, r.out.cpu, r.out.suiteSec], [0, true, 222.5, 40]);
+  assert.equal(r.stderr, '::notice::the test suite took 40 s wall, 222.5 CPU-s\n');
+  assert.deepEqual(cli(['--cpu', cpu, f]).out.cpu, 222.5, 'the option may come first');
+  writeFileSync(over, jsonl([{ file: 'a.test.mjs', ms: 31000 }, { suite: 40000 }]));
+  const o = cli([over, '--cpu', cpu]);
+  assert.deepEqual([o.code, o.out.cpu], [1, 222.5], 'over a cap still fails, with the CPU time');
+  assert.equal(o.stderr, '::warning file=a.test.mjs::a.test.mjs took 31 s, over the warn level of 20 s (cap 30 s)\n::notice::the test suite took 40 s wall, 222.5 CPU-s\n');
+  const plain = cli([f]);
+  assert.deepEqual([plain.code, 'cpu' in plain.out, plain.stderr], [0, false, ''], 'no --cpu: no cpu field, no notice');
+});
+
+test('should keep the exit code and print a note instead of the notice when the CPU file is missing', t => {
+  const d = tmp(t), f = join(d, 't.jsonl'), over = join(d, 'o.jsonl'), cpu = join(d, 'test-cpu.txt');
+  writeFileSync(f, jsonl([{ file: 'a.test.mjs', ms: 1000 }, { suite: 40000 }]));
+  writeFileSync(over, jsonl([{ file: 'a.test.mjs', ms: 31000 }, { suite: 40000 }]));
+  for (const [file, code] of [[f, 0], [over, 1]]) {
+    const r = cli([file, '--cpu', cpu]);
+    assert.equal(r.code, code);
+    assert.equal('cpu' in r.out, false);
+    assert.match(r.stderr, /^note: no CPU time for the trend: cannot read .*test-cpu\.txt: ENOENT$/m);
+    assert.doesNotMatch(r.stderr, /::notice::|::error::/);
+  }
+  assert.equal(cli([f, '--cpu']).code, 2, '--cpu with no file is a usage error');
+});
+
+test('should keep the exit code and print a note when the CPU file is garbled', t => {
+  const d = tmp(t), f = join(d, 't.jsonl'), cpu = join(d, 'test-cpu.txt');
+  writeFileSync(f, jsonl([{ file: 'a.test.mjs', ms: 1000 }, { suite: 40000 }]));
+  for (const text of ['', '\n', '12.5', '1 2 3', '-1 2', '1,5 2', 'abc def', 'NaN 1', 'Infinity 1', '1e3 2', '0x10 1', 'real 1m2s', '1 2\n3']) {
+    writeFileSync(cpu, text);
+    const r = main([f, '--cpu', cpu], {});
+    assert.equal(r.code, 0, JSON.stringify(text));
+    assert.equal('cpu' in r.out, false, JSON.stringify(text));
+    assert.equal(r.notes.length, 1, JSON.stringify(text));
+    assert.match(r.notes[0], /^note: no CPU time for the trend: .*test-cpu\.txt does not hold "<user> <sys>" seconds: /, JSON.stringify(text));
+  }
+  writeFileSync(cpu, 'garbage');
+  const r = cli([f, '--cpu', cpu]);
+  assert.deepEqual([r.code, 'cpu' in r.out], [0, false]);
+  assert.equal(r.stderr, `note: no CPU time for the trend: ${cpu} does not hold "<user> <sys>" seconds: "garbage"\n`, 'the CLI prints the note and no notice');
+});
+
+test('should never throw or change the exit code and give either a CPU time or a note when the CPU file holds random bytes (CpuTrend fuzz)', t => {
+  const d = tmp(t), f = join(d, 't.jsonl'), cpu = join(d, 'test-cpu.txt');
+  writeFileSync(f, jsonl([{ file: 'a.test.mjs', ms: 31000 }, { suite: 40000 }]));
+  const want = main([f], {}).code;
+  let seed = 58;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const alphabet = [...'0123456789 .\n\t-+e,x', '\u0000', ' ', '٣', '\u{1F600}'];
+  for (let i = 0; i < 300; i++) {
+    const text = i % 3 === 0
+      ? Buffer.from(Array.from({ length: Math.floor(rand() * 40) }, () => Math.floor(rand() * 256)))
+      : Array.from({ length: Math.floor(rand() * 16) }, () => alphabet[Math.floor(rand() * alphabet.length)]).join('');
+    writeFileSync(cpu, text);
+    const r = main([f, '--cpu', cpu], {});
+    assert.equal(r.code, want, String(text));
+    if ('cpu' in r.out) assert.ok(Number.isFinite(r.out.cpu) && r.out.cpu >= 0 && r.notes.length === 0, String(text));
+    else assert.ok(r.notes.length === 1 && r.notes[0].startsWith('note: no CPU time for the trend: '), String(text));
+  }
+});
+
+test('should time the CI test run into test-cpu.txt and pass it to the time check when the workflow runs the suite (CpuTrend)', () => {
+  const yml = readFileSync(join(dirname(CHECK), '..', '..', '.github', 'workflows', 'test.yml'), 'utf8');
+  const run = yml.split(/\n(?=\s+- name: )/).find(s => /- name: Run tests\b/.test(s));
+  assert.match(run, /shell: bash\n/, 'GitHub runs bash with -e -o pipefail: a failing run still fails the step');
+  assert.match(run, /TIMEFORMAT='%U %S'/);
+  assert.match(run, /\{ time node rules\/checks\/run-tests\.mjs [^}]*2>&3 ; \} 3>&2 2> test-cpu\.txt/);
+  assert.match(yml, /run: node rules\/checks\/test-time\.mjs test-time\.jsonl --cpu test-cpu\.txt\n/);
+});
+
+test('should exit 2 with ok false and no CPU note when --cpu is given but the arguments, a flag or the timings file are wrong', t => {
+  const d = tmp(t), f = join(d, 't.jsonl'), empty = join(d, 'empty.jsonl'), cpu = join(d, 'test-cpu.txt');
+  writeFileSync(f, jsonl([{ file: 'a.test.mjs', ms: 1000 }, { suite: 40000 }]));
+  writeFileSync(empty, '');
+  writeFileSync(cpu, '1 2\n');
+  const cases = [
+    [[f, '--cpu'], {}, /^usage: test-time\.mjs <timings\.jsonl> \[--cpu <cpu\.txt>\]/],
+    [[f, '--cpu', '--x'], {}, /^usage: /],
+    [['--cpu', cpu], {}, /^usage: /],
+    [[f, '--cpu', cpu], { [FLAG.suite]: 'fast' }, /CHECKS_TEST_SUITE_SECONDS_MAX=fast is not valid/],
+    [[join(d, 'nope.jsonl'), '--cpu', cpu], {}, /^cannot read .*nope\.jsonl: /],
+    [[empty, '--cpu', cpu], {}, /^no test file timings in /],
+  ];
+  for (const [argv, env, error] of cases) {
+    const r = main(argv, env);
+    assert.deepEqual([r.code, r.out.ok, r.notes, 'cpu' in r.out], [2, false, [], false], argv.join(' '));
+    assert.match(r.out.error, error, argv.join(' '));
+  }
+});

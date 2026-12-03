@@ -3,6 +3,7 @@ touches:
   - "skills/paired-agent-tdd/tdd.mjs"
   - "skills/paired-agent-tdd/*.test.mjs"
   - "skills/paired-agent-tdd/test-*.mjs"
+  - "skills/paired-agent-tdd/fixtures/test-*.mjs"
   - "skills/zero-trust-review/probelib.mjs"
   - "skills/zero-trust-review/mutate.mjs"
   - "skills/zero-trust-review/note.mjs"

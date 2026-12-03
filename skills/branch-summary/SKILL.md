@@ -31,8 +31,7 @@ Before any analysis, validate the environment:
    - Try `git rev-parse --verify origin/master` -- if it exists, use `master`.
    - Else try `git rev-parse --verify origin/main` -- if it exists, use `main`.
    - Else try `git rev-parse --verify origin/develop` -- if it exists, use `develop`.
-   - If none exist, use the AskUserQuestion tool to ask the user to specify the base branch.
-   - (Avoids `git remote show origin` which requires network access.)
+   - If none exist, ask the user for the base branch (AskUserQuestion tool).
 
 4. **Check for shallow clone**: Run `git rev-parse --is-shallow-repository` via the Bash tool. If `true`, warn the user: "This is a shallow clone. Running `git fetch --deepen=100` to get enough history for accurate analysis." Run the deepen command via Bash. If `git merge-base` still fails after deepening, fall back to `git log --oneline -30` for recent history only and note that the analysis may be incomplete.
 
@@ -60,11 +59,14 @@ If any pre-flight check fails with a stop condition, do not proceed to subsequen
 
 8. Read branch name to infer intent (e.g., `fix/`, `hotfix/`, `workaround/`, `hack/`).
 
-9. **Small change fast path**: If the `--stat` shows 3 or fewer files and roughly 50 or fewer lines changed, skip the full template in `report-format.md` and use this condensed format instead:
+   **Why sources** (unless `BRANCH_SUMMARY_WHY_ENABLED=false`): run `node "$SK/build-report.mjs" sources --base <base>`, then follow "Why sections" in `report-format.md` (MCP fallback, conflicts, unknown rule).
+
+9. **Small change fast path**: If the `--stat` shows 3 or fewer files and roughly 50 or fewer lines changed, skip the full template in `report-format.md` and use this condensed format, with no `##` section (not even `## Summary`):
 
 ```
 # <title>
 **Branch**: ... | **Base**: ... | **Files**: N
+**Why**: ... / **Expected outcome**: ... / **If we do nothing**: ... / **How we know**: ... (one line each, report-format.md)
 
 <one paragraph explaining what changed and why>
 
@@ -100,19 +102,7 @@ Do NOT run `git diff <base>...HEAD` for the full diff upfront. Instead:
 
 ### Handling new, deleted, renamed, binary, generated, and non-code files
 
-- **Renamed/moved files**: The `--stat -M` output shows `old_path => new_path`. Treat these as moves, not add+delete. Note the rename and only analyze content changes (if any) within the file.
-
-- **New files** (added on the branch): There is no "before" to diff. Use the Read tool to read the full file and summarize its purpose, public API, and how it integrates with existing code. If the new file exceeds 500 lines, read only the first 200 lines plus class/function signatures (use the Grep tool to find `def`, `class`, `function`, `export` declaration patterns). Summarize structure rather than reading line-by-line.
-
-- **Deleted files**: The file no longer exists on disk. Use `git show <base>:<file>` via the Bash tool to retrieve the original content and explain why it was removed (merged elsewhere, obsolete, replaced by another file). If the deleted file exceeds 500 lines, read only the first 100 lines and any class/function signatures to understand its purpose. Focus on explaining why it was removed, not documenting its full contents.
-
-- **Binary files and lock files** (images, compiled assets, `package-lock.json`, `poetry.lock`, `*.pyc`): Do not attempt to read or diff these. Simply note that they changed and, for lock files, mention whether dependencies were added or removed based on the corresponding manifest file (e.g., `requirements.txt`, `package.json`).
-
-- **Generated/vendored code**: Detect by path patterns (`*_generated.*`, `*_pb2.py`, `*_pb2_grpc.py`, `vendor/`, `__snapshots__/`, `*.gen.go`, `*.gen.ts`, `node_modules/`). Treat like binary files: note that they changed, identify the source (e.g., "regenerated from `*.proto`"), skip detailed analysis.
-
-- **Submodule changes**: `--stat` shows these as `Subproject commit` lines. Note the submodule name and the old/new commit SHAs. Do not attempt to read or diff submodule contents. Summarize as: "`<submodule>` updated from `<old-sha>` to `<new-sha>`".
-
-- **Non-code files** (config, YAML, Dockerfile, requirements.txt, CI files, documentation): Group these separately as "Configuration and Documentation" rather than forcing them into module groups. Apply a lighter analysis: what changed, why, and any risk (e.g., new dependency version, changed environment variable, loosened security config).
+When the branch renames, adds or deletes files, or changes binary, lock, generated, vendored, submodule or non-code files, read "File kinds" in `$SK/report-format.md` before you analyze them: it says how to treat each kind.
 
 ### Reading surrounding context
 
@@ -126,7 +116,7 @@ When the diff alone is not enough to understand "why", read the unchanged surrou
 ### Inferring "Why" -- priority order
 
 1. **Commit messages** -- the author's own words; most reliable signal. Check these first.
-2. **PR/MR description** -- if the branch name references a ticket (e.g., `PROJ-123`), note the ticket ID for the user to cross-reference.
+2. **PR/MR description** -- and its linked ticket (`sources` above).
 3. **Code comments** -- inline comments near the change, especially `# reason:`, `# because`, `# workaround`.
 4. **Structural inference** -- deduce from the diff pattern (e.g., adding a parameter everywhere suggests a new cross-cutting concern). Use this only when 1-3 provide no clear answer, and mark it as inferred: "[inferred from diff pattern]".
 5. **Unknown** -- if all of the above fail, write: "Reason not determined from available context." Do not fabricate a rationale.
@@ -171,9 +161,7 @@ If any breaking changes are found, list them in the dedicated `## Breaking Chang
 
 This skill is language-agnostic. Adapt analysis patterns to the project's language:
 
-- Use the file extensions and project context (from `README.md`/`CLAUDE.md`) to determine the language.
-- Adjust terminology accordingly (e.g., "interfaces" for TypeScript, "Pydantic models" for Python, "structs" for Go).
-- Adjust comment syntax recognition (e.g., `#` for Python/Ruby, `//` for JS/TS/Go/Java, `--` for SQL).
+- Use the file extensions and project context (`README.md`/`CLAUDE.md`) to determine the language; adjust terminology ("interfaces" for TypeScript, "Pydantic models" for Python, "structs" for Go) and comment syntax (`#`, `//`, `--`).
 - For infrastructure code (Terraform, Kubernetes manifests, CI configs), check for breaking changes by looking at removed resources, changed names/labels, and altered port/volume mappings.
 
 ---
@@ -186,4 +174,4 @@ This skill is language-agnostic. Adapt analysis patterns to the project's langua
 - **Section 4**: workaround detection, ponytail markers and the severity table.
 - **Section 5**: the section omission rule, output format, output destination (temp-dir `.md` and `.html` via `build-report.mjs`, what to print in chat), the HTML report and the output template.
 
-`build-report.mjs` refuses a report without its `#` title, `## Summary` and `## Test Coverage` (the fast path needs only the title and `**Branch**:` line) and names `report-format.md`: read it, rewrite, build again. `BRANCH_SUMMARY_FORMAT_CHECK_ENABLED=false` turns the check off.
+`build-report.mjs` refuses a report without its `#` title, `## Summary`, `## Test Coverage` and the 4 why sections (the fast path: the title, `**Branch**:` line and the 4 why lines) and names `report-format.md`: read it, rewrite, build again. `BRANCH_SUMMARY_FORMAT_CHECK_ENABLED=false` turns the check off.

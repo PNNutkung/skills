@@ -64,5 +64,11 @@
   "date": "2026-11-27",
   "branch": "claude/project-thread-emmq9d",
   "finding": "F1"
+ },
+ {
+  "rule": "performance/run-tests",
+  "date": "2026-12-02",
+  "branch": "claude/project-thread-m0kmyo",
+  "finding": "F9"
  }
 ]
