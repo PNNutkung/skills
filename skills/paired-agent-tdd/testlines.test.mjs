@@ -50,6 +50,7 @@ test('should keep the file and name patterns of the naming rule when they move t
   assert.ok(PY_FILE.test('tests/test_a.py') && PY_FILE.test('a_test.py') && !PY_FILE.test('src/a.py'));
   assert.ok(JS_TITLE.test('should add when given two numbers') && !JS_TITLE.test('adds two numbers'));
   assert.ok(PY_NAME.test('test_should_add_when_given_two') && !PY_NAME.test('test_ac1_happy'));
+  assert.ok(PY_NAME.test('test_should_add2_when_given_9') && PY_NAME.test('test_should_x_y9_when_z_8'), 'digits 0-9 in every part');
 });
 
 test('should share one pattern object with the naming check when rules/checks/test-names.mjs imports it', () => {

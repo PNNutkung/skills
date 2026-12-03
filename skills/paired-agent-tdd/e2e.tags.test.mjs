@@ -105,6 +105,8 @@ test('should close a pair from its tag when the return holds no matrix row for i
   }
   const d = await fx.tdd('dod', ['--group', 'd', '--stage', 'green']);
   assert.match(d.out, /^DOD d stage=green ok=true covered 3\/3/, d.out);
+  const both = pyName({ kind: 'happy', ord: 'first' }); // c: an agent row AND a tag name this test
+  assert.equal(matrix.split(both).length - 1, 1, `${both} is listed once in dod-matrix.md when its row and its tag both name it`);
 });
 
 // TagAnchor / edge
