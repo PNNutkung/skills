@@ -27,7 +27,7 @@
 // Exit: 0 (results are data, read `ok`); 2 usage or invalid plan; 3 no trusted run dir; 1 other error.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { dirname, extname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -374,14 +374,16 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
   const hit = reuse ? readEntry(gatePath(ctx, cacheName(gate)), key) : null;
   // with reuse on, the test probe leaves its HEAD run for the next run and the mutation probe reads the one the last run left: on the same tree it skips its baseline run.
   // Read, not awaited: the two probes still start together, so the gate never waits longer than before (zero-trust-review checks that the file is from this exact tree).
-  // The mutation probe reads a copy taken before the probes start (#50): the test probe rewrites the head file while it runs, and reading that would make reuse depend on which probe is first.
-  const headRun = speedOf(plan.speed).gateReuse ? gatePath(ctx, `${gate}.head.json`) : null, lastHeadRun = headRun && gatePath(ctx, `${gate}.head.prev.json`);
-  if (headRun) { if (existsSync(headRun)) copyFileSync(headRun, lastHeadRun); else rmSync(lastHeadRun, { force: true }); }
+  const headRun = speedOf(plan.speed).gateReuse ? gatePath(ctx, `${gate}.head.json`) : null;
   const mutTests = !mut.off && !quick && !hit ? [...g.tests, ...extraTests(ctx, snap, g.src)] : g.tests; // A21: the changed tests and the existing tests that reach a changed source
   const mutates = !mut.off && !quick, share = processShares(ctx.zt.testProcessMax, { mutate: mutates, cover: !!plan.cover });
+  // Together, the mutation probe reads a copy taken before the probes start (#50, ADR 0018): the test probe rewrites the head file while it runs, and reading that
+  // would make reuse depend on which probe is first. In turn, the test probe has always ended first, so its fresh head run is read (as before).
+  const baselineFrom = headRun && share.together ? gatePath(ctx, `${gate}.head.prev.json`) : headRun;
+  if (baselineFrom && baselineFrom !== headRun) { if (existsSync(headRun)) writeSafe(ctx.run, baselineFrom, readFileSync(headRun, 'utf8')); else rmSync(baselineFrom, { force: true }); }
   const parts = [
     () => child(ctx, 'testprobe.mjs', baseDeps, snap, g.tests, 'gp', ['--flake', String(FLAKE_RUNS), ...(g.src.some(f => !lib.isSource(f)) ? ['--src', g.src.join(',')] : []), ...(headRun ? ['--head-out', headRun] : [])], share.probe), // a config file the tests need is reverted too
-    () => (mut.off ? { reason: 'switched off in the plan' } : quick ? { reason: QUICK_REASON } : child(ctx, 'mutate.mjs', baseDeps, snap, mutTests, 'gm', ['--max', String(mut.max ?? MUTATION.max), '--budget', String(mut.budget ?? MUTATION.budget), ...kill, ...(headRun ? ['--baseline-from', lastHeadRun] : [])], share.mutate)),
+    () => (mut.off ? { reason: 'switched off in the plan' } : quick ? { reason: QUICK_REASON } : child(ctx, 'mutate.mjs', baseDeps, snap, mutTests, 'gm', ['--max', String(mut.max ?? MUTATION.max), '--budget', String(mut.budget ?? MUTATION.budget), ...kill, ...(baselineFrom ? ['--baseline-from', baselineFrom] : [])], share.mutate)),
     () => coverage(ctx, g, snap, baseDeps),
   ];
   const inTurn = async () => { const r = []; for (const p of parts) r.push(await p()); return r; }; // a cap too small to split: one part after the other, each within it

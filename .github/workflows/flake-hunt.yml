@@ -53,5 +53,5 @@ jobs:
           if [ -n "${load:-}" ]; then kill "$load" 2>/dev/null || true; fi
           failed=$(wc -l < "$out/failed" | tr -d ' ')
           echo "failed $failed of $RUNS runs"
-          for n in $(head -3 "$out/failed"); do echo "::group::run $n"; grep -v '^# ' "$out/$n.log" | tail -60; echo "::endgroup::"; done
+          for n in $(head -3 "$out/failed"); do echo "::group::run $n"; { grep -v '^# ' "$out/$n.log" || true; } | tail -60; echo "::endgroup::"; done
           [ "$failed" = 0 ]

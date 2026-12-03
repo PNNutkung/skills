@@ -175,13 +175,13 @@ export function crashingZt(fx) {
 }
 
 // a copy of zero-trust-review whose probes run in a fixed order (#50): the mutation probe starts its real code only after the test probe has exited,
-// so the test probe has always written its --head-out file before the mutation probe reads --baseline-from. No time limit: the probe always ends.
+// so the test probe has always written its --head-out file before the mutation probe reads --baseline-from. It waits at most 60 s (a killed test probe leaves no marker).
 export function orderedZt(fx) {
   const zt = join(fx.dir, 'zt-ordered'), done = join(zt, 'testprobe.done');
   execFileSync('cp', ['-R', join(HERE, '..', 'zero-trust-review'), zt]);
   for (const f of ['testprobe', 'mutate']) cpSync(join(zt, `${f}.mjs`), join(zt, `${f}.real.mjs`));
   writeFileSync(join(zt, 'testprobe.mjs'), `import { writeFileSync } from 'node:fs';\nprocess.on('exit', () => writeFileSync(${JSON.stringify(done)}, ''));\nawait import('./testprobe.real.mjs');\n`);
-  writeFileSync(join(zt, 'mutate.mjs'), `import { existsSync, rmSync } from 'node:fs';\nimport { setTimeout as sleep } from 'node:timers/promises';\nwhile (!existsSync(${JSON.stringify(done)})) await sleep(10);\nrmSync(${JSON.stringify(done)});\nconst { main } = await import('./mutate.real.mjs');\nconst r = await main(process.argv.slice(2));\nprocess.stdout.write(r.stdout);\nif (r.code) { process.stderr.write(r.stderr); process.exit(r.code); }\n`);
+  writeFileSync(join(zt, 'mutate.mjs'), `import { existsSync, rmSync } from 'node:fs';\nimport { setTimeout as sleep } from 'node:timers/promises';\nfor (let i = 0; i < 6000 && !existsSync(${JSON.stringify(done)}); i++) await sleep(10);\nrmSync(${JSON.stringify(done)}, { force: true });\nconst { main } = await import('./mutate.real.mjs');\nconst r = await main(process.argv.slice(2));\nprocess.stdout.write(r.stdout);\nif (r.code) { process.stderr.write(r.stderr); process.exit(r.code); }\n`);
   return zt;
 }
 

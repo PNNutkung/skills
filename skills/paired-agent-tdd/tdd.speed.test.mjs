@@ -114,6 +114,18 @@ test('should run its own baseline on the first green run and reuse the last run 
   assert.deepEqual(fx.gate('a.green.json').mutation.baseline, { reused: true }, 'the second run reuses the head run the first run left');
 });
 
+test('should reuse the head run the test probe just wrote on the first green run when ZT_TEST_PROCESS_MAX makes the probes run one after the other', async t => {
+  const calc = { plan: { dod: [{ id: 'AC1', text: 'f gives 2', source: 'assumed', kinds: ['happy'] }], groups: [{ id: 'a', tests: ['tests/test_calc.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] } };
+  const env = { ...ON_ENV, ZT_TEST_PROCESS_MAX: '1' };
+  const { fx } = await plannedWith(t, env, calc);
+  put(fx.repo, { 'tests/test_calc.sh': `# test_ac1_happy\n${process.execPath} -e "import('./src/calc.mjs').then(m => process.exit(m.f() === 2 ? 0 : 1))"\n` });
+  await fx.tdd('red', ['--group', 'a'], env);
+  put(fx.repo, { 'src/calc.mjs': 'export const f = () => 1 + 1;\n' });
+  assert.match((await fx.tdd('green', ['--group', 'a'], env)).out, /^GREEN a ok=true/);
+  assert.deepEqual(fx.gate('a.green.json').mutation.baseline, { reused: true }, 'in turn the test probe has ended first: its head run is read');
+  assert.equal(existsSync(join(fx.run, 'gates', 'a.green.head.prev.json')), false, 'no copy is needed in turn');
+});
+
 test('fstrict: a zero-trust-review flag that is not valid at gate time never gives a GREEN: green (and red, final) stop with the fix', async t => {
   const { fx } = await plannedWith(t, ON_ENV);
   await redThenCode(fx);
