@@ -1,0 +1,36 @@
+name: repro-59
+# Temporary (issue #59): runs the testprobe "nondeterministic" test many times on CI runners and prints any odd probe result. Removed before merge.
+on:
+  push:
+    branches: [claude/project-thread-569dnx]
+permissions:
+  contents: read
+jobs:
+  repro:
+    name: repro node ${{ matrix.node }} ${{ matrix.load }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
+        load: [alone, with-suite]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - name: repro loop
+        shell: bash
+        run: |
+          cp .github/repro/repro59.test.mjs.txt skills/zero-trust-review/repro59.test.mjs
+          if [ "${{ matrix.load }}" = with-suite ]; then (for k in 1 2 3; do node rules/checks/run-tests.mjs > /tmp/suite.$k.log 2>&1; done) & fi
+          cd skills/zero-trust-review
+          fails=0
+          for round in $(seq 6); do
+            for p in $(seq 8); do REPRO_N=50 node --test --test-name-pattern=nondeterministic repro59.test.mjs > /tmp/r.$round.$p.log 2>&1 & done
+            wait $(jobs -p | grep -v "^$" | tail -8) 2>/dev/null || true
+          done
+          wait || true
+          grep -h REPRO /tmp/r.*.log | cut -c1-3000 || echo "no odd runs in 2400 probes"
+          grep -l "^# fail [1-9]" /tmp/r.*.log && exit 1 || exit 0
