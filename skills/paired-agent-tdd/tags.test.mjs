@@ -175,8 +175,8 @@ test('should read the tag when a decorator or a block comment spans several line
 
 // TagAccepted / edge
 test('should read the tag when the test title sits on the line after the test call', () => {
-  const r = read('tests/a.test.mjs', ['// AC1 / edge', 'test(', "  'should split the title when the line is long',", '  () => {});']);
-  assert.deepEqual(short(r), { tags: ['AC1/edge should split the title when the line is long'], bad: [] });
+  const r = read('tests/a.test.mjs', ['// AC1 / edge', 'test(', "  'should split the title when the line is long',", '  () => {});', '', '// AC2 / happy', JS_TEST]);
+  assert.deepEqual(short(r), { tags: ['AC1/edge should split the title when the line is long', 'AC2/happy should add when given two numbers'], bad: [] }, 'the next test reads its own tag');
 });
 
 // TagPlace / edge

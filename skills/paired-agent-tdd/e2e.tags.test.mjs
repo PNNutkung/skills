@@ -109,6 +109,22 @@ test('should close a pair from its tag when the return holds no matrix row for i
   assert.equal(matrix.split(both).length - 1, 1, `${both} is listed once in dod-matrix.md when its row and its tag both name it`);
 });
 
+// TagAnchor / happy
+test('should hand the next run each tag row once when resume merges saved rows, the last return and the tags', async () => {
+  const { fx } = await shared();
+  const f = join(fx.dir, 'ret-resume.json');
+  writeFileSync(f, JSON.stringify(RET()));
+  const r = await fx.tdd('resume', ['--ret', f]);
+  assert.equal(r.status, 0, r.err);
+  const cont = JSON.parse(readFileSync(join(fx.run, 'continue.json'), 'utf8'));
+  const key = x => `${x.dod}/${x.kind} ${x.test}`;
+  assert.deepEqual(cont.groups.d.matrix.map(key).sort(), pairs('d').map(p => `${p.dod}/${p.kind} ${jsName('d', p)}`).sort(), 'group d has no saved row: its matrix is its tags');
+  for (const gid of Object.keys(GROUPS)) {
+    const keys = cont.groups[gid].matrix.map(key);
+    assert.equal(new Set(keys).size, keys.length, `${gid}: a row in rows.json, the return and a tag is listed once`);
+  }
+});
+
 // TagAnchor / edge
 // OldNames / happy
 test('should drop the old names without a phantom and keep id names closing when dod reads saved rows after a rename', async () => {
@@ -185,4 +201,8 @@ test('should credit nothing when a tagged test is written after GREEN or a tag n
   const ret = { groups: { a: { state: 'done', red: { verdict: 'PASS' }, green: { verdict: 'PASS' }, matrix: [] } }, clusters: [] };
   const v = await verify(fx, ret);
   assert.deepEqual([v.dod.covered, v.dod.gaps.includes('AC1/edge: missing')], [2, true], JSON.stringify(v.dod));
+  put(fx.repo, { 'tests/b.test.mjs': ["import { test } from 'node:test';", '', '// AC2 / happy', call('should b when x'), ''].join('\n') }); // b has no RED gate yet
+  assert.equal((await fx.tdd('resume', [])).status, 0);
+  const b = JSON.parse(readFileSync(join(fx.run, 'continue.json'), 'utf8')).groups.b.matrix;
+  assert.deepEqual(b.map(r => [r.dod, r.kind, r.test, !!r.late]), [['AC2', 'happy', 'should b when x', false]], 'before RED no test is late: RED will judge it');
 });
