@@ -1,6 +1,9 @@
 {
   "title": "Work summary, 2-13 Mar",
-  "period": { "from": "2026-03-02", "to": "2026-03-13" },
+  "period": {
+    "from": "2026-03-02",
+    "to": "2026-03-13"
+  },
   "language": "en",
   "source": "Jira board DEMO (descriptions, comments, merge request notices)",
   "slides": [
@@ -8,9 +11,27 @@
       "kind": "metrics",
       "title": "Report builder: a 9-chart report is ~45% faster with ~60% fewer calls",
       "rows": [
-        { "metric": "Create a 9-chart report on prod (mean)", "before": "7:31 min", "after": "4:03 min", "note": "Prod benchmark, 10 Mar", "source": "DEMO-101" },
-        { "metric": "Calls per report", "before": "~35", "after": "~13", "note": "One batch call + filters together", "source": "DEMO-104" },
-        { "metric": "Tickets closed", "before": "-", "after": "22", "note": "2-13 Mar, board DEMO", "source": "Jira query" }
+        {
+          "metric": "Create a 9-chart report on prod (mean)",
+          "before": "7:31 min",
+          "after": "4:03 min",
+          "note": "Prod benchmark, 10 Mar",
+          "source": "DEMO-101"
+        },
+        {
+          "metric": "Calls per report",
+          "before": "~35",
+          "after": "~13",
+          "note": "One batch call + filters together",
+          "source": "DEMO-104"
+        },
+        {
+          "metric": "Tickets closed",
+          "before": "-",
+          "after": "22",
+          "note": "2-13 Mar, board DEMO",
+          "source": "Jira query"
+        }
       ],
       "note": "Problem (DEMO-101): a 9-chart report took 9 min (37 calls). Caveat: small benchmark sample (2 runs vs 3 runs). Source: Jira DEMO."
     },
@@ -18,35 +39,111 @@
       "kind": "flow",
       "title": "Where the time went: fewer round trips and no wasted queries",
       "steps": [
-        { "before": { "title": "1  Create dataset", "body": "SQL ran twice (validate, then infer columns)" },
-          "after": { "title": "1  Create dataset", "body": "SQL runs once; columns come from a zero-row query" },
-          "saving": "SQL runs once\n(was p50 5.3 s on prod)" },
-        { "before": { "title": "2  Create charts one by one", "body": "~35 calls; each check ran the real query (p50 6.6 s)" },
-          "after": { "title": "2  Create all charts in one call", "body": "Specs checked first; the check is a zero-row query" },
-          "saving": "~35 -> ~13 calls" },
-        { "before": { "title": "3  Report, then filters", "body": "Filters took 4-5 calls with 2-3 rejected writes" },
-          "after": { "title": "3  Report + filters together", "body": "Filters made with the report in one call" },
-          "saving": "Saves ~45-55 s per report" }
+        {
+          "before": {
+            "title": "1  Create dataset",
+            "body": "SQL ran twice (validate, then infer columns)"
+          },
+          "after": {
+            "title": "1  Create dataset",
+            "body": "SQL runs once; columns come from a zero-row query"
+          },
+          "saving": "SQL runs once\n(was p50 5.3 s on prod)"
+        },
+        {
+          "before": {
+            "title": "2  Create charts one by one",
+            "body": "~35 calls; each check ran the real query (p50 6.6 s)"
+          },
+          "after": {
+            "title": "2  Create all charts in one call",
+            "body": "Specs checked first; the check is a zero-row query"
+          },
+          "saving": "~35 -> ~13 calls"
+        },
+        {
+          "before": {
+            "title": "3  Report, then filters",
+            "body": "Filters took 4-5 calls with 2-3 rejected writes"
+          },
+          "after": {
+            "title": "3  Report + filters together",
+            "body": "Filters made with the report in one call"
+          },
+          "saving": "Saves ~45-55 s per report"
+        }
       ],
-      "total": { "label": "Total time to create a 9-chart report on prod (mean)", "before": "7:31 min", "after": "4:03 min",
-                 "beforeValue": 451, "afterValue": 243, "delta": "-3:28 (~46%)", "source": "DEMO-101" },
+      "total": {
+        "label": "Total time to create a 9-chart report on prod (mean)",
+        "before": "7:31 min",
+        "after": "4:03 min",
+        "beforeValue": 451,
+        "afterValue": 243,
+        "delta": "-3:28 (~46%)",
+        "source": "DEMO-101"
+      },
       "note": "Per-step savings come from separate tickets and are not additive. Total: prod benchmark on 10 Mar (2 vs 3 runs, small sample)."
+    },
+    {
+      "kind": "categories",
+      "title": "What we did, by category",
+      "items": [
+        {
+          "name": "Report builder speed",
+          "did": [
+            "Checked every chart spec before saving and named the failing chart",
+            "Made the compile check a zero-row query with a timeout"
+          ],
+          "result": "~35 -> ~13 calls per report",
+          "status": "Done",
+          "tickets": "DEMO-105, DEMO-106"
+        },
+        {
+          "name": "Chart options",
+          "did": [
+            "Added a top-N series limit to XY charts"
+          ],
+          "result": "\"Top 10\" is a setting; no hand-written IN filter",
+          "status": "Done",
+          "tickets": "DEMO-107"
+        }
+      ]
     },
     {
       "kind": "tickets",
       "title": "Faster report creation: validate once, create in a single call",
       "rows": [
-        { "ticket": "DEMO-105", "what": "Check every chart spec before saving and name the failing chart", "benefit": "Before: 6 charts compiled, then all rolled back with no name; now it fails fast" },
-        { "ticket": "DEMO-106", "what": "The compile check is a zero-row query with a timeout", "benefit": "Before: the real query ran before saving (p50 6.6 s); local 540 ms -> <1 ms" },
-        { "ticket": "DEMO-107", "what": "Add a top-N series limit to XY charts", "benefit": "\"Top 10\" is a setting; no hand-written IN filter" }
+        {
+          "ticket": "DEMO-105",
+          "what": "Check every chart spec before saving and name the failing chart",
+          "benefit": "Before: 6 charts compiled, then all rolled back with no name; now it fails fast"
+        },
+        {
+          "ticket": "DEMO-106",
+          "what": "The compile check is a zero-row query with a timeout",
+          "benefit": "Before: the real query ran before saving (p50 6.6 s); local 540 ms -> <1 ms"
+        },
+        {
+          "ticket": "DEMO-107",
+          "what": "Add a top-N series limit to XY charts",
+          "benefit": "\"Top 10\" is a setting; no hand-written IN filter"
+        }
       ]
     },
     {
       "kind": "next",
       "title": "In progress and next",
       "rows": [
-        { "ticket": "DEMO-120", "item": "Column profile tool instead of probing with SQL", "status": "MR open" },
-        { "ticket": "DEMO-121", "item": "Backfill the time grain for old charts", "status": "Merged, deploying" }
+        {
+          "ticket": "DEMO-120",
+          "item": "Column profile tool instead of probing with SQL",
+          "status": "MR open"
+        },
+        {
+          "ticket": "DEMO-121",
+          "item": "Backfill the time grain for old charts",
+          "status": "Merged, deploying"
+        }
       ],
       "note": "Bugs found and ticketed: DEMO-130 (no response when SQL fails)."
     }

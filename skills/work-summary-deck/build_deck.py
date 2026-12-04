@@ -236,6 +236,65 @@ class Deck:
         end = self.table(s, spec.get("columns") or HEADERS["next"], rows, [12, 63, 25], max_row=int(self.h * 0.1))
         self.note(s, spec.get("note"), end + int(self.h * 0.03))
 
+    def paragraphs(self, s, x, y, w, h, paras, name=None):
+        """paras: list of (text, size, bold, color, space_before_pt). One textbox, top-anchored."""
+        tb = s.shapes.add_textbox(Emu(x), Emu(y), Emu(w), Emu(h))
+        if name:
+            tb.name = name
+        tf = tb.text_frame
+        tf.word_wrap = True
+        tf.vertical_anchor = MSO_ANCHOR.TOP
+        for side in ("margin_left", "margin_right", "margin_top", "margin_bottom"):
+            setattr(tf, side, 0)
+        for i, (value, size, bold, color, before) in enumerate(paras):
+            p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+            p.space_before = Pt(before)
+            r = p.add_run()
+            r.text = value
+            r.font.size, r.font.bold, r.font.color.rgb = Pt(size), bold, color
+        return tb
+
+    def categories(self, spec):
+        """One card a category: name, what we did (bullets), the result, then status and tickets."""
+        st = self.style
+        s = self.slide(spec["title"])
+        items = spec["items"]
+        n = len(items)
+        gap = int(self.width * 0.02)
+        cw = (self.width - gap * (n - 1)) // n
+        note_h = int(self.h * 0.08) if spec.get("note") else 0
+        ch = self.bottom - self.top - note_h
+        pad = int(self.w * 0.012)
+        result_h = int(self.h * 0.15)
+        foot_h = int(self.h * 0.075)
+        for i, it in enumerate(items):
+            x = self.left + i * (cw + gap)
+            card = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Emu(x), Emu(self.top), Emu(cw), Emu(ch))
+            card.name = f"Category card {i + 1}"
+            card.adjustments[0] = 0.04
+            card.fill.solid()
+            card.fill.fore_color.rgb = rgb(st["boxBefore"])
+            card.line.fill.background()
+            card.shadow.inherit = False
+            bar = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(x), Emu(self.top), Emu(cw), Emu(int(self.h * 0.008)))
+            bar.fill.solid()
+            bar.fill.fore_color.rgb = rgb(st["accent"])
+            bar.line.fill.background()
+            inner = cw - 2 * pad
+            body_top = self.top + pad + int(self.h * 0.01)
+            body_h = ch - result_h - foot_h - 2 * pad
+            paras = [(it["name"], 16, True, BLACK, 0), ("What we did", 11, True, rgb(st["muted"]), 8)]
+            paras += [("•  " + d, 12, False, BLACK, 4) for d in it["did"]]
+            self.paragraphs(s, x + pad, body_top, inner, body_h, paras, name=f"Category body {i + 1}")
+            ry = self.top + ch - foot_h - result_h - pad // 2
+            self.box(s, x + pad, ry, inner, result_h, st["boxAfter"], None, "Result", it["result"],
+                     tsize=11, bsize=12, round_=0.12)
+            foot = [(it["tickets"], 10, False, rgb(st["muted"]), 0)]
+            if it.get("status"):
+                foot.insert(0, (it["status"], 10, True, rgb(st["accentText"]), 0))
+            self.paragraphs(s, x + pad, self.top + ch - foot_h, inner, foot_h - pad // 2, foot, name=f"Category footer {i + 1}")
+        self.note(s, spec.get("note"), self.top + ch + int(self.h * 0.015))
+
     def flow(self, spec):
         st = self.style
         s = self.slide(spec["title"])

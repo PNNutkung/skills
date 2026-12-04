@@ -22,16 +22,17 @@ const outline = (file) => {
   return r.stdout.trim().split('\n');
 };
 
-test('should build one slide per spec slide with tables and diagram shapes when no template is given', { skip }, () => {
+test('should build one slide per spec slide with tables, cards and diagram shapes when no template is given', { skip }, () => {
   const out = join(mkdtempSync(join(tmpdir(), 'wsd-build-')), 'deck.pptx');
   const r = py([BUILD, '--spec', EXAMPLE, '--out', out]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), { ok: true, out, slides: 4, layout: 'Title and Content' });
+  assert.deepEqual(JSON.parse(r.stdout), { ok: true, out, slides: 5, layout: 'Title and Content' });
   const lines = outline(out);
-  assert.equal(lines.length, 4);
+  assert.equal(lines.length, 5);
   assert.match(lines[0], /\|Report builder: .*\|shape,table$/);
   assert.match(lines[1], /\|Where the time went: .*\|shape$/);
-  assert.match(lines[3], /\|In progress and next\|shape,table$/);
+  assert.match(lines[2], /\|What we did, by category\|shape$/);
+  assert.match(lines[4], /\|In progress and next\|shape,table$/);
 });
 
 test('should drop the template slides and keep its layouts when a template is given', { skip }, () => {
@@ -43,7 +44,7 @@ test('should drop the template slides and keep its layouts when a template is gi
   const r = py([BUILD, '--spec', EXAMPLE, '--template', tpl, '--out', out, '--layout', 'Title Only']);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const lines = outline(out);
-  assert.equal(lines.length, 4);
+  assert.equal(lines.length, 5);
   assert.ok(lines.every(l => l.startsWith('Title Only|') && !l.includes('old ')), lines.join('\n'));
   assert.equal(outline(tpl).length, 3);
 });

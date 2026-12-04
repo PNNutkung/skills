@@ -6,7 +6,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const KINDS = ['metrics', 'flow', 'tickets', 'next'];
+export const KINDS = ['metrics', 'flow', 'categories', 'tickets', 'next'];
 export const LIMITS = {
   slides: 12,
   title: 90,
@@ -16,6 +16,7 @@ export const LIMITS = {
   cell: { what: 130, benefit: 170, item: 120, status: 40, metric: 60, value: 20, rowNote: 70 },
   stepBody: 170,
   saving: 60,
+  categories: { items: 3, did: 4, name: 50, bullet: 110, result: 150, status: 60, tickets: 70 },
 };
 
 const text = v => (typeof v === 'string' ? v.trim() : '');
@@ -40,6 +41,7 @@ export function checkSpec(spec) {
     tooLong(errors, `${at}.title`, s.title, LIMITS.title);
     tooLong(errors, `${at}.note`, s.note, LIMITS.note);
     if (s.kind === 'flow') return checkFlow(errors, at, s);
+    if (s.kind === 'categories') return checkCategories(errors, at, s);
     const rows = Array.isArray(s.rows) ? s.rows : [];
     if (rows.length === 0) errors.push(`${at}.rows is empty`);
     if (rows.length > LIMITS.rows[s.kind]) errors.push(`${at} has ${rows.length} rows; split it, ${LIMITS.rows[s.kind]} rows a slide at most`);
@@ -65,6 +67,25 @@ function checkRow(errors, at, kind, r) {
     tooLong(errors, `${at}.after`, r.after, c.value);
     tooLong(errors, `${at}.note`, r.note, c.rowNote);
   }
+}
+
+// One card a category: what we did as bullets, the result, the tickets behind it. Up to 3 cards fit a slide at 12 pt.
+function checkCategories(errors, at, s) {
+  const L = LIMITS.categories;
+  const items = Array.isArray(s.items) ? s.items : [];
+  if (items.length === 0) errors.push(`${at}.items is empty`);
+  if (items.length > L.items) errors.push(`${at} has ${items.length} categories; split it, ${L.items} a slide at most`);
+  items.forEach((it, j) => {
+    const w = `${at}.items[${j}]`;
+    for (const k of ['name', 'result', 'tickets']) need(errors, `${w}.${k}`, it?.[k]);
+    tooLong(errors, `${w}.name`, it?.name, L.name);
+    tooLong(errors, `${w}.result`, it?.result, L.result);
+    tooLong(errors, `${w}.status`, it?.status, L.status);
+    tooLong(errors, `${w}.tickets`, it?.tickets, L.tickets);
+    const did = Array.isArray(it?.did) ? it.did : [];
+    if (did.length === 0 || did.length > L.did) errors.push(`${w}.did has ${did.length} bullets; use 1 to ${L.did}`);
+    did.forEach((d, k) => { need(errors, `${w}.did[${k}]`, d); tooLong(errors, `${w}.did[${k}]`, d, L.bullet); });
+  });
 }
 
 function checkFlow(errors, at, s) {
