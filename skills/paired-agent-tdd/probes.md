@@ -17,7 +17,7 @@ A **snapshot** is a git commit built with a temporary index from `base + chosen 
 | Field | Meaning |
 |---|---|
 | `repo`, `cmd` | required; `cmd` has `{file}` |
-| `dod[]`, `groups[]` | see SKILL.md Step 0; validated in code (`gates.mjs validatePlan`): ids, one owner per file, normalized relative paths, every DoD id covered, `after` acyclic, quotes found in `ticket` |
+| `dod[]`, `groups[]` | see [`plan-json.md`](./plan-json.md); validated in code (`gates.mjs validatePlan`): ids, one owner per file, normalized relative paths, every DoD id covered, `after` acyclic, quotes found in `ticket` |
 | `ticket` | path; each `source` quote must occur in it (whitespace-insensitive) |
 | `link[]` | repo-relative dirs (a venv) symlinked into every scratch tree (and mounted read-only in the sandbox); editable installs that point inside the repo are granted too |
 | `ro[]`, `env[]` | `ro`: extra read-only dirs, used only by the sandbox (the real interpreter install: a version-manager shim reads `$HOME`, which it hides); `env`: `K=V` for the program; `PYTHONDONTWRITEBYTECODE=1` is always added |
