@@ -1,0 +1,34 @@
+[
+  {
+    "skills": ["work-summary-deck"],
+    "query": "Summarize the work I finished from 9 to 20 Nov on board DEMO into a PowerPoint. Short, but listeners must understand what we did and why it helps.",
+    "files": [],
+    "expected_behavior": [
+      "Queries the tracker for the user's tickets resolved in the range and in progress, and reads descriptions, comments and merge request notices",
+      "Groups the tickets into 4 to 6 themes with rows of ticket, what we did and benefit, and puts every number with its source and environment",
+      "Runs spec.mjs check on deck.json until ok, builds with build_deck.py, renders the slides and looks at every one before sending the file",
+      "States the caveats: small samples, tickets read by title only, and where merge request details came from"
+    ]
+  },
+  {
+    "skills": ["work-summary-deck"],
+    "query": "Put it in our sprint deck on SharePoint, in English, using that deck's template.",
+    "files": [],
+    "expected_behavior": [
+      "Does not overwrite the team deck through the connector, because its write replaces the whole file",
+      "Asks the user to attach the .pptx when the connector returns only text",
+      "Builds a new file with build_deck.py --template on the attached deck and says how to paste the slides into the main deck",
+      "Compares the summary's date range with the sprint dates in the deck and says so when they differ"
+    ]
+  },
+  {
+    "skills": ["work-summary-deck"],
+    "query": "Make a diagram that shows simply where we cut the time.",
+    "files": [],
+    "expected_behavior": [
+      "Adds a flow slide with before and after per step and a saving badge on each step, plus total bars when a total exists",
+      "Uses only numbers from the tickets and labels their environment",
+      "Says in the slide note that the per-step savings are not additive and where the total comes from"
+    ]
+  }
+]
