@@ -92,3 +92,13 @@ test('should write the speaker notes of a slide when the spec gives them', { ski
   const want = JSON.parse(readFileSync(EXAMPLE, 'utf8')).slides[0].notes;
   assert.equal(r.stdout, `${want}\nFalse\n`);
 });
+
+test('should draw the bridge line on a slide when the spec gives one', { skip }, () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'wsd-bridge-')), 'deck.pptx');
+  assert.equal(py([BUILD, '--spec', EXAMPLE, '--out', out]).status, 0);
+  const code = 'import sys\nfrom pptx import Presentation\np=Presentation(sys.argv[1])\nfor s in p.slides: print([sh.text_frame.text for sh in s.shapes if sh.name == "Bridge"])';
+  const r = py(['-c', code, out]);
+  assert.equal(r.status, 0, r.stderr);
+  const want = JSON.parse(readFileSync(EXAMPLE, 'utf8')).slides.map(s => JSON.stringify(s.bridge ? [s.bridge] : []).replace(/"/g, "'"));
+  assert.deepEqual(r.stdout.trim().split('\n'), want);
+});

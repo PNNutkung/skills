@@ -40,9 +40,11 @@ export SK=${SK:-$HOME/.claude/skills/work-summary-deck}   # this skill's folder,
    - `tickets`: rows of `ticket`, `what`, `benefit`, when the audience wants each ticket (the benefit says the result, with the number when there is one);
    - `next`: open work and its status, with found bugs in the note.
    Write each slide title as the takeaway sentence, not a topic word.
+   Tell one story across the slides: the goal and where we stand, the cause, what we did, what keeps it safe, what comes next. Each title follows from the one before. Give each slide a `bridge`, a short line drawn at the bottom right that leads into the next slide (`Next: where the extra calls come from →`); the last slide's bridge says what comes after this review.
    Give each slide `notes`: what a speaker says, with the same facts and numbers as the slide.
    - Put one sentence on each line, and a blank line between topics, so the speaker can find their place. `spec.mjs` refuses a line over 220 characters.
    - Write like a person talks: active voice, plain words, short sentences. No dashes, no "not X but Y", no one-line closers or big claims, no bold ([humanizer](https://github.com/blader/humanizer/blob/main/SKILL.md) lists these patterns).
+   - Open each slide's notes with a line that follows from the slide before ("Here is the answer."), and end them with a line that leads into the next slide ("So the question is: where do the extra calls come from?"). The last slide ends with a short wrap-up and what comes next.
    - For two languages, write the first in full, a blank line, then the second. Each opens with a short title line (for example English, then Thai). When the user says the notes must not name tickets, set `"notesNoTickets": true`; `spec.mjs` then refuses notes with a ticket key or a number the slides use as a ticket.
 5. **Check.** `node "$SK/spec.mjs" check --spec deck.json` must print `ok: true`. A row that is too long gets shorter words, not a smaller font.
 6. **Template.** Build on the team's file so the slides paste in cleanly. A connector that reads SharePoint or Drive often returns text only, and its write replaces the whole file. So ask the user to attach the `.pptx`, and never write to the team deck.

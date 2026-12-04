@@ -385,8 +385,14 @@ def build(spec, out, template=None, layout_name=None):
         prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
     layout = pick_layout(prs, layout_name)
     deck = Deck(prs, layout, {**DEFAULT_STYLE, **(spec.get("style") or {})}, own_geometry=not template)
+    base_bottom = deck.bottom
     for s in spec["slides"]:
+        # a bridge line ("Next: ...") sits under the content, so the content gives up that band
+        deck.bottom = base_bottom - (int(deck.h * 0.06) if s.get("bridge") else 0)
         getattr(deck, s["kind"])(s)
+        if s.get("bridge"):
+            deck.text(prs.slides[len(prs.slides) - 1], deck.left, base_bottom - int(deck.h * 0.05), deck.width,
+                      int(deck.h * 0.045), s["bridge"], 12, True, rgb(deck.style["accentText"]), PP_ALIGN.RIGHT, name="Bridge")
         if s.get("notes"):  # speaker notes, as written in the spec (for example English, a blank line, then Thai)
             prs.slides[len(prs.slides) - 1].notes_slide.notes_text_frame.text = s["notes"]
     prs.save(out)

@@ -11,6 +11,7 @@ export const LIMITS = {
   slides: 12,
   notes: 2500,
   notesLine: 220,
+  bridge: 80,
   title: 90,
   note: 320,
   rows: { metrics: 5, tickets: 5, next: 6 },
@@ -43,6 +44,7 @@ export function checkSpec(spec) {
     tooLong(errors, `${at}.title`, s.title, LIMITS.title);
     tooLong(errors, `${at}.note`, s.note, LIMITS.note);
     tooLong(errors, `${at}.notes`, s.notes, LIMITS.notes);
+    tooLong(errors, `${at}.bridge`, s.bridge, LIMITS.bridge);
     // Speaker notes are read aloud: one sentence a line, so no line runs on.
     text(s.notes).split('\n').forEach((line, k) => {
       if (line.trim().length > LIMITS.notesLine) errors.push(`${at}.notes line ${k + 1} is ${line.trim().length} characters; put one sentence a line, ${LIMITS.notesLine} at most`);
