@@ -126,7 +126,8 @@ test('should name the ticket when notesNoTickets is on and the notes cite a key 
 
 test('should refuse when the speaker notes are too long', () => {
   const spec = example();
-  spec.slides[1].notes = 'n'.repeat(LIMITS.notes + 1);
+  const line = 'n'.repeat(99);
+  spec.slides[1].notes = Array.from({ length: Math.ceil((LIMITS.notes + 1) / 100) }, () => line).join('\n').slice(0, LIMITS.notes + 1);
   assert.deepEqual(checkSpec(spec), [`slides[1].notes is ${LIMITS.notes + 1} characters; shorten it to ${LIMITS.notes} or fewer`]);
 });
 
