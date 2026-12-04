@@ -102,3 +102,16 @@ test('should refuse when a categories slide has no items or more cards than fit'
   spec.slides[2].items = Array.from({ length: LIMITS.categories.items + 1 }, () => ({ ...one }));
   assert.deepEqual(checkSpec(spec), [`slides[2] has ${LIMITS.categories.items + 1} categories; split it, ${LIMITS.categories.items} a slide at most`]);
 });
+
+test('should ask for a source and a short value when a category impact has neither', () => {
+  const spec = example();
+  const m = spec.slides[2].items[0].impact[0];
+  delete m.source;
+  m.value = 'z'.repeat(LIMITS.categories.value + 1);
+  assert.deepEqual(checkSpec(spec), [
+    'slides[2].items[0].impact[0].source is empty',
+    `slides[2].items[0].impact[0].value is ${LIMITS.categories.value + 1} characters; shorten it to ${LIMITS.categories.value} or fewer`,
+  ]);
+  spec.slides[2].items[0].impact = [m, m, m];
+  assert.deepEqual(checkSpec(spec), [`slides[2].items[0].impact must be a list of ${LIMITS.categories.impacts} items at most`]);
+});

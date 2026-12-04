@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,4 +59,26 @@ test('should refuse when the output path is the template or the layout name is u
   const bad = py([BUILD, '--spec', EXAMPLE, '--template', tpl, '--out', join(dir, 'x.pptx'), '--layout', 'Nope']);
   assert.equal(bad.status, 1);
   assert.match(JSON.parse(bad.stdout).error, /layout 'Nope' is not in the template/);
+});
+
+test('should warn with the card name when a category card has more text than room', { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wsd-warn-'));
+  const spec = JSON.parse(readFileSync(EXAMPLE, 'utf8'));
+  const long = 'A bullet long enough to wrap over several lines inside a narrow card on the slide, again and again';
+  spec.slides = [{ kind: 'categories', title: 'Crowded', items: [1, 2, 3].map(n => ({
+    name: `Area ${n}`, did: [long, long, long, long], result: 'r', tickets: 'T-1',
+    impact: [{ value: '1 -> 2', label: 'x', source: 'T-1' }, { value: '3 -> 4', label: 'y', source: 'T-1' }] })) }];
+  const file = join(dir, 'spec.json');
+  writeFileSync(file, JSON.stringify(spec));
+  const r = py([BUILD, '--spec', file, '--out', join(dir, 'deck.pptx')]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.warnings.length, 3);
+  assert.match(out.warnings[0], /^'Crowded' card 1 \(Area 1\): the text needs about \d+% of its room; cut a bullet or shorten the words$/);
+});
+
+test('should give no warnings when the shipped example is built', { skip }, () => {
+  const r = py([BUILD, '--spec', EXAMPLE, '--out', join(mkdtempSync(join(tmpdir(), 'wsd-nowarn-')), 'deck.pptx')]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(JSON.parse(r.stdout).warnings, undefined);
 });

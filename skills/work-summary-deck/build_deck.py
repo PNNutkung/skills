@@ -82,6 +82,7 @@ class Deck:
         else:
             self.left, self.width, self.top = int(self.w * 0.04), int(self.w * 0.92), int(self.h * 0.19)
         self.bottom = int(self.h * 0.92)  # keep clear of the template's footer band
+        self.warnings = []
 
     # ---------- primitives ----------
     def slide(self, title):
@@ -236,6 +237,16 @@ class Deck:
         end = self.table(s, spec.get("columns") or HEADERS["next"], rows, [12, 63, 25], max_row=int(self.h * 0.1))
         self.note(s, spec.get("note"), end + int(self.h * 0.03))
 
+    @staticmethod
+    def text_height(paras, width):
+        """Estimated EMU height of paragraphs at width (average glyph about 0.5 em, line 1.2 em)."""
+        total_pt = 0.0
+        for value, size, _bold, _color, before in paras:
+            per_line = max(1, int((width / 12700) / (size * 0.5)))
+            lines = max(1, -(-len(value) // per_line))
+            total_pt += before + lines * size * 1.2
+        return int(total_pt * 12700)
+
     def paragraphs(self, s, x, y, w, h, paras, name=None):
         """paras: list of (text, size, bold, color, space_before_pt). One textbox, top-anchored."""
         tb = s.shapes.add_textbox(Emu(x), Emu(y), Emu(w), Emu(h))
@@ -283,12 +294,32 @@ class Deck:
             inner = cw - 2 * pad
             body_top = self.top + pad + int(self.h * 0.01)
             body_h = ch - result_h - foot_h - 2 * pad
+            impacts = it.get("impact") or []
+            ip = [("Measured", 11, True, rgb(st["muted"]), 0)]
+            for m in impacts:
+                ip += [(m["value"], 22, True, rgb(st["accentText"]), 4), (m["label"], 11, False, BLACK, 0)]
+            ip += [(it["result"], 12, False, BLACK, 6)]
+            box_h = max(result_h, self.text_height(ip, inner - pad * 2) + pad * 2) if impacts else result_h
+            ry = self.top + ch - foot_h - box_h - pad // 2
+            if impacts:  # measured change first, in big type; the result line under it
+                bg = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Emu(x + pad), Emu(ry), Emu(inner), Emu(box_h))
+                bg.name = f"Category impact {i + 1}"
+                bg.adjustments[0] = 0.08
+                bg.fill.solid()
+                bg.fill.fore_color.rgb = rgb(st["boxAfter"])
+                bg.line.fill.background()
+                bg.shadow.inherit = False
+                self.paragraphs(s, x + pad * 2, ry + pad // 2, inner - pad * 2, box_h - pad, ip, name=f"Category impact text {i + 1}")
+            else:
+                self.box(s, x + pad, ry, inner, box_h, st["boxAfter"], None, "Result", it["result"],
+                         tsize=11, bsize=12, round_=0.12)
+            body_h = ry - body_top - pad // 2
             paras = [(it["name"], 16, True, BLACK, 0), ("What we did", 11, True, rgb(st["muted"]), 8)]
             paras += [("•  " + d, 12, False, BLACK, 4) for d in it["did"]]
             self.paragraphs(s, x + pad, body_top, inner, body_h, paras, name=f"Category body {i + 1}")
-            ry = self.top + ch - foot_h - result_h - pad // 2
-            self.box(s, x + pad, ry, inner, result_h, st["boxAfter"], None, "Result", it["result"],
-                     tsize=11, bsize=12, round_=0.12)
+            need = self.text_height(paras, inner)
+            if need > body_h:
+                self.warnings.append(f"{spec['title']!r} card {i + 1} ({it['name']}): the text needs about {need * 100 // max(body_h, 1)}% of its room; cut a bullet or shorten the words")
             foot = [(it["tickets"], 10, False, rgb(st["muted"]), 0)]
             if it.get("status"):
                 foot.insert(0, (it["status"], 10, True, rgb(st["accentText"]), 0))
@@ -357,7 +388,10 @@ def build(spec, out, template=None, layout_name=None):
     for s in spec["slides"]:
         getattr(deck, s["kind"])(s)
     prs.save(out)
-    return {"ok": True, "out": out, "slides": len(spec["slides"]), "layout": layout.name}
+    result = {"ok": True, "out": out, "slides": len(spec["slides"]), "layout": layout.name}
+    if deck.warnings:  # the file is written; the agent shortens the text and builds again
+        result["warnings"] = deck.warnings
+    return result
 
 
 def main(argv):

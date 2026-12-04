@@ -96,7 +96,14 @@
           ],
           "result": "~35 -> ~13 calls per report",
           "status": "Done",
-          "tickets": "DEMO-105, DEMO-106"
+          "tickets": "DEMO-105, DEMO-106",
+          "impact": [
+            {
+              "value": "35 → 13 calls",
+              "label": "calls per report, about −63% (prod benchmark, 10 Mar)",
+              "source": "DEMO-104"
+            }
+          ]
         },
         {
           "name": "Chart options",

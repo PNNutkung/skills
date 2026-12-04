@@ -16,7 +16,7 @@ export const LIMITS = {
   cell: { what: 130, benefit: 170, item: 120, status: 40, metric: 60, value: 20, rowNote: 70 },
   stepBody: 170,
   saving: 60,
-  categories: { items: 3, did: 4, name: 50, bullet: 110, result: 150, status: 60, tickets: 70 },
+  categories: { items: 3, did: 4, name: 50, bullet: 110, result: 150, status: 60, tickets: 70, impacts: 2, value: 18, label: 70 },
 };
 
 const text = v => (typeof v === 'string' ? v.trim() : '');
@@ -85,6 +85,14 @@ function checkCategories(errors, at, s) {
     const did = Array.isArray(it?.did) ? it.did : [];
     if (did.length === 0 || did.length > L.did) errors.push(`${w}.did has ${did.length} bullets; use 1 to ${L.did}`);
     did.forEach((d, k) => { need(errors, `${w}.did[${k}]`, d); tooLong(errors, `${w}.did[${k}]`, d, L.bullet); });
+    // impact: a measured change (a %, a time, a count) with its source; it is drawn in big type.
+    const impact = it?.impact === undefined ? [] : it.impact;
+    if (!Array.isArray(impact) || impact.length > L.impacts) errors.push(`${w}.impact must be a list of ${L.impacts} items at most`);
+    else impact.forEach((m, k) => {
+      for (const f of ['value', 'label', 'source']) need(errors, `${w}.impact[${k}].${f}`, m?.[f]);
+      tooLong(errors, `${w}.impact[${k}].value`, m?.value, L.value);
+      tooLong(errors, `${w}.impact[${k}].label`, m?.label, L.label);
+    });
   });
 }
 

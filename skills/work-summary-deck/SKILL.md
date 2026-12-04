@@ -36,12 +36,13 @@ export SK=${SK:-$HOME/.claude/skills/work-summary-deck}   # this skill's folder,
    - `metrics`: the headline numbers, each row with its `source`;
    - `flow`: the before/after diagram, only when the tickets give numbers per step;
    - `categories`: one card a theme, up to 3 a slide: `name`, `did` (1 to 4 bullets of what we did), `result`, `status`, `tickets`. Use it by default: the listener hears what the team did in each area, and the ticket numbers stay as references;
+     - `impact`: up to 2 measured changes a card, drawn in big type. Put one in whenever a ticket holds a measurement: `value` is the change (`64 s → 2–4 s`, `7 → 1 call`, `200 → 401`), `label` says what was measured, where, and the % when it helps (`about −94%, UAT`), `source` names the ticket. Compute the % from the two numbers. A target, a config value or a baseline with no after-number says so in its label;
    - `tickets`: rows of `ticket`, `what`, `benefit`, when the audience wants each ticket (the benefit says the result, with the number when there is one);
    - `next`: open work and its status, with found bugs in the note.
    Write each slide title as the takeaway sentence, not a topic word.
 5. **Check.** `node "$SK/spec.mjs" check --spec deck.json` must print `ok: true`. A row that is too long gets shorter words, not a smaller font.
 6. **Template.** Build on the team's file so the slides paste in cleanly. A connector that reads SharePoint or Drive often returns text only, and its write replaces the whole file. So ask the user to attach the `.pptx`, and never write to the team deck.
-7. **Build.** `python3 -I "$SK/build_deck.py" --spec deck.json --template team.pptx --out <name>.pptx`. Leave out `--template` for a blank 16:9 deck. The builder drops the template's slides from the copy and uses its content layout; pass `--layout "<name>"` when the result shows the wrong one.
+7. **Build.** `python3 -I "$SK/build_deck.py" --spec deck.json --template team.pptx --out <name>.pptx`. Leave out `--template` for a blank 16:9 deck. The builder drops the template's slides from the copy and uses its content layout; pass `--layout "<name>"` when the result shows the wrong one. A `warnings` list names each card whose text needs more room than it has: cut a bullet or shorten it, then build again until there are none.
 8. **Look.** Render and look at every slide:
    `soffice --headless --convert-to pdf <name>.pptx && pdftoppm -r 50 -png <name>.pdf page`. Fix any text that overflows a box or touches the footer, then build again.
 9. **Deliver.** Send the file. Say in a few lines what each slide covers, how to paste it into the main deck (copy the slides, then "Use Destination Theme"), and the caveats: small samples, numbers from different environments, tickets read by title only, the date range against the sprint. End with the ticket links as sources.
@@ -52,13 +53,14 @@ export SK=${SK:-$HOME/.claude/skills/work-summary-deck}   # this skill's folder,
 |---|---|---|
 | `metrics` | 2 to 5 headline numbers, before and after | `source` on every row; caveat in `note` when the sample is small |
 | `flow` | where the time went, 2 to 4 steps | `saving` per step; `note` that says per-step savings do not add up to the total |
-| `categories` | what we did in each area, up to 3 cards | `did` bullets, `result` and `tickets` per card |
+| `categories` | what we did in each area, up to 3 cards | `did` bullets, `result` and `tickets` per card; `impact` with a `source` for every measured change |
 | `tickets` | one theme, ticket by ticket, up to 5 rows | `what` and `benefit` per row |
 | `next` | open work, up to 6 rows | `status` per row |
 
 ## Common mistakes
 
 - Writing to the team's deck through a connector. The write replaces the whole file; build a new file instead.
+- A measured result written as a plain sentence. Put it in `impact` so the number is the first thing the listener sees.
 - Adding per-step savings to "explain" the total. They come from different tickets and runs; show them side by side and say so.
 - A number with no environment or source, or a merged change shown as live.
 - One slide a ticket number when the listener wants the story: group the tickets into `categories` and keep the numbers as references.
