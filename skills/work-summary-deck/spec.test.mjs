@@ -129,3 +129,9 @@ test('should refuse when the speaker notes are too long', () => {
   spec.slides[1].notes = 'n'.repeat(LIMITS.notes + 1);
   assert.deepEqual(checkSpec(spec), [`slides[1].notes is ${LIMITS.notes + 1} characters; shorten it to ${LIMITS.notes} or fewer`]);
 });
+
+test('should ask for one sentence a line when a speaker-notes line runs on', () => {
+  const spec = example();
+  spec.slides[0].notes = `Title\n\n${'w'.repeat(LIMITS.notesLine + 1)}`;
+  assert.deepEqual(checkSpec(spec), [`slides[0].notes line 3 is ${LIMITS.notesLine + 1} characters; put one sentence a line, ${LIMITS.notesLine} at most`]);
+});
