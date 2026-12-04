@@ -1,6 +1,6 @@
 // Tests for skill-size.mjs: measure and checkSkill (unit and fuzz), checkRepo on this repo (integration) and the CLI on fixture repos (e2e). ADR 0022.
 // Run: node --test rules/checks/skill-size.test.mjs
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -15,13 +15,18 @@ const ROOT = join(HERE, '..', '..');
 const CAP = Object.freeze({ bytesMax: 100, moveTo: 'refs.md' });
 const LINE_CAP = Object.freeze({ bytesMax: 100000, linesMax: 149, moveTo: 'refs.md' });
 
+const TEMP = [];
+/** A new temp folder, removed after the file's tests. */
+const tmp = prefix => { const d = mkdtempSync(join(tmpdir(), prefix)); TEMP.push(d); return d; };
+after(() => { for (const d of TEMP) rmSync(d, { recursive: true, force: true }); });
+
 const overMsg = (name, bytes, cap) => `skills/${name}/SKILL.md is ${bytes} bytes, over its ${cap.bytesMax} cap: move long text into ${cap.moveTo}`;
 const roomMsg = (name, room, cap) => `skills/${name}/SKILL.md has ${room} bytes of room under its ${cap.bytesMax} cap: move the next long text into ${cap.moveTo}`;
 const staleMsg = name => `skill-size.mjs: CAPS has ${name}, but skills/${name} does not exist`;
 
 /** A fixture repo with a small SKILL.md in every CAPS folder; skills maps a folder name to SKILL.md text (null: no folder, false: folder with no SKILL.md). */
 function fixture(skills = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'skill-size-'));
+  const root = tmp('skill-size-');
   const all = { ...Object.fromEntries(Object.keys(CAPS).map(n => [n, `# ${n}\n`])), ...skills };
   for (const [name, text] of Object.entries(all)) {
     if (text === null) continue;
@@ -152,13 +157,12 @@ test('should match the encoded length and error only over the cap when the text 
 
 // integration: checkRepo
 
-test('should find no errors and no warnings in every skill folder when checkRepo runs on this repo', () => {
+test('should find no errors and report warnings only as diagnostics when checkRepo runs on this repo', t => {
   const { checked, errors, warnings } = checkRepo(ROOT);
   assert.deepEqual(errors, []);
-  assert.deepEqual(warnings, []);
+  for (const w of warnings) t.diagnostic(w); // A6: a warning never fails CI
   const folders = readdirSync(join(ROOT, 'skills'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort();
   assert.deepEqual(checked, folders);
-  assert.equal(checked.length, 12);
   assert.ok(checked.includes('work-summary-deck'));
   for (const name of Object.keys(CAPS)) assert.ok(checked.includes(name), name);
 });
@@ -197,7 +201,7 @@ test('should report the folder when it has no SKILL.md', () => {
 test('should skip plain files and follow symlinked folders when skills holds both', () => {
   const root = fixture({ retro: null });
   writeFileSync(join(root, 'skills', 'notes.md'), '# not a skill\n');
-  const elsewhere = mkdtempSync(join(tmpdir(), 'skill-size-link-'));
+  const elsewhere = tmp('skill-size-link-');
   writeFileSync(join(elsewhere, 'SKILL.md'), 'x'.repeat(16001));
   symlinkSync(elsewhere, join(root, 'skills', 'retro'), 'dir');
   const { errors, checked } = checkRepo(root);
@@ -231,7 +235,7 @@ test('should check the caps passed in when checkRepo gets its own table', () => 
 });
 
 test('should report no checked folders and every entry as stale when the repo has no skills folder', () => {
-  const root = mkdtempSync(join(tmpdir(), 'skill-size-bare-'));
+  const root = tmp('skill-size-bare-');
   const { errors, checked } = checkRepo(root);
   assert.deepEqual(checked, []);
   assert.deepEqual(errors, Object.keys(CAPS).map(staleMsg).sort());
@@ -314,7 +318,7 @@ test('should print nothing when the module is imported instead of started', () =
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
   assert.equal(r.stderr, '');
-  const dir = mkdtempSync(join(tmpdir(), 'skill-size-import-'));
+  const dir = tmp('skill-size-import-');
   const href = JSON.stringify(pathToFileURL(CHECK).href);
   const scripts = {
     'importer.mjs': `await import(${href});\n`,
