@@ -1,0 +1,82 @@
+// spec.mjs: the checks a deck spec must pass before build_deck.py turns it into slides.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkSpec, LIMITS } from './spec.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const EXAMPLE = join(HERE, 'example-spec.json');
+const example = () => JSON.parse(readFileSync(EXAMPLE, 'utf8'));
+const cli = file => spawnSync(process.execPath, [join(HERE, 'spec.mjs'), 'check', '--spec', file], { encoding: 'utf8' });
+
+test('should pass when the spec is the shipped example', () => {
+  assert.deepEqual(checkSpec(example()), []);
+});
+
+test('should name the empty cell when a tickets row has no benefit', () => {
+  const spec = example();
+  spec.slides[2].rows[0].benefit = '  ';
+  assert.deepEqual(checkSpec(spec), ['slides[2].rows[0].benefit is empty']);
+});
+
+test('should ask for a source when a metrics row has none', () => {
+  const spec = example();
+  delete spec.slides[0].rows[1].source;
+  assert.deepEqual(checkSpec(spec), ['slides[0].rows[1].source is empty']);
+});
+
+test('should ask for the not-additive note when a flow slide has no note', () => {
+  const spec = example();
+  delete spec.slides[1].note;
+  const errors = checkSpec(spec);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /^slides\[1\]\.note .*not additive/);
+});
+
+test('should refuse when a tickets slide has more rows than fit', () => {
+  const spec = example();
+  const row = spec.slides[2].rows[0];
+  spec.slides[2].rows = Array.from({ length: LIMITS.rows.tickets + 1 }, () => ({ ...row }));
+  assert.deepEqual(checkSpec(spec), [`slides[2] has ${LIMITS.rows.tickets + 1} rows; split it, ${LIMITS.rows.tickets} rows a slide at most`]);
+});
+
+test('should give the length and the limit when a cell is too long', () => {
+  const spec = example();
+  spec.slides[2].rows[1].what = 'x'.repeat(LIMITS.cell.what + 1);
+  assert.deepEqual(checkSpec(spec), [`slides[2].rows[1].what is ${LIMITS.cell.what + 1} characters; shorten it to ${LIMITS.cell.what} or fewer`]);
+});
+
+test('should refuse when a flow slide has one step or a total bar with no length', () => {
+  const spec = example();
+  spec.slides[1].steps = spec.slides[1].steps.slice(0, 1);
+  spec.slides[1].total.beforeValue = 0;
+  assert.deepEqual(checkSpec(spec), [
+    'slides[1].steps has 1 steps; use 2 to 4',
+    'slides[1].total needs beforeValue above 0 and afterValue 0 or more (the bar lengths)',
+  ]);
+});
+
+test('should refuse when the kind is unknown or the source and slides are missing', () => {
+  assert.deepEqual(checkSpec({ source: 'x', slides: [{ kind: 'pie', title: 't' }] }), ['slides[0].kind must be one of metrics, flow, tickets, next']);
+  assert.deepEqual(checkSpec({}), ['source is empty', 'slides must be a non-empty list']);
+  assert.deepEqual(checkSpec([]), ['the spec must be a JSON object']);
+});
+
+test('should exit 0, 1 and 2 when the CLI reads a good spec, a bad spec and no file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wsd-spec-'));
+  const good = cli(EXAMPLE);
+  assert.equal(good.status, 0, good.stdout);
+  assert.deepEqual(JSON.parse(good.stdout), { ok: true, slides: 4, errors: [] });
+  const bad = join(dir, 'bad.json');
+  writeFileSync(bad, JSON.stringify({ source: 'x', slides: [{ kind: 'next', title: 't', rows: [] }] }));
+  const r = cli(bad);
+  assert.equal(r.status, 1);
+  assert.deepEqual(JSON.parse(r.stdout).errors, ['slides[0].rows is empty']);
+  const missing = cli(join(dir, 'nope.json'));
+  assert.equal(missing.status, 2);
+  assert.match(JSON.parse(missing.stdout).errors[0], /^cannot read /);
+});
