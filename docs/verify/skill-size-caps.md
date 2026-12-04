@@ -116,3 +116,20 @@ ok 4 - should count bytes not characters when the SKILL.md holds multi-byte text
 ok 10 - should match the encoded length and error only over the cap when the text is random UTF-8
 ```
 
+## Ci
+env: [ci] GitHub Actions run 47320379154 on head d73b825 (PR #74)
+run: .github/workflows/test.yml (run-tests.mjs runs every *.test.mjs, so rules/checks/skill-size.test.mjs runs in each job)
+result: pass
+```
+node 24 in WSL on windows-latest: success
+node 24 via asdf on ubuntu-latest: success
+node 26 on ubuntu-latest: success
+node 24 on ubuntu-latest (shard 2/2): success
+node 26 on macos-latest: success
+node 24 on macos-latest: success
+node 24 on ubuntu-latest (shard 1/2): success
+node 22 on ubuntu-latest: success
+node 22 on macos-latest: success
+shard 1/2 log: ✔ should find no errors and report warnings only as diagnostics when checkRepo runs on this repo (1.65815ms)
+```
+
