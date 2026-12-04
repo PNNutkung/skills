@@ -82,3 +82,13 @@ test('should give no warnings when the shipped example is built', { skip }, () =
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(JSON.parse(r.stdout).warnings, undefined);
 });
+
+test('should write the speaker notes of a slide when the spec gives them', { skip }, () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'wsd-notes-')), 'deck.pptx');
+  assert.equal(py([BUILD, '--spec', EXAMPLE, '--out', out]).status, 0);
+  const code = 'import sys\nfrom pptx import Presentation\np=Presentation(sys.argv[1])\nprint(p.slides[0].notes_slide.notes_text_frame.text)\nprint(p.slides[1].has_notes_slide)';
+  const r = py(['-c', code, out]);
+  assert.equal(r.status, 0, r.stderr);
+  const want = JSON.parse(readFileSync(EXAMPLE, 'utf8')).slides[0].notes;
+  assert.equal(r.stdout, `${want}\nFalse\n`);
+});

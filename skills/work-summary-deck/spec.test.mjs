@@ -115,3 +115,17 @@ test('should ask for a source and a short value when a category impact has neith
   spec.slides[2].items[0].impact = [m, m, m];
   assert.deepEqual(checkSpec(spec), [`slides[2].items[0].impact must be a list of ${LIMITS.categories.impacts} items at most`]);
 });
+
+test('should name the ticket when notesNoTickets is on and the notes cite a key or a ticket number', () => {
+  const spec = example();
+  spec.slides[2].notes = 'Done in DEMO-105; see 105 too. A 9-chart report took 197 s.';
+  assert.deepEqual(checkSpec(spec), ['slides[2].notes names a ticket (DEMO-105, 105); notesNoTickets is on']);
+  spec.notesNoTickets = false;
+  assert.deepEqual(checkSpec(spec), []);
+});
+
+test('should refuse when the speaker notes are too long', () => {
+  const spec = example();
+  spec.slides[1].notes = 'n'.repeat(LIMITS.notes + 1);
+  assert.deepEqual(checkSpec(spec), [`slides[1].notes is ${LIMITS.notes + 1} characters; shorten it to ${LIMITS.notes} or fewer`]);
+});

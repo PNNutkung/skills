@@ -387,6 +387,8 @@ def build(spec, out, template=None, layout_name=None):
     deck = Deck(prs, layout, {**DEFAULT_STYLE, **(spec.get("style") or {})}, own_geometry=not template)
     for s in spec["slides"]:
         getattr(deck, s["kind"])(s)
+        if s.get("notes"):  # speaker notes, as written in the spec (for example English, a blank line, then Thai)
+            prs.slides[len(prs.slides) - 1].notes_slide.notes_text_frame.text = s["notes"]
     prs.save(out)
     result = {"ok": True, "out": out, "slides": len(spec["slides"]), "layout": layout.name}
     if deck.warnings:  # the file is written; the agent shortens the text and builds again

@@ -33,7 +33,8 @@
           "source": "Jira query"
         }
       ],
-      "note": "Problem (DEMO-101): a 9-chart report took 9 min (37 calls). Caveat: small benchmark sample (2 runs vs 3 runs). Source: Jira DEMO."
+      "note": "Problem (DEMO-101): a 9-chart report took 9 min (37 calls). Caveat: small benchmark sample (2 runs vs 3 runs). Source: Jira DEMO.",
+      "notes": "The report builder is faster. A 9-chart report on prod went from 7:31 to 4:03 minutes, and from about 35 calls to 13.\n\nตัวสร้าง report เร็วขึ้น report 9 charts บน prod ลดจาก 7:31 เหลือ 4:03 นาที และจากประมาณ 35 calls เหลือ 13"
     },
     {
       "kind": "flow",
@@ -154,5 +155,6 @@
       ],
       "note": "Bugs found and ticketed: DEMO-130 (no response when SQL fails)."
     }
-  ]
+  ],
+  "notesNoTickets": true
 }

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 export const KINDS = ['metrics', 'flow', 'categories', 'tickets', 'next'];
 export const LIMITS = {
   slides: 12,
+  notes: 2500,
   title: 90,
   note: 320,
   rows: { metrics: 5, tickets: 5, next: 6 },
@@ -40,6 +41,7 @@ export function checkSpec(spec) {
     need(errors, `${at}.title`, s.title);
     tooLong(errors, `${at}.title`, s.title, LIMITS.title);
     tooLong(errors, `${at}.note`, s.note, LIMITS.note);
+    tooLong(errors, `${at}.notes`, s.notes, LIMITS.notes);
     if (s.kind === 'flow') return checkFlow(errors, at, s);
     if (s.kind === 'categories') return checkCategories(errors, at, s);
     const rows = Array.isArray(s.rows) ? s.rows : [];
@@ -47,7 +49,22 @@ export function checkSpec(spec) {
     if (rows.length > LIMITS.rows[s.kind]) errors.push(`${at} has ${rows.length} rows; split it, ${LIMITS.rows[s.kind]} rows a slide at most`);
     rows.forEach((r, j) => checkRow(errors, `${at}.rows[${j}]`, s.kind, r || {}));
   });
+  if (spec.notesNoTickets === true) checkNotesTickets(errors, spec);
   return errors;
+}
+
+// notesNoTickets: the speaker notes name no ticket, by key (ABC-123) or by a number the slides use as a ticket.
+function checkNotesTickets(errors, spec) {
+  const refs = new Set();
+  for (const s of spec.slides) {
+    const fields = [...(s.rows || []).flatMap(r => [r?.ticket, r?.source]), ...(s.items || []).flatMap(it => [it?.tickets, ...(it?.impact || []).map(m => m?.source)])];
+    for (const f of fields) for (const n of text(f).match(/\d{3,6}/g) || []) refs.add(n);
+  }
+  spec.slides.forEach((s, i) => {
+    const notes = text(s.notes);
+    const found = [...(notes.match(/\b[A-Z][A-Z0-9]+-\d+\b/g) || []), ...(notes.match(/\b\d{3,6}\b/g) || []).filter(n => refs.has(n))];
+    if (found.length) errors.push(`slides[${i}].notes names a ticket (${[...new Set(found)].join(', ')}); notesNoTickets is on`);
+  });
 }
 
 function checkRow(errors, at, kind, r) {
