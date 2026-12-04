@@ -310,6 +310,34 @@ Recommended: A
 Answer: A (Step 4 -> new skills/zero-trust-review/report.md, one pointer line (about 14,400 B, room about 1,600 B))
 Trade-off accepted: room is just over 1,500 B
 
+### A19: Approve the ADR Interface section (skill-size.mjs API, removals, moves)?
+
+Context: docs/adr/0022-skill-size-caps.md ## Interface, commit on branch.
+Options considered (the agent's analysis when the question was asked):
+- (A) approve as written
+  - pro: TDD starts now
+  - con: none
+- (B) change it (say what)
+  - pro: fix the API before tests
+  - con: one more round
+Recommended: A
+Answer: A (approve as written)
+Trade-off accepted: none
+
+### A20: Post the rewritten text to issue #28?
+
+Context: ticket-new.md, ticket-check ok; every sentence of #28 #43 #69 kept under Previous notes.
+Options considered (the agent's analysis when the question was asked):
+- (A) post it to #28 as written
+  - pro: the issue shows the DoD checklist
+  - con: #28 gets long (it holds #43 and #69 notes)
+- (B) post only the #28 part of Previous notes; #43 #69 keep their own text
+  - pro: shorter #28
+  - con: ticket-check needs every original sentence, so this needs a change to the ticket source
+Recommended: A
+Answer: A (post it to #28 as written)
+Trade-off accepted: #28 gets long (it holds #43 and #69 notes)
+
 ## Interface
 
 No new flag (A9), no runtime change. One new check and its test; two text moves; old cap asserts removed (A3).
@@ -329,14 +357,14 @@ flowchart LR
 ```
 
 - `rules/checks/skill-size.mjs` (new; Node 22+, no dependencies, same shape as `rule-enforcers.mjs`):
-  - `CAPS` (frozen object, skill folder name -> `{bytesMax, linesMax?, moveTo, why}`; Q17 A): `paired-agent-tdd` 14,000 B (`plan-json.md or probes.md`), `zero-trust-review` 16,000 B (`report.md or checklist.md`), `branch-summary` 16,000 B (`report-format.md`), `ticket-writer` 8,000 B, `definition-of-done`, `dev-workflow`, `retro` 16,000 B and `linesMax` 149 (the old `< 150`), `verify` and `work-summary-deck` 16,000 B.
+  - `CAPS` (frozen object, skill folder name -> `{bytesMax, linesMax?, moveTo, why}`; Q17 A): `paired-agent-tdd` 14,000 B (`plan-json.md or probes.md`), `zero-trust-review` 16,000 B (`report.md or checklist.md`), `branch-summary` 16,000 B (`report-format.md`), `ticket-writer` 8,000 B, `definition-of-done`, `dev-workflow`, `retro` 16,000 B and `linesMax` 149 (the old `< 150`), `qa-sweep` 16,000 B and `linesMax` 99 (the old `< 100`, found in verify), `verify` and `work-summary-deck` 16,000 B.
   - `DEFAULT_CAP = {bytesMax: 16000, moveTo: 'a reference file linked from SKILL.md'}` for a folder with no entry; `WARN_ROOM_BYTES = 1500`.
   - `measure(text)` (pure) -> `{bytes, lines}`: `bytes` is `Buffer.byteLength(text, 'utf8')`; `lines` is `text.split('\n').length` (as the old tests counted).
   - `checkSkill(name, text, cap)` (pure) -> `{errors, warnings}`. Error when `bytes > bytesMax`: `skills/<name>/SKILL.md is <bytes> bytes, over its <bytesMax> cap: move long text into <moveTo>`; the same for `lines > linesMax`. Warning when `0 <= bytesMax - bytes < WARN_ROOM_BYTES`: `skills/<name>/SKILL.md has <room> bytes of room under its <bytesMax> cap: move the next long text into <moveTo>`.
   - `checkRepo(root, caps = CAPS)` -> `{errors, warnings, checked}`: every folder directly under `<root>/skills` (symlinks followed; plain files skipped) is checked with its entry or `DEFAULT_CAP`; a folder with no `SKILL.md` -> `skills/<name> has no SKILL.md`; an entry with no folder -> `skill-size.mjs: CAPS has <name>, but skills/<name> does not exist`. `checked` lists the folder names. Lists are sorted.
   - `main(argv)` -> `{code, out}`: `[--root <repo>]`; prints one JSON line `{ok, errors, warnings, checked}`, warnings also on stderr; exit 0 clean (warnings allowed), 1 errors, 2 usage.
 - `rules/checks/skill-size.test.mjs` (new): unit (`measure`, `checkSkill` at cap, cap + 1, room 1,499 / 1,500, multi-byte text), fuzz (random UTF-8 strings: `bytes` always equals the encoded length; error iff over), integration (`checkRepo` on this repo: no errors, 12 folders), e2e (the CLI on fixture repos: clean, over, stale, missing SKILL.md, bad argument).
-- Removed: the size assert in `skills/paired-agent-tdd/graph.mjs` (`SKILL_CAP`) and `skills/zero-trust-review/graph.mjs`; the byte or line asserts in the `docs.test.mjs` of branch-summary, verify, ticket-writer, definition-of-done, dev-workflow, retro and work-summary-deck. Other checks in those files stay.
+- Removed: the size assert in `skills/paired-agent-tdd/graph.mjs` (`SKILL_CAP`) and `skills/zero-trust-review/graph.mjs`; the byte or line asserts in the `docs.test.mjs` of branch-summary, verify, ticket-writer, definition-of-done, dev-workflow, retro, work-summary-deck and qa-sweep. Other checks in those files stay.
 - Moved text: paired-agent-tdd "Step 0 — Write plan.json" -> `skills/paired-agent-tdd/plan-json.md`; zero-trust-review "Step 4 — Write the report to the OS temp directory" -> `skills/zero-trust-review/report.md` (Q18 A). Each SKILL.md keeps the heading and one pointer line, so links and `docs.test.mjs` still find the section.
 
 ## Consequences
@@ -361,16 +389,18 @@ Trade-offs we accepted:
 - A16: none
 - A17: another tool must import the module to read caps
 - A18: room is just over 1,500 B
+- A19: none
+- A20: #28 gets long (it holds #43 and #69 notes)
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:a1522b7083f8c605 -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:9bd0c92fb0e74e63 -->
 
 - [ ] Check (happy, fail, edge): rules/checks/skill-size.mjs reads one table of caps and checks every skills/*/SKILL.md; it exits 1 when a file is over its cap (A2)
 - [ ] Message (happy, fail, edge): each failure names the SKILL.md, its size, its cap and the file to move long text into (T1)
-- [ ] Single (happy, fail, edge): the old cap asserts are removed: graph.mjs of paired-agent-tdd and zero-trust-review, and the byte or line asserts in the docs.test.mjs of branch-summary, verify, ticket-writer, definition-of-done, dev-workflow, retro and work-summary-deck (A3)
+- [ ] Single (happy, fail, edge): the old cap asserts are removed: graph.mjs of paired-agent-tdd and zero-trust-review, and the byte or line asserts in the docs.test.mjs of branch-summary, verify, ticket-writer, definition-of-done, dev-workflow, retro, work-summary-deck and qa-sweep (A3)
 - [ ] Values (happy, fail, edge): the table keeps today's caps (paired-agent-tdd 14,000 B, ticket-writer 8,000 B, the others 16,000 B) and gives 16,000 B to a skill with no entry (A4)
-- [ ] Lines (happy, fail, edge): the table also holds the line caps: definition-of-done, dev-workflow and retro below 150 lines (A5)
+- [ ] Lines (happy, fail, edge): the table also holds the line caps: definition-of-done, dev-workflow and retro below 150 lines, qa-sweep below 100 lines (A5)
 - [ ] Warn (happy, fail, edge): a SKILL.md with less than 1,500 bytes of room under its cap gets a warning; the check still exits 0 (A6)
 - [ ] Zt (happy, fail, edge): zero-trust-review SKILL.md has at least 1,500 bytes of room: one long section moves to a linked file (A7)
 - [ ] Ptdd (happy, fail, edge): paired-agent-tdd SKILL.md is 12,500 bytes or less: Step 0 moves to plan-json.md with a one-line pointer (A8)

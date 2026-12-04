@@ -97,7 +97,7 @@ test('should warn at 1499 bytes of room and not at 1500 when the SKILL.md is nea
 test('should keep the ADR caps and freeze every entry when the module loads', () => {
   const want = {
     'paired-agent-tdd': 14000, 'zero-trust-review': 16000, 'branch-summary': 16000, 'ticket-writer': 8000,
-    'definition-of-done': 16000, 'dev-workflow': 16000, retro: 16000, verify: 16000, 'work-summary-deck': 16000,
+    'definition-of-done': 16000, 'dev-workflow': 16000, retro: 16000, verify: 16000, 'work-summary-deck': 16000, 'qa-sweep': 16000,
   };
   assert.deepEqual(Object.keys(CAPS).sort(), Object.keys(want).sort());
   for (const [name, bytes] of Object.entries(want)) assert.equal(CAPS[name].bytesMax, bytes, name);
@@ -105,6 +105,8 @@ test('should keep the ADR caps and freeze every entry when the module loads', ()
   for (const name of ['paired-agent-tdd', 'zero-trust-review', 'branch-summary', 'ticket-writer', 'verify', 'work-summary-deck']) {
     assert.equal(CAPS[name].linesMax, undefined, name);
   }
+  assert.equal(CAPS['qa-sweep'].linesMax, 99, 'qa-sweep: the old < 100 lines');
+  assert.equal(CAPS['qa-sweep'].moveTo, 'requirements.md, code.md or running-app.md');
   assert.equal(CAPS['paired-agent-tdd'].moveTo, 'plan-json.md or probes.md');
   assert.equal(CAPS['zero-trust-review'].moveTo, 'report.md or checklist.md');
   assert.equal(CAPS['branch-summary'].moveTo, 'report-format.md');

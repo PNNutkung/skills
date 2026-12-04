@@ -18,5 +18,6 @@
   "skills/definition-of-done/docs.test.mjs::should keep SKILL.md short with a quoted description when it changes": "skills/definition-of-done/docs.test.mjs::should keep the name and a quoted description when SKILL.md changes",
   "skills/dev-workflow/docs.test.mjs::should keep SKILL.md short with the dev-workflow name and a quoted description when SKILL.md changes (Skill, Name)": "skills/dev-workflow/docs.test.mjs::should keep the dev-workflow name and a quoted description when SKILL.md changes",
   "skills/retro/docs.test.mjs::should keep SKILL.md short with a quoted description when it changes": "skills/retro/docs.test.mjs::should keep the name and a quoted description when SKILL.md changes",
-  "skills/work-summary-deck/docs.test.mjs::should name every slide kind and both commands and stay under 16,000 bytes when SKILL.md is read (SkillDocs)": "skills/work-summary-deck/docs.test.mjs::should name every slide kind and both commands when SKILL.md is read"
+  "skills/work-summary-deck/docs.test.mjs::should name every slide kind and both commands and stay under 16,000 bytes when SKILL.md is read (SkillDocs)": "skills/work-summary-deck/docs.test.mjs::should name every slide kind and both commands when SKILL.md is read",
+  "skills/qa-sweep/docs.test.mjs::SKILL.md is a short router with a quoted description": "skills/qa-sweep/docs.test.mjs::should have a quoted description when SKILL.md is read"
 }

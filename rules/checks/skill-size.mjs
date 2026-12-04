@@ -19,6 +19,7 @@ export const CAPS = Object.freeze({
   'definition-of-done': cap({ bytesMax: 16000, linesMax: 149, moveTo: REF, why: 'was the < 150 lines assert in docs.test.mjs' }),
   'dev-workflow': cap({ bytesMax: 16000, linesMax: 149, moveTo: REF, why: 'was the < 150 lines assert in docs.test.mjs' }),
   retro: cap({ bytesMax: 16000, linesMax: 149, moveTo: REF, why: 'was the < 150 lines assert in docs.test.mjs' }),
+  'qa-sweep': cap({ bytesMax: 16000, linesMax: 99, moveTo: 'requirements.md, code.md or running-app.md', why: 'was the < 100 lines assert in docs.test.mjs: SKILL.md is a short router' }),
   verify: cap({ bytesMax: 16000, moveTo: REF, why: 'was the 16,000 B assert in docs.test.mjs' }),
   'work-summary-deck': cap({ bytesMax: 16000, moveTo: REF, why: 'was the 16,000 B assert in docs.test.mjs' }),
 });
