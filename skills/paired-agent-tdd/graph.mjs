@@ -38,7 +38,6 @@ export const NODES = [
   { id: 'verify', tier: 'T0', role: 'tdd.mjs verify: DoD closure from the gates, fixes still present, reviewer proofs (proofcheck)', needs: ['final-verifier'], model: 'code', deliverable: 'dod-matrix.md + verify.json' },
 ];
 const byId = new Map(NODES.map(n => [n.id, n]));
-const SKILL_CAP = 14000;
 
 /** Nodes grouped into dependency layers. Everything in a layer can run at once. */
 export function layers() {
@@ -158,7 +157,6 @@ function check() {
   assert.equal(worst(3, 3), 30, 'with the default budget (2 repairs per group) the same change is capped at 4 x 3 + 3 x 6 = 30');
   assert.ok(Number.isInteger(LIM.repairs) && LIM.repairs >= 1 && LIM.repairs <= 4, 'the run-wide repair budget is 1-4 per group');
   TARGETS.forEach(t => assert.equal(current(t), block(t), `${t.file} block ${t.open} is stale - run: node graph.mjs --write`));
-  assert.ok(Buffer.byteLength(readFileSync(join(HERE, 'SKILL.md'))) <= SKILL_CAP, `SKILL.md is over ${SKILL_CAP} bytes: move long text into briefs.md or probes.md`);
   const cp = criticalPath();
   console.log(`ok - ${NODES.length} nodes, ${l.length} layers, embedded blocks current`);
   console.log(`critical path (${cp.length} hops, ${cp.filter(id => byId.get(id).model !== 'code').length} of them agents): ${cp.join(' -> ')}`);

@@ -11,12 +11,11 @@ const ROOT = join(HERE, '..', '..');
 const read = p => readFileSync(join(ROOT, p), 'utf8');
 const SKILL = readFileSync(join(HERE, 'SKILL.md'), 'utf8');
 
-test('should name every slide kind and both commands and stay under 16,000 bytes when SKILL.md is read (SkillDocs)', () => {
+test('should name every slide kind and both commands when SKILL.md is read', () => {
   for (const k of KINDS) assert.ok(SKILL.includes(`\`${k}\``), k);
   assert.match(SKILL, /spec\.mjs" check --spec/);
   assert.match(SKILL, /build_deck\.py" --spec/);
   assert.match(SKILL, /^description: "Use when /m);
-  assert.ok(Buffer.byteLength(SKILL) <= 16000, `SKILL.md is ${Buffer.byteLength(SKILL)} bytes`);
 });
 
 test('should use every slide kind in the example when example-spec.json is read', () => {

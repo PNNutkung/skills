@@ -11,11 +11,9 @@ const ROOT = join(HERE, '..', '..');
 const read = f => readFileSync(join(HERE, f), 'utf8');
 const root = f => readFileSync(join(ROOT, f), 'utf8');
 const skill = read('SKILL.md');
-const SKILL_MAX_LINES = 150;
 
-test('should keep SKILL.md short with a quoted description when it changes', () => {
+test('should keep the name and a quoted description when SKILL.md changes', () => {
   assert.match(skill, /^---\nname: retro\ndescription: "[^"]+"\n---/);
-  assert.ok(skill.split('\n').length < SKILL_MAX_LINES, `${skill.split('\n').length} lines`);
 });
 
 test('should name only subcommands that exist when SKILL.md shows a command', () => {

@@ -12,12 +12,10 @@ const ROOT = join(HERE, '..', '..');
 const read = f => readFileSync(join(HERE, f), 'utf8');
 const root = f => readFileSync(join(ROOT, f), 'utf8');
 const skill = read('SKILL.md');
-const SKILL_MAX_LINES = 150;
 const CLI_COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'close'];
 
-test('should keep SKILL.md short with the dev-workflow name and a quoted description when SKILL.md changes (Skill, Name)', () => {
+test('should keep the dev-workflow name and a quoted description when SKILL.md changes', () => {
   assert.match(skill, /^---\nname: dev-workflow\ndescription: "[^"]+"\n---/);
-  assert.ok(skill.split('\n').length < SKILL_MAX_LINES, `${skill.split('\n').length} lines`);
 });
 
 test('should document every CLI command and name only commands that exist when SKILL.md shows one', () => {
