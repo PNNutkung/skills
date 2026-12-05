@@ -35,7 +35,7 @@ Every command prints one JSON line; exit 1 means a gate is closed (the JSON list
 
 ## Who does what
 
-Judgment and every question to the user stay in this session. Send these to subagents and read only their reports:
+Judgment and every question to the user stay in this session. While a background subagent edits the working tree, run no `git stash`, `checkout` or `reset` there: it would take the subagent's files away. Send these to subagents and read only their reports:
 
 | Work | Agent |
 |---|---|
