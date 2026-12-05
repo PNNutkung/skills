@@ -195,15 +195,17 @@ function noRun(session, env) {
 
 function writeAdr(dod, ctx, active, session, env, why = true) {
   const target = adrTarget(active.repo, dod.slug);
-  const r = renderAdr({ dod, answers: ctx.answers, questions: ctx.questions, ticket: ctx.ticket, number: target.n, date: new Date().toISOString().slice(0, 10), sections: why });
-  if (r.errors.length) return { ok: false, errors: r.errors };
   const file = join(active.repo, target.file);
+  // ADR 0023: a rewrite keeps the filled Interface and extra sections of this slug's ADR
+  const previous = target.existing ? readOr(file) : undefined;
+  const r = renderAdr({ dod, answers: ctx.answers, questions: ctx.questions, ticket: ctx.ticket, number: target.n, date: new Date().toISOString().slice(0, 10), sections: why, previous });
+  if (r.errors.length) return { ok: false, errors: r.errors };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, r.text);
   const index = join(active.repo, writeIndex(active.repo).file);
   recordAdr({ session, env, files: [file, index] }); // DOD_GUARD_ENABLED lets the agent edit these two files, no other ADR
   const hook = !enabled(env, HOOK_ENV, true) ? { skipped: `${HOOK_ENV}=false` } : installHook({ repo: active.repo, dodMjs: DOD_MJS });
-  return { ok: true, adr: file, index, rewritten: target.existing, hook };
+  return { ok: true, adr: file, index, rewritten: target.existing, kept: r.kept, hook };
 }
 
 const say = line => process.stderr.write(`dod-adr: ${line}\n`);

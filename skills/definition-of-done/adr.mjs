@@ -125,14 +125,14 @@ const frontmatter = (touches, slug) => ['---', 'touches:', ...touches.map(g => `
  * The ADR draft for a DoD that passed `dod.mjs check`. -> { text, errors }; text is null when errors is not empty.
  * answers/questions/ticket are the run folder's answers.md, questions.md and ticket.md; number and date name the file and its header.
  */
-export function renderAdr({ dod, answers, questions, ticket, number, date, status = 'Accepted', sections = false }) {
+export function renderAdr({ dod, answers, questions, ticket, number, date, status = 'Accepted', sections = false, previous }) {
   const errors = [];
   const touches = Array.isArray(dod?.touches) ? dod.touches.filter(g => typeof g === 'string' && norm(g)) : [];
   if (!touches.length || touches.length !== (dod?.touches?.length ?? 0)) errors.push('touches is required: a non-empty list of globs of the code this decision governs (ask the user to confirm them)');
   const qs = parseQuestions(questions);
   const ids = answerIds(answers);
   for (const n of ids) errors.push(...questionProblems(qs.get(n), n));
-  if (errors.length) return { text: null, errors };
+  if (errors.length) return { text: null, errors, kept: [] };
 
   const cites = citations(dod);
   const context = [...cites.tickets.map((q, i) => `T${i + 1}: ${q}`), ...cites.specs.map((s, i) => `S${i + 1}: ${s.quote} (${s.ref})`)];
@@ -151,16 +151,70 @@ export function renderAdr({ dod, answers, questions, ticket, number, date, statu
       `Trade-off accepted: ${tradeOff}`, '',
     ];
   });
+  const carried = carry(previous);
   const text = [
     frontmatter(touches, dod.slug), `# ${number}. ${titleOf(dod)}`, '', `Date: ${date}`, `Status: ${status}`, '',
     '## Context', '', ...whySections(dod, sections), 'Quoted verbatim from the ticket and the specs this decision rests on:', '', ...(context.length ? context : ['(no ticket or spec quotes)']), '',
     '## Decision', '', ...decisions,
-    // ADR 0011 A13: the design step fills this with names, inputs, outputs, errors and a diagram for the user to approve; outside the hashed DoD section
-    '## Interface', '',
+    // ADR 0011 A13: the design step fills this with names, inputs, outputs, errors and a diagram for the user to approve; outside the hashed DoD section.
+    // ADR 0023: a rewrite carries the filled body and any extra ## section of the previous file, so the approved design survives a DoD change.
+    ...carried.lines,
     '## Consequences', '', 'Trade-offs we accepted:', '', ...(tradeOffs.length ? tradeOffs : ['- none']), '',
     dodSection(dod),
   ].join('\n');
-  return { text, errors: [] };
+  return { text, errors: [], kept: carried.kept };
+}
+
+// ---------------------------------------------------------------- sections a rewrite keeps (ADR 0023)
+const GENERATED = new Set(['Context', 'Decision', 'Interface', 'Consequences', DOD_HEADING.slice(3)]);
+const SECTION_RE = /^## (\S.*?)\s*$/; // a bare `## ` is text, not a section with no name
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
+
+function split(text, fences) {
+  const ls = String(text ?? '').split('\n');
+  const head = [], sections = [];
+  let cur = null, fence = null;
+  // the frontmatter is head: a `## ` YAML comment there is not a section
+  const fmEnd = /^---\r?$/.test(ls[0]) ? ls.findIndex((l, i) => i > 0 && /^---\r?$/.test(l)) : -1;
+  head.push(...ls.slice(0, fmEnd + 1));
+  for (const [i, l] of ls.entries()) {
+    if (i <= fmEnd) continue;
+    const f = fences ? FENCE_RE.exec(l) : null;
+    if (f && !fence) fence = f[1];
+    else if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !l.slice(l.indexOf(f[1]) + f[1].length).trim()) fence = null;
+    else if (!fence) {
+      const m = SECTION_RE.exec(l);
+      if (m) { cur = { name: m[1], at: i, lines: [] }; sections.push(cur); continue; }
+    }
+    (cur ? cur.lines : head).push(l);
+  }
+  return { open: !!fence, head: head.join('\n'), sections: sections.map(s => ({ name: s.name, at: s.at, text: s.lines.join('\n') })) };
+}
+
+/**
+ * An ADR cut at its `## ` headings: { head (text before the first one), sections: [{ name, text }] }, each text the lines under the heading.
+ * A `## ` line inside a ``` or ~~~ fence is text; a fence never closed means no fence at all, so the generated headings still end each section.
+ */
+export function splitSections(text) {
+  const { head, sections } = cut(text);
+  return { head, sections: sections.map(({ name, text: body }) => ({ name, text: body })) };
+}
+function cut(text) {
+  const fenced = split(text, true);
+  return fenced.open ? split(text, false) : fenced;
+}
+
+/** The Interface lines of a render: the previous filled body and the previous extra sections after it. -> { lines, kept } */
+function carry(previous) {
+  const old = splitSections(previous).sections;
+  const iface = old.find(s => s.name === 'Interface' && s.text.trim()); // the first filled one: an agent may add a heading, not fill the empty one
+  const extras = old.filter(s => !GENERATED.has(s.name));
+  const kept = [], out = [];
+  for (const s of [iface ?? { name: 'Interface', text: '' }, ...extras]) {
+    if (s.text.trim()) kept.push(s.name);
+    out.push(`## ${s.name}`, s.text); // byte for byte: a heading needs no blank line before it
+  }
+  return { lines: out, kept };
 }
 
 /** Why, Expected outcome, If we do nothing and How we know as ### headings under Context (ADR 0012 Adr); none without the fields. */
@@ -213,10 +267,12 @@ export function parseAdr(text) {
   const ls = lines(text);
   const fm = parseFrontmatter(text);
   const anchors = new Map(), decisions = new Map();
-  let title = null, status = null, cur = null, opt = null, sectionAt = -1;
+  let title = null, status = null, cur = null, opt = null;
+  // the first DoD heading outside a code fence (ADR 0023): a fenced example in Interface is text
+  const sectionAt = cut(text).sections.find(s => s.name === DOD_HEADING.slice(3))?.at ?? -1;
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i];
-    if (l === DOD_HEADING) { sectionAt = i; break; }
+    if (i === sectionAt) break;
     let m;
     if (title === null && (m = /^# (.+)$/.exec(l))) title = norm(m[1]);
     if (status === null && (m = /^Status: (.+)$/.exec(l))) status = norm(m[1]);
