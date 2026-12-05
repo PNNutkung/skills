@@ -176,8 +176,9 @@ function split(text, fences) {
   let cur = null, fence = null;
   // the frontmatter is head: a `## ` YAML comment there is not a section
   const fmEnd = /^---\r?$/.test(ls[0]) ? ls.findIndex((l, i) => i > 0 && /^---\r?$/.test(l)) : -1;
+  head.push(...ls.slice(0, fmEnd + 1));
   for (const [i, l] of ls.entries()) {
-    if (i <= fmEnd) { head.push(l); continue; }
+    if (i <= fmEnd) continue;
     const f = fences ? FENCE_RE.exec(l) : null;
     if (f && !fence) fence = f[1];
     else if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !l.slice(l.indexOf(f[1]) + f[1].length).trim()) fence = null;

@@ -306,7 +306,7 @@ test('should treat ## lines in the frontmatter and a bare ## heading as text whe
   const r = rerender(old);
   assert.deepEqual(r.kept, ['Interface']);
   assert.equal(splitSections(old).sections[0].name, 'Context');
-  assert.match(splitSections('---\r\n## c\r\n---\r\n## A\r\n').head, /## c/);
+  assert.deepEqual(splitSections('---\r\n## c\r\n---\r\n## A\r\n'), { head: '---\r\n## c\r\n---\r', sections: [{ name: 'A', text: '' }] });
   assert.doesNotMatch(r.text, /yaml comment[\s\S]*yaml comment/);
 });
 
