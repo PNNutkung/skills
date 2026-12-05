@@ -94,6 +94,9 @@ Interface section identical to main 81da958 (30 lines)
 Note: the baseline render itself differed from main in Decision (A16-A21 missing) only because the project-files copy of that run's questions.md is older than the final one; the code under test changed only the DoD section.
 
 ## Ci
-env: [ci] GitHub Actions on PR #76
-run: the test workflow on the PR head
-result: pending
+env: ci GitHub Actions on PR #76 (booked as [ci])
+run: the test workflow on b57a656, run 47539212694
+result: pass
+```
+9 of 9 jobs success: node 22/24/26 on ubuntu-latest (node 24 in 2 shards), node 24 via asdf, node 22/24/26 on macos-latest, node 24 in WSL on windows-latest
+```
