@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DOD_HEADING, adrFileName, checkAdr, checkAdrSources, checkQuestions, matchGlob, nextNumber, parseAdr, parseFrontmatter, parseQuestions,
-  renderAdr, setTouches, syncTouches, toPlanDod, toRequirements, upsertIndex, checkAnswersHaveQuestions, unsavedQuestions,
+  renderAdr, setTouches, splitSections, syncTouches, toPlanDod, toRequirements, upsertIndex, checkAnswersHaveQuestions, unsavedQuestions,
 } from './adr.mjs';
 
 const QUESTIONS = `Q1: Which pages get the button?
@@ -219,6 +219,169 @@ test('should still pass checkAdr and checkAdrSources when the design step fills 
 test('should keep the Interface heading out of the hashed DoD section when the draft is rendered (Interface edge)', () => {
   const t = render().text;
   assert.ok(!parseAdr(t).section.body.includes(INTERFACE), 'filling the Interface section never trips the hand-edit hash');
+});
+
+// ---------- a rewrite keeps the filled Interface and extra sections (ADR 0023, issue #75) ----------
+const sectionText = (text, name) => splitSections(text).sections.find(s => s.name === name)?.text;
+const rerender = (previous, over = {}) => render({ previous, ...over });
+const changedDod = () => { const d = dod(); d.items[0].text = 'the export button is on sales, stock and returns'; return d; };
+
+test('should keep the filled Interface body byte for byte when renderAdr rewrites an existing ADR', () => {
+  // Keep / happy
+  const old = filled(render().text);
+  const r = rerender(old, { dod: changedDod() });
+  assert.deepEqual(r.errors, []);
+  assert.equal(sectionText(r.text, 'Interface'), sectionText(old, 'Interface'));
+  assert.deepEqual(r.kept, ['Interface']);
+});
+
+test('should take the title, decisions and DoD section from the DoD run when renderAdr rewrites an existing ADR', () => {
+  // Regen / happy
+  const old = filled(render().text).replace('# 7. Report export', '# 7. A title fixed by hand').replace('## Context\n', '## Context\n\nhand prose\n');
+  const r = rerender(old, { dod: changedDod() });
+  assert.match(r.text, /^# 7\. Report export$/m);
+  assert.doesNotMatch(r.text, /hand prose|fixed by hand/);
+  assert.match(r.text, /^- \[ \] AC1 \(.*\): the export button is on sales, stock and returns/m);
+  assert.deepEqual(checkAdrSources(r.text, { dod: changedDod(), ...SRC, show }), []);
+});
+
+test('should give the same text as a first render when the previous ADR has an empty Interface and no extra section', () => {
+  // Keep / edge
+  const first = render().text;
+  const r = rerender(first);
+  assert.equal(r.text, first);
+  assert.deepEqual(r.kept, []);
+});
+
+test('should return kept [] and the plain render when renderAdr gets no previous text', () => {
+  // Kept / happy
+  const r = render();
+  assert.deepEqual(r.kept, []);
+  assert.equal(r.text, rerender(undefined).text);
+  assert.equal(r.text, rerender('').text);
+});
+
+test('should return kept null-free errors and no text when the DoD is invalid even with a previous ADR', () => {
+  // Kept / fail
+  const d = dod(); d.touches = [];
+  const r = rerender(filled(render().text), { dod: d });
+  assert.equal(r.text, null);
+  assert.deepEqual(r.kept, []);
+  assert.match(r.errors.join('\n'), /touches is required/);
+});
+
+test('should keep an extra ## section after Interface in its old order when renderAdr rewrites an existing ADR', () => {
+  // Extra / happy
+  const base = filled(render().text);
+  const old = base.replace('## Consequences\n', '## Notes\n\nfirst note\n\n## Rollout\n\nstep one\n\n## Consequences\n').replace(/\n$/, '\n\n## Links\n\n- issue #75\n');
+  const r = rerender(old);
+  assert.deepEqual(r.kept, ['Interface', 'Notes', 'Rollout', 'Links']);
+  const names = splitSections(r.text).sections.map(s => s.name);
+  assert.deepEqual(names, ['Context', 'Decision', 'Interface', 'Notes', 'Rollout', 'Links', 'Consequences', 'Definition of done']);
+  assert.equal(sectionText(r.text, 'Links'), '\n- issue #75\n');
+  assert.deepEqual(checkAdr(r.text, { show }), []);
+});
+
+test('should drop an old generated section and keep only one copy when the previous ADR repeats a generated heading', () => {
+  // Extra / edge
+  const old = filled(render().text).replace('## Consequences\n', '## Consequences\n\nold hand text\n\n## Consequences\n');
+  const r = rerender(old);
+  assert.deepEqual(r.kept, ['Interface']);
+  assert.equal(splitSections(r.text).sections.filter(s => s.name === 'Consequences').length, 1);
+  assert.doesNotMatch(r.text, /old hand text/);
+});
+
+test('should keep a ## line inside a backtick or tilde fence as part of the Interface when renderAdr rewrites', () => {
+  // Fence / happy
+  const body = '\n```markdown\n## Not a heading\ntext\n```\n\n~~~\n## Also not\n~~~\n\n';
+  const old = render().text.replace(/^## Interface\n[\s\S]*?(?=^## Consequences)/m, `## Interface\n${body}`);
+  const r = rerender(old);
+  assert.equal(sectionText(old, 'Interface'), body.slice(0, -1), 'the text before the next heading line');
+  assert.equal(sectionText(r.text, 'Interface'), sectionText(old, 'Interface'));
+  assert.deepEqual(r.kept, ['Interface']);
+});
+
+test('should end a section at a ## line when a fence opened with backticks is closed only by tildes', () => {
+  // Fence / edge
+  const s = splitSections('## A\n```\n~~~\n## B\n```\n## C\nx\n').sections;
+  assert.deepEqual(s.map(x => x.name), ['A', 'C']);
+  const longer = splitSections('## A\n````\n```\n## in\n````\n## B\n').sections;
+  assert.deepEqual(longer.map(x => x.name), ['A', 'B'], 'a shorter fence line does not close a longer fence');
+});
+
+test('should split without fences when a fence is never closed so the generated sections still end the Interface', () => {
+  // Fence / fail
+  const old = render().text.replace(/^## Interface\n/m, '## Interface\n\n```mermaid\nflowchart LR\n\n');
+  const r = rerender(old);
+  assert.deepEqual(r.kept, ['Interface']);
+  assert.equal(sectionText(r.text, 'Interface'), '\n```mermaid\nflowchart LR\n\n');
+  assert.equal(splitSections(r.text).sections.filter(s => s.name === DOD_HEADING.slice(3)).length, 1);
+});
+
+test('should add the empty Interface heading when the previous ADR has none', () => {
+  // Old / happy
+  const old = render().text.replace(/^## Interface\n\n/m, '');
+  assert.doesNotMatch(old, /^## Interface$/m);
+  const r = rerender(old);
+  assert.match(r.text, /^## Interface$/m);
+  assert.equal(r.text, render().text);
+  assert.deepEqual(r.kept, []);
+});
+
+test('should keep the DoD hash and pass checkAdr when the kept Interface text is long', () => {
+  // Check / happy
+  const fresh = render({ dod: changedDod() }).text;
+  const r = rerender(filled(render().text), { dod: changedDod() });
+  assert.equal(parseAdr(r.text).section.hash, parseAdr(fresh).section.hash);
+  assert.deepEqual(checkAdr(r.text, { show }), []);
+  assert.deepEqual(checkAdrSources(r.text, { dod: changedDod(), ...SRC, show }), []);
+});
+
+test('should split head, sections and CRLF bodies when splitSections reads an ADR', () => {
+  // Keep / edge
+  const r = splitSections('---\ndod: x\n---\n# 1. T\r\n## Context\r\nline\r\n### sub\r\n## Notes \r\nn\r\n');
+  assert.equal(r.head, '---\ndod: x\n---\n# 1. T\r');
+  assert.deepEqual(r.sections, [{ name: 'Context', text: 'line\r\n### sub\r' }, { name: 'Notes', text: 'n\r\n' }]);
+  assert.deepEqual(splitSections('no headings\n'), { head: 'no headings\n', sections: [] });
+  assert.deepEqual(splitSections(''), { head: '', sections: [] });
+  assert.deepEqual(splitSections('##no space\n#### deep\n').sections, []);
+});
+
+// fuzz (ADR 0023 A9): random Interface bodies with fences, ## lines inside fences, CRLF and blank lines come back byte for byte
+function prng(seed) { // mulberry32
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+test('should keep any fenced Interface body byte for byte and pass adr-check when renderAdr rewrites with random bodies', () => {
+  // Keep / fuzz
+  const rnd = prng(20261205);
+  const pick = list => list[Math.floor(rnd() * list.length)];
+  const PLAIN = ['text', '- `api(x)` -> y', '### Sub', '', '  indented', 'ไทย ✓', '<!-- note -->', '| a | b |'];
+  const INSIDE = ['## Context', '## Definition of done', '# h1', 'flowchart LR', '  a --> b', '', '~~~', '``'];
+  const base = render().text, fresh = render({ dod: changedDod() }).text;
+  for (let round = 0; round < 300; round++) {
+    const eol = rnd() < 0.3 ? '\r' : '';
+    const out = [''];
+    for (let k = Math.floor(rnd() * 6); k > 0; k--) {
+      if (rnd() < 0.4) { const f = pick(['```', '````', '~~~']); out.push(f + pick(['', 'mermaid', 'js']) + eol, ...Array.from({ length: Math.floor(rnd() * 4) }, () => pick(INSIDE).replace(/^~~~$/, f[0] === '~' ? 'x' : '~~~') + eol), f + eol); }
+      else out.push(pick(PLAIN) + eol);
+    }
+    out.push('');
+    const body = out.join('\n');
+    const old = base.replace(/^## Interface\n[\s\S]*?(?=^## Consequences)/m, `## Interface\n${body}`);
+    const r = rerender(old, { dod: changedDod() });
+    const nonEmpty = body.trim() !== '';
+    assert.deepEqual(r.kept, nonEmpty ? ['Interface'] : [], JSON.stringify(body));
+    assert.equal(sectionText(r.text, 'Interface'), nonEmpty ? body.slice(0, -1) : sectionText(fresh, 'Interface'), JSON.stringify(body));
+    assert.deepEqual(checkAdr(r.text, { show }), [], JSON.stringify(body));
+    assert.equal(parseAdr(r.text).section.hash, parseAdr(fresh).section.hash);
+  }
 });
 
 // ---------- the shapes ptdd and qa-sweep take ----------
