@@ -12,13 +12,11 @@ const ROOT = join(HERE, '..', '..');
 const read = f => readFileSync(join(HERE, f), 'utf8');
 const root = f => readFileSync(join(ROOT, f), 'utf8');
 const skill = read('SKILL.md');
-const SKILL_MAX_BYTES = 16000;
 const CLI_COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'status', 'close'];
 const STEP5_SENTENCE = 'Use the verify skill to run the items and write this file when it is installed; else write it by hand.';
 
-test('should keep SKILL.md under 16 KB with the verify name and a quoted description when SKILL.md changes (Docs)', () => {
+test('should keep the verify name, a quoted description and the main headings when SKILL.md changes', () => {
   assert.match(skill, /^---\nname: verify\ndescription: "[^"]+"\n---/);
-  assert.ok(Buffer.byteLength(skill) < SKILL_MAX_BYTES, `${Buffer.byteLength(skill)} bytes`);
   for (const h of ['## Paths', '## Progress checklist', '## Flags', '## Guard']) assert.ok(skill.includes(h), h);
 });
 

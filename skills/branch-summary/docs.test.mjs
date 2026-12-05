@@ -1,5 +1,5 @@
-// Keeps SKILL.md small, report-format.md word for word what left SKILL.md, the build-report gate in step with report-format.md,
-// and evals.json in shape (docs/adr/0006-branch-summary-split.md).
+// Keeps report-format.md word for word what left SKILL.md, the build-report gate in step with report-format.md,
+// and evals.json in shape (docs/adr/0006-branch-summary-split.md). The SKILL.md size cap is rules/checks/skill-size.mjs (ADR 0022).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test, { describe } from 'node:test';
@@ -7,26 +7,12 @@ import test, { describe } from 'node:test';
 import * as report from './build-report.mjs';
 
 const read = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
-const SKILL_BYTES_MAX = 16000;
-const SKILL_BYTES_WARN = 15000; // a warning only: the budget shows before it is gone (retro P10)
 const skill = read('./SKILL.md');
 const original = read('./fixtures/skill-sections-3-5.orig.md');
 const formatText = () => read('./report-format.md');
 
-// The cap check, as a pure function so its failing branch is tested too.
-function capProblem(text) {
-  const bytes = Buffer.byteLength(text, 'utf8');
-  return bytes <= SKILL_BYTES_MAX ? null : `SKILL.md is ${bytes} bytes, over 16,000: move long text into report-format.md`;
-}
-
 // The file-kinds block as it was in SKILL.md Section 2 before it moved to report-format.md (retro P10), frozen here word for word.
 const FILE_KINDS_ORIG = "### Handling new, deleted, renamed, binary, generated, and non-code files\n\n- **Renamed/moved files**: The `--stat -M` output shows `old_path => new_path`. Treat these as moves, not add+delete. Note the rename and only analyze content changes (if any) within the file.\n\n- **New files** (added on the branch): There is no \"before\" to diff. Use the Read tool to read the full file and summarize its purpose, public API, and how it integrates with existing code. If the new file exceeds 500 lines, read only the first 200 lines plus class/function signatures (use the Grep tool to find `def`, `class`, `function`, `export` declaration patterns). Summarize structure rather than reading line-by-line.\n\n- **Deleted files**: The file no longer exists on disk. Use `git show <base>:<file>` via the Bash tool to retrieve the original content and explain why it was removed (merged elsewhere, obsolete, replaced by another file). If the deleted file exceeds 500 lines, read only the first 100 lines and any class/function signatures to understand its purpose. Focus on explaining why it was removed, not documenting its full contents.\n\n- **Binary files and lock files** (images, compiled assets, `package-lock.json`, `poetry.lock`, `*.pyc`): Do not attempt to read or diff these. Simply note that they changed and, for lock files, mention whether dependencies were added or removed based on the corresponding manifest file (e.g., `requirements.txt`, `package.json`).\n\n- **Generated/vendored code**: Detect by path patterns (`*_generated.*`, `*_pb2.py`, `*_pb2_grpc.py`, `vendor/`, `__snapshots__/`, `*.gen.go`, `*.gen.ts`, `node_modules/`). Treat like binary files: note that they changed, identify the source (e.g., \"regenerated from `*.proto`\"), skip detailed analysis.\n\n- **Submodule changes**: `--stat` shows these as `Subproject commit` lines. Note the submodule name and the old/new commit SHAs. Do not attempt to read or diff submodule contents. Summarize as: \"`<submodule>` updated from `<old-sha>` to `<new-sha>`\".\n\n- **Non-code files** (config, YAML, Dockerfile, requirements.txt, CI files, documentation): Group these separately as \"Configuration and Documentation\" rather than forcing them into module groups. Apply a lighter analysis: what changed, why, and any risk (e.g., new dependency version, changed environment variable, loosened security config).\n";
-
-// The warn level, as a pure function: a message between the warn level and the cap, else null (over the cap is capProblem's).
-function capWarning(text) {
-  const bytes = Buffer.byteLength(text, 'utf8');
-  return bytes > SKILL_BYTES_WARN && bytes <= SKILL_BYTES_MAX ? `SKILL.md is ${bytes} bytes, over the 15,000 warn level (cap 16,000): move the next long text into report-format.md` : null;
-}
 
 // The lines of `orig` that are not in `target`, in order: each line must be found after the one before it.
 function lostLines(orig, target) {
@@ -41,33 +27,6 @@ function lostLines(orig, target) {
   }
   return lost;
 }
-
-test('should keep SKILL.md at most 16,000 bytes when the skill is loaded (Cap, CapTest)', () => {
-  const problem = capProblem(skill);
-  assert.equal(problem, null, problem ?? '');
-});
-
-test('should fail with a message naming report-format.md when SKILL.md is over 16,000 bytes (CapTest)', () => {
-  assert.equal(capProblem('x'.repeat(16001)), 'SKILL.md is 16001 bytes, over 16,000: move long text into report-format.md');
-});
-
-test('should count bytes, not characters, and pass at exactly 16,000 bytes when the text is at the cap (CapTest)', () => {
-  assert.equal(capProblem('x'.repeat(16000)), null);
-  assert.match(capProblem('é'.repeat(8001)), /^SKILL\.md is 16002 bytes/);
-});
-
-test('should print a warning, not fail, when SKILL.md is over the 15,000-byte warn level', (t) => {
-  const warning = capWarning(skill);
-  if (warning) { t.diagnostic(`warning: ${warning}`); process.emitWarning(warning, 'SkillSizeWarning'); }
-  assert.equal(capProblem(skill), null);
-});
-
-test('should return a warning only when SKILL.md is between 15,001 and 16,000 bytes', () => {
-  assert.equal(capWarning('x'.repeat(15000)), null);
-  assert.equal(capWarning('x'.repeat(15001)), 'SKILL.md is 15001 bytes, over the 15,000 warn level (cap 16,000): move the next long text into report-format.md');
-  assert.match(capWarning('x'.repeat(16000)), /^SKILL\.md is 16000 bytes, over the 15,000 warn level/);
-  assert.equal(capWarning('x'.repeat(16001)), null);
-});
 
 test('should hold the file-kinds block word for word in report-format.md and only a pointer to it in SKILL.md when the block moved', () => {
   const moved = FILE_KINDS_ORIG;
@@ -162,8 +121,7 @@ const WHY_EN = ['Why', 'Expected outcome', 'If we do nothing', 'How we know'];
 const WHY_TH = ['ทำไม (Why)', 'ผลที่คาดหวัง (Expected outcome)', 'ถ้าไม่ทำจะเสียอะไร (If we do nothing)', 'รู้ได้อย่างไรว่าสำเร็จ (How we know)'];
 
 describe('SkillCap', () => {
-  test('should keep SKILL.md under the cap and point to the sources command when the why step is added', () => {
-    assert.equal(capProblem(skill), null);
+  test('should point to the sources command when the why step is added', () => {
     assert.match(skill, /build-report\.mjs" sources/);
     assert.match(skill, /"Why sections" in `report-format\.md`/);
   });

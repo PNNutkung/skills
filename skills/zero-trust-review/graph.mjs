@@ -137,7 +137,6 @@ function check() {
   assert.equal(plan('fast', 7, 0, 0, 2, 9).counts['verifier-refute'], 2, 'fast: never more refuters than medium+ clusters');
   assert.equal(plan('standard', 7, 2, 3, 30, 5).counts['verifier-refute'], 35, 'standard keeps one refuter per cluster');
   TARGETS.forEach(t => assert.equal(current(t), block(t), `${t.file} block is stale - run: node graph.mjs --write`));
-  assert.ok(Buffer.byteLength(read(TARGETS[0])) <= 16000, 'SKILL.md is over 16 KB: move long text into checklist.md');
   const cp = criticalPath();
   console.log(`ok - ${NODES.length} nodes, ${l.length} layers, embedded blocks current`);
   console.log(`critical path (${cp.length} hops): ${cp.join(' -> ')}`);
