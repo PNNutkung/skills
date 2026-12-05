@@ -167,14 +167,17 @@ export function renderAdr({ dod, answers, questions, ticket, number, date, statu
 
 // ---------------------------------------------------------------- sections a rewrite keeps (ADR 0023)
 const GENERATED = new Set(['Context', 'Decision', 'Interface', 'Consequences', DOD_HEADING.slice(3)]);
-const SECTION_RE = /^## (.*?)\s*$/;
+const SECTION_RE = /^## (\S.*?)\s*$/; // a bare `## ` is text, not a section with no name
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
 
 function split(text, fences) {
   const ls = String(text ?? '').split('\n');
   const head = [], sections = [];
   let cur = null, fence = null;
+  // the frontmatter is head: a `## ` YAML comment there is not a section
+  const fmEnd = /^---\r?$/.test(ls[0]) ? ls.findIndex((l, i) => i > 0 && /^---\r?$/.test(l)) : -1;
   for (const [i, l] of ls.entries()) {
+    if (i <= fmEnd) { head.push(l); continue; }
     const f = fences ? FENCE_RE.exec(l) : null;
     if (f && !fence) fence = f[1];
     else if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !l.slice(l.indexOf(f[1]) + f[1].length).trim()) fence = null;
@@ -203,10 +206,10 @@ function cut(text) {
 /** The Interface lines of a render: the previous filled body and the previous extra sections after it. -> { lines, kept } */
 function carry(previous) {
   const old = splitSections(previous).sections;
-  const iface = old.find(s => s.name === 'Interface');
+  const iface = old.find(s => s.name === 'Interface' && s.text.trim()); // the first filled one: an agent may add a heading, not fill the empty one
   const extras = old.filter(s => !GENERATED.has(s.name));
   const kept = [], out = [];
-  for (const s of [iface?.text.trim() ? iface : { name: 'Interface', text: '' }, ...extras]) {
+  for (const s of [iface ?? { name: 'Interface', text: '' }, ...extras]) {
     if (s.text.trim()) kept.push(s.name);
     out.push(`## ${s.name}`, s.text); // byte for byte: a heading needs no blank line before it
   }

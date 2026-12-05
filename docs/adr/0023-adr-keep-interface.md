@@ -206,8 +206,8 @@ flowchart LR
   p["parseAdr"] -->|"DoD heading outside fences"| s
 ```
 
-- `splitSections(text)` (adr.mjs, new export). Input: ADR text, LF or CRLF. Output: `{ head, sections: [{ name, text }] }`; `text` is the lines under the heading up to the next heading line, joined by `\n` (a `\r` stays in its line). A `## ` line inside a ```` ``` ```` or `~~~` fence (closed by the same character, at least as long) is text. A fence never closed means no fence at all, so the generated headings still end each section. Errors: none; no `## ` heading gives `sections: []`.
-- `renderAdr({ ..., previous })` -> `{ text, errors, kept }`. `previous`: the old ADR text, or undefined on a first render. A filled old Interface body replaces the empty one, byte for byte. Each old section not named Context, Decision, Interface, Consequences or Definition of done follows Interface in its old order. `kept`: the carried section names in order; `[]` when none, on a first render, and with errors. A previous ADR with an empty or missing Interface gives the same text as a first render.
+- `splitSections(text)` (adr.mjs, new export). Input: ADR text, LF or CRLF. Output: `{ head, sections: [{ name, text }] }`; `text` is the lines under the heading up to the next heading line, joined by `\n` (a `\r` stays in its line). A `## ` line inside a ```` ``` ```` or `~~~` fence (closed by the same character, at least as long) is text. A fence never closed means no fence at all, so the generated headings still end each section. Lines in a leading `---` frontmatter block and a bare `## ` line are text, not sections. Errors: none; no `## ` heading gives `sections: []`.
+- `renderAdr({ ..., previous })` -> `{ text, errors, kept }`. `previous`: the old ADR text, or undefined on a first render. The first filled old Interface body (an agent may add a second heading instead of filling the empty one) replaces the empty one, byte for byte. Each old section not named Context, Decision, Interface, Consequences or Definition of done follows Interface in its old order. `kept`: the carried section names in order; `[]` when none, on a first render, and with errors. A previous ADR with an empty or missing Interface gives the same text as a first render.
 - `parseAdr(text)`: the DoD section starts at the first `## Definition of done` line outside a fence (a fenced example in Interface is text).
 - `dod.mjs adr`: reads this slug's existing ADR as `previous`; the JSON output gains `"kept": [...]`. No new flag, no new error.
 
@@ -215,6 +215,7 @@ flowchart LR
 
 Trade-offs we accepted:
 
+- Review finding (PR #76): one unclosed fence anywhere in the old file turns fence awareness off for the whole file (A3), so a fenced generated heading inside Interface then ends it early. Rare; `kept` and `git diff` show it.
 - A1: hand-reorganized prose and a hand-edited title are still lost
 - A2: a little more code and tests
 - A3: fence tracking code

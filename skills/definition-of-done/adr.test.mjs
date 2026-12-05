@@ -261,7 +261,7 @@ test('should return kept [] and the plain render when renderAdr gets no previous
   assert.equal(r.text, rerender('').text);
 });
 
-test('should return kept null-free errors and no text when the DoD is invalid even with a previous ADR', () => {
+test('should return errors, kept [] and no text when the DoD is invalid even with a previous ADR', () => {
   // Kept / fail
   const d = dod(); d.touches = [];
   const r = rerender(filled(render().text), { dod: d });
@@ -289,6 +289,25 @@ test('should drop an old generated section and keep only one copy when the previ
   assert.deepEqual(r.kept, ['Interface']);
   assert.equal(splitSections(r.text).sections.filter(s => s.name === 'Consequences').length, 1);
   assert.doesNotMatch(r.text, /old hand text/);
+});
+
+test('should keep the first filled Interface when the previous ADR has an empty Interface heading and a filled one after it', () => {
+  // Keep / edge
+  const old = render().text.replace('## Interface\n\n', '## Interface\n\n## Interface\n\nREAL DESIGN\n\n');
+  const r = rerender(old);
+  assert.deepEqual(r.kept, ['Interface']);
+  assert.equal(sectionText(r.text, 'Interface'), '\nREAL DESIGN\n');
+  assert.equal(splitSections(r.text).sections.filter(s => s.name === 'Interface').length, 1);
+});
+
+test('should treat ## lines in the frontmatter and a bare ## heading as text when splitSections reads an ADR', () => {
+  // Extra / fail
+  const old = filled(render().text).replace('---\ntouches:', '---\n## yaml comment\ntouches:').replace('## Consequences\n', '## \n\nbare\n\n## Consequences\n');
+  const r = rerender(old);
+  assert.deepEqual(r.kept, ['Interface']);
+  assert.equal(splitSections(old).sections[0].name, 'Context');
+  assert.match(splitSections('---\r\n## c\r\n---\r\n## A\r\n').head, /## c/);
+  assert.doesNotMatch(r.text, /yaml comment[\s\S]*yaml comment/);
 });
 
 test('should keep a ## line inside a backtick or tilde fence as part of the Interface when renderAdr rewrites', () => {

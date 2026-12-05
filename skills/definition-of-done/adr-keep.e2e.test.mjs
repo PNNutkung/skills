@@ -49,10 +49,12 @@ test('should keep the filled Interface and an extra section and report them in k
   writeFileSync(join(run, 'answers.md'), 'A1: A\ntime: t\n');
   const dodFile = join(run, 'dod.json');
   writeFileSync(dodFile, JSON.stringify(dod('the export button is on sales and stock')));
+  const before = new Date().toISOString().slice(0, 10);
   const first = cli('adr', '--dod', dodFile);
   assert.equal(first.code, 0, first.out);
   assert.deepEqual([first.json.rewritten, first.json.kept], [false, []]);
-  assert.match(readFileSync(ADR, 'utf8'), new RegExp(`^Date: ${new Date().toISOString().slice(0, 10)}$`, 'm'), 'the date is the day, not more');
+  const day = readFileSync(ADR, 'utf8').match(/^Date: (.*)$/m)[1];
+  assert.ok([before, new Date().toISOString().slice(0, 10)].includes(day), `the date is the day, not more: ${day}`); // either side of UTC midnight
 
   // the design step fills Interface and adds a Notes section; then the DoD changes
   const designed = readFileSync(ADR, 'utf8').replace('## Interface\n\n', `## Interface\n${INTERFACE}\n## Notes\n\nrollout after the sales demo\n\n`);
