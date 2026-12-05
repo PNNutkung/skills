@@ -39,10 +39,11 @@ const dod = text => ({
   unconfirmed: [],
 });
 const ADR = join(repo, 'docs/adr/0001-report-export.md');
+let run = null; // the DoD run the first test opens; the second reuses it
 const INTERFACE = '\n```mermaid\nflowchart LR\n  ui --> api\n```\n\n```markdown\n## not a heading\n```\n\n- `GET /reports.csv` -> 200 text/csv\n';
 
 test('should keep the filled Interface and an extra section and report them in kept when dod.mjs adr rewrites the ADR after a DoD change', () => {
-  const run = cli('open', '--repo', repo, '--slug', 'report-export').json.run;
+  run = cli('open', '--repo', repo, '--slug', 'report-export').json.run;
   writeFileSync(join(run, 'ticket.md'), 'title: Export reports\n');
   writeFileSync(join(run, 'questions.md'), QUESTIONS);
   writeFileSync(join(run, 'answers.md'), 'A1: A\ntime: t\n');
@@ -51,6 +52,7 @@ test('should keep the filled Interface and an extra section and report them in k
   const first = cli('adr', '--dod', dodFile);
   assert.equal(first.code, 0, first.out);
   assert.deepEqual([first.json.rewritten, first.json.kept], [false, []]);
+  assert.match(readFileSync(ADR, 'utf8'), new RegExp(`^Date: ${new Date().toISOString().slice(0, 10)}$`, 'm'), 'the date is the day, not more');
 
   // the design step fills Interface and adds a Notes section; then the DoD changes
   const designed = readFileSync(ADR, 'utf8').replace('## Interface\n\n', `## Interface\n${INTERFACE}\n## Notes\n\nrollout after the sales demo\n\n`);
@@ -64,4 +66,14 @@ test('should keep the filled Interface and an extra section and report them in k
   assert.match(after, /AC1 \(.*\): the export button is on sales, stock and returns/);
   const checked = cli('adr-check', '--dod', dodFile);
   assert.equal(checked.code, 0, checked.out);
+});
+
+test('should exit 1 with ok false and leave the ADR as it was when a rewrite cannot render', () => {
+  const before = readFileSync(ADR, 'utf8');
+  writeFileSync(join(run, 'questions.md'), QUESTIONS.replace('  - two pages to test\n', ''));
+  const r = cli('adr', '--dod', join(run, 'dod.json'));
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.json?.ok, false, r.out);
+  assert.match(r.out, /Q1 \(A\) needs at least one pro and one con/);
+  assert.equal(readFileSync(ADR, 'utf8'), before);
 });
