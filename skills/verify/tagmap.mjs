@@ -54,7 +54,7 @@ export function tagTitles(files, read, ids, { named = true } = {}) {
 /** tagMap({ run, repo, ids }) -> tagTitles over the files `run` names in `repo` (git ls-files, readFileSync). */
 export function tagMap({ run, repo, ids }) {
   let tracked = [];
-  try { tracked = execFileSync('git', ['ls-files', '-z'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean); } catch { /* not a git repo: only named files */ }
+  try { tracked = execFileSync('git', ['ls-files', '-z'], { cwd: repo, encoding: 'utf8', maxBuffer: Infinity }).split('\0').filter(Boolean); } catch { /* not a git repo: only named files */ }
   const { files, named } = testFiles(run, tracked);
   const read = f => { try { return readFileSync(join(repo, f), 'utf8'); } catch { return null; } };
   return tagTitles(files, read, ids, { named });

@@ -4,10 +4,11 @@ import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COPIES, checkCopies } from './copies.mjs';
+import { COPIES, checkCopies, main } from './copies.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -61,6 +62,41 @@ describe('verify keeps byte copies of the paired-agent-tdd tag modules', () => {
     const r = spawnSync(process.execPath, [CHECK, '--root', fixture({ [copy]: 'x' })], { encoding: 'utf8' });
     assert.equal(r.status, 1);
     assert.match(r.stdout + r.stderr, new RegExp(`${copy} differs from ${source}: cp ${source} ${copy}`));
+  });
+
+  // Copy / happy
+  it('should check this repo and print ok JSON when the CLI gets no argument', () => {
+    const r = spawnSync(process.execPath, [CHECK], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { ok: true, diffs: [] });
+  });
+
+  // Copy / edge
+  it('should print nothing and set no exit code when another module imports the check', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'copies-import-'));
+    TEMP.push(dir);
+    writeFileSync(join(dir, 'user.mjs'), `await import(${JSON.stringify(pathToFileURL(CHECK).href)});\n`);
+    const r = spawnSync(process.execPath, [join(dir, 'user.mjs'), '--root', fixture({ [COPIES[0][1]]: 'x' })], { encoding: 'utf8' });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout + r.stderr, '');
+  });
+
+  // Copy / fail
+  it('should return exit 2 with the usage when an argument is unknown or --root has no value', () => {
+    for (const argv of [['--nope'], ['--root']]) {
+      const r = main(argv);
+      assert.equal(r.code, 2, argv.join(' '));
+      assert.match(r.out.error, /usage: copies\.mjs \[--root <repo>\]/);
+    }
+  });
+
+  // Copy / fail
+  it('should return exit 1 with the cp fix when main checks a root whose copy differs', () => {
+    const [source, copy] = COPIES[0];
+    const r = main(['--root', fixture({ [copy]: 'x' })]);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.errors, [`${copy} differs from ${source}: cp ${source} ${copy}`]);
+    assert.equal(main([]).code, 0);
   });
 
   // Copy / happy

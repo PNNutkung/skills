@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Byte copies of a skill module kept in another skill, so each skill installs alone (ADR 0024 A2). CI fails when a copy differs from its source.
-// Usage: node rules/checks/copies.mjs [--root <repo>]   exit 0: all the same; exit 1: a copy differs or a file is missing (the fix is printed).
+// Usage: node rules/checks/copies.mjs [--root <repo>]   prints one JSON line; exit 0: all the same; exit 1: a copy differs or a file is missing (the fix goes to stderr); exit 2: a bad argument.
 import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** [source, copy] pairs, paths from the repo root. */
@@ -22,10 +22,25 @@ export function checkCopies(root) {
   return { ok: diffs.length === 0, diffs };
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  const at = process.argv.indexOf('--root');
-  const root = at > 0 ? process.argv[at + 1] : join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** -> { code, out, errors[] } for the CLI arguments (after the script path). */
+export function main(argv) {
+  let root = REPO;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--root' && argv[i + 1] !== undefined) root = resolve(argv[++i]);
+    else return { code: 2, out: { ok: false, error: `usage: copies.mjs [--root <repo>] (bad argument ${argv[i]})` }, errors: [] };
+  }
   const r = checkCopies(root);
-  for (const d of r.diffs) console.error(`${d.copy} differs from ${d.source}: cp ${d.source} ${d.copy}`);
-  process.exit(r.ok ? 0 : 1);
+  return { code: r.ok ? 0 : 1, out: r, errors: r.diffs.map(d => `${d.copy} differs from ${d.source}: cp ${d.source} ${d.copy}`) };
+}
+
+function startedAsScript() {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
+}
+if (startedAsScript()) {
+  const { code, out, errors } = main(process.argv.slice(2));
+  for (const e of errors) process.stderr.write(`${e}\n`);
+  process.stdout.write(`${JSON.stringify(out)}\n`);
+  process.exitCode = code;
 }

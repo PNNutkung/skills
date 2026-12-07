@@ -1,7 +1,11 @@
 // Unit: which test files a preset command names, and the tagged titles per DoD id (ADR 0024).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { tagTitles, testFiles } from './tagmap.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { tagMap, tagTitles, testFiles } from './tagmap.mjs';
 
 const TRACKED = ['a.test.mjs', 'src/b.spec.ts', 'tests/test_c.py', 'tests/d/test_e.py', 'README.md', 'tool.mjs', 'pkg/x_test.go'];
 const ids = ['AC1', 'AC2'];
@@ -31,6 +35,12 @@ describe('test files a preset command names', () => {
   it('should keep a named test file that git does not track when the command names it', () => {
     assert.deepEqual(testFiles('node --test gone.test.mjs', TRACKED), { files: ['gone.test.mjs'], named: true });
     assert.deepEqual(testFiles('pytest -v README.md', TRACKED), { files: ['README.md'], named: true });
+  });
+
+  // Files / edge
+  it('should not take an option as a file when its value names a test file', () => {
+    assert.deepEqual(testFiles('pytest -v --ignore=tests/test_c.py', TRACKED).named, false);
+    assert.deepEqual(testFiles('node --test --test-name-pattern=a.test.mjs', TRACKED).named, false);
   });
 
   // Files / edge
@@ -88,6 +98,11 @@ describe('tagged titles per DoD id', () => {
     assert.deepEqual(r.warnings, [{ file: 'notes.txt', why: 'not a js or py test file: notes.txt' }]);
   });
 
+  // Path / fail
+  it('should warn about an unreadable file when the caller does not say whether it was named', () => {
+    assert.deepEqual(tagTitles(['gone.test.mjs'], read({}), ids).warnings, [{ file: 'gone.test.mjs', why: 'cannot read gone.test.mjs' }]);
+  });
+
   // Path / edge
   it('should warn about nothing unread when no file was named and a tracked file is gone', () => {
     const r = tagTitles(['gone.test.mjs'], read({}), ids, { named: false });
@@ -98,5 +113,32 @@ describe('tagged titles per DoD id', () => {
   it('should give no tag credit when the tagged title is a template with ${}', () => {
     const r = tagTitles(['a.test.mjs'], read({ 'a.test.mjs': '// AC1 / happy\nit(`should x when ${y}`, () => {});\n' }), ids);
     assert.deepEqual(titlesOf(r), {});
+  });
+});
+
+describe('tag map of a real git checkout', () => {
+  // Files / happy
+  it('should read the tags of every tracked test file when the command names none', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'tagmap-'));
+    try {
+      writeFileSync(join(repo, 'a.test.mjs'), "describe('flow', () => {\n  // AC1 / happy\n  it('should x when y', () => {});\n});\n");
+      writeFileSync(join(repo, 'untracked.test.mjs'), "// AC2 / happy\nit('should z when w', () => {});\n");
+      execFileSync('git', ['init', '-q'], { cwd: repo });
+      execFileSync('git', ['add', 'a.test.mjs'], { cwd: repo });
+      const r = tagMap({ run: 'node --test', repo, ids });
+      assert.deepEqual(titlesOf(r), { AC1: ['should x when y'] });
+      assert.deepEqual(r.warnings, []);
+      assert.deepEqual(titlesOf(tagMap({ run: 'node --test untracked.test.mjs', repo, ids })), { AC2: ['should z when w'] });
+    } finally { rmSync(repo, { recursive: true, force: true }); }
+  });
+
+  // Path / edge
+  it('should read only named files and warn about none when the folder is not a git repo', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tagmap-nogit-'));
+    try {
+      writeFileSync(join(dir, 'b.test.mjs'), "// AC1 / fail\nit('should b when c', () => {});\n");
+      assert.deepEqual(titlesOf(tagMap({ run: 'node --test b.test.mjs', repo: dir, ids })), { AC1: ['should b when c'] });
+      assert.deepEqual(titlesOf(tagMap({ run: 'node --test', repo: dir, ids })), {});
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

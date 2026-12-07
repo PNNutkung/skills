@@ -2,6 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { describeExpect, judge, titleOnLine } from './expect.mjs';
+import { checkPlan } from './plan.mjs';
 
 const T = 'should export rows when asked';
 const run = output => ({ code: 0, output, timedOut: false });
@@ -66,6 +67,13 @@ describe('whole title on a pass line', () => {
   });
 
   // Whole / edge
+  it('should find no title and not throw when the preset has no tags or the title is empty', () => {
+    assert.equal(titleOnLine('go', T, `--- PASS: ${T} (0.00s)`), false);
+    assert.equal(titleOnLine('mocha', T, `✔ ${T}`), false);
+    assert.equal(titleOnLine('node', '', '✔ (1ms)'), false);
+  });
+
+  // Whole / edge
   it('should not find a title when the line is a fail line or the title is only part of the text', () => {
     assert.equal(titleOnLine('node', T, `✖ ${T} (1ms)`), false);
     assert.equal(titleOnLine('node', T, `not ok 1 - ${T}`), false);
@@ -82,5 +90,16 @@ describe('expect line of a preset section', () => {
     assert.match(describeExpect(e, { tags: true }), /a passing test named or tagged with AC1/);
     assert.match(describeExpect(e), /a passing test named with AC1/);
     assert.doesNotMatch(describeExpect(e), /tagged/);
+  });
+});
+
+describe('expect line the plan check writes', () => {
+  const plan = { items: [{ id: 'AC1', env: 'cloud', run: 'node --test a.test.mjs' }] };
+  const ctx = { items: [{ id: 'AC1' }], booked: ['cloud'] };
+
+  // Flag / edge
+  it('should write named or tagged only when the plan check is told tags are on', () => {
+    assert.match(checkPlan(plan, { ...ctx, tags: true }).entries[0].expectLine, /named or tagged with AC1/);
+    assert.match(checkPlan(plan, ctx).entries[0].expectLine, /a passing test named with AC1/);
   });
 });
