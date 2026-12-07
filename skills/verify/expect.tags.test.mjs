@@ -52,10 +52,27 @@ describe('whole title on a pass line', () => {
   it('should find the whole title when a duration, a TAP directive or a pytest param follows it', () => {
     assert.equal(titleOnLine('node', T, `✔ ${T} (0.5ms)`), true);
     assert.equal(titleOnLine('node', T, `  ✔ ${T}`), true);
-    assert.equal(titleOnLine('node', T, `ok 3 - ${T} # SKIP`), true);
+    assert.equal(titleOnLine('node', T, `ok 3 - ${T} # time=1.2ms`), true);
     assert.equal(titleOnLine('pytest', 'test_a', 't.py::Cls::test_a[1-2] PASSED'), true);
     assert.equal(titleOnLine('jest', T, `✓ ${T} (12 ms)`), true);
     assert.equal(titleOnLine('vitest', T, `✓ f.test.ts > g > ${T} 4ms`), true);
+  });
+
+  // Whole / fail
+  it('should not find a title when the TAP line says the test was skipped or is a todo', () => {
+    assert.equal(titleOnLine('node', T, `ok 3 - ${T} # SKIP`), false);
+    assert.equal(titleOnLine('node', T, `ok 3 - ${T} # skip not ready`), false);
+    assert.equal(titleOnLine('node', T, `ok 3 - ${T} # TODO`), false);
+    const out = `ok 1 - ${T} # SKIP\nok 2 - other (AC2)\n# pass 1\n# fail 0\n`;
+    assert.equal(with_({ id: 'AC1', run: 'node --test --test-reporter=tap a.test.mjs' }, out, [T]).pass, false);
+    assert.equal(with_({ id: 'AC1', run: 'node --test --test-reporter=tap a.test.mjs' }, `ok 1 - ${T} (AC1) # SKIP\nok 2 - x\n# pass 1\n# fail 0\n`, []).pass, false);
+  });
+
+  // Whole / fail
+  it('should not credit a pytest title when PASSED is not the result word right after it', () => {
+    assert.equal(titleOnLine('pytest', 'test_a', 't.py::test_a XFAIL (reason: PASSED)'), false);
+    assert.equal(titleOnLine('pytest', 'test_a', 't.py::test_a SKIPPED PASSED later'), false);
+    assert.equal(titleOnLine('pytest', 'test_a', 't.py::test_a[x] PASSED [ 50%]'), true);
   });
 
   // Whole / fail

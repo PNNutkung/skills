@@ -253,10 +253,10 @@ const isPerf = e => e.kind === KIND.run && e.perf !== undefined;
 
 // ADR 0024: one tag map per distinct preset command (go has no tags); -> { titlesOf(e), warnings() }. With the flag off, nothing is read.
 function presetTags(entries, repo, on) {
-  const ids = entries.map(e => e.id), maps = new Map();
+  const ids = entries.map(e => e.id), maps = new Map(), cache = new Map();
   const mapOf = e => {
     if (!on || !e.run || !presetOf(e.run) || presetOf(e.run) === 'go') return null;
-    if (!maps.has(e.run)) maps.set(e.run, tagMap({ run: e.run, repo, ids }));
+    if (!maps.has(e.run)) maps.set(e.run, tagMap({ run: e.run, repo, ids, cache }));
     return maps.get(e.run);
   };
   return {

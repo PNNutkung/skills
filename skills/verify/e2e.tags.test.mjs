@@ -2,7 +2,7 @@
 // flags: defaults (the first test sets no VERIFY_ flag)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,11 +79,25 @@ describe('verify run with tagged should/when tests', () => {
   });
 
   // Files / happy
-  it('should read tags from every tracked test file when the command names none', () => {
-    const fx = fixture();
+  it('should read tags from the test files the branch changed when the command names none', () => {
+    const fx = fixture({ 'tool.test.mjs': UNTAGGED });
+    const git = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: fx.repo, stdio: 'ignore' });
+    git('checkout', '-q', '-b', 'work');
+    writeFileSync(join(fx.repo, 'tool.test.mjs'), TAGGED);
+    git('commit', '-qam', 'tag the test');
     openWithPlan(fx, planWith({ id: 'AC1', env: 'cloud', run: 'node --test' }));
     const r = fx.cli(['run']);
     assert.equal(r.code, 0, JSON.stringify(r.out));
+  });
+
+  // Files / fail
+  it('should not credit a tagged test the branch did not change when the command names none', () => {
+    const fx = fixture();
+    execFileSync('git', ['checkout', '-q', '-b', 'work'], { cwd: fx.repo, stdio: 'ignore' });
+    openWithPlan(fx, planWith({ id: 'AC1', env: 'cloud', run: 'node --test' }));
+    const r = fx.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.out.failed.map(f => f.id), ['AC1']);
   });
 
   // Path / fail

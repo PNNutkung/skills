@@ -60,7 +60,7 @@ Write `<run>/plan.json`, one entry per item:
     it('should export rows when asked', () => { /* ... */ });
   });
   ```
-  The whole title must stand on a pass line. Tags come from the test files the command names, or every test file git tracks when it names none; a bad tag or a named file that cannot be read is a `warning:` on stderr and in the output's `warnings`, never a credit. An expect you add to a preset command must hold too.
+  The whole title must stand on a pass line. Tags come from the test files or folders the command names (not globs), or the test files the branch changed since the default branch when it names none, so an old test whose tag reuses a short id credits nothing; a `# SKIP` or `# TODO` line never credits; a bad tag or a named file that cannot be read is a `warning:` on stderr and in the output's `warnings`, never a credit. An expect you add to a preset command must hold too.
 - **Weak expects are refused.** A test-looking command (`test`, `spec`, `e2e`, `check` in it) with no preset and no expect, a bare word (`ok`, `pass`, `passed`, `done`, `success`, `true`, `✔`), or a pattern that matches empty output. Quote a line only a real pass prints.
 - **Flags.** Each new flag needs an entry with `flag: {name, default}`. It runs three times: unset, flipped (`true` <-> `false`; give `flipped` for another kind of value) and with `maybe`; the first two must pass, the third must exit non-zero and print the flag error naming the flag and the bad value on one line (`X_ENABLED=maybe is not valid`); a test title or a test result line that names the flag does not count. These runs always happen.
 - **Image.** `image:` is a repo path the command makes; the item fails when it is not there after the run.

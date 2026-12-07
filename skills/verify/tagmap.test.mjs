@@ -44,6 +44,24 @@ describe('test files a preset command names', () => {
   });
 
   // Files / edge
+  it('should not take a glob as a named file when the command passes one', () => {
+    assert.deepEqual(testFiles(`node --test 'src/**/*.spec.ts'`, TRACKED).named, false);
+    assert.deepEqual(testFiles('pytest -v tests/test_?.py', TRACKED).named, false);
+  });
+
+  // Files / edge
+  it('should not take the folder after cd as a named folder when the command changes folder', () => {
+    assert.deepEqual(testFiles('cd tests && pytest -v', TRACKED).named, false);
+  });
+
+  // Files / happy
+  it('should take only the changed test files when the command names none and the branch changes are known', () => {
+    assert.deepEqual(testFiles('npm test', TRACKED, { changed: ['tests/test_c.py', 'README.md', 'new.test.mjs'] }), { files: ['tests/test_c.py', 'new.test.mjs'], named: false });
+    assert.deepEqual(testFiles('npm test', TRACKED, { changed: [] }), { files: [], named: false });
+    assert.deepEqual(testFiles('node --test a.test.mjs', TRACKED, { changed: [] }), { files: ['a.test.mjs'], named: true });
+  });
+
+  // Files / edge
   it('should strip quotes and a leading ./ when the command quotes a path', () => {
     assert.deepEqual(testFiles(`node --test "./a.test.mjs" 'src/b.spec.ts'`, TRACKED).files, ['a.test.mjs', 'src/b.spec.ts']);
   });
@@ -118,7 +136,7 @@ describe('tagged titles per DoD id', () => {
 
 describe('tag map of a real git checkout', () => {
   // Files / happy
-  it('should read the tags of every tracked test file when the command names none', () => {
+  it('should read the tags of every test file git knows when the command names none and there is no base branch', () => {
     const repo = mkdtempSync(join(tmpdir(), 'tagmap-'));
     try {
       writeFileSync(join(repo, 'a.test.mjs'), "describe('flow', () => {\n  // AC1 / happy\n  it('should x when y', () => {});\n});\n");
@@ -126,7 +144,7 @@ describe('tag map of a real git checkout', () => {
       execFileSync('git', ['init', '-q'], { cwd: repo });
       execFileSync('git', ['add', 'a.test.mjs'], { cwd: repo });
       const r = tagMap({ run: 'node --test', repo, ids });
-      assert.deepEqual(titlesOf(r), { AC1: ['should x when y'] });
+      assert.deepEqual(titlesOf(r), { AC1: ['should x when y'], AC2: ['should z when w'] });
       assert.deepEqual(r.warnings, []);
       assert.deepEqual(titlesOf(tagMap({ run: 'node --test untracked.test.mjs', repo, ids })), { AC2: ['should z when w'] });
     } finally { rmSync(repo, { recursive: true, force: true }); }
@@ -140,5 +158,53 @@ describe('tag map of a real git checkout', () => {
       assert.deepEqual(titlesOf(tagMap({ run: 'node --test b.test.mjs', repo: dir, ids })), { AC1: ['should b when c'] });
       assert.deepEqual(titlesOf(tagMap({ run: 'node --test', repo: dir, ids })), {});
     } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('tag map of a branch', () => {
+  const sh = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore' });
+  const commit = (cwd, m) => sh(cwd, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', m);
+
+  // Files / fail
+  it('should not credit an old test of another feature when the command names no file and the id is reused', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'tagmap-branch-'));
+    try {
+      sh(repo, 'init', '-q', '-b', 'main');
+      writeFileSync(join(repo, 'old.test.mjs'), "// AC1 / happy\nit('should old when merged', () => {});\n// Zz9 / happy\nit('should unknown when old', () => {});\n");
+      sh(repo, 'add', '.'); commit(repo, 'old');
+      sh(repo, 'checkout', '-q', '-b', 'work');
+      writeFileSync(join(repo, 'new.test.mjs'), "// AC2 / happy\nit('should new when added', () => {});\n");
+      sh(repo, 'add', '.'); commit(repo, 'new');
+      writeFileSync(join(repo, 'wip.test.mjs'), "// AC1 / edge\nit('should wip when untracked', () => {});\n");
+      const r = tagMap({ run: 'npm test', repo, ids });
+      assert.deepEqual(titlesOf(r), { AC1: ['should wip when untracked'], AC2: ['should new when added'] });
+      assert.deepEqual(r.warnings, []);
+      assert.deepEqual(titlesOf(tagMap({ run: 'node --test old.test.mjs', repo, ids })), { AC1: ['should old when merged'] });
+    } finally { rmSync(repo, { recursive: true, force: true }); }
+  });
+
+  // Files / edge
+  it('should take an untracked test file when the command names its folder', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'tagmap-untracked-'));
+    try {
+      sh(repo, 'init', '-q', '-b', 'main');
+      writeFileSync(join(repo, 'README.md'), 'x\n');
+      sh(repo, 'add', '.'); commit(repo, 'init');
+      execFileSync('mkdir', ['t'], { cwd: repo });
+      writeFileSync(join(repo, 't', 'a.test.mjs'), "// AC1 / happy\nit('should a when b', () => {});\n");
+      assert.deepEqual(titlesOf(tagMap({ run: 'node --test t/', repo, ids })), { AC1: ['should a when b'] });
+    } finally { rmSync(repo, { recursive: true, force: true }); }
+  });
+
+  // Files / edge
+  it('should read each file once when the same cache serves two commands', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'tagmap-cache-'));
+    try {
+      writeFileSync(join(repo, 'a.test.mjs'), "// AC1 / happy\nit('should a when b', () => {});\n");
+      const cache = new Map();
+      tagMap({ run: 'node --test a.test.mjs', repo, ids, cache });
+      writeFileSync(join(repo, 'a.test.mjs'), "// AC2 / happy\nit('should c when d', () => {});\n");
+      assert.deepEqual(titlesOf(tagMap({ run: 'node --test --x a.test.mjs', repo, ids, cache })), { AC1: ['should a when b'] });
+    } finally { rmSync(repo, { recursive: true, force: true }); }
   });
 });

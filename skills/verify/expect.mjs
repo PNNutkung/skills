@@ -25,14 +25,18 @@ const num = (re, out) => { const m = re.exec(out); return m ? Number(m[1]) : nul
 const DURATION = String.raw`(?:\s+\(?\d+(?:\.\d+)?\s*m?s\)?)?\s*$`;
 const TITLE_LINE = {
   node: t => new RegExp(String.raw`^\s*(?:✔ |ok \d+ - )${t}(?:${DURATION}|\s+#)`),
-  pytest: t => new RegExp(String.raw`::${t}(?:\[[^\]]*\])?(?=\s|$).*\bPASSED\b`),
+  pytest: t => new RegExp(String.raw`::${t}(?:\[[^\]]*\])?\s+PASSED\b`),
   vitest: t => new RegExp(String.raw`^\s*[✓✔] (?:.*? > )?${t}${DURATION}`),
 };
 TITLE_LINE.jest = TITLE_LINE.vitest;
 
+// a TAP `ok` line of a test that never ran (review F1): `# SKIP` or `# TODO`
+const TAP_SKIP = /\s#\s*(?:SKIP|TODO)\b/i;
+
 /** True when `line` is a pass line of that preset runner that holds the whole tagged `title`. */
 export function titleOnLine(preset, title, line) {
   const make = TITLE_LINE[preset];
+  if (preset === 'node' && TAP_SKIP.test(String(line))) return false;
   return Boolean(make && title) && make(esc(String(title))).test(String(line));
 }
 
@@ -44,7 +48,7 @@ function presetMissing(name, id, out, titles) {
   if (name === 'node') {
     if (!/^\s*(?:ℹ|#) fail 0\s*$/m.test(out)) miss.push('no "fail 0" summary line');
     if (!(num(/^\s*(?:ℹ|#) pass (\d+)\s*$/m, out) >= 1)) miss.push('no test passed ("pass N" with N >= 1)');
-    if (!out.split('\n').some(l => (/^\s*(?:✔ |ok \d+ - )/.test(l) && word(id).test(l)) || tagged(l))) miss.push(none('no passing test'));
+    if (!out.split('\n').some(l => (/^\s*(?:✔ |ok \d+ - )/.test(l) && !TAP_SKIP.test(l) && word(id).test(l)) || tagged(l))) miss.push(none('no passing test'));
   } else if (name === 'pytest') {
     if (!(num(/\b(\d+) passed\b/, out) >= 1)) miss.push('no "N passed" with N >= 1');
     if (/\b\d+ (?:failed|errors?)\b/.test(out)) miss.push('a test failed or errored');
