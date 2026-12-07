@@ -52,6 +52,7 @@ describe('test files a preset command names', () => {
   // Files / edge
   it('should not take the folder after cd as a named folder when the command changes folder', () => {
     assert.deepEqual(testFiles('cd tests && pytest -v', TRACKED).named, false);
+    assert.deepEqual(testFiles('tests/test_c.py && cd tests', TRACKED), { files: ['tests/test_c.py'], named: true });
   });
 
   // Files / happy
