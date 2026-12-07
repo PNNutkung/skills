@@ -64,7 +64,7 @@ function claimWhy(v, claim) {
 
 /** -> { pass, why[], output, extra } for one perf entry. opts: { env, timeoutSec, runsMin, pMax, repo, runDir, run }; run times
  * one command (runCommand unless a test gives timings). Never rejects. */
-export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir, run = runCommand }) {
+export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir, run = runCommand, titles }) {
   const p = e.perf, comparison = p.claim !== undefined;
   const runs = Math.max(p.runs ?? runsMin, runsMin);
   const after = side(e.run, repo);
@@ -84,7 +84,7 @@ export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir,
       const pair = i % 2 === 0 ? order : [...order].reverse();
       for (const s of pair) {
         const r = await once(s);
-        const j = judge(e, r);
+        const j = judge(e, r, { titles });
         if (j.pass) s.times.push(r.ms / MS_PER_SEC);
         else { s.errors++; s.firstWhy ??= `${s === before ? 'before' : 'after'}: ${j.why.join('; ')}`; }
         output = r.output;

@@ -53,6 +53,7 @@
  "test-naming/ptdd-rename": {"status": "enforced", "enforcers": ["rules/checks/test-names.mjs"], "reason": ""},
  "test-naming/check-before-commit": {"status": "partial", "enforcers": ["rules/checks/test-names.mjs"], "reason": "CI runs the check; running it locally before a commit is not checked"},
  "test-naming/removed-test": {"status": "enforced", "enforcers": ["rules/checks/test-names.mjs", "rules/checks/test-merges.json"], "reason": ""},
+ "test-naming/scenario-groups": {"status": "judgment", "enforcers": [], "reason": "guidance for now (ADR 0024 A18); a CI check that new tests sit in a describe is a follow-up issue"},
  "test-naming/commit-guard": {"status": "enforced", "enforcers": ["hooks/test-name-guard"], "reason": ""},
  "tool-discipline/file-tools": {"status": "partial", "enforcers": ["hooks/ptdd-guard.mjs", "skills/paired-agent-tdd/fence.mjs#fenceVerdict"], "reason": "enforced only for paired-agent-tdd subagents while a run is open"},
  "tool-discipline/no-shell-edit": {"status": "partial", "enforcers": ["hooks/ptdd-guard.mjs", "hooks/qa-guard.mjs#bashVerdict"], "reason": "enforced only inside paired-agent-tdd and qa-sweep runs"},

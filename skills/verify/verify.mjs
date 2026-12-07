@@ -15,8 +15,9 @@ import { fileURLToPath } from 'node:url';
 import { adrItems, adrNumber, adrOutcomes, bookedEnvs, flagNames, newFlags, parseAnswers } from './adr.mjs';
 import { ciCheck } from './ci.mjs';
 import { candidatesFromDiff, claimItems } from './claims.mjs';
-import { describeExpect, flagErrorShown, judge } from './expect.mjs';
-import { FlagError, checkRemoved, guardEnabled, perfCheckEnabled, perfPMax, perfRunsMin, timeoutMax } from './flags.mjs';
+import { describeExpect, flagErrorShown, judge, presetOf } from './expect.mjs';
+import { FlagError, checkRemoved, guardEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, timeoutMax } from './flags.mjs';
+import { tagMap } from './tagmap.mjs';
 import { FILES, SLUG_RE, findAdr, git, readJson, readOr, removeFile, repoRoot, verifyPath, writePrivateJson, writeText } from './io.mjs';
 import { duplicateMarked, markedSections, splitSections } from './marker.mjs';
 import { runDir, sessionMarker } from './paths.mjs';
@@ -55,7 +56,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     checkRemoved(env);
     guardEnabled(env);
     const timeoutSec = timeoutMax(env);
-    const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env) };
+    const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env), tags: presetTagEnabled(env) }; // tags rides along: plan writes the expect line with it
     const { cmd, v } = parse(argv);
     const deps = { env, cwd, gh, stdin, home, timeoutSec, perf };
     if (cmd === 'open') return open(v, deps);
@@ -209,10 +210,10 @@ const withFlag = (env, name, value) => { const e = { ...env }; if (value === und
 const partCap = Math.floor(CAP / 3) - 100;
 
 /** -> { pass, why[], output } for one local entry; a flag entry runs three times (ADR 0009 A3). */
-async function runLocal(e, { env, timeoutSec }, repo) {
+async function runLocal(e, { env, timeoutSec }, repo, titles) {
   if (!e.flag) {
     const r = await runCommand(e.run, { cwd: repo, env, timeoutSec });
-    return { ...judge(e, r), output: r.output };
+    return { ...judge(e, r, { titles }), output: r.output };
   }
   const name = e.flag.name, flip = flipped(e.flag);
   const runs = [
@@ -224,7 +225,7 @@ async function runLocal(e, { env, timeoutSec }, repo) {
   const why = [], parts = [];
   done.forEach((r, i) => {
     parts.push(`--- ${runs[i].label}: exit ${r.timedOut ? 'timeout' : r.code} ---\n${capOutput(r.output, partCap).replace(/\n+$/, '')}`);
-    if (i < 2) { for (const w of judge(e, r).why) why.push(`${runs[i].label}: ${w}`); return; }
+    if (i < 2) { for (const w of judge(e, r, { titles }).why) why.push(`${runs[i].label}: ${w}`); return; }
     if (r.timedOut) why.push(`${runs[i].label}: timeout after ${timeoutSec}s`);
     else if (r.code === 0 || r.code === null) why.push(`${runs[i].label}: exit ${r.code}, expected non-zero`);
     if (!flagErrorShown(r.output, name, INVALID_FLAG_VALUE)) why.push(`${runs[i].label}: no line outside the test results names ${name} with ${INVALID_FLAG_VALUE} (the flag error must say which flag and which value)`);
@@ -250,6 +251,25 @@ function writeSections(ctx, c, sections) {
 
 const isPerf = e => e.kind === KIND.run && e.perf !== undefined;
 
+// ADR 0024: one tag map per distinct preset command (go has no tags); -> { titlesOf(e), warnings() }. With the flag off, nothing is read.
+function presetTags(entries, repo, on) {
+  const ids = entries.map(e => e.id), maps = new Map();
+  const mapOf = e => {
+    if (!on || !e.run || !presetOf(e.run) || presetOf(e.run) === 'go') return null;
+    if (!maps.has(e.run)) maps.set(e.run, tagMap({ run: e.run, repo, ids }));
+    return maps.get(e.run);
+  };
+  return {
+    titlesOf: e => { const m = mapOf(e); return m ? (m.titles.get(e.id) ?? new Set()) : undefined; },
+    warnings: () => {
+      const seen = new Set(), out = [];
+      for (const m of maps.values()) for (const w of m.warnings) { const k = JSON.stringify(w); if (!seen.has(k)) { seen.add(k); out.push(w); } }
+      for (const w of out) process.stderr.write(`warning: ${w.file}${w.line ? `:${w.line}` : ''}: ${w.why}\n`);
+      return out.length ? { warnings: out } : {};
+    },
+  };
+}
+
 async function run(v, ctx, deps) {
   const { c, r } = checked(ctx, deps.perf);
   if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors, needsAsk: r.needsAsk } };
@@ -261,6 +281,7 @@ async function run(v, ctx, deps) {
     entries = entries.filter(e => want.includes(e.id));
   }
   const repo = ctx.state.repo;
+  const tags = presetTags(r.entries, repo, deps.perf.tags);
   let sha = null;
   const imageCheck = (e, r2) => { if (e.image && !existsSync(join(repo, e.image))) { r2.pass = false; r2.why.push(`image ${e.image} was not made by the run`); } };
   const results = await pool(entries, availableParallelism(), async e => {
@@ -273,14 +294,14 @@ async function run(v, ctx, deps) {
       const r2 = ciCheck(e.ci, { sha, cwd: repo, gh: deps.gh });
       return { e, ...r2, env: `${e.env} (${HOW.ci})`, run: `gh api repos/{owner}/{repo}/commits/${sha}/check-runs (check "${e.ci}")` };
     }
-    const r2 = await runLocal(e, deps, repo);
+    const r2 = await runLocal(e, deps, repo, tags.titlesOf(e));
     imageCheck(e, r2);
     return { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
   });
   // perf entries run one at a time after every other entry ended, so no other work adds noise to the timings (ADR 0014 A9)
   for (const [i, e] of entries.entries()) {
     if (!isPerf(e)) continue;
-    const r2 = await runPerf(e, { env: deps.env, timeoutSec: deps.timeoutSec, ...deps.perf, repo, runDir: ctx.run });
+    const r2 = await runPerf(e, { env: deps.env, timeoutSec: deps.timeoutSec, ...deps.perf, repo, runDir: ctx.run, titles: tags.titlesOf(e) });
     imageCheck(e, r2);
     results[i] = { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
   }
@@ -296,7 +317,7 @@ async function run(v, ctx, deps) {
   const failed = done.filter(x => !x.pass).map(x => ({ id: x.e.id, why: x.why }));
   const errors = duplicateErrors(readOr(f, ''), f);
   const bad = failed.length || errors.length;
-  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), verifyFile: f } };
+  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), verifyFile: f, ...tags.warnings() } };
 }
 
 function record(v, ctx, deps) {
@@ -311,9 +332,10 @@ function record(v, ctx, deps) {
   if (e.kind !== KIND.remote) return { code: 1, out: { ok: false, errors: [`${v.id} is not a remote entry: verify.mjs run runs it`] } };
   const output = v.file ? readOr(resolve(v.file), null) : typeof stdin === 'string' ? stdin : readFileSync(0, 'utf8');
   if (output === null) throw new Usage(`--file ${v.file} cannot be read`);
-  const j = judge(e, { code: Number(v.exit), output, timedOut: false });
+  const tags = presetTags(r.entries, ctx.state.repo, deps.perf.tags);
+  const j = judge(e, { code: Number(v.exit), output, timedOut: false }, { titles: tags.titlesOf(e) });
   const f = writeSections(ctx, c, [section(e, { ...j, env: `${e.env} (relayed: ${v.from})`, run: e.run, output })]);
-  return { code: j.pass ? 0 : 1, out: { ok: j.pass, id: e.id, why: j.why, verifyFile: f, expect: describeExpect(e) } };
+  return { code: j.pass ? 0 : 1, out: { ok: j.pass, id: e.id, why: j.why, verifyFile: f, expect: describeExpect(e, { tags: deps.perf.tags }), ...tags.warnings() } };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

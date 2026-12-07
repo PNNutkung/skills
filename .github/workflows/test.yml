@@ -44,6 +44,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node rules/checks/test-names.mjs --base "origin/${{ github.base_ref || 'main' }}"
+      # verify keeps byte copies of paired-agent-tdd's tags.mjs and testlines.mjs so it installs alone (ADR 0024); they must not drift.
+      - name: Check skill module copies
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
+        shell: bash
+        run: node rules/checks/copies.mjs
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

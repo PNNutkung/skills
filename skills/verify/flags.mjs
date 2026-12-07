@@ -1,13 +1,14 @@
 // Flags mean what they say, or the run stops: an invalid value, or a removed flag still set, throws a FlagError naming the fix.
 //   VERIFY_GUARD_ENABLED=true|false (any case, default true)   VERIFY_RUN_TIMEOUT_MAX=<seconds above 0>|unlimited (default unlimited)
 //   VERIFY_PERF_CHECK_ENABLED=true|false (default true)   VERIFY_PERF_RUNS_MIN=<whole number, 3 or more> (default 5)
-//   VERIFY_PERF_P_MAX=<number above 0 and below 1> (default 0.05)
+//   VERIFY_PERF_P_MAX=<number above 0 and below 1> (default 0.05)   VERIFY_PRESET_TAG_ENABLED=true|false (default true)
 // Unset or empty keeps the default. This skill reads only its own flags.
 export class FlagError extends Error {}
 
 export const FLAG = {
   guard: 'VERIFY_GUARD_ENABLED', timeout: 'VERIFY_RUN_TIMEOUT_MAX',
   perfCheck: 'VERIFY_PERF_CHECK_ENABLED', runsMin: 'VERIFY_PERF_RUNS_MIN', pMax: 'VERIFY_PERF_P_MAX',
+  presetTag: 'VERIFY_PRESET_TAG_ENABLED',
 };
 export const PERF_DEFAULT = { runsMin: 5, pMax: 0.05 };
 // the exact test cannot say anything useful with fewer runs per side (ADR 0014 A3)
@@ -39,6 +40,9 @@ export const guardEnabled = (env = process.env) => toggle(env, FLAG.guard);
 
 /** VERIFY_PERF_CHECK_ENABLED: true unless set to false; it turns on only the wall-time item refusal in plan. */
 export const perfCheckEnabled = (env = process.env) => toggle(env, FLAG.perfCheck);
+
+/** VERIFY_PRESET_TAG_ENABLED: true unless set to false; a preset also credits a passing test whose title has a `// <Id> / <kind>` tag (ADR 0024). */
+export const presetTagEnabled = (env = process.env) => toggle(env, FLAG.presetTag);
 
 /** VERIFY_PERF_RUNS_MIN: counted runs per side, at least 3. */
 export function perfRunsMin(env = process.env) {

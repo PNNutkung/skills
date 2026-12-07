@@ -96,7 +96,7 @@ describe('verify run with tagged should/when tests', () => {
   });
 
   // Bad / edge
-  it('should list a bad tag in the JSON warnings and still pass the item a good tag credits', () => {
+  it('should list a bad tag in the JSON warnings and still pass the item when another test has a good tag', () => {
     const fx = fixture({ 'tool.test.mjs': TAGGED.replace("describe('tool output', () => {\n", "describe('tool output', () => {\n  // AC9 / happy\n  it('should do nothing when idle', () => {});\n") });
     openWithPlan(fx, planWith(NODE_AC1));
     const r = fx.cli(['run']);
