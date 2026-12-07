@@ -79,6 +79,10 @@ describe('verify keeps byte copies of the paired-agent-tdd tag modules', () => {
     const r = spawnSync(process.execPath, [join(dir, 'user.mjs'), '--root', fixture({ [COPIES[0][1]]: 'x' })], { encoding: 'utf8' });
     assert.equal(r.status, 0);
     assert.equal(r.stdout + r.stderr, '');
+    // an inline script whose first argument is no real path: the started-as-script test must say no, not throw
+    const e = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(CHECK).href)})`, 'no-such-file'], { encoding: 'utf8' });
+    assert.equal(e.status, 0, e.stderr);
+    assert.equal(e.stdout + e.stderr, '');
   });
 
   // Copy / fail
@@ -86,6 +90,7 @@ describe('verify keeps byte copies of the paired-agent-tdd tag modules', () => {
     for (const argv of [['--nope'], ['--root']]) {
       const r = main(argv);
       assert.equal(r.code, 2, argv.join(' '));
+      assert.equal(r.out.ok, false);
       assert.match(r.out.error, /usage: copies\.mjs \[--root <repo>\]/);
     }
   });
