@@ -41,6 +41,7 @@
  "reply-style/english-plain": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/first-use": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/code-names": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
+ "reply-style/page-language": {"status": "judgment", "enforcers": [], "reason": "the agent writes the translation; lib/review-page renders <base>.<lang>.md when it is there, nothing checks that it was written (ADR 0025)"},
  "reply-style/one-idea": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/sentence-length": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010); a word count could, but Nut chose a guideline only"},
  "reply-style/active-voice": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},

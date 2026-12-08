@@ -19,4 +19,8 @@ Write for a reader who skims. Use these rules in every reply to the user, and in
 - Use simple, common words. Use one word for one meaning. <!-- rule: reply-style/simple-words -->
 - In other languages, use the same sentence structure: short sentences, one idea each, the actor first. <!-- rule: reply-style/other-languages -->
 
+## Review pages
+
+- When the user reads a language other than English, write a translation of the document as `<base>.<lang>.md` (`report.th.md` for `report.md`), then run the command that wrote the page again: the page shows the translation, with its buttons in that language (ADR 0025). Put the copy next to the page, in the run folder, never in the repo. Keep ids, option letters, the `Q<n>`/`(A)`/`+`/`-` lines and code names as they are. <!-- rule: reply-style/page-language -->
+
 This is a guideline: nothing checks or blocks a reply. The plugin puts this file into each session when it starts (`hooks/reply-style.mjs`); `REPLY_STYLE_ENABLED=false` turns that off.
