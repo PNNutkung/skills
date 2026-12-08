@@ -13,7 +13,7 @@ const CLI = join(dirname(fileURLToPath(import.meta.url)), 'findings.mjs');
 function sweep(extra = {}) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'qa-html-')));
   const repo = join(tmp, 'repo'), run = join(tmp, 'run');
-  mkdirSync(repo); mkdirSync(run);
+  mkdirSync(repo); mkdirSync(run, { mode: 0o700 }); // findings.mjs refuses a run dir others can write (WSL umask 000)
   writeFileSync(join(repo, 'a.py'), 'x = 1\n');
   execFileSync('git', ['-C', repo, 'init', '-q']);
   execFileSync('git', ['-C', repo, 'add', '.']);
