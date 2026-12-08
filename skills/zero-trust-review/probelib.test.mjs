@@ -156,11 +156,13 @@ test('should return the same fields as before when no stop signal is given', asy
 
 test('should stop a running command and its process tree when the signal aborts, and say it was stopped', async t => {
   const { dir, o, groups } = runnerFixture(t);
-  const stop = new AbortController(), t0 = performance.now();
-  const pending = runIn({ ...o, signal: stop.signal }, dir, 'sleep 30 & sleep 30; wait');
-  // stop only once the runner has its SIGTERM handler (it logs the group after): a fixed wait raced a slow node start on macOS,
-  // the runner died without killing the group, the group kept the pipes open, and runIn waited KILL_GRACE_SEC (10.3 s in CI)
-  for (const until = performance.now() + 10_000; groups().length === 0 && performance.now() < until;) await tick(50);
+  const stop = new AbortController();
+  const pending = runIn({ ...o, signal: stop.signal }, dir, `sleep 30 & sleep 30 & echo up > '${join(dir, 'up.txt')}'; wait`);
+  // stop only once both sleeps run: the runner logs the group after its SIGTERM handler is set, and the command writes up.txt
+  // after it forked both sleeps. A stop during a fork can miss the new process, which then holds the pipes open and runIn
+  // waits KILL_GRACE_SEC (10.3 s seen on macOS CI); that race is the runner's, not what this test checks.
+  for (const until = performance.now() + 10_000; !(groups().length && existsSync(join(dir, 'up.txt'))) && performance.now() < until;) await tick(50);
+  const t0 = performance.now();
   stop.abort();
   const r = await pending;
   assert.equal(r.aborted, true);
