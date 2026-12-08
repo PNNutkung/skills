@@ -1,0 +1,54 @@
+// e2e: verify.mjs run writes the review page of docs/verify/<slug>.md into the verify run folder, never into the repo (ADR 0025).
+// VERIFY_REVIEW_HTML_ENABLED=false writes no page and adds no field; a bad value stops every command with exit 2.
+// flags: defaults (no VERIFY_ flag is set except the one under test)
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
+const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
+
+function fixture() {
+  const fx = makeRepo({});
+  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}` };
+  const cli = (args, extra = {}) => {
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), stderr: r.stderr };
+  };
+  const o = cli(['open', '--slug', SLUG]);
+  assert.equal(o.code, 0, JSON.stringify(o));
+  writeFileSync(join(o.out.run, 'plan.json'), JSON.stringify(goodPlan()));
+  return { ...fx, cli, run: o.out.run };
+}
+
+describe('verify review page', () => {
+  // Pages / happy
+  it('should write the verify page into the run folder when run writes docs/verify', () => {
+    const fx = fixture();
+    const r = fx.cli(['run']);
+    assert.equal(r.out.page, join(fx.run, `${SLUG}.html`), JSON.stringify(r.out));
+    assert.ok(readFileSync(r.out.page, 'utf8').includes('<h2 id="ac1">AC1'));
+    // NoGit / happy
+    assert.ok(!readdirSync(join(fx.repo, 'docs', 'verify')).some(f => f.endsWith('.html')));
+  });
+
+  // Flags / fail
+  it('should write no page and add no field when VERIFY_REVIEW_HTML_ENABLED is false', () => {
+    const fx = fixture();
+    const r = fx.cli(['run'], { VERIFY_REVIEW_HTML_ENABLED: 'false' });
+    assert.equal(r.out.page, undefined);
+    assert.ok(!readdirSync(fx.run).some(f => f.endsWith('.html')));
+  });
+
+  // Flags / edge
+  it('should stop with exit 2 when VERIFY_REVIEW_HTML_ENABLED has a bad value', () => {
+    const fx = fixture();
+    const r = fx.cli(['run'], { VERIFY_REVIEW_HTML_ENABLED: 'True1' });
+    assert.equal(r.code, 2);
+    assert.match(JSON.stringify(r.out) + r.stderr, /VERIFY_REVIEW_HTML_ENABLED=True1 is not valid/);
+  });
+});

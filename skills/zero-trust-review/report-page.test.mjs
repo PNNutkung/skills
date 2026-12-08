@@ -1,0 +1,61 @@
+// report-page.mjs: the review report the lead writes with the Write tool gets its HTML page next to it (ADR 0025).
+// ZT_REVIEW_HTML_ENABLED=false writes no page; a bad value or a missing argument exits 2.
+// flags: defaults (the page flag is the one under test)
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), 'report-page.mjs');
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ZT_REVIEW_HTML_ENABLED'));
+const cli = (args, extra = {}) => {
+  const r = spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
+  return { code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
+};
+const report = () => {
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'zt-page-')));
+  writeFileSync(join(d, 'review.md'), '# Review of PR 7\n\n## Verdict\n\nblock: `x <script>` in a.js:3\n');
+  return d;
+};
+
+describe('zero-trust-review report page', () => {
+  // Pages / happy
+  it('should write the page next to the report and print its path when the report exists', () => {
+    const d = report();
+    const r = cli([join(d, 'review.md')]);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(r.json, { page: join(d, 'review.html') });
+    const html = readFileSync(r.json.page, 'utf8');
+    assert.ok(html.includes('<title>Review of PR 7</title>'));
+    assert.ok(html.includes('<code>x &lt;script&gt;</code>'));
+  });
+
+  // Fail / fail
+  it('should print a warning and exit 0 when the report cannot be read', () => {
+    const d = report();
+    const r = cli([join(d, 'gone.md')]);
+    assert.equal(r.code, 0);
+    assert.match(r.json.pageWarning, /cannot render/);
+  });
+
+  // Flags / fail
+  it('should write no page when ZT_REVIEW_HTML_ENABLED is false', () => {
+    const d = report();
+    const r = cli([join(d, 'review.md')], { ZT_REVIEW_HTML_ENABLED: 'false' });
+    assert.equal(r.code, 0);
+    assert.deepEqual(r.json, {});
+    assert.deepEqual(readdirSync(d), ['review.md']);
+  });
+
+  // Flags / edge
+  it('should exit 2 when ZT_REVIEW_HTML_ENABLED has a bad value or no report is named', () => {
+    const d = report();
+    const bad = cli([join(d, 'review.md')], { ZT_REVIEW_HTML_ENABLED: 'off' });
+    assert.equal(bad.code, 2);
+    assert.match(bad.err, /ZT_REVIEW_HTML_ENABLED=off is not valid/);
+    assert.equal(cli([]).code, 2);
+  });
+});

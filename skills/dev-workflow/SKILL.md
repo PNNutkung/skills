@@ -26,7 +26,7 @@ Every command prints one JSON line; exit 1 means a gate is closed (the JSON list
 ```
 - [ ] 0 workflow.mjs open --slug <slug> [--measure]; facts.md (and measure.md) by a low-tier subagent
 - [ ] 1 definition-of-done grill until check passes; the verify environment is booked; next --dod <dod.json>
-- [ ] 2 concept board: board.json + one HTML page by a subagent; the user's choice saved; next
+- [ ] 2 concept board: board.json + `workflow.mjs board` (or a subagent) for the HTML page; the user's choice saved; next
 - [ ] 3 lock: dod.mjs adr, the `## Interface` section with a diagram (user approves), adr-check, ticket rewrite, commit; next
 - [ ] 4 paired-agent-tdd; draft pull request; next --pr <url> --test-cmd '<cmd with {file}>' (the mutation gate)
 - [ ] 5 docs/verify/<slug>.md with real-run evidence; tick; zero-trust-review in a new session; next
@@ -66,7 +66,7 @@ Write `<run>/board.json` and save the board question to the DoD's `questions.md`
  "recommended": "A"}
 ```
 
-At least two variants, each with a pro and a con, one recommended. A subagent turns it into one concise HTML page: the concept, a mermaid diagram when the content can be drawn, the variants side by side. Publish it as an Artifact when the host has one, else give the file. Save the user's answer word for word to the DoD's `answers.md` next to the DoD JSON (`A24: A` then `time: <ISO>`), so the ADR keeps the choice; its first word must be a variant id. Then `next`.
+At least two variants, each with a pro and a con, one recommended. `node "$SK/workflow.mjs" board` writes `<run>/board.md` and one concise HTML page `<run>/board.html` (ADR 0025): the concept, a mermaid diagram when the content can be drawn (zoom buttons), the variants side by side, and a picker that copies the answer line. When it prints `subagent: true` (`WORKFLOW_BOARD_HTML_ENABLED=false`, or the page lib is missing), a subagent writes the page instead. Publish it as an Artifact when the host has one, else give the file. Save the user's answer word for word to the DoD's `answers.md` next to the DoD JSON (`A24: A` then `time: <ISO>`), so the ADR keeps the choice; its first word must be a variant id. Then `next`.
 
 **Short path** (small work): only this step may be skipped, and only when the user said so with a reason. Save it (`A5: skip the board, one-line fix`), then `node "$SK/workflow.mjs" skip --answer A5`. DoD, verify and retro are never skipped.
 

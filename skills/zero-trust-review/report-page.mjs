@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// The HTML page of the review report (ADR 0025). The lead writes the report with the Write tool (report.md, Step 4), so this CLI
+// makes its page: <report>.html next to it, through lib/review-page at the plugin root.
+// usage: node report-page.mjs <report.md>   prints { page } or { pageWarning } (exit 0), {} when ZT_REVIEW_HTML_ENABLED=false;
+// exit 2 on a bad flag value or no report named.
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FlagError, enabled } from './flags.mjs';
+
+export const REVIEW_HTML_ENV = 'ZT_REVIEW_HTML_ENABLED';
+let reviewPage = null;
+try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* installed alone */ }
+
+/** -> { code, out } or { code, error } for the CLI arguments (after the script path). */
+export function main(argv, env = process.env) {
+  let on;
+  try { on = enabled(env, REVIEW_HTML_ENV, true); } catch (e) { if (e instanceof FlagError) return { code: 2, error: e.message }; throw e; }
+  if (argv.length !== 1) return { code: 2, error: 'usage: node report-page.mjs <report.md>' };
+  if (!on) return { code: 0, out: {} };
+  if (!reviewPage) {
+    process.stderr.write('report-page: warning: no HTML page: lib/review-page not installed\n');
+    return { code: 0, out: { pageWarning: 'lib/review-page not installed' } };
+  }
+  return { code: 0, out: reviewPage.pageFor(true, resolve(argv[0]), {}) };
+}
+
+const direct = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (direct) {
+  const r = main(process.argv.slice(2));
+  if (r.error) process.stderr.write(`report-page: ${r.error}\n`);
+  else process.stdout.write(`${JSON.stringify(r.out)}\n`);
+  process.exitCode = r.code;
+}

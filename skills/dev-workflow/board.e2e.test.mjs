@@ -1,0 +1,85 @@
+// E2E: workflow.mjs board renders <run>/board.json into board.md and board.html (concept, mermaid diagram, variants with a picker
+// under the board question id) by code, no subagent (ADR 0025 A14). WORKFLOW_BOARD_HTML_ENABLED=false keeps today's subagent page.
+// flags: defaults (the board flag is the one under test)
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), 'workflow.mjs');
+const BOARD = {
+  slug: 'csv', question: 'Q7', concept: 'Export a report as CSV from sales and stock',
+  diagram: 'flowchart LR\n  button --> stream --> file',
+  variants: [
+    { id: 'A', title: 'stream from the API', pros: ['no memory spike'], cons: ['needs a new endpoint'] },
+    { id: 'B', title: 'build in the browser', pros: ['no backend change'], cons: ['slow over 10k rows <b>'] }],
+  recommended: 'A',
+};
+
+function setup(board = BOARD) {
+  const base = mkdtempSync(join(tmpdir(), 'dw-board-'));
+  const repo = join(base, 'repo');
+  mkdirSync(repo);
+  execFileSync('git', ['init', '-q', '-b', 'feat/board'], { cwd: repo });
+  const env = { PATH: process.env.PATH, HOME: base, XDG_CACHE_HOME: join(base, 'cache') };
+  const cli = (args, extra = {}) => {
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    return { code: r.status, out: JSON.parse(r.stdout || 'null'), err: r.stderr };
+  };
+  const run = cli(['open', '--slug', 'csv']).out.run;
+  if (board) writeFileSync(join(run, 'board.json'), JSON.stringify(board));
+  return { run, cli };
+}
+
+describe('concept board page', () => {
+  // Board / happy
+  it('should write board.html with the concept, the diagram and a picker over the variants when board.json is valid', () => {
+    const { run, cli } = setup();
+    const r = cli(['board']);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out.page, join(run, 'board.html'));
+    const html = readFileSync(r.out.page, 'utf8');
+    assert.ok(html.includes('Export a report as CSV from sales and stock'));
+    assert.ok(html.includes('<pre class="mermaid">flowchart LR\n  button --&gt; stream --&gt; file</pre>'));
+    assert.ok(html.includes('<input type="radio" name="Q7" value="A" checked>'));
+    assert.ok(html.includes('<li class="con">slow over 10k rows &lt;b&gt;</li>'));
+    assert.ok(readFileSync(join(run, 'board.md'), 'utf8').includes('## Q7'));
+  });
+
+  // Board / fail
+  it('should refuse and write no page when board.json does not pass its check', () => {
+    const { run, cli } = setup({ ...BOARD, variants: [BOARD.variants[0]] });
+    const r = cli(['board']);
+    assert.equal(r.code, 1);
+    assert.match(r.out.errors.join('\n'), /at least 2 variants/);
+    assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
+  });
+
+  // Board / edge
+  it('should refuse when board.json is missing', () => {
+    const { cli } = setup(null);
+    const r = cli(['board']);
+    assert.equal(r.code, 1);
+    assert.match(r.out.errors.join('\n'), /board\.json is missing/);
+  });
+
+  // Flags / fail
+  it('should hand the page to the subagent and write nothing when WORKFLOW_BOARD_HTML_ENABLED is false', () => {
+    const { run, cli } = setup();
+    const r = cli(['board'], { WORKFLOW_BOARD_HTML_ENABLED: 'false' });
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(r.out, { ok: true, page: null, subagent: true });
+    assert.ok(!readdirSync(run).some(f => f.startsWith('board.') && f !== 'board.json'));
+  });
+
+  // Flags / edge
+  it('should exit 2 when WORKFLOW_BOARD_HTML_ENABLED has a bad value', () => {
+    const { cli } = setup();
+    const r = cli(['board'], { WORKFLOW_BOARD_HTML_ENABLED: 'y' });
+    assert.equal(r.code, 2);
+    assert.match(JSON.stringify(r.out), /WORKFLOW_BOARD_HTML_ENABLED=y is not valid/);
+  });
+});

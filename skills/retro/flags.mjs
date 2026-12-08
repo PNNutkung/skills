@@ -42,6 +42,7 @@ export const FLAG = {
   autoCollect: 'RETRO_AUTO_COLLECT_ENABLED',
   steeringMax: 'RETRO_STEERING_BYTES_MAX',
   unenforcedRule: 'RETRO_UNENFORCED_RULE_CHECK_ENABLED',
+  reviewHtml: 'RETRO_REVIEW_HTML_ENABLED',
 };
 export const STEERING_BYTES_DEFAULT = 8000;
 
@@ -54,6 +55,7 @@ export function readFlags(env = process.env) {
     transcripts: enabled(env, FLAG.transcripts, true),
     autoCollect: enabled(env, FLAG.autoCollect, true),
     unenforcedRule: enabled(env, FLAG.unenforcedRule, true),
+    reviewHtml: enabled(env, FLAG.reviewHtml, true),
     steeringMax: steeringSet ? steering : STEERING_BYTES_DEFAULT,
   };
 }

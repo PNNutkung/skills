@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answerErrors, appliedCheck, checkProposals, parseApprovals } from './approvals.mjs';
+import { DEFAULT_OPTIONS, OPTION, answerErrors, appliedCheck, checkProposals, parseApprovals } from './approvals.mjs';
 import { collect } from './collect.mjs';
 import { verifyAll } from './evidence.mjs';
 import { FlagError, readFlags } from './flags.mjs';
@@ -18,6 +18,28 @@ import { LOG_FILE, appendLog, renderReport } from './report.mjs';
 import { HITS_FILE, RulesFileError, addHits, isUnenforced, levelErrors, markRepeats, readEnforcers, readHits } from './rules.mjs';
 
 const COMMANDS = ['collect', 'check', 'applied-check', 'log'];
+// The shared page renderer at the plugin root (ADR 0025); installed alone, retro writes no page and says so.
+let reviewPage = null;
+try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+
+/** Picker items for report.html: one per proposal, its options as letters, the apply option preselected. */
+export function proposalPicker(proposals) {
+  return { items: proposals.map(p => {
+    const options = p.options ?? DEFAULT_OPTIONS;
+    return { id: p.id, title: p.text ?? '', context: p.finding ? `${p.finding}: ${(p.files ?? []).join(', ')}` : '',
+      options: Object.entries(options).map(([letter, v]) => ({ letter, text: v, pros: [], cons: [] })),
+      recommended: Object.keys(options).find(k => options[k] === OPTION.apply) ?? '' };
+  }) };
+}
+
+function reportPage(flags, md, proposals, lang) {
+  if (!flags.reviewHtml) return {};
+  if (!reviewPage) {
+    process.stderr.write('warning: no HTML page: lib/review-page not installed\n');
+    return { pageWarning: 'lib/review-page not installed' };
+  }
+  return reviewPage.pageFor(true, md, { lang, picker: proposals.length ? proposalPicker(proposals) : undefined });
+}
 const SELF = realpathSync(fileURLToPath(import.meta.url));
 const VALUE_OPTS = ['repo', 'pr', 'base', 'since', 'session', 'lang', 'run'];
 class UsageError extends Error {}
@@ -75,8 +97,10 @@ function check(opts) {
     errors.push(...levelErrors(verified, proposals, entries));
   }
   writeFileSync(join(run, 'verified.json'), `${JSON.stringify(verified, null, 1)}\n`);
-  writeFileSync(join(run, 'report.md'), renderReport({ work: collected.work?.label ?? '', findings: verified, proposals: errors.length ? [] : proposals, lang: collected.lang }));
-  return { code: errors.length ? 1 : 0, out: { ok: !errors.length, counts, errors, report: join(run, 'report.md') } };
+  const shown = errors.length ? [] : proposals;
+  writeFileSync(join(run, 'report.md'), renderReport({ work: collected.work?.label ?? '', findings: verified, proposals: shown, lang: collected.lang }));
+  const page = reportPage(opts.flags, join(run, 'report.md'), shown, collected.lang === 'th' ? 'th' : undefined); // an English report may have a .th.md copy
+  return { code: errors.length ? 1 : 0, out: { ok: !errors.length, counts, errors, report: join(run, 'report.md'), ...page } };
 }
 
 function changedSince(repo, ref) {

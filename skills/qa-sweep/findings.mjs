@@ -12,6 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { requirementsFromDod } from './dodfile.mjs';
+import { enabled } from './flags.mjs';
 import { touch } from './run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -235,6 +236,20 @@ export function renderReport(data, verdicts, inventory) {
   return '# QA sweep report\n\n' + [...sections].filter(([, l]) => l.length).map(([n, l]) => `## ${n}\n\n${l.join('\n')}\n`).join('\n');
 }
 
+export const REVIEW_HTML_ENV = 'QA_REVIEW_HTML_ENABLED';
+// The shared page renderer at the plugin root (ADR 0025); installed alone, qa-sweep writes no page and says so.
+let reviewPage = null;
+try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+/** report.html for the report (in the run folder when the report is elsewhere): { page } | { pageWarning } | {} when the flag is off. */
+function reportPage(on, report, run) {
+  if (!on) return {};
+  if (!reviewPage) {
+    process.stderr.write('qa-findings: warning: no HTML page: lib/review-page not installed\n');
+    return { pageWarning: 'lib/review-page not installed' };
+  }
+  return reviewPage.pageFor(true, report, resolve(dirname(report)) === run ? {} : { outDir: run });
+}
+
 async function main(argv) {
   const fail = (code, msg) => { process.stderr.write(`qa-findings: ${msg}\n`); process.exit(code); };
   let v;
@@ -246,6 +261,8 @@ async function main(argv) {
   if (fromDod.error) fail(2, fromDod.error);
   if (fromDod.warning) process.stderr.write(`qa-findings: ${fromDod.warning}\n`);
   data = fromDod.data;
+  let html;
+  try { html = enabled(process.env, REVIEW_HTML_ENV, true); } catch (e) { fail(2, e.message); }
   try {
     const ctx = loadContext({ run: v.run, repo: v.repo, head: v.head, requirements: data.requirements, tiersPy: v['tiers-py'] });
     if (v['tiers-py'] && ctx.inventoryError) process.stderr.write(`qa-findings: ${ctx.inventoryError}\n`);
@@ -254,7 +271,7 @@ async function main(argv) {
     if (!zt) throw new Error(`the zero-trust-review skill is not at ${ZT} (set ZT_DIR)`);
     zt.writeSafe(v.run, report, renderReport(data, verdicts, ctx.inventory));
     const all = [...verdicts.requirements, ...verdicts.findings, ...verdicts.written];
-    process.stdout.write(JSON.stringify({ report, verified: all.filter(x => x.ok).length, unverified: all.filter(x => !x.ok).length, unconfirmed: (data.unconfirmed ?? []).length }) + '\n');
+    process.stdout.write(JSON.stringify({ report, verified: all.filter(x => x.ok).length, unverified: all.filter(x => !x.ok).length, unconfirmed: (data.unconfirmed ?? []).length, ...reportPage(html, report, resolve(v.run)) }) + '\n');
   } catch (e) { fail(1, e.message); }
   try { touch({ session: process.env.CLAUDE_CODE_SESSION_ID }); } catch { /* the run marker is a convenience */ }
 }
