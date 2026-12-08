@@ -4,7 +4,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
@@ -12,11 +13,11 @@ import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
 
-function fixture() {
+function fixture(cliPath = CLI) {
   const fx = makeRepo({});
   const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}` };
   const cli = (args, extra = {}) => {
-    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), stderr: r.stderr };
   };
   const o = cli(['open', '--slug', SLUG]);
@@ -41,6 +42,16 @@ describe('verify review page', () => {
     const fx = fixture();
     const r = fx.cli(['run'], { VERIFY_REVIEW_HTML_ENABLED: 'false' });
     assert.equal(r.out.page, undefined);
+    assert.ok(!readdirSync(fx.run).some(f => f.endsWith('.html')));
+  });
+
+  // Alone / fail
+  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+    const alone = mkdtempSync(join(tmpdir(), 'verify-alone-'));
+    cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    const fx = fixture(join(alone, 'skills', 'verify', 'verify.mjs'));
+    const r = fx.cli(['run']);
+    assert.equal(r.out.pageWarning, 'lib/review-page not installed', JSON.stringify(r.out));
     assert.ok(!readdirSync(fx.run).some(f => f.endsWith('.html')));
   });
 

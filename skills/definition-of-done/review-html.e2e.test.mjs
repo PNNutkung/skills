@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +20,11 @@ git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base');
 
 const base = { ...process.env, DOD_MARKER_DIR: join(tmp, 'm'), DOD_RUN_BASE: join(tmp, 'r'), DOD_CONFIG_DIR: join(tmp, 'c'), DOD_GUARD_ENABLED: 'false', DOD_ADR_PRECOMMIT_HOOK_ENABLED: 'false' };
 delete base.DOD_REVIEW_HTML_ENABLED;
-const cli = (session, extra, ...args) => {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env: { ...base, CLAUDE_CODE_SESSION_ID: session, ...extra }, encoding: 'utf8' });
+const cliAt = (path, session, extra, ...args) => {
+  const r = spawnSync(process.execPath, [path, ...args], { cwd: repo, env: { ...base, CLAUDE_CODE_SESSION_ID: session, ...extra }, encoding: 'utf8' });
   return { code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
 };
+const cli = (session, extra, ...args) => cliAt(CLI, session, extra, ...args);
 
 const Q = n => `Q${n}: question ${n}?\ncontext: seen at a.js:1\n(A) yes\n  + a\n  - b\n(B) no\n  + c\n  - d\nrecommended: B\ntime: t\n\n`;
 const u = (ref, question) => ({ kind: 'user', ref, quote: 'B', question });
@@ -95,6 +96,18 @@ describe('dod review pages', () => {
     assert.equal(readFileSync(join(run, 'questions.md'), 'utf8'), Q(1) + Q(2));
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
     cli('pages-off', {}, 'close');
+  });
+
+  // Alone / fail
+  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+    const alone = mkdtempSync(join(tmpdir(), 'dod-alone-'));
+    cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    const run = session('pages-alone');
+    const r = cliAt(join(alone, 'skills', 'definition-of-done', 'dod.mjs'), 'pages-alone', {}, 'questions');
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.json.pageWarning, 'lib/review-page not installed');
+    assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
+    cli('pages-alone', {}, 'close');
   });
 
   // Flags / edge

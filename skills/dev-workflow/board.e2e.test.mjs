@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,14 +19,14 @@ const BOARD = {
   recommended: 'A',
 };
 
-function setup(board = BOARD) {
+function setup(board = BOARD, cliPath = CLI) {
   const base = mkdtempSync(join(tmpdir(), 'dw-board-'));
   const repo = join(base, 'repo');
   mkdirSync(repo);
   execFileSync('git', ['init', '-q', '-b', 'feat/board'], { cwd: repo });
   const env = { PATH: process.env.PATH, HOME: base, XDG_CACHE_HOME: join(base, 'cache') };
   const cli = (args, extra = {}) => {
-    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout || 'null'), err: r.stderr };
   };
   const run = cli(['open', '--slug', 'csv']).out.run;
@@ -40,6 +40,7 @@ describe('concept board page', () => {
     const { run, cli } = setup();
     const r = cli(['board']);
     assert.equal(r.code, 0, r.err);
+    assert.equal(r.out.ok, true);
     assert.equal(r.out.page, join(run, 'board.html'));
     const html = readFileSync(r.out.page, 'utf8');
     assert.ok(html.includes('Export a report as CSV from sales and stock'));
@@ -53,7 +54,7 @@ describe('concept board page', () => {
   it('should refuse and write no page when board.json does not pass its check', () => {
     const { run, cli } = setup({ ...BOARD, variants: [BOARD.variants[0]] });
     const r = cli(['board']);
-    assert.equal(r.code, 1);
+    assert.deepEqual([r.code, r.out.ok], [1, false]);
     assert.match(r.out.errors.join('\n'), /at least 2 variants/);
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
   });
@@ -62,8 +63,38 @@ describe('concept board page', () => {
   it('should refuse when board.json is missing', () => {
     const { cli } = setup(null);
     const r = cli(['board']);
-    assert.equal(r.code, 1);
+    assert.deepEqual([r.code, r.out.ok], [1, false]);
     assert.match(r.out.errors.join('\n'), /board\.json is missing/);
+  });
+
+  // Board / edge
+  it('should refuse with the parse error when board.json is not JSON', () => {
+    const { run, cli } = setup(null);
+    writeFileSync(join(run, 'board.json'), '{ not json');
+    const r = cli(['board']);
+    assert.deepEqual([r.code, r.out.ok], [1, false]);
+    assert.match(r.out.errors.join('\n'), /^board\.json: /);
+  });
+
+  // Fail / fail
+  it('should hand the page to the subagent with a warning when the page cannot be written', () => {
+    const { run, cli } = setup();
+    mkdirSync(join(run, 'board.html'));
+    mkdirSync(join(run, 'board.html', 'block'));
+    const r = cli(['board']);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual([r.out.ok, r.out.page, r.out.subagent], [false, null, true]);
+    assert.match(r.out.pageWarning, /cannot render/);
+  });
+
+  // Alone / fail
+  it('should hand the page to the subagent with a warning when the skill is installed without lib/review-page', () => {
+    const alone = mkdtempSync(join(tmpdir(), 'dw-alone-'));
+    cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    const { cli } = setup(BOARD, join(alone, 'skills', 'dev-workflow', 'workflow.mjs'));
+    const r = cli(['board']);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(r.out, { ok: true, page: null, subagent: true, pageWarning: 'lib/review-page not installed' });
   });
 
   // Flags / fail

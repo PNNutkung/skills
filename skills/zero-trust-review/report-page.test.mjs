@@ -4,15 +4,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'report-page.mjs');
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ZT_REVIEW_HTML_ENABLED'));
-const cli = (args, extra = {}) => {
-  const r = spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
+const cli = (args, extra = {}, path = CLI) => {
+  const r = spawnSync(process.execPath, [path, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
   return { code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
 };
 const report = () => {
@@ -48,6 +48,23 @@ describe('zero-trust-review report page', () => {
     assert.equal(r.code, 0);
     assert.deepEqual(r.json, {});
     assert.deepEqual(readdirSync(d), ['review.md']);
+  });
+
+  // Alone / fail
+  it('should warn and exit 0 when the skill is installed without lib/review-page', () => {
+    const alone = mkdtempSync(join(tmpdir(), 'zt-alone-'));
+    cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    const d = report();
+    const r = cli([join(d, 'review.md')], {}, join(alone, 'skills', 'zero-trust-review', 'report-page.mjs'));
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(r.json, { pageWarning: 'lib/review-page not installed' });
+    assert.deepEqual(readdirSync(d), ['review.md']);
+  });
+
+  // Pages / edge
+  it('should print nothing and exit 0 when another script imports it', () => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(CLI)});`], { env, encoding: 'utf8' });
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
   });
 
   // Flags / edge

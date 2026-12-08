@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ import { parseApprovals } from './approvals.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-function setup() {
+function setup(cli = join(HERE, 'retro.mjs')) {
   const repo = mkdtempSync(join(tmpdir(), 'retro-html-repo-'));
   const home = mkdtempSync(join(tmpdir(), 'retro-html-home-'));
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RETRO_'))), CI: '', CLAUDE_CONFIG_DIR: home,
@@ -27,7 +27,7 @@ function setup() {
   writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = x as Foo;\n');
   g('add', '.'); g('commit', '-qm', 'feat: cast');
   const node = (args, extra = {}) => {
-    const r = spawnSync(process.execPath, [join(HERE, 'retro.mjs'), ...args], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [cli, ...args], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout || 'null'), err: r.stderr };
   };
   const run = node(['collect', '--base', base, '--lang', 'en']).out.run;
@@ -51,6 +51,19 @@ describe('retro review page', () => {
     assert.ok(html.includes('<input type="radio" name="P2" value="B" checked>'), 'the apply option of P2 is B');
     assert.ok(html.includes('<input type="radio" name="P2" value="C">'));
     assert.ok(html.includes('ratchet retro:ts-as-cast'));
+    // Lang / edge: an English retro gets an English page
+    assert.ok(html.includes('<html lang="en" '));
+  });
+
+  // Alone / fail
+  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+    const alone = mkdtempSync(join(tmpdir(), 'retro-alone-'));
+    cpSync(join(HERE, '..'), join(alone, 'skills'), { recursive: true });
+    const { run, node } = setup(join(alone, 'skills', 'retro', 'retro.mjs'));
+    const r = node(['check', '--run', run]);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out.pageWarning, 'lib/review-page not installed');
+    assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
   });
 
   // RetroPick / happy

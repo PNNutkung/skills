@@ -3,14 +3,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'findings.mjs');
 
-function sweep(extra = {}) {
+function sweep(extra = {}, { cli = CLI, out, mkdir } = {}) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'qa-html-')));
   const repo = join(tmp, 'repo'), run = join(tmp, 'run');
   mkdirSync(repo); mkdirSync(run, { mode: 0o700 }); // findings.mjs refuses a run dir others can write (WSL umask 000)
@@ -18,11 +18,12 @@ function sweep(extra = {}) {
   execFileSync('git', ['-C', repo, 'init', '-q']);
   execFileSync('git', ['-C', repo, 'add', '.']);
   execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgSign=false', 'commit', '-qm', 'base']);
+  if (mkdir) mkdirSync(join(tmp, mkdir), { mode: 0o700 });
   writeFileSync(join(tmp, 'findings.json'), JSON.stringify({ findings: [], unconfirmed: [{ question: 'Q1 <b>refund</b> over 30 days?', behavior: 'refused' }] }));
   const env = { ...process.env, TMPDIR: tmp, ...extra };
   if (!('QA_REVIEW_HTML_ENABLED' in extra)) delete env.QA_REVIEW_HTML_ENABLED;
-  const r = spawnSync(process.execPath, [CLI, '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', join(tmp, 'findings.json')], { env, encoding: 'utf8' });
-  return { run, code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
+  const r = spawnSync(process.execPath, [cli, '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', join(tmp, 'findings.json'), ...(out ? ['--out', join(tmp, out)] : [])], { env, encoding: 'utf8' });
+  return { tmp, run, code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
 }
 
 describe('qa-sweep review page', () => {
@@ -42,6 +43,24 @@ describe('qa-sweep review page', () => {
     const r = sweep({ QA_REVIEW_HTML_ENABLED: 'false' });
     assert.equal(r.code, 0, r.err);
     assert.equal(r.json.page, undefined);
+    assert.deepEqual(readdirSync(r.run), ['report.md']);
+  });
+
+  // NoGit / edge
+  it('should write the page into the run folder when --out puts the report in a folder below it', () => {
+    const r = sweep({}, { out: 'run/sub/elsewhere.md', mkdir: 'run/sub' });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.json.page, join(r.run, 'elsewhere.html'));
+    assert.deepEqual(readdirSync(join(r.run, 'sub')), ['elsewhere.md']);
+  });
+
+  // Alone / fail
+  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+    const alone = mkdtempSync(join(tmpdir(), 'qa-alone-'));
+    cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    const r = sweep({}, { cli: join(alone, 'skills', 'qa-sweep', 'findings.mjs') });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.json.pageWarning, 'lib/review-page not installed');
     assert.deepEqual(readdirSync(r.run), ['report.md']);
   });
 
