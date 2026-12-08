@@ -1,0 +1,45 @@
+/* Style source of the review pages (ADR 0025, Nut chose V3: Tailwind slate + indigo). Edit this file, then run
+   node lib/review-page/build-css.mjs: it writes page.css, which page.mjs puts inline in each page (no network). */
+@import "tailwindcss" source(none);
+@plugin "@tailwindcss/typography";
+@source inline("prose prose-slate dark:prose-invert max-w-none");
+
+@layer base {
+  :root { color-scheme: light dark; }
+  body { @apply bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Sarabun, sans-serif; overflow-x: clip; }
+}
+@layer components {
+  main { @apply mx-auto max-w-4xl px-4 pt-8 pb-32 sm:px-8; }
+  .prose h1 { @apply border-t-4 border-slate-900 pt-4 dark:border-slate-100; }
+  .empty { @apply italic text-slate-500; }
+  .item { @apply mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900; }
+  .item h2 { @apply m-0 text-lg font-semibold; }
+  .id { @apply font-extrabold text-indigo-600 dark:text-indigo-400; }
+  .ctx { @apply mt-1 mb-3 text-sm text-slate-500 dark:text-slate-400; }
+  .opts { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .opt { @apply block cursor-pointer rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition hover:border-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:hover:border-slate-500; }
+  .opt input { @apply absolute opacity-0; }
+  .opt:has(input:checked) { @apply border-indigo-600 ring-2 ring-indigo-600 dark:border-indigo-400 dark:ring-indigo-400; }
+  .opt:has(input:focus-visible) { @apply ring-4 ring-indigo-600/60 ring-offset-2; }
+  .ot { @apply mb-1.5 block font-semibold; }
+  .rec { @apply ml-1 rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300; }
+  .opt ul { @apply m-0 list-none p-0 text-sm; }
+  .pro::before { content: "+ "; @apply font-bold text-green-700 dark:text-green-400; }
+  .con::before { content: "\2212  "; @apply font-bold text-indigo-600 dark:text-indigo-400; }
+  .note { @apply mt-3 block min-h-11 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100; }
+  .bar { @apply fixed inset-x-0 bottom-0 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-8 dark:border-slate-800 dark:bg-slate-950/90; }
+  .bar output { @apply font-semibold; flex: 1 1 300px; overflow-wrap: anywhere; }
+  .bar button { @apply min-h-11 cursor-pointer rounded-lg bg-indigo-600 px-5 font-semibold text-white hover:bg-indigo-700; }
+  .diagram { @apply my-4 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800; }
+  .zoom { @apply flex gap-1.5 border-b border-slate-200 bg-slate-50 p-1.5 dark:border-slate-800 dark:bg-slate-900; }
+  .zoom button { @apply min-h-9 min-w-11 cursor-pointer rounded-md border border-slate-300 bg-white text-sm font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100; }
+  .canvas { @apply max-h-[80vh] overflow-auto p-2; }
+  .prose pre, .prose table { @apply block overflow-x-auto; }
+  .canvas pre.mermaid { @apply m-0 block bg-transparent p-0 text-inherit; }
+}
+@layer utilities {
+  .prose :where(code):not(:where(pre *))::before, .prose :where(code):not(:where(pre *))::after { content: none; }
+  .prose :where(code):not(:where(pre *)) { @apply rounded bg-black/5 px-1.5 py-0.5 font-medium dark:bg-white/10; }
+  .prose .diagram pre.mermaid { @apply m-0 rounded-none bg-transparent p-0; }
+  .prose .zoom button { @apply m-0; }
+}
