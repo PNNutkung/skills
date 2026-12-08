@@ -53,7 +53,14 @@ Write `<run>/plan.json`, one entry per item:
 - **Expect.** A run passes when it exits 0 (or the `exit` the entry names, for a must-fail check) and, when `expect` is given, its output contains that text or matches that `/regex/flags`. A must-fail check needs an `expect` with the error line only that failure prints; the plan check refuses one without.
 - **Verdict lines.** An output with `verdict:` lines (a real-run log that keeps every run) passes only when its last `verdict:` line says `pass`, whatever the expect matched earlier in the file.
 - **Real runs.** The target of a before/after real run (for example `claude -p` on a branch) must not be the branch under test, and must not hold its ADR or its diff: the before side would copy the new behaviour. Use a scratch branch made from the base.
-- **Presets.** For `node --test`, `pytest -v`, `vitest`, `jest` and `go test -v` (also through `npx` / `npm exec`) code fills the expect: no failures, at least one test passed, and a passing test's name contains the item id as a word. Name tests with the id, like `should export rows when asked (AC1)`. An expect you add to a preset command must hold too.
+- **Presets.** For `node --test`, `pytest -v`, `vitest`, `jest` and `go test -v` (also through `npx` / `npm exec`) code fills the expect: no failures, at least one test passed, and a passing test credits the item: its title has a `// <Id> / <kind>` tag (`#` in python) on the line above it (ADR 0019), or its name contains the id as a word (older tests; `go test` has no tags). Group tests by scenario or flow and keep the id out of the name:
+  ```js
+  describe('export a report', () => {
+    // AC1 / happy
+    it('should export rows when asked', () => { /* ... */ });
+  });
+  ```
+  The whole title must stand on a pass line. Tags come from the test files or folders the command names (not globs), or the test files the branch changed since the default branch when it names none, so an old test whose tag reuses a short id credits nothing; a `# SKIP` or `# TODO` line never credits; a bad tag or a named file that cannot be read is a `warning:` on stderr and in the output's `warnings`, never a credit. An expect you add to a preset command must hold too.
 - **Weak expects are refused.** A test-looking command (`test`, `spec`, `e2e`, `check` in it) with no preset and no expect, a bare word (`ok`, `pass`, `passed`, `done`, `success`, `true`, `✔`), or a pattern that matches empty output. Quote a line only a real pass prints.
 - **Flags.** Each new flag needs an entry with `flag: {name, default}`. It runs three times: unset, flipped (`true` <-> `false`; give `flipped` for another kind of value) and with `maybe`; the first two must pass, the third must exit non-zero and print the flag error naming the flag and the bad value on one line (`X_ENABLED=maybe is not valid`); a test title or a test result line that names the flag does not count. These runs always happen.
 - **Image.** `image:` is a repo path the command makes; the item fails when it is not there after the run.
@@ -75,9 +82,9 @@ Local (`run`) and `ci` entries run at once. **Ask the user before** anything run
 env: cloud (local shell)
 run: node --test test/export.test.mjs
 result: pass
-expect: exit 0; node --test preset: 0 failed, at least 1 passed, a passing test named with AC1
+expect: exit 0; node --test preset: 0 failed, at least 1 passed, a passing test named or tagged with AC1
 ```
-✔ should export rows when asked (AC1)
+✔ should export rows when asked
 ...
 ```
 ````
@@ -103,6 +110,7 @@ Run the command where the user allowed it (Remote Control, a device shell), then
 | `VERIFY_PERF_CHECK_ENABLED` | `true` \| `false` | `true` | `plan` refuses a DoD item with a wall-time target and no perf entry or accepted answer; perf entries work either way |
 | `VERIFY_PERF_RUNS_MIN` | a whole number from 3 to 50 | `5` | counted runs per side of a perf entry |
 | `VERIFY_PERF_P_MAX` | a number above 0 and below 1 | `0.05` | the p limit: a difference is measurable only below it |
+| `VERIFY_PRESET_TAG_ENABLED` | `true` \| `false` | `true` | presets also credit a passing test tagged `// <Id> / <kind>`; `false`: only the id in the name, as before (ADR 0024) |
 
 An invalid value, or the removed `VERIFY_FLAG_RUNS_ENABLED` still set, stops every command with exit 2 and the fix.
 

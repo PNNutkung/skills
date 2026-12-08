@@ -21,22 +21,43 @@ export function presetOf(run) {
 
 const num = (re, out) => { const m = re.exec(out); return m ? Number(m[1]) : null; };
 
-/** -> [what is missing] for a preset run. */
-function presetMissing(name, id, out) {
+// A tagged title stands whole on a pass line (ADR 0024 A7): the runner's pass mark or a separator right before it, and only a duration, a TAP directive or a pytest param after it.
+const DURATION = String.raw`(?:\s+\(?\d+(?:\.\d+)?\s*m?s\)?)?\s*$`;
+const TITLE_LINE = {
+  node: t => new RegExp(String.raw`^\s*(?:✔ |ok \d+ - )${t}(?:${DURATION}|\s+#)`),
+  pytest: t => new RegExp(String.raw`::${t}(?:\[[^\]]*\])?\s+PASSED\b`),
+  vitest: t => new RegExp(String.raw`^\s*[✓✔] (?:.*? > )?${t}${DURATION}`),
+};
+TITLE_LINE.jest = TITLE_LINE.vitest;
+
+// a TAP `ok` line of a test that never ran (review F1): `# SKIP` or `# TODO`
+const TAP_SKIP = /\s#\s*(?:SKIP|TODO)\b/i;
+
+/** True when `line` is a pass line of that preset runner that holds the whole tagged `title`. */
+export function titleOnLine(preset, title, line) {
+  const make = TITLE_LINE[preset];
+  if (preset === 'node' && TAP_SKIP.test(String(line))) return false;
+  return Boolean(make && title) && make(esc(String(title))).test(String(line));
+}
+
+/** -> [what is missing] for a preset run; `titles` (a Set, or undefined when tags are off) are the item's tagged test titles. */
+function presetMissing(name, id, out, titles) {
   const miss = [];
+  const none = old => (titles ? `no passing test named or tagged with ${id}` : `${old} named with ${id}`); // with tags off, today's message
+  const tagged = l => titles !== undefined && [...titles].some(t => titleOnLine(name, t, l));
   if (name === 'node') {
     if (!/^\s*(?:ℹ|#) fail 0\s*$/m.test(out)) miss.push('no "fail 0" summary line');
     if (!(num(/^\s*(?:ℹ|#) pass (\d+)\s*$/m, out) >= 1)) miss.push('no test passed ("pass N" with N >= 1)');
-    if (!out.split('\n').some(l => /^\s*(?:✔ |ok \d+ - )/.test(l) && word(id).test(l))) miss.push(`no passing test named with ${id}`);
+    if (!out.split('\n').some(l => (/^\s*(?:✔ |ok \d+ - )/.test(l) && !TAP_SKIP.test(l) && word(id).test(l)) || tagged(l))) miss.push(none('no passing test'));
   } else if (name === 'pytest') {
     if (!(num(/\b(\d+) passed\b/, out) >= 1)) miss.push('no "N passed" with N >= 1');
     if (/\b\d+ (?:failed|errors?)\b/.test(out)) miss.push('a test failed or errored');
-    if (!out.split('\n').some(l => /\bPASSED\b/.test(l) && word(id, 'i').test(l))) miss.push(`no PASSED line named with ${id}`);
+    if (!out.split('\n').some(l => (/\bPASSED\b/.test(l) && word(id, 'i').test(l)) || tagged(l))) miss.push(none('no PASSED line'));
   } else if (name === 'vitest' || name === 'jest') {
     const line = /^\s*Tests:?\s+(.*)$/m.exec(out)?.[1] ?? '';
     if (!(num(/\b(\d+) passed\b/, line) >= 1)) miss.push('no "Tests: N passed" line with N >= 1');
     if (/\b\d+ failed\b/.test(line)) miss.push('a test failed');
-    if (!out.split('\n').some(l => /^\s*[✓✔] /.test(l) && word(id).test(l))) miss.push(`no ✓ line named with ${id}`);
+    if (!out.split('\n').some(l => (/^\s*[✓✔] /.test(l) && word(id).test(l)) || tagged(l))) miss.push(none('no ✓ line'));
   } else if (name === 'go') {
     const goId = new RegExp(`(?:(?<![A-Za-z0-9])|(?<=Test))${esc(id)}(?![a-z0-9])`);
     if (!out.split('\n').some(l => /^\s*--- PASS: /.test(l) && goId.test(l.replace(/^\s*--- PASS: /, '')))) miss.push(`no "--- PASS:" line named with ${id}`);
@@ -82,10 +103,10 @@ export function lintExpect(entry) {
 const wantExit = entry => (Number.isInteger(entry?.exit) ? entry.exit : 0);
 
 /** The expect: line of a section: what was checked. */
-export function describeExpect(entry) {
+export function describeExpect(entry, { tags = false } = {}) {
   const parts = [`exit ${wantExit(entry)}`];
   const preset = PRESETS.find(p => p.name === presetOf(entry?.run));
-  if (preset && wantExit(entry) === 0) parts.push(`${preset.label} preset: 0 failed, at least 1 passed, a passing test named with ${entry.id}`);
+  if (preset && wantExit(entry) === 0) parts.push(`${preset.label} preset: 0 failed, at least 1 passed, a passing test ${tags && preset.name !== 'go' ? 'named or tagged' : 'named'} with ${entry.id}`);
   const e = parseExpect(entry?.expect);
   if (e.kind === 'text') parts.push(`text "${e.text}"`);
   if (e.kind === 'regex') parts.push(`regex ${entry.expect}`);
@@ -101,14 +122,15 @@ export function lastVerdict(output) {
   return last;
 }
 
-/** -> { pass, why[] } for one run: { code, output, timedOut, seconds }; an output with `verdict:` lines also needs its last one to say pass. */
-export function judge(entry, { code, output, timedOut, seconds } = {}) {
+/** -> { pass, why[] } for one run: { code, output, timedOut, seconds }; an output with `verdict:` lines also needs its last one to say pass.
+ * `titles`: the Set of tagged test titles for entry.id (ADR 0024); absent = only the id in a name credits. go ignores it. */
+export function judge(entry, { code, output, timedOut, seconds } = {}, { titles } = {}) {
   const out = String(output ?? '');
   if (timedOut) return { pass: false, why: [`timeout after ${seconds}s`] };
   const why = [];
   if (code !== wantExit(entry)) why.push(`exit ${code}, expected ${wantExit(entry)}`);
   const preset = presetOf(entry?.run);
-  if (preset && wantExit(entry) === 0) why.push(...presetMissing(preset, String(entry.id), out));
+  if (preset && wantExit(entry) === 0) why.push(...presetMissing(preset, String(entry.id), out, preset === 'go' ? undefined : titles));
   const e = parseExpect(entry?.expect);
   if (e.error) why.push(e.error);
   else if (e.kind === 'text' && !out.includes(e.text)) why.push(`output does not contain "${e.text}"`);

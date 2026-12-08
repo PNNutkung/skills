@@ -7,6 +7,15 @@ A test name says what it expects and when.
 | Python (pytest) | `test_should_<expected>_when_<state>` | `test_should_return_empty_list_when_no_items_match` |
 | TypeScript / JavaScript | `test('should <expected> when <state>', ...)`, also `it(...)` | `test('should render the empty state when no items match', ...)` |
 
+- Group tests by scenario or flow, and keep the DoD id out of the name: the id goes in a `// <Id> / <kind>` tag above the test (ADR 0019), which paired-agent-tdd's gate and the verify presets read (ADR 0024). Guidance; no check enforces the group. <!-- rule: test-naming/scenario-groups -->
+  ```js
+  describe('<scenario or flow>', () => {
+    // AC1 / happy
+    it('should <expected 1> when <state 1>', () => { /* ... */ });
+    // AC1 / fail
+    it('should <expected 2> when <state 2>', () => { /* ... */ });
+  });
+  ```
 - Both halves are needed: a name with no `when` breaks the rule, and so does one with no `should`. <!-- rule: test-naming/both-halves -->
 - Only tests you add count. Legacy names are left alone unless you are already editing that test. <!-- rule: test-naming/added-only -->
 - Moving a test to another file counts as adding it (`rules/checks/test-names.mjs` sees a new name there), so give a moved legacy test this shape when you move it. <!-- rule: test-naming/moved-test -->

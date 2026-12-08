@@ -23,7 +23,7 @@ const answerOk = (a, answers) => typeof a === 'string' && ANSWER_ID_RE.test(a) &
 
 /** -> { ok, errors, entries, needsAsk }; entries carry kind and expectLine. Never throws. */
 export function checkPlan(plan, {
-  items = [], booked = [], newFlags = [], answers = {}, perfCheck = true, runsMin = PERF_DEFAULT.runsMin, pMax = PERF_DEFAULT.pMax,
+  items = [], booked = [], newFlags = [], answers = {}, perfCheck = true, runsMin = PERF_DEFAULT.runsMin, pMax = PERF_DEFAULT.pMax, tags = false,
 } = {}) {
   const errors = [], entries = [], needsAsk = [];
   if (!isObject(plan) || !Array.isArray(plan.items)) return { ok: false, errors: ['plan.json must be an object with items: [{ id, env, run, expect }]'], entries, needsAsk };
@@ -56,7 +56,7 @@ export function checkPlan(plan, {
       if (kind !== KIND.run) errors.push(`${id}: flag runs need a local run (run:), not ${kind}`);
     }
     if (e.perf !== undefined) errors.push(...checkPerfEntry({ ...e, kind }, { runsMin, pMax }));
-    entries.push({ ...e, kind, expectLine: describeExpect(e) });
+    entries.push({ ...e, kind, expectLine: describeExpect(e, { tags }) });
   }
   const envOf = e => String(e.env ?? '').trim().toLowerCase();
   // a local run's env is this session's machine: an entry there is run by verify.mjs, never relayed by hand through record
