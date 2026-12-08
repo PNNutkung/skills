@@ -87,6 +87,20 @@ describe('concept board page', () => {
     assert.match(r.out.pageWarning, /cannot render/);
   });
 
+  // Lang / fail
+  it('should keep its own page with the stale-copy warning when the board changed after it was translated', () => {
+    const { run, cli } = setup();
+    cli(['board']);
+    writeFileSync(join(run, 'board.th.md'), '# บอร์ด\n');
+    assert.match(readFileSync(cli(['board']).out.page, 'utf8'), /บอร์ด/);
+    writeFileSync(join(run, 'board.json'), JSON.stringify({ ...BOARD, concept: 'Export a report as CSV or XLSX' }));
+    const r = cli(['board']);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual([r.out.ok, r.out.page, r.out.subagent], [true, join(run, 'board.html'), undefined]);
+    assert.match(r.out.pageWarning, /board\.th\.md is older than board\.md/);
+    assert.match(readFileSync(r.out.page, 'utf8'), /CSV or XLSX/);
+  });
+
   // Alone / fail
   it('should hand the page to the subagent with a warning when the skill is installed without lib/review-page', () => {
     const alone = mkdtempSync(join(tmpdir(), 'dw-alone-'));
