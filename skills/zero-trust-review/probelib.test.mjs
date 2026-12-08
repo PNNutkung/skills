@@ -123,8 +123,9 @@ import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 const a = process.argv.slice(2), cut = a.indexOf('--'), log = process.env.PLIB_LOG;
 const child = spawn(a[cut + 1], a.slice(cut + 2), { stdio: 'inherit', detached: true });
-appendFileSync(log, child.pid + '\\n');
+// the handler goes in before the pid is logged: a test that stops the command once the pid is logged never kills a runner with no handler
 process.on('SIGTERM', () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } });
+appendFileSync(log, child.pid + '\\n');
 child.on('exit', code => { process.stderr.write('ZT-RUN r1 exit=' + (code ?? 1) + '\\n'); process.exit(code ?? 1); });
 `;
 function runnerFixture(t) {
@@ -157,7 +158,9 @@ test('should stop a running command and its process tree when the signal aborts,
   const { dir, o, groups } = runnerFixture(t);
   const stop = new AbortController(), t0 = performance.now();
   const pending = runIn({ ...o, signal: stop.signal }, dir, 'sleep 30 & sleep 30; wait');
-  await tick(300);
+  // stop only once the runner has its SIGTERM handler (it logs the group after): a fixed wait raced a slow node start on macOS,
+  // the runner died without killing the group, the group kept the pipes open, and runIn waited KILL_GRACE_SEC (10.3 s in CI)
+  for (const until = performance.now() + 10_000; groups().length === 0 && performance.now() < until;) await tick(50);
   stop.abort();
   const r = await pending;
   assert.equal(r.aborted, true);
