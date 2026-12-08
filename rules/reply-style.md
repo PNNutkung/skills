@@ -22,5 +22,6 @@ Write for a reader who skims. Use these rules in every reply to the user, and in
 ## Review pages
 
 - When the user reads a language other than English, write a translation of the document as `<base>.<lang>.md` (`report.th.md` for `report.md`), then run the command that wrote the page again: the page shows the translation, with its buttons in that language (ADR 0025). Put the copy next to the page, in the run folder, never in the repo. Keep ids, option letters, the `Q<n>`/`(A)`/`+`/`-` lines and code names as they are. <!-- rule: reply-style/page-language -->
+- Write the text of a review document for a page as Material asks (m3.material.io, Writing and Content design): put the reader's goal first; keep sections short and easy to scan; write headings and labels in sentence case; use common words and one word for one meaning; use present tense and numerals; give each button a verb ("Copy answers"). Never cut text off: a long line wraps. <!-- rule: reply-style/page-writing -->
 
 This is a guideline: nothing checks or blocks a reply. The plugin puts this file into each session when it starts (`hooks/reply-style.mjs`); `REPLY_STYLE_ENABLED=false` turns that off.
