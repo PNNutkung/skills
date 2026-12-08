@@ -16,8 +16,11 @@
 @layer components {
   main { @apply mx-auto max-w-4xl px-4 pt-6 pb-32 sm:px-8; }
   .tools { @apply mb-4 flex justify-end; }
-  .tools button { @apply min-h-11 cursor-pointer rounded-lg border border-slate-500 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-100 dark:border-slate-400 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800; }
-  .tools button[aria-pressed=true] { @apply border-indigo-400 bg-indigo-950 text-indigo-100; }
+  .icon-btn { @apply inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full; }
+  .icon { @apply size-6 fill-none stroke-current; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .tools .icon-btn { @apply border border-slate-500 bg-white text-slate-900 hover:bg-slate-100 dark:border-slate-400 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800; }
+  .i-sun, [data-theme=dark] .i-moon, .i-check, [data-state=copied] .i-copy { display: none; }
+  [data-theme=dark] .i-sun, [data-state=copied] .i-check { display: block; }
   .prose h1 { @apply border-t-4 border-slate-900 pt-4 dark:border-slate-100; }
   .empty { @apply italic text-slate-600 dark:text-slate-300; }
   .item { @apply mt-6 rounded-xl border border-slate-300 bg-slate-50 p-5 dark:border-slate-700 dark:bg-slate-900; }
@@ -32,14 +35,18 @@
   .ot { @apply mb-1.5 block font-semibold; }
   .rec { @apply ml-1 rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100; }
   .opt ul { @apply m-0 list-none p-0 text-sm; }
-  .pro::before, .sign.pro { @apply font-bold text-green-700 dark:text-green-400; }
-  .con::before, .sign.con { @apply font-bold text-red-700 dark:text-red-400; }
-  .pro::before { content: "+ "; }
-  .con::before { content: "\2212  "; }
+  li.pro::before, .sign.pro { @apply font-bold text-green-700 dark:text-green-400; }
+  li.con::before, .sign.con { @apply font-bold text-red-700 dark:text-red-400; }
+  li.pro::before { content: "+ "; }
+  li.con::before { content: "\2212  "; }
   .note { @apply mt-3 block min-h-11 w-full rounded-lg border border-slate-500 bg-white p-2.5 text-base text-slate-900 placeholder:text-slate-600 dark:border-slate-400 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-300; }
   .bar { @apply fixed inset-x-0 bottom-0 flex flex-wrap items-center gap-3 border-t border-slate-300 bg-white px-4 py-3 sm:px-8 dark:border-slate-700 dark:bg-slate-950; }
   .bar output { @apply font-semibold; flex: 1 1 18rem; }
-  .bar button { @apply min-h-11 cursor-pointer rounded-lg bg-indigo-700 px-5 font-semibold text-white hover:bg-indigo-800 dark:bg-indigo-300 dark:text-indigo-950 dark:hover:bg-indigo-200; }
+  .bar button { @apply bg-indigo-700 text-white hover:bg-indigo-800 dark:bg-indigo-300 dark:text-indigo-950 dark:hover:bg-indigo-200; }
+  .status { @apply inline-block rounded-full px-2 py-0.5 text-sm font-semibold whitespace-nowrap; }
+  .status.ok { @apply bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200; }
+  .status.bad { @apply bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200; }
+  .status.wait { @apply bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200; }
   .diagram { @apply my-4 overflow-hidden rounded-xl border border-slate-300 dark:border-slate-700; }
   .zoom { @apply flex flex-wrap gap-1.5 border-b border-slate-300 bg-slate-50 p-1.5 dark:border-slate-700 dark:bg-slate-900; }
   .zoom button { @apply min-h-11 min-w-11 cursor-pointer rounded-md border border-slate-500 bg-white px-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 dark:border-slate-400 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800; }
@@ -53,7 +60,8 @@
   .prose :where(code):not(:where(pre *)) { @apply rounded bg-black/5 px-1.5 py-0.5 font-medium dark:bg-white/10; }
   .prose table { @apply my-0 w-full; table-layout: auto; }
   .prose .table-wrap { @apply my-6; }
-  .prose :where(th, td) { overflow-wrap: anywhere; }
+  .prose :where(th, td) { overflow-wrap: break-word; }
+  .prose :where(th, td).short { white-space: nowrap; }
   .prose .diagram pre.mermaid { @apply m-0 rounded-none bg-transparent p-0; }
   .prose .zoom button { @apply m-0; }
 }
