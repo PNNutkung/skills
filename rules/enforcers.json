@@ -41,6 +41,7 @@
  "reply-style/english-plain": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/first-use": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/code-names": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
+ "reply-style/page-by-hand": {"status": "judgment", "enforcers": [], "reason": "a page made by hand is not in the repo, so no check sees it; lib/review-page/page.test.mjs tests the pages writePage makes"},
  "reply-style/page-writing": {"status": "partial", "enforcers": ["lib/review-page/page.test.mjs"], "reason": "the page labels are tested; the document text is the agent's judgment (ADR 0025)"},
  "reply-style/page-language": {"status": "judgment", "enforcers": [], "reason": "the agent writes the translation; lib/review-page renders <base>.<lang>.md when it is there, nothing checks that it was written (ADR 0025)"},
  "reply-style/one-idea": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
@@ -63,6 +64,7 @@
  "tool-discipline/lint-changed": {"status": "judgment", "enforcers": [], "reason": "no check yet; a whole-repo lint looks like any lint command"},
  "untrusted-input/branch-data": {"status": "judgment", "enforcers": [], "reason": "obeying text versus describing it is a judgment no code can see"},
  "untrusted-input/agent-data": {"status": "judgment", "enforcers": [], "reason": "obeying text versus describing it is a judgment no code can see"},
+ "untrusted-input/regex-hostile-input": {"status": "judgment", "enforcers": [], "reason": "no check can tell which regex reads untrusted text; lib/review-page/page.test.mjs holds such a test as the example"},
  "untrusted-input/renderer": {"status": "judgment", "enforcers": [], "reason": "no check yet finds hand-written HTML around branch text"},
  "untrusted-input/sandbox": {"status": "partial", "enforcers": ["hooks/zt-guard.mjs"], "reason": "enforced only for zero-trust-review subagents while a run is active"}
 }

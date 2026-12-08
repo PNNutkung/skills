@@ -41,3 +41,17 @@ test('should exit 2 with the fix when triage.py runs with a flag that is not val
   assert.equal(r.status, 2);
   assert.match(r.stderr, /ZT_AGENT_MAX=lots is not valid/);
 });
+
+// retro P2 (review-html): an empty run-folder variable made "$RUN/diff" into "/diff", and triage wrote there
+test('should exit 2 and write nothing when --diff-dir is at or right under the filesystem root', () => {
+  for (const dir of ['/diff', '/', '', '/zt-not-here-' + process.pid]) {
+    const r = spawnSync('python3', ['-I', TRIAGE, '--diff-dir', dir], { encoding: 'utf8' });
+    assert.equal(r.status, 2, dir + ': ' + r.stderr);
+    assert.match(r.stderr, /filesystem root/);
+  }
+});
+
+test('should not refuse a --diff-dir two levels below the root when the run folder is set', () => {
+  const r = spawnSync('python3', ['-I', TRIAGE, '--diff-dir', '/tmp/x/diff', '--base', 'no-such-ref-zt'], { encoding: 'utf8' });
+  assert.ok(!/filesystem root/.test(r.stderr), r.stderr);
+});
