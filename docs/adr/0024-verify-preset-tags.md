@@ -13,7 +13,7 @@ dod: verify-preset-tags
 ---
 # 24. Verify preset tags
 
-Date: 2026-12-07
+Date: 2026-12-08
 Status: Accepted
 
 ## Context
@@ -310,6 +310,24 @@ Recommended: A, B can be its own issue
 Answer: (A) ส่วน B แยกเป็น issue ได้
 Trade-off accepted: none recorded (the answer picks no single option)
 
+### A19: When the command names no file, which test files give tags?
+
+Context: independent review F2/F3: DoD ids are short and reused across features (Flag, Docs, Name); tagMap over this repo with node --test credited this PR's Flag tests to any future Flag item and printed 134 unknown-id warnings (skills/verify/tagmap.mjs testFiles).
+Options considered (the agent's analysis when the question was asked):
+- (A) the test files the branch changed since the merge base with the default branch (uncommitted and untracked too)
+  - pro: an old feature's tag never credits a new item
+  - pro: warnings only for this branch's files
+  - con: on the default branch itself with no changes, npm test gets no tag credit
+- (B) every test file git tracks (Q1 as answered)
+  - pro: one simple rule
+  - con: old tags with a reused id credit new items; 134 warnings in this repo
+- (C) only files the command names
+  - pro: no wrong credit
+  - con: npm test gets no tag credit at all
+Recommended: A, ids repeat across features and the changed files are this work's tests
+Answer: A ไฟล์เทสต์ที่ branch นี้แก้
+Trade-off accepted: none recorded (the answer picks no single option)
+
 ## Interface
 
 One new flag, `VERIFY_PRESET_TAG_ENABLED` (default `true`). One new output field, `warnings`, in `verify.mjs run` and `verify.mjs record` (only when the flag is on and there is something to say). Every other CLI option, output field and plan key stays. With the flag `false`, no test file is read and the output is the same as today.
@@ -360,11 +378,11 @@ Trade-offs we accepted:
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:91d21d8a57783568 -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:a09be1a4eb1f5b04 -->
 
 - [ ] Tag (happy, fail, edge): in a node --test, pytest -v, vitest or jest preset run, a passing test named only should/when with a // <Id> / <kind> tag (# for python) above it credits that item (T1)
 - [ ] NoTag (happy, fail, edge): a passing test with no tag and no id in its name credits no item (T2)
-- [ ] Files (happy, fail, edge): tags are read from the test files the command names; a command that names none reads every test file git tracks (A1)
+- [ ] Files (happy, fail, edge): tags are read from the test files the command names; a command that names none reads the test files the branch changed since the merge base with the default branch (uncommitted and untracked too), so an old feature's tag that reuses a short id credits nothing (A19)
 - [ ] Copy (happy, fail, edge): skills/verify/tags.mjs and skills/verify/testlines.mjs are byte copies of the paired-agent-tdd files; a rules/checks check fails CI when a copy differs (A2)
 - [ ] Flag (happy, fail, edge): VERIFY_PRESET_TAG_ENABLED (default true): false credits only the id in the name, as before; an invalid value stops every command with exit 2 naming the flag and value; the README flags table lists it (A3)
 - [ ] Bad (happy, fail, edge): a bad tag (unknown id, bad kind, no test under it) credits nothing and is listed in the run JSON warnings with file:line and why (A4)
