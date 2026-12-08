@@ -26,7 +26,7 @@ const cliAt = (path, session, extra, ...args) => {
 };
 const cli = (session, extra, ...args) => cliAt(CLI, session, extra, ...args);
 
-const Q = n => `Q${n}: question ${n}?\ncontext: seen at a.js:1\n(A) yes\n  + a\n  - b\n(B) no\n  + c\n  - d\nrecommended: B\ntime: t\n\n`;
+const Q = n => `Q${n}: question ${n}?\ncontext: seen at a.js:1\n(A) yes\n  + a\n  - b\n(B) no\n  + c\n  - d\ndoing: d\nwhy: w\ngain: g\nrecommended: B, r\ntime: t\n\n`;
 const u = (ref, question) => ({ kind: 'user', ref, quote: 'B', question });
 const DOD = slug => ({
   slug, ticket: { system: 'chat', ref: 'chat' }, touches: ['a.js'],

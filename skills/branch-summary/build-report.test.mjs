@@ -416,3 +416,54 @@ describe('Compat', () => {
     }
   });
 });
+
+// --- Nut 2026-12-08: the report opens in the light theme; a button switches to dark and draws the diagrams again ---
+
+describe('theme', () => {
+  // Runs the page's one inline script against small stand-ins for the DOM, marked, DOMPurify and mermaid.
+  function page() {
+    const html = buildReport('# T\n\n```mermaid\ngraph TD; A-->B\n```\n', template);
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    const el = (tag) => ({ tag, attrs: {}, listeners: {}, textContent: '', dataset: {}, setAttribute(k, v) { this.attrs[k] = v; },
+      removeAttribute(k) { delete this.attrs[k]; }, addEventListener(t, f) { this.listeners[t] = f; }, appendChild() {} });
+    const root = el('html'); root.dataset.theme = /<html[^>]*data-theme="([^"]+)"/.exec(html)?.[1];
+    const fig = el('div'); fig.textContent = 'graph TD; A-->B';
+    const byId = { 'md-source': { textContent: JSON.stringify(dataOf(html)) }, rendered: el('main'), 'theme-btn': el('button'), 'copy-btn': el('button') };
+    const runs = [];
+    const ctx = {
+      document: { documentElement: root, getElementById: (id) => byId[id], querySelectorAll: () => [fig] },
+      marked: { use() {}, parse: (s) => s },
+      DOMPurify: { addHook() {}, sanitize: () => ({}) },
+      mermaid: { theme: '', initialize(c) { this.theme = c.theme; this.config = c; }, run() { runs.push({ theme: this.theme, text: fig.textContent, processed: 'data-processed' in fig.attrs }); fig.textContent = '<svg/>'; fig.attrs['data-processed'] = 'true'; } },
+      navigator: {}, setTimeout,
+    };
+    new Function(...Object.keys(ctx), script)(...Object.values(ctx));
+    return { root, btn: byId['theme-btn'], runs, mermaid: ctx.mermaid, html };
+  }
+
+  test('should open in the light theme with a dark-theme button not pressed when the report is built', () => {
+    const { root, btn, runs, html } = page();
+    assert.equal(root.dataset.theme, 'light');
+    assert.match(html, /:root \{ color-scheme: light; \}/);
+    assert.ok(!/color-scheme: light dark/.test(html), 'the page no longer follows the system theme');
+    assert.match(html, /<button id="theme-btn" type="button" aria-pressed="false">Dark theme<\/button>/);
+    assert.deepEqual(runs, [{ theme: 'default', text: 'graph TD; A-->B', processed: false }]);
+    assert.equal(btn.textContent, '');
+  });
+
+  test('should switch to dark and back and redraw each diagram from its source when the theme button is pressed', () => {
+    const { root, btn, runs, mermaid } = page();
+    btn.listeners.click();
+    assert.equal(root.dataset.theme, 'dark');
+    assert.equal(btn.attrs['aria-pressed'], 'true');
+    assert.equal(btn.textContent, 'Light theme');
+    assert.deepEqual(runs[1], { theme: 'dark', text: 'graph TD; A-->B', processed: false });
+    btn.listeners.click();
+    assert.equal(root.dataset.theme, 'light');
+    assert.equal(btn.attrs['aria-pressed'], 'false');
+    assert.equal(btn.textContent, 'Dark theme');
+    assert.deepEqual(runs[2], { theme: 'default', text: 'graph TD; A-->B', processed: false });
+    assert.equal(mermaid.config.securityLevel, 'strict', 'a redraw keeps the strict settings');
+    assert.equal(mermaid.config.htmlLabels, false);
+  });
+});

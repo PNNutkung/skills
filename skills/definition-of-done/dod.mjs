@@ -4,7 +4,7 @@
 //   open --repo DIR --slug SLUG --resume [OLD_RUN]
 //                                        continue an expired run (ADR 0020): OLD_RUN, or the newest run of this slug and repo; copies its files
 //                                        except .ticket-ok, and its whyFields and adrFiles ($DOD_RESUME_ENABLED=false: a usage error)
-//   questions                            questions.md as adr will read it: every question has two options or more, each with a pro and a con (run it after each save)
+//   questions                            questions.md as adr will read it: every question has two options or more, each with a pro and a con, and doing:, why:, gain: and a reason after recommended: (run it after each save)
 //                                        and every answer in answers.md has its question saved ($DOD_QUESTIONS_CHECK_ENABLED=false: not the answers)
 //   check --dod FILE                     the gate: every item and required section quoted, no open question, questions.md as `questions` checks it
 //                                        and every answer's question ($DOD_QUESTIONS_CHECK_ENABLED=false: neither); on pass writes docs/dod/<slug>.md
@@ -38,7 +38,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { checkAdrSources, checkAnswersHaveQuestions, checkQuestions, renderAdr } from './adr.mjs';
+import { checkAdrSources, checkAnswersHaveQuestions, checkExplained, checkQuestions, renderAdr } from './adr.mjs';
 import { FlagError, enabled } from './flags.mjs';
 import { HOOK_ENV, adrTarget, findAdrsFor, installHook, repoFiles, stagedRenames, syncRepo, topLevel, writeIndex } from './adrio.mjs';
 import { checkDod, checkTimeFloors, checkWhy, exportPtdd, exportQa, renderMarkdown, renderPrTop, renderTicket, sectionsAvailable, ticketCheck, verifyResults } from './dodcheck.mjs';
@@ -100,7 +100,7 @@ export function run(cmd, v, env = process.env) {
     if (!active) throw noRun(session, env);
     const questions = readOr(join(active.run, 'questions.md'));
     const errors = checkQuestions(questions);
-    if (enabled(env, QUESTIONS_ENV, true)) errors.push(...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), questions));
+    if (enabled(env, QUESTIONS_ENV, true)) errors.push(...checkExplained(questions), ...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), questions));
     if (errors.length) return { ok: false, errors };
     const file = join(active.run, 'questions.md');
     return { ok: true, questions: file, ...(existsSync(file) ? page(env, file, { picker: 'questions', title: `Questions: ${active.slug ?? ''}`.trim() }) : {}) };
