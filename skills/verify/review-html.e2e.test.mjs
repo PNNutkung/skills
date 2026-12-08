@@ -33,7 +33,7 @@ describe('verify review page', () => {
     const r = fx.cli(['run']);
     assert.equal(r.out.page, join(fx.run, `${SLUG}.html`), JSON.stringify(r.out));
     assert.ok(readFileSync(r.out.page, 'utf8').includes('<h2 id="ac1">AC1'));
-    // NoGit / happy
+    // no page in the repo (NoGit)
     assert.ok(!readdirSync(join(fx.repo, 'docs', 'verify')).some(f => f.endsWith('.html')));
   });
 

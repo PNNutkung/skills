@@ -34,7 +34,7 @@ describe('qa-sweep review page', () => {
     assert.equal(r.json.page, join(r.run, 'report.html'));
     const html = readFileSync(r.json.page, 'utf8');
     assert.ok(html.includes('<h1 id="qa-sweep-report">QA sweep report</h1>'));
-    // Escape / happy
+    // the question text stays text (Escape)
     assert.ok(!html.includes('<b>refund'), 'the question text is shown, never run as markup');
   });
 

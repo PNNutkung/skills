@@ -77,7 +77,7 @@ describe('dod review pages', () => {
     assert.ok(readFileSync(check.json.page, 'utf8').includes('it works'));
     const adr = cli('pages-c', {}, 'adr', '--dod', join(run, 'dod.json'));
     assert.equal(adr.code, 0, adr.err + JSON.stringify(adr.json));
-    // NoGit / happy
+    // the ADR page stays in the run folder (NoGit)
     assert.equal(dirname(adr.json.page), run);
     assert.ok(readFileSync(adr.json.page, 'utf8').includes('<h2 id="definition-of-done">'));
     assert.ok(!git('status', '--porcelain', '--untracked-files=all').includes('.html'));
@@ -92,7 +92,6 @@ describe('dod review pages', () => {
     assert.deepEqual(q.json, { ok: true, questions: join(run, 'questions.md') });
     const c = cli('pages-off', off, 'check', '--dod', join(run, 'dod.json'));
     assert.equal(c.json.page, undefined);
-    // Compat / happy
     assert.equal(readFileSync(join(run, 'questions.md'), 'utf8'), Q(1) + Q(2));
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
     cli('pages-off', {}, 'close');
@@ -108,6 +107,22 @@ describe('dod review pages', () => {
     assert.equal(r.json.pageWarning, 'lib/review-page not installed');
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
     cli('pages-alone', {}, 'close');
+  });
+
+  // Compat / happy
+  it('should write the same Markdown bytes when DOD_REVIEW_HTML_ENABLED is true or false', () => {
+    const md = {};
+    for (const [name, value] of [['compat-on', 'true'], ['compat-off', 'false']]) {
+      const run = session(name), env = { DOD_REVIEW_HTML_ENABLED: value };
+      assert.equal(cli(name, env, 'questions').code, 0);
+      const check = cli(name, env, 'check', '--dod', join(run, 'dod.json'));
+      assert.equal(check.code, 0, check.err);
+      md[value] = [readFileSync(join(run, 'questions.md')), readFileSync(check.json.markdown, 'utf8').replace(name, 'SLUG')];
+      assert.equal(readdirSync(run).some(f => f.endsWith('.html')), value === 'true');
+      cli(name, {}, 'close');
+    }
+    assert.ok(md.true[0].equals(md.false[0]), 'questions.md');
+    assert.equal(md.true[1], md.false[1]);
   });
 
   // Flags / edge
