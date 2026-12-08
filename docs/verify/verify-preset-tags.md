@@ -1,7 +1,7 @@
 # Verify: verify-preset-tags (ADR 0024)
 
 ## Tag
-<!-- verify: written by verify.mjs; sha256:c5de4141c24ae782 -->
+<!-- verify: written by verify.mjs; sha256:74de2c92270a57fb -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -12,210 +12,209 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 918.928208
+      duration_ms: 765.916843
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 513.607969
+      duration_ms: 594.43184
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 597.153221
+      duration_ms: 710.692609
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 596.202851
+      duration_ms: 626.872449
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 529.280973
+      duration_ms: 538.581442
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 458.771304
+      duration_ms: 481.011561
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 410.396193
+      duration_ms: 503.026104
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 4025.651032
+  duration_ms: 4221.670461
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 970.527627
+      duration_ms: 904.82827
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 509.612534
+      duration_ms: 464.156128
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 195.575398
+      duration_ms: 219.355643
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1676.068295
+  duration_ms: 1588.748002
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 411.853824
+      duration_ms: 453.317009
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 429.164954
+      duration_ms: 539.164829
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 841.176809
+  duration_ms: 992.646116
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 2.527244
+      duration_ms: 11.759704
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
-    ok 2 - should fail the item and say named or tagged whe
-... [cut: the output was 14946 chars; the first and last 4000 are kept] ...
-
-  ...
+    ok 2 - should fail the item and say named or tagged when
+... [cut: the output was 14954 chars; the first and last 4000 are kept] ...
+.
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 1.279938
+      duration_ms: 1.609389
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.147137
+      duration_ms: 0.146394
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.105716
+      duration_ms: 0.129336
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.160415
+      duration_ms: 0.209848
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.152494
+      duration_ms: 0.232486
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 0.084293
+      duration_ms: 5.496371
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.05119
+      duration_ms: 0.134442
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.043402
+      duration_ms: 0.125101
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.056
+      duration_ms: 0.11984
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 2.315825
+  duration_ms: 8.595857
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 64.903168
+      duration_ms: 156.873634
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 70.417263
+      duration_ms: 58.902407
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 136.047738
+  duration_ms: 216.118392
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 463.940054
+      duration_ms: 506.810425
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 160.824008
+      duration_ms: 179.803991
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 11.486809
+      duration_ms: 33.359409
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 636.718026
+  duration_ms: 721.265631
   type: 'suite'
   ...
 1..12
@@ -226,11 +225,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6686.09507
+# duration_ms 6928.464528
 ```
 
 ## NoTag
-<!-- verify: written by verify.mjs; sha256:5ad0e2ae0e20de86 -->
+<!-- verify: written by verify.mjs; sha256:c1cd347a14e8837d -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -241,209 +240,209 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 736.128444
+      duration_ms: 666.757156
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 574.888028
+      duration_ms: 581.485724
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 573.892033
+      duration_ms: 616.543569
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 583.794876
+      duration_ms: 637.585955
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 591.320351
+      duration_ms: 487.841588
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 443.117636
+      duration_ms: 446.493402
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 453.401536
+      duration_ms: 536.546131
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 3957.908201
+  duration_ms: 3975.225996
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 943.042588
+      duration_ms: 953.595415
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 518.488263
+      duration_ms: 455.846144
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 179.642124
+      duration_ms: 221.584968
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1641.522951
+  duration_ms: 1631.376366
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 372.726866
+      duration_ms: 438.119831
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 420.815961
+      duration_ms: 488.117126
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 793.686735
+  duration_ms: 926.473926
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 8.124936
+      duration_ms: 15.593432
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
-    ok 2 - should fail the item and say named or tagged whe
-... [cut: the output was 14948 chars; the first and last 4000 are kept] ...
+    ok 2 - should fail the item and say named or tagged wh
+... [cut: the output was 14951 chars; the first and last 4000 are kept] ...
 ...
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 1.241322
+      duration_ms: 1.306148
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.109587
+      duration_ms: 0.106327
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.099443
+      duration_ms: 4.984916
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.146659
+      duration_ms: 0.235185
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.152555
+      duration_ms: 0.210687
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 0.093587
+      duration_ms: 0.07151
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.066676
+      duration_ms: 0.054865
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.053947
+      duration_ms: 0.045263
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.069351
+      duration_ms: 0.106008
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 2.240001
+  duration_ms: 7.373406
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 72.887989
+      duration_ms: 61.293268
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 48.922271
+      duration_ms: 87.761835
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 121.938277
+  duration_ms: 149.20686
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 445.392602
+      duration_ms: 382.279169
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 151.263544
+      duration_ms: 316.517025
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 22.016266
+      duration_ms: 17.631281
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 618.860913
+  duration_ms: 718.769388
   type: 'suite'
   ...
 1..12
@@ -454,11 +453,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6541.8727
+# duration_ms 6744.270236
 ```
 
 ## Files
-<!-- verify: written by verify.mjs; sha256:e1e0a91dbc55ea24 -->
+<!-- verify: written by verify.mjs; sha256:622a017c745d64a9 -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -469,210 +468,209 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 804.664084
+      duration_ms: 827.683995
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 488.234126
+      duration_ms: 682.478226
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 576.703324
+      duration_ms: 633.200187
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 678.589933
+      duration_ms: 600.785515
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 559.058085
+      duration_ms: 521.817739
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 493.922044
+      duration_ms: 517.842398
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 456.099143
+      duration_ms: 575.887778
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 4058.573119
+  duration_ms: 4361.005494
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 893.134417
+      duration_ms: 911.427587
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 463.915047
+      duration_ms: 459.748461
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 200.901706
+      duration_ms: 204.437531
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1558.281978
+  duration_ms: 1576.086357
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 403.956968
+      duration_ms: 430.120025
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 408.796405
+      duration_ms: 587.083338
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 812.905308
+  duration_ms: 1017.356746
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 14.712747
+      duration_ms: 15.670161
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
-    ok 2 - should fail the item and say named or tagged wh
-... [cut: the output was 14949 chars; the first and last 4000 are kept] ...
-e'
-  ...
+    ok 2 - should fail the item and say named or tagged w
+... [cut: the output was 14959 chars; the first and last 4000 are kept] ...
+.
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 1.250662
+      duration_ms: 1.464502
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.096035
+      duration_ms: 0.106241
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.088571
+      duration_ms: 0.167639
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.19674
+      duration_ms: 0.193404
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.158845
+      duration_ms: 0.317144
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 5.471675
+      duration_ms: 0.12253
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.111243
+      duration_ms: 0.094223
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.10015
+      duration_ms: 0.091914
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.099283
+      duration_ms: 0.085234
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 7.8267
+  duration_ms: 6.346983
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 75.340787
+      duration_ms: 108.876391
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 42.477
+      duration_ms: 36.643186
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 117.945761
+  duration_ms: 145.634814
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 430.915391
+      duration_ms: 432.518597
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 231.846339
+      duration_ms: 299.968539
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 22.543074
+      duration_ms: 18.014546
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 685.868385
+  duration_ms: 750.682536
   type: 'suite'
   ...
 1..12
@@ -683,11 +681,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6538.183504
+# duration_ms 7061.623539
 ```
 
 ## Copy
-<!-- verify: written by verify.mjs; sha256:f983e4e4430bca77 -->
+<!-- verify: written by verify.mjs; sha256:efd9ff4b4ac388e0 -->
 env: cloud (local shell)
 run: node --test rules/checks/copies.test.mjs
 result: pass
@@ -698,67 +696,67 @@ TAP version 13
     # Subtest: should list the tag modules of paired-agent-tdd with their verify copies when the check starts
     ok 1 - should list the tag modules of paired-agent-tdd with their verify copies when the check starts
       ---
-      duration_ms: 5.942915
+      duration_ms: 3.636549
       type: 'test'
       ...
     # Subtest: should find no diff when this repo is checked
     ok 2 - should find no diff when this repo is checked
       ---
-      duration_ms: 0.917378
+      duration_ms: 1.001051
       type: 'test'
       ...
     # Subtest: should name the pair when a copy differs from its source
     ok 3 - should name the pair when a copy differs from its source
       ---
-      duration_ms: 0.996606
+      duration_ms: 1.009694
       type: 'test'
       ...
     # Subtest: should name the pair when the copy or the source is missing
     ok 4 - should name the pair when the copy or the source is missing
       ---
-      duration_ms: 1.889161
+      duration_ms: 1.923068
       type: 'test'
       ...
     # Subtest: should exit 1 and print the cp fix when the CLI finds a diff
     ok 5 - should exit 1 and print the cp fix when the CLI finds a diff
       ---
-      duration_ms: 77.146225
+      duration_ms: 67.435445
       type: 'test'
       ...
     # Subtest: should check this repo and print ok JSON when the CLI gets no argument
     ok 6 - should check this repo and print ok JSON when the CLI gets no argument
       ---
-      duration_ms: 49.571571
+      duration_ms: 46.576163
       type: 'test'
       ...
     # Subtest: should print nothing and set no exit code when another module imports the check
     ok 7 - should print nothing and set no exit code when another module imports the check
       ---
-      duration_ms: 97.443056
+      duration_ms: 113.385187
       type: 'test'
       ...
     # Subtest: should return exit 2 with the usage when an argument is unknown or --root has no value
     ok 8 - should return exit 2 with the usage when an argument is unknown or --root has no value
       ---
-      duration_ms: 0.320461
+      duration_ms: 0.278935
       type: 'test'
       ...
     # Subtest: should return exit 1 with the cp fix when main checks a root whose copy differs
     ok 9 - should return exit 1 with the cp fix when main checks a root whose copy differs
       ---
-      duration_ms: 0.863828
+      duration_ms: 0.590547
       type: 'test'
       ...
     # Subtest: should exit 0 when the CLI finds the copies the same
     ok 10 - should exit 0 when the CLI finds the copies the same
       ---
-      duration_ms: 61.234969
+      duration_ms: 104.199474
       type: 'test'
       ...
     1..10
 ok 1 - verify keeps byte copies of the paired-agent-tdd tag modules
   ---
-  duration_ms: 297.749578
+  duration_ms: 341.587763
   type: 'suite'
   ...
 1..1
@@ -769,7 +767,7 @@ ok 1 - verify keeps byte copies of the paired-agent-tdd tag modules
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 469.994716
+# duration_ms 495.704928
 ```
 
 ## Flag
@@ -790,7 +788,7 @@ pytest: AC2 fail
 ```
 
 ## Bad
-<!-- verify: written by verify.mjs; sha256:ec38841ea6945a96 -->
+<!-- verify: written by verify.mjs; sha256:4074adfa832478f4 -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -801,209 +799,209 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 541.834872
+      duration_ms: 576.968285
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 359.1575
+      duration_ms: 372.645587
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 483.196281
+      duration_ms: 481.149507
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 613.809796
+      duration_ms: 722.263608
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 539.628363
+      duration_ms: 532.340777
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 527.381908
+      duration_ms: 466.957947
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 521.171988
+      duration_ms: 477.210574
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 3592.147346
+  duration_ms: 3630.70899
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 865.70178
+      duration_ms: 904.706421
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 553.498109
+      duration_ms: 701.798599
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 325.797981
+      duration_ms: 286.857047
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1745.392184
+  duration_ms: 1893.955004
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 481.602448
+      duration_ms: 463.387652
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 471.65484
+      duration_ms: 489.511813
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 953.404542
+  duration_ms: 953.035564
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 3.12144
+      duration_ms: 3.821825
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
-    ok 2 - should fail the item and say named or tagged when no 
-... [cut: the output was 14944 chars; the first and last 4000 are kept] ...
-..
+    ok 2 - should fail the item and say named or tagged when
+... [cut: the output was 14948 chars; the first and last 4000 are kept] ...
+  ...
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 1.383042
+      duration_ms: 1.524144
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.106398
+      duration_ms: 0.118214
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.094001
+      duration_ms: 0.103133
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.152638
+      duration_ms: 0.160566
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.187651
+      duration_ms: 0.162306
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 0.123958
+      duration_ms: 0.06109
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.064204
+      duration_ms: 0.04749
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.049389
+      duration_ms: 0.097651
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.067673
+      duration_ms: 0.067097
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 2.459932
+  duration_ms: 2.563142
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 75.396469
+      duration_ms: 72.49878
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 22.235434
+      duration_ms: 29.691768
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 97.748361
+  duration_ms: 102.299403
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 321.281069
+      duration_ms: 335.519222
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 170.476212
+      duration_ms: 181.289654
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 21.183168
+      duration_ms: 27.114797
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 513.567226
+  duration_ms: 544.123363
   type: 'suite'
   ...
 1..12
@@ -1014,11 +1012,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6433.469791
+# duration_ms 6568.11987
 ```
 
 ## Kind
-<!-- verify: written by verify.mjs; sha256:0d58321ee17d8ade -->
+<!-- verify: written by verify.mjs; sha256:db876193e7d7b1ee -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -1029,209 +1027,209 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 699.943852
+      duration_ms: 618.304303
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 410.334587
+      duration_ms: 498.374872
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 499.491168
+      duration_ms: 529.86806
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 652.297822
+      duration_ms: 634.450427
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 496.056046
+      duration_ms: 472.280071
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 444.232152
+      duration_ms: 476.219765
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 526.405378
+      duration_ms: 529.624239
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 3730.219534
+  duration_ms: 3760.522653
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 844.785547
+      duration_ms: 945.849359
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 428.859317
+      duration_ms: 442.003973
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 173.730054
+      duration_ms: 220.953999
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1447.706293
+  duration_ms: 1609.18579
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 397.702936
+      duration_ms: 368.563243
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 409.226206
+      duration_ms: 397.188169
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 807.079056
+  duration_ms: 765.915512
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 2.636165
+      duration_ms: 4.087699
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
-    ok 2 - should fail the item and say named or tagged whe
-... [cut: the output was 14947 chars; the first and last 4000 are kept] ...
- ...
+    ok 2 - should fail the item and say named or tagged when 
+... [cut: the output was 14951 chars; the first and last 4000 are kept] ...
+..
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 1.269715
+      duration_ms: 5.32466
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.096854
+      duration_ms: 0.110199
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.091359
+      duration_ms: 0.091888
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.145456
+      duration_ms: 0.139852
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.146101
+      duration_ms: 0.141806
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 0.094189
+      duration_ms: 0.050868
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.05816
+      duration_ms: 0.042247
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.045353
+      duration_ms: 0.071549
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.072573
+      duration_ms: 0.066321
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 2.265038
+  duration_ms: 6.240667
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 95.902311
+      duration_ms: 121.508886
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 89.55925
+      duration_ms: 73.90252
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 185.596948
+  duration_ms: 195.550753
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 404.616875
+      duration_ms: 303.309476
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 230.038721
+      duration_ms: 178.208724
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 19.462518
+      duration_ms: 33.451771
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 654.31523
+  duration_ms: 515.201959
   type: 'suite'
   ...
 1..12
@@ -1242,11 +1240,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6165.721156
+# duration_ms 6291.400576
 ```
 
 ## Path
-<!-- verify: written by verify.mjs; sha256:df80c1d326d5a55c -->
+<!-- verify: written by verify.mjs; sha256:a6af2d6002208636 -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -1257,209 +1255,209 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 763.014393
+      duration_ms: 723.94016
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 418.806889
+      duration_ms: 369.096172
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 467.375647
+      duration_ms: 580.555788
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 667.040664
+      duration_ms: 693.893368
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 519.333443
+      duration_ms: 556.375326
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 432.453243
+      duration_ms: 429.922744
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 465.988057
+      duration_ms: 493.962079
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 3735.309285
+  duration_ms: 3849.05929
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 817.773949
+      duration_ms: 902.02547
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 463.76223
+      duration_ms: 544.452551
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 205.343826
+      duration_ms: 222.776745
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1487.217031
+  duration_ms: 1669.695229
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 373.186095
+      duration_ms: 398.337125
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 429.17402
+      duration_ms: 485.532651
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 802.497406
+  duration_ms: 883.999289
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 2.842022
+      duration_ms: 2.451939
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
-    ok 2 - should fail the item and say named or tagged when 
+    ok 2 - should fail the item and say named or tagged when n
 ... [cut: the output was 14948 chars; the first and last 4000 are kept] ...
- ...
+..
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 1.513416
+      duration_ms: 1.329584
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.123578
+      duration_ms: 0.105486
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.100337
+      duration_ms: 0.086601
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.157726
+      duration_ms: 0.157861
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.159367
+      duration_ms: 0.138698
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 0.125049
+      duration_ms: 0.051386
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.06673
+      duration_ms: 0.042133
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.057115
+      duration_ms: 0.084257
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.074901
+      duration_ms: 0.058581
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 2.63687
+  duration_ms: 2.242388
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 114.192805
+      duration_ms: 100.886915
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 55.43663
+      duration_ms: 77.83777
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 173.267861
+  duration_ms: 178.871094
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 358.09898
+      duration_ms: 432.758229
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 173.247799
+      duration_ms: 145.726408
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 34.591187
+      duration_ms: 16.498514
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 566.207361
+  duration_ms: 595.17701
   type: 'suite'
   ...
 1..12
@@ -1470,11 +1468,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6130.285307
+# duration_ms 6617.021571
 ```
 
 ## Whole
-<!-- verify: written by verify.mjs; sha256:7b808b77cf357524 -->
+<!-- verify: written by verify.mjs; sha256:d254a82957c30331 -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -1485,210 +1483,209 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 827.116444
+      duration_ms: 660.992994
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 332.762442
+      duration_ms: 402.753899
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 506.021665
+      duration_ms: 527.275949
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 609.473809
+      duration_ms: 676.267873
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 479.704908
+      duration_ms: 450.748322
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 402.852967
+      duration_ms: 542.18804
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 449.927216
+      duration_ms: 451.887805
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 3609.151913
+  duration_ms: 3713.379705
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 813.681766
+      duration_ms: 1018.112886
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 439.794954
+      duration_ms: 440.579221
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 168.572084
+      duration_ms: 261.415734
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1422.357018
+  duration_ms: 1720.482665
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 414.915552
+      duration_ms: 403.145655
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 420.508158
+      duration_ms: 430.912437
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 835.570837
+  duration_ms: 834.201026
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 9.058038
+      duration_ms: 7.175848
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
     ok 2 - should fail the item and say named or tagged whe
-... [cut: the output was 14949 chars; the first and last 4000 are kept] ...
-
-  ...
+... [cut: the output was 14952 chars; the first and last 4000 are kept] ...
+.
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 4.615832
+      duration_ms: 1.808422
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.216362
+      duration_ms: 0.171362
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.174741
+      duration_ms: 0.155385
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.317075
+      duration_ms: 0.251742
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.404052
+      duration_ms: 0.305712
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 0.13551
+      duration_ms: 0.264945
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.08847
+      duration_ms: 0.163209
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.104065
+      duration_ms: 0.099688
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.178494
+      duration_ms: 0.110752
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 8.31142
+  duration_ms: 5.40041
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 179.906655
+      duration_ms: 118.130792
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 50.106565
+      duration_ms: 51.165224
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 230.365
+  duration_ms: 169.419036
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 354.369719
+      duration_ms: 360.374055
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 141.436301
+      duration_ms: 167.938581
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 10.064235
+      duration_ms: 20.003258
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 506.055658
+  duration_ms: 548.515015
   type: 'suite'
   ...
 1..12
@@ -1699,11 +1696,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6075.358879
+# duration_ms 6411.305048
 ```
 
 ## Record
-<!-- verify: written by verify.mjs; sha256:1d7622069c2debc6 -->
+<!-- verify: written by verify.mjs; sha256:8a8bb5ae128e93f2 -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -1714,209 +1711,210 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 579.452112
+      duration_ms: 518.954832
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 431.248847
+      duration_ms: 391.799716
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 523.9321
+      duration_ms: 471.010395
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 556.317438
+      duration_ms: 658.572548
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 455.372696
+      duration_ms: 619.31851
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 432.722973
+      duration_ms: 500.093042
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 430.407481
+      duration_ms: 485.428299
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 3414.957529
+  duration_ms: 3646.477739
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 818.797406
+      duration_ms: 806.108032
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 430.552401
+      duration_ms: 582.569123
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 177.663568
+      duration_ms: 177.801796
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1427.355957
+  duration_ms: 1566.842951
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 462.201065
+      duration_ms: 361.795326
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 343.001841
+      duration_ms: 330.296466
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 805.360435
+  duration_ms: 692.298336
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 3.864737
+      duration_ms: 10.059987
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
-    ok 2 - should fail the item and say named or tagged when 
-... [cut: the output was 14948 chars; the first and last 4000 are kept] ...
-..
+    ok 2 - should fail the item and say named or tagged whe
+... [cut: the output was 14943 chars; the first and last 4000 are kept] ...
+'
+  ...
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 1.509486
+      duration_ms: 2.918096
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.139157
+      duration_ms: 0.171153
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.116229
+      duration_ms: 0.16609
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.168101
+      duration_ms: 0.310097
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.166615
+      duration_ms: 0.29675
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 0.069475
+      duration_ms: 0.119634
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.100062
+      duration_ms: 0.095709
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.062681
+      duration_ms: 0.07684
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.076002
+      duration_ms: 0.098618
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 2.666309
+  duration_ms: 4.686082
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 80.046522
+      duration_ms: 84.740322
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 33.166276
+      duration_ms: 46.979975
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 113.525326
+  duration_ms: 131.857035
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 301.662497
+      duration_ms: 372.357157
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 163.718124
+      duration_ms: 126.20994
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 19.178266
+      duration_ms: 19.30026
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 484.767811
+  duration_ms: 524.702162
   type: 'suite'
   ...
 1..12
@@ -1927,11 +1925,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 5750.41972
+# duration_ms 5983.46441
 ```
 
 ## Name
-<!-- verify: written by verify.mjs; sha256:819d0fd5f1a72cab -->
+<!-- verify: written by verify.mjs; sha256:9f0d81cdab92a681 -->
 env: cloud (local shell)
 run: node --test skills/verify/e2e.tags.test.mjs skills/verify/expect.tags.test.mjs skills/verify/tagmap.test.mjs skills/verify/fuzz.tags.test.mjs
 result: pass
@@ -1942,209 +1940,209 @@ TAP version 13
     # Subtest: should pass the item when its only test is tagged and named should/when with no id
     ok 1 - should pass the item when its only test is tagged and named should/when with no id
       ---
-      duration_ms: 438.990711
+      duration_ms: 554.326002
       type: 'test'
       ...
     # Subtest: should pass the item when pytest -v prints the tagged python test as passed
     ok 2 - should pass the item when pytest -v prints the tagged python test as passed
       ---
-      duration_ms: 275.85849
+      duration_ms: 285.046811
       type: 'test'
       ...
     # Subtest: should fail the item when the test has no tag and no id
     ok 3 - should fail the item when the test has no tag and no id
       ---
-      duration_ms: 363.829769
+      duration_ms: 359.833339
       type: 'test'
       ...
     # Subtest: should read tags from the test files the branch changed when the command names none
     ok 4 - should read tags from the test files the branch changed when the command names none
       ---
-      duration_ms: 474.347587
+      duration_ms: 458.300046
       type: 'test'
       ...
     # Subtest: should not credit a tagged test the branch did not change when the command names none
     ok 5 - should not credit a tagged test the branch did not change when the command names none
       ---
-      duration_ms: 412.275261
+      duration_ms: 380.358915
       type: 'test'
       ...
     # Subtest: should warn on stderr and in the JSON with the path when a named test file is missing
     ok 6 - should warn on stderr and in the JSON with the path when a named test file is missing
       ---
-      duration_ms: 439.407006
+      duration_ms: 382.131914
       type: 'test'
       ...
     # Subtest: should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
     ok 7 - should list a bad tag in the JSON warnings and still pass the item when another test has a good tag
       ---
-      duration_ms: 389.029516
+      duration_ms: 362.785272
       type: 'test'
       ...
     1..7
 ok 1 - verify run with tagged should/when tests
   ---
-  duration_ms: 2795.08415
+  duration_ms: 2784.035256
   type: 'suite'
   ...
 # Subtest: verify with VERIFY_PRESET_TAG_ENABLED set
     # Subtest: should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
     ok 1 - should credit only the id in the name when VERIFY_PRESET_TAG_ENABLED is false
       ---
-      duration_ms: 714.154037
+      duration_ms: 673.723661
       type: 'test'
       ...
     # Subtest: should pass the item when the id is in the name and the flag is true
     ok 2 - should pass the item when the id is in the name and the flag is true
       ---
-      duration_ms: 392.285546
+      duration_ms: 392.060859
       type: 'test'
       ...
     # Subtest: should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
     ok 3 - should exit 2 and name the flag and value when VERIFY_PRESET_TAG_ENABLED is invalid
       ---
-      duration_ms: 161.452584
+      duration_ms: 158.729938
       type: 'test'
       ...
     1..3
 ok 2 - verify with VERIFY_PRESET_TAG_ENABLED set
   ---
-  duration_ms: 1268.585282
+  duration_ms: 1224.969063
   type: 'suite'
   ...
 # Subtest: verify record with tagged tests
     # Subtest: should pass a relayed run when the tagged title passes in its output
     ok 1 - should pass a relayed run when the tagged title passes in its output
       ---
-      duration_ms: 339.239372
+      duration_ms: 315.197907
       type: 'test'
       ...
     # Subtest: should fail a relayed run when no passing line holds a tagged title or the id
     ok 2 - should fail a relayed run when no passing line holds a tagged title or the id
       ---
-      duration_ms: 312.002157
+      duration_ms: 326.851957
       type: 'test'
       ...
     1..2
 ok 3 - verify record with tagged tests
   ---
-  duration_ms: 651.397928
+  duration_ms: 642.186918
   type: 'suite'
   ...
 # Subtest: preset credit from a tagged title
     # Subtest: should pass the item when a tagged title passes in node, pytest, vitest or jest output
     ok 1 - should pass the item when a tagged title passes in node, pytest, vitest or jest output
       ---
-      duration_ms: 14.679203
+      duration_ms: 6.680248
       type: 'test'
       ...
     # Subtest: should fail the item and say named or tagged when no passing test has the id or a tag
-    ok 2 - should fail the item and say named or tagged when
-... [cut: the output was 14945 chars; the first and last 4000 are kept] ...
- ...
+    ok 2 - should fail the item and say named or tagged whe
+... [cut: the output was 14951 chars; the first and last 4000 are kept] ...
+.
 # Subtest: tagged titles per DoD id
     # Subtest: should map each tagged test title to its id when the files carry tags
     ok 1 - should map each tagged test title to its id when the files carry tags
       ---
-      duration_ms: 1.273415
+      duration_ms: 1.282068
       type: 'test'
       ...
     # Subtest: should map nothing when no test has a tag
     ok 2 - should map nothing when no test has a tag
       ---
-      duration_ms: 0.103911
+      duration_ms: 0.102681
       type: 'test'
       ...
     # Subtest: should credit the id for any kind when the tag kind is happy, fail or edge
     ok 3 - should credit the id for any kind when the tag kind is happy, fail or edge
       ---
-      duration_ms: 0.097138
+      duration_ms: 0.090152
       type: 'test'
       ...
     # Subtest: should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
     ok 4 - should list a bad tag as a warning with its file and line and credit nothing when a tag is wrong
       ---
-      duration_ms: 0.157409
+      duration_ms: 0.147255
       type: 'test'
       ...
     # Subtest: should warn with the path and go on when a named file cannot be read
     ok 5 - should warn with the path and go on when a named file cannot be read
       ---
-      duration_ms: 0.153852
+      duration_ms: 0.148463
       type: 'test'
       ...
     # Subtest: should warn with the path when a named file is not a js or py test file
     ok 6 - should warn with the path when a named file is not a js or py test file
       ---
-      duration_ms: 0.057516
+      duration_ms: 0.056579
       type: 'test'
       ...
     # Subtest: should warn about an unreadable file when the caller does not say whether it was named
     ok 7 - should warn about an unreadable file when the caller does not say whether it was named
       ---
-      duration_ms: 0.046591
+      duration_ms: 0.042573
       type: 'test'
       ...
     # Subtest: should warn about nothing unread when no file was named and a tracked file is gone
     ok 8 - should warn about nothing unread when no file was named and a tracked file is gone
       ---
-      duration_ms: 0.05616
+      duration_ms: 0.038553
       type: 'test'
       ...
     # Subtest: should give no tag credit when the tagged title is a template with ${}
     ok 9 - should give no tag credit when the tagged title is a template with ${}
       ---
-      duration_ms: 0.101681
+      duration_ms: 0.121989
       type: 'test'
       ...
     1..9
 ok 10 - tagged titles per DoD id
   ---
-  duration_ms: 2.260942
+  duration_ms: 2.242055
   type: 'suite'
   ...
 # Subtest: tag map of a real git checkout
     # Subtest: should read the tags of every test file git knows when the command names none and there is no base branch
     ok 1 - should read the tags of every test file git knows when the command names none and there is no base branch
       ---
-      duration_ms: 56.61578
+      duration_ms: 104.537164
       type: 'test'
       ...
     # Subtest: should read only named files and warn about none when the folder is not a git repo
     ok 2 - should read only named files and warn about none when the folder is not a git repo
       ---
-      duration_ms: 29.129857
+      duration_ms: 38.971208
       type: 'test'
       ...
     1..2
 ok 11 - tag map of a real git checkout
   ---
-  duration_ms: 85.857134
+  duration_ms: 143.616926
   type: 'suite'
   ...
 # Subtest: tag map of a branch
     # Subtest: should not credit an old test of another feature when the command names no file and the id is reused
     ok 1 - should not credit an old test of another feature when the command names no file and the id is reused
       ---
-      duration_ms: 198.805027
+      duration_ms: 325.605531
       type: 'test'
       ...
     # Subtest: should take an untracked test file when the command names its folder
     ok 2 - should take an untracked test file when the command names its folder
       ---
-      duration_ms: 115.415828
+      duration_ms: 94.439399
       type: 'test'
       ...
     # Subtest: should read each file once when the same cache serves two commands
     ok 3 - should read each file once when the same cache serves two commands
       ---
-      duration_ms: 13.503629
+      duration_ms: 13.802763
       type: 'test'
       ...
     1..3
 ok 12 - tag map of a branch
   ---
-  duration_ms: 327.935568
+  duration_ms: 434.030082
   type: 'suite'
   ...
 1..12
@@ -2155,11 +2153,11 @@ ok 12 - tag map of a branch
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 4780.358706
+# duration_ms 4710.389875
 ```
 
 ## Docs
-<!-- verify: written by verify.mjs; sha256:10968bad2f8e7682 -->
+<!-- verify: written by verify.mjs; sha256:beeaaef56de1ef5f -->
 env: cloud (local shell)
 run: node --test skills/verify/docs.tags.test.mjs
 result: pass
@@ -2170,25 +2168,25 @@ TAP version 13
     # Subtest: should show a describe group with a tagged should/when test when SKILL.md explains the presets
     ok 1 - should show a describe group with a tagged should/when test when SKILL.md explains the presets
       ---
-      duration_ms: 2.161333
+      duration_ms: 2.296092
       type: 'test'
       ...
     # Subtest: should not tell agents to put the id in the test name when SKILL.md or the naming rule changes
     ok 2 - should not tell agents to put the id in the test name when SKILL.md or the naming rule changes
       ---
-      duration_ms: 0.168757
+      duration_ms: 0.216095
       type: 'test'
       ...
     # Subtest: should list the flag in SKILL.md and the README flags table when the preset tag flag exists
     ok 3 - should list the flag in SKILL.md and the README flags table when the preset tag flag exists
       ---
-      duration_ms: 0.219706
+      duration_ms: 0.258743
       type: 'test'
       ...
     1..3
 ok 1 - docs for tagged tests in scenario groups
   ---
-  duration_ms: 8.04753
+  duration_ms: 3.823528
   type: 'suite'
   ...
 1..1
@@ -2199,18 +2197,20 @@ ok 1 - docs for tagged tests in scenario groups
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 126.276334
+# duration_ms 81.599816
 ```
 
 ## Ci
-<!-- verify: written by verify.mjs; sha256:02c198a9e49d4941 -->
+<!-- verify: written by verify.mjs; sha256:e6fdde64008839e5 -->
 env: ci (gh check runs)
-run: gh api repos/{owner}/{repo}/commits/aacb3c935adb353e19ee4f1d1cfe416990dc238d/check-runs (check "node 24 on ubuntu-latest (shard 1/2)")
-result: fail
+run: gh api repos/{owner}/{repo}/commits/7e39a495a888db66cb3ad855cb42d1bba7d1d0b3/check-runs (check "node 24 on ubuntu-latest (shard 1/2)")
+result: pass
 expect: exit 0
-why: gh api failed: gh: No commit found for SHA: aacb3c935adb353e19ee4f1d1cfe416990dc238d (HTTP 422)
 ```
-
+name: node 24 on ubuntu-latest (shard 1/2)
+status: completed
+conclusion: success
+html_url: https://github.com/PNNutkung/skills/actions/runs/47979587566/job/147185492459
 ```
 
 ## Outcomes: met or not
