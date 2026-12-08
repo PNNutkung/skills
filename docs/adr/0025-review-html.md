@@ -358,6 +358,20 @@ Recommended: A
 Answer: A (Yes, go on)
 Trade-off accepted: none
 
+### A22: Diagram text is too small to read (Nut, 09:43 UTC). How does the page show a diagram?
+
+Context: mermaid fits a diagram to the page width by default, so a wide diagram gets small text
+Options considered (the agent's analysis when the question was asked):
+- (A) Draw it at its natural size in a scroll box, with zoom buttons (-, +, Fit, 100%)
+  - pro: text is readable at once; the user zooms in or out
+  - con: a wide diagram needs a sideways scroll
+- (B) Keep fit to width and add only a zoom-in button
+  - pro: the whole diagram is visible at first
+  - con: text starts small, as today
+Recommended: A
+Answer: A (Nut 09:43 UTC: "อยากให้ diagram zoom ได้ ฉันอ่านยากเพราะตัวอักษรเล็กเกิน")
+Trade-off accepted: none recorded (the answer picks no single option)
+
 ## Interface
 
 Five new `_REVIEW_HTML_ENABLED` flags and `WORKFLOW_BOARD_HTML_ENABLED`, all default `true` (A5, A15, A16). Every Markdown file stays byte for byte the same (A6). Each command that writes a review document gains one output field, `page` (the HTML path) or `pageWarning` (why no page was written). With a flag `false`, that skill writes no page and adds no field.
@@ -377,7 +391,7 @@ flowchart LR
 - `lib/review-page/page.mjs` (new, A20; no npm deps):
   - `renderMarkdown(md)` -> HTML string (pure). Covers headings, paragraphs, emphasis, inline code, fenced code, lists (nested, task boxes), tables, block quotes, rules and links. Raw HTML is escaped and shown as text; a link is live only for `http:` and `https:` (A9). A `mermaid` fence becomes `<pre class="mermaid">` with the text escaped.
   - `parseQuestions(md)` -> `[{ id: 'Q4', title, context, options: [{ letter, text, pros, cons }], recommended }]` from the `questions.md` format of definition-of-done (pure).
-  - `renderPage({ title, markdown, lang, picker })` -> a whole HTML document (pure). `picker = { items: [{ id, title, options: [{ letter, text, pros, cons }], recommended }] }`; each item gets radio options (the recommended one checked), a note box, and the page gets one Copy bar that writes `Q1 A, Q8 B: note` (A4, A18). CSP: `default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-<picker script>'` plus `https://cdn.jsdelivr.net` only when a mermaid block is there; mermaid is one pinned file with an SRI hash; when it does not load, the block stays as code (A3). Fixed labels follow `lang` (`en`, `th`).
+  - `renderPage({ title, markdown, lang, picker })` -> a whole HTML document (pure). `picker = { items: [{ id, title, options: [{ letter, text, pros, cons }], recommended }] }`; each item gets radio options (the recommended one checked), a note box, and the page gets one Copy bar that writes `Q1 A, Q8 B: note` (A4, A18). CSP: `default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-<picker script>'` plus `https://cdn.jsdelivr.net` only when a mermaid block is there; mermaid is one pinned file with an SRI hash; when it does not load, the block stays as code (A3). Fixed labels follow `lang` (`en`, `th`). The page has one inline script, `SCRIPT` (exported, allowed by its hash): it wires the picker, and when mermaid loaded it draws each diagram at its natural size (`useMaxWidth: false`) in a scroll box with zoom buttons `-`, the percent (back to 100%), `+` and Fit, from 25% to 400% (A22).
   - `pickSource(mdPath, { lang })` -> the path of `<base>.<lang>.md` next to the file when it exists, else of `<base>.<l>.md` when exactly one such file is there, else `mdPath` (A17).
   - `writePage(mdPath, { outDir, title, picker, lang })` -> `{ page }` or `{ pageWarning }`. Reads the source, renders, writes `<outDir or dir of mdPath>/<base>.html` through a temp file in the same folder and `rename` (A8), mode 0600. An empty Markdown gives a page that says the document is empty. Any error becomes `pageWarning`; it never throws (A7). It refuses an `outDir` inside a git working tree with `pageWarning` (A2).
 - Each skill loads the module with `await import('../../lib/review-page/page.mjs')` inside `try`; when it is missing, the output gets `pageWarning: "lib/review-page not installed"` and stderr says the same (A20).
@@ -417,13 +431,14 @@ Trade-offs we accepted:
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:5d98c422995d45ef -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:a6c975b4ece0c447 -->
 
 - [ ] Pages (happy, fail, edge): each review document kind (DoD questions, DoD confirm, ticket text, ADR draft, docs/verify, retro report, qa-sweep report, zero-trust-review report, concept board, branch-summary) gets an HTML page and the tool prints its path (A1)
 - [ ] Alone (happy, fail, edge): the renderer is one shared module lib/review-page/ at the repo root; each skill imports it and reads only its own flag; a skill installed without it writes no page and prints a warning (A20)
 - [ ] NoGit (happy, fail, edge): the HTML is written next to the Markdown in the run folder or a temp folder, never inside the repo working tree (A2)
 - [ ] Static (happy, fail, edge): the page is rendered from the Markdown in Node before it is written and opens with no network (A3)
 - [ ] Mermaid (happy, fail, edge): a page with a mermaid block loads one pinned mermaid script with SRI from the CDN; when it cannot load, the block shows as code (A3)
+- [ ] Zoom (happy, fail, edge): a mermaid diagram is drawn at its natural size in a scroll box with zoom buttons (-, +, Fit, 100%), so its text is readable (A22)
 - [ ] Picker (happy, fail, edge): a questions page has an option picker and a note box per question, the recommended option preselected, and a Copy button that makes one line like "Q1 A, Q8 B: note" (A18)
 - [ ] RetroPick (happy, fail, edge): the retro report page has the same picker over proposals and its Copy line ("P1 A, P2 B") is accepted by retro approvals (A4)
 - [ ] Flags (happy, fail, edge): DOD_REVIEW_HTML_ENABLED, VERIFY_REVIEW_HTML_ENABLED, RETRO_REVIEW_HTML_ENABLED, QA_REVIEW_HTML_ENABLED and ZT_REVIEW_HTML_ENABLED, default true; false writes no page; any other value is a hard error; each is in the README flags table (A15)
