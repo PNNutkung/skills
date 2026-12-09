@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'report-page.mjs');
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ZT_REVIEW_HTML_ENABLED'));
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ZT_REVIEW_HTML_ENABLED' && k !== 'REVIEW_PAGE_LANGUAGE'));
 const cli = (args, extra = {}, path = CLI) => {
   const r = spawnSync(process.execPath, [path, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
   return { code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
@@ -25,7 +25,7 @@ describe('zero-trust-review report page', () => {
   // Pages / happy
   it('should write the page next to the report and print its path when the report exists', () => {
     const d = report();
-    const r = cli([join(d, 'review.md')]);
+    const r = cli([join(d, 'review.md')], { REVIEW_PAGE_LANGUAGE: 'en' });
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(r.json, { page: join(d, 'review.html') });
     const html = readFileSync(r.json.page, 'utf8');
@@ -74,5 +74,24 @@ describe('zero-trust-review report page', () => {
     assert.equal(bad.code, 2);
     assert.match(bad.err, /ZT_REVIEW_HTML_ENABLED=off is not valid/);
     assert.equal(cli([]).code, 2);
+  });
+  // AllSkills / happy
+  it('should render the thai copy when REVIEW_PAGE_LANGUAGE is unset and review.th.md is there, and english with a warning when it is not', () => {
+    const d = report();
+    const fb = cli([join(d, 'review.md')]);
+    assert.match(fb.json.pageWarning, /^no review\.th\.md: wrote the English page/);
+    writeFileSync(join(d, 'review.th.md'), '# รีวิว PR 7\n\nบล็อก\n');
+    const r = cli([join(d, 'review.md')]);
+    assert.deepEqual(r.json, { page: join(d, 'review.html') });
+    assert.match(readFileSync(r.json.page, 'utf8'), /<html lang="th"[\s\S]*รีวิว PR 7/);
+  });
+
+  // BadValue / fail
+  it('should exit 2 naming the fix and write no page when REVIEW_PAGE_LANGUAGE is not a language code', () => {
+    const d = report();
+    const r = cli([join(d, 'review.md')], { REVIEW_PAGE_LANGUAGE: 'thai' });
+    assert.equal(r.code, 2);
+    assert.match(r.err, /REVIEW_PAGE_LANGUAGE="thai" is not valid/);
+    assert.ok(!readdirSync(d).includes('review.html'));
   });
 });

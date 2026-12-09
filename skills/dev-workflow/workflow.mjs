@@ -53,7 +53,7 @@ function boardPage(run, flags) {
   const md = join(run, 'board.md');
   writeFileSync(md, boardMarkdown(b), { mode: 0o600 });
   const picker = { items: [{ id: b.question, title: b.concept, options: b.variants.map(v => ({ letter: v.id, text: v.title, pros: v.pros, cons: v.cons })), recommended: b.recommended ?? '' }] };
-  const r = reviewPage.writePage(md, { title: `Concept board: ${b.slug ?? ''}`.trim(), picker });
+  const r = reviewPage.writePage(md, { title: `Concept board: ${b.slug ?? ''}`.trim(), picker, lang: flags.pageLang });
   return { code: 0, out: { ok: Boolean(r.page), ...r, ...(r.page ? {} : { page: null, subagent: true }) } }; // a stale translation still gives a page
 }
 const VALUE_OPTS = new Set(['--slug', '--dod', '--pr', '--pr-body', '--answer', '--test-cmd', '--ptdd-run']);
@@ -193,6 +193,9 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
   try {
     cwd = realCwd(cwd);
     const flags = readFlags(env);
+    if (flags.boardHtml && reviewPage) { // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops every command, as this skill's own flags do
+      try { flags.pageLang = reviewPage.pageLanguage(env); } catch (e) { throw new FlagError(e.message); }
+    }
     const { cmd, v } = parse(argv);
     const root = repoRoot(cwd);
     if (!root) throw new Usage('not inside a git repository');

@@ -22,13 +22,13 @@ const COMMANDS = ['collect', 'check', 'applied-check', 'log'];
 let reviewPage = null;
 try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
 
-/** Picker items for report.html: one per proposal, its options as letters, the apply option preselected. */
+/** Picker items for report.html: one per proposal, its options as letters (with labels), the recommended letter preselected (else the first apply) with its reason. */
 export function proposalPicker(proposals) {
   return { items: proposals.map(p => {
     const options = p.options ?? DEFAULT_OPTIONS;
     return { id: p.id, title: p.text ?? '', context: p.finding ? `${p.finding}: ${(p.files ?? []).join(', ')}` : '',
-      options: Object.entries(options).map(([letter, v]) => ({ letter, text: v, pros: [], cons: [] })),
-      recommended: Object.keys(options).find(k => options[k] === OPTION.apply) ?? '' };
+      options: Object.entries(options).map(([letter, v]) => ({ letter, text: p.labels?.[letter] ? `${v}: ${p.labels[letter]}` : v, pros: [], cons: [] })),
+      recommended: p.recommended ?? Object.keys(options).find(k => options[k] === OPTION.apply) ?? '', reason: p.reason ?? '' };
   }) };
 }
 
@@ -99,7 +99,7 @@ function check(opts) {
   writeFileSync(join(run, 'verified.json'), `${JSON.stringify(verified, null, 1)}\n`);
   const shown = errors.length ? [] : proposals;
   writeFileSync(join(run, 'report.md'), renderReport({ work: collected.work?.label ?? '', findings: verified, proposals: shown, lang: collected.lang }));
-  const page = reportPage(opts.flags, join(run, 'report.md'), shown, collected.lang === 'th' ? 'th' : undefined); // an English report may have a .th.md copy
+  const page = reportPage(opts.flags, join(run, 'report.md'), shown, opts.flags.pageLang); // the English report, or its copy in the reader's language (ADR 0026)
   return { code: errors.length ? 1 : 0, out: { ok: !errors.length, counts, errors, report: join(run, 'report.md'), ...page } };
 }
 
@@ -145,6 +145,9 @@ export function run(argv, env = process.env, cwd = process.cwd()) {
     const [cmd, ...rest] = argv;
     if (!COMMANDS.includes(cmd)) throw new UsageError(`usage: retro.mjs ${COMMANDS.join('|')} ...`);
     const flags = readFlags(env);
+    if (flags.reviewHtml && reviewPage) { // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops the command like this skill's own flags
+      try { flags.pageLang = reviewPage.pageLanguage(env); } catch (e) { throw new FlagError(e.message); }
+    }
     const opts = parseArgs(rest);
     if (cmd === 'collect') {
       const repo = topLevel(opts.repo ?? cwd);

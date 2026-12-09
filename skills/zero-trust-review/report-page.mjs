@@ -18,11 +18,13 @@ export function main(argv, env = process.env) {
   try { on = enabled(env, REVIEW_HTML_ENV, true); } catch (e) { if (e instanceof FlagError) return { code: 2, error: e.message }; throw e; }
   if (argv.length !== 1) return { code: 2, error: 'usage: node report-page.mjs <report.md>' };
   if (!on) return { code: 0, out: {} };
+  let lang;
+  try { lang = reviewPage?.pageLanguage(env); } catch (e) { return { code: 2, error: e.message }; } // REVIEW_PAGE_LANGUAGE (ADR 0026)
   if (!reviewPage) {
     process.stderr.write('report-page: warning: no HTML page: lib/review-page not installed\n');
     return { code: 0, out: { pageWarning: 'lib/review-page not installed' } };
   }
-  return { code: 0, out: reviewPage.pageFor(true, resolve(argv[0]), {}) };
+  return { code: 0, out: reviewPage.pageFor(true, resolve(argv[0]), { lang }) };
 }
 
 const direct = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();

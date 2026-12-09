@@ -127,4 +127,26 @@ describe('concept board page', () => {
     assert.equal(r.code, 2);
     assert.match(JSON.stringify(r.out), /WORKFLOW_BOARD_HTML_ENABLED=y is not valid/);
   });
+  // AllSkills / happy
+  it('should render the thai board copy when REVIEW_PAGE_LANGUAGE is unset and board.th.md is there, and english with a warning when it is not', () => {
+    const { run, cli } = setup();
+    const first = cli(['board']);
+    assert.match(first.out.pageWarning, /^no board\.th\.md: wrote the English page/);
+    writeFileSync(join(run, 'board.th.md'), readFileSync(join(run, 'board.md'), 'utf8').replace('Export a report as CSV', 'ส่งออกรายงานเป็น CSV'));
+    const r = cli(['board']);
+    assert.equal(r.out.pageWarning, undefined);
+    const html = readFileSync(r.out.page, 'utf8');
+    assert.match(html, /<html lang="th"/);
+    assert.ok(html.includes('แนะนำ'));
+  });
+
+  // BadValue / fail
+  it('should exit 2 naming the fix and write no page when REVIEW_PAGE_LANGUAGE is not a language code', () => {
+    const { run, cli } = setup();
+    const r = cli(['board'], { REVIEW_PAGE_LANGUAGE: 'TH' });
+    assert.equal(r.code, 2);
+    assert.match(JSON.stringify(r.out), /REVIEW_PAGE_LANGUAGE=\\"TH\\" is not valid/);
+    assert.ok(!readdirSync(run).includes('board.html'));
+    assert.equal(cli(['board'], { REVIEW_PAGE_LANGUAGE: 'TH', WORKFLOW_BOARD_HTML_ENABLED: 'false' }).code, 0, 'no page, so the language is not read');
+  });
 });

@@ -88,4 +88,24 @@ describe('retro review page', () => {
     assert.equal(r.code, 2);
     assert.match(r.err, /RETRO_REVIEW_HTML_ENABLED=yes is not valid/);
   });
+
+  // AllSkills / happy
+  it('should render the thai copy of the report when REVIEW_PAGE_LANGUAGE is unset and report.th.md is there, and english with a warning when it is not', () => {
+    const { run, node } = setup();
+    const first = node(['check', '--run', run]);
+    assert.match(first.out.pageWarning, /^no report\.th\.md: wrote the English page/);
+    writeFileSync(join(run, 'report.th.md'), '# รายงาน retro\n');
+    const r = node(['check', '--run', run]);
+    assert.equal(r.out.pageWarning, undefined, r.err);
+    assert.match(readFileSync(r.out.page, 'utf8'), /<html lang="th"[\s\S]*รายงาน retro/);
+  });
+
+  // BadValue / fail
+  it('should stop with exit 2 naming the fix and write no page when REVIEW_PAGE_LANGUAGE is not a language code', () => {
+    const { run, node } = setup();
+    const r = node(['check', '--run', run], { REVIEW_PAGE_LANGUAGE: '' });
+    assert.equal(r.code, 2);
+    assert.match(JSON.stringify(r.out) + r.err, /REVIEW_PAGE_LANGUAGE=\\"\\" is not valid/);
+    assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
+  });
 });

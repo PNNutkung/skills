@@ -43,7 +43,7 @@
  "reply-style/code-names": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/page-by-hand": {"status": "judgment", "enforcers": [], "reason": "a page made by hand is not in the repo, so no check sees it; lib/review-page/page.test.mjs tests the pages writePage makes"},
  "reply-style/page-writing": {"status": "partial", "enforcers": ["lib/review-page/page.test.mjs"], "reason": "the page labels are tested; the document text is the agent's judgment (ADR 0025)"},
- "reply-style/page-language": {"status": "judgment", "enforcers": [], "reason": "the agent writes the translation; lib/review-page renders <base>.<lang>.md when it is there, nothing checks that it was written (ADR 0025)"},
+ "reply-style/page-language": {"status": "partial", "enforcers": ["lib/review-page/language.test.mjs"], "reason": "a missing copy gives a pageWarning that names it (ADR 0026); the translation and the term style are the agent's judgment"},
  "reply-style/one-idea": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/sentence-length": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010); a word count could, but Nut chose a guideline only"},
  "reply-style/active-voice": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},

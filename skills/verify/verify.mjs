@@ -36,7 +36,7 @@ function verifyPage(deps, file, run) {
     process.stderr.write('verify: warning: no HTML page: lib/review-page not installed\n');
     return { pageWarning: 'lib/review-page not installed' };
   }
-  return reviewPage.pageFor(true, file, { outDir: run });
+  return reviewPage.pageFor(true, file, { outDir: run, lang: deps.pageLang });
 }
 
 class Usage extends Error {}
@@ -71,6 +71,9 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env), tags: presetTagEnabled(env) }; // tags rides along: plan writes the expect line with it
     const { cmd, v } = parse(argv);
     const deps = { env, cwd, gh, stdin, home, timeoutSec, perf, reviewHtml: reviewHtmlEnabled(env) };
+    if (deps.reviewHtml && reviewPage) { // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops the command like this skill's own flags
+      try { deps.pageLang = reviewPage.pageLanguage(env); } catch (e) { throw new FlagError(e.message); }
+    }
     if (cmd === 'open') return open(v, deps);
     if (cmd === 'claims') return claims(v, deps);
     const ctx = locate(v, deps);

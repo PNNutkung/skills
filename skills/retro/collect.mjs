@@ -26,8 +26,11 @@ const size = p => { try { return statSync(p).size; } catch { return null; } };
 export function runDir(slug) {
   const base = join(tmpdir(), `retro-${userInfo().uid}`);
   const dir = join(base, `${slug.replace(/[^\w.-]+/g, '-')}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return dir;
+  mkdirSync(base, { recursive: true, mode: 0o700 });
+  for (let n = 1; ; n++) { // a second collect of the same branch in the same millisecond gets <dir>-2, never the first one's folder
+    const d = n === 1 ? dir : `${dir}-${n}`;
+    try { mkdirSync(d, { mode: 0o700 }); return d; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
 }
 
 /** The default base of the current branch: the merge-base with origin's default branch, main or master. */

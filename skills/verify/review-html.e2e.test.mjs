@@ -62,4 +62,24 @@ describe('verify review page', () => {
     assert.equal(r.code, 2);
     assert.match(JSON.stringify(r.out) + r.stderr, /VERIFY_REVIEW_HTML_ENABLED=True1 is not valid/);
   });
+
+  // AllSkills / happy
+  it('should render the thai copy from the run folder when REVIEW_PAGE_LANGUAGE is unset, and english with a warning before it is written', () => {
+    const fx = fixture();
+    const first = fx.cli(['run']);
+    assert.match(first.out.pageWarning, new RegExp(`^no ${SLUG}\\.th\\.md: wrote the English page`), JSON.stringify(first.out));
+    writeFileSync(join(fx.run, `${SLUG}.th.md`), '# ผล verify\n\nผ่าน\n');
+    const r = fx.cli(['run']);
+    assert.equal(r.out.pageWarning, undefined, JSON.stringify(r.out));
+    assert.match(readFileSync(r.out.page, 'utf8'), /<html lang="th"[\s\S]*ผล verify/);
+  });
+
+  // BadValue / fail
+  it('should stop with exit 2 naming the fix and write no page when REVIEW_PAGE_LANGUAGE is not a language code', () => {
+    const fx = fixture();
+    const r = fx.cli(['run'], { REVIEW_PAGE_LANGUAGE: 'th-TH' });
+    assert.equal(r.code, 2);
+    assert.match(JSON.stringify(r.out) + r.stderr, /REVIEW_PAGE_LANGUAGE=\\"th-TH\\" is not valid/);
+    assert.ok(!readdirSync(fx.run).some(f => f.endsWith('.html')));
+  });
 });

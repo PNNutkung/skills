@@ -78,3 +78,17 @@ test('should approve by letter only what the options say is apply when answer te
     }
   }
 });
+
+test('should refuse a recommended letter or a label letter that the proposal does not offer when proposals are checked', () => {
+  const f = [{ id: 'F1', verify: 'passed' }];
+  const opts = { A: 'apply', B: 'apply', C: 'skip' };
+  const errors = checkProposals([
+    { id: 'P1', finding: 'F1', files: ['a'], options: opts, recommended: 'D' },
+    { id: 'P2', finding: 'F1', files: ['a'], recommended: 'C' },
+    { id: 'P3', finding: 'F1', files: ['a'], options: opts, labels: { D: 'x' } },
+    { id: 'P4', finding: 'F1', files: ['a'], options: opts, labels: { A: 3 } },
+    { id: 'P5', finding: 'F1', files: ['a'], options: opts, recommended: 'B', reason: 'small', labels: { A: 'in this PR', B: 'an issue' } },
+    { id: 'P6', finding: 'F1', files: ['a'], recommended: 'B' },
+  ], f);
+  assert.deepEqual(errors.map(e => e.split(':')[0]), ['P1', 'P2', 'P3', 'P4']);
+});

@@ -53,6 +53,14 @@ function optionsError(options) {
   return bad ? `option ${bad[0]} must be one capital letter set to apply or skip` : null;
 }
 
+/** recommended and labels name only letters the proposal offers; a label is text. -> error or null */
+function pickError(p) {
+  const offered = Object.keys(p.options ?? DEFAULT_OPTIONS);
+  if (p.recommended !== undefined && !offered.includes(p.recommended)) return `recommended ${p.recommended} is not an option (${offered.join(', ')})`;
+  const bad = Object.entries(p.labels ?? {}).find(([k, v]) => !offered.includes(k) || typeof v !== 'string');
+  return bad ? `label ${bad[0]} must be text for an offered letter (${offered.join(', ')})` : null;
+}
+
 /** -> [error] for proposals that are malformed or hang on a finding that is not passed. */
 export function checkProposals(proposals, findings) {
   const verify = new Map((findings ?? []).map(f => [f.id, f.verify]));
@@ -60,7 +68,7 @@ export function checkProposals(proposals, findings) {
   for (const p of Array.isArray(proposals) ? proposals : []) {
     if (!p || !/^P\d+$/.test(p.id ?? '')) { errors.push(`${p?.id ?? '?'}: id must be P<number>`); continue; }
     if (!Array.isArray(p.files) || !p.files.length) { errors.push(`${p.id}: files must list what it may change`); continue; }
-    const optErr = optionsError(p.options);
+    const optErr = optionsError(p.options) ?? pickError(p);
     if (optErr) { errors.push(`${p.id}: ${optErr}`); continue; }
     const v = verify.get(p.finding);
     if (v === undefined) errors.push(`${p.id}: finding ${p.finding} does not exist`);

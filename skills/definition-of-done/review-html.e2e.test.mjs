@@ -20,6 +20,7 @@ git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base');
 
 const base = { ...process.env, DOD_MARKER_DIR: join(tmp, 'm'), DOD_RUN_BASE: join(tmp, 'r'), DOD_CONFIG_DIR: join(tmp, 'c'), DOD_GUARD_ENABLED: 'false', DOD_ADR_PRECOMMIT_HOOK_ENABLED: 'false' };
 delete base.DOD_REVIEW_HTML_ENABLED;
+delete base.REVIEW_PAGE_LANGUAGE;
 const cliAt = (path, session, extra, ...args) => {
   const r = spawnSync(process.execPath, [path, ...args], { cwd: repo, env: { ...base, CLAUDE_CODE_SESSION_ID: session, ...extra }, encoding: 'utf8' });
   return { code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
@@ -123,6 +124,37 @@ describe('dod review pages', () => {
     }
     assert.ok(md.true[0].equals(md.false[0]), 'questions.md');
     assert.equal(md.true[1], md.false[1]);
+  });
+
+  // AllSkills / happy
+  it('should render english with a warning naming the missing thai copy when REVIEW_PAGE_LANGUAGE is unset and there is no copy', () => {
+    session('pages-lang-fb');
+    const r = cli('pages-lang-fb', {}, 'questions');
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.json.pageWarning, /^no questions\.th\.md: wrote the English page/);
+    assert.match(readFileSync(r.json.page, 'utf8'), /<html lang="en"/);
+    cli('pages-lang-fb', {}, 'close');
+  });
+
+  // AllSkills / happy
+  it('should render english with no warning when REVIEW_PAGE_LANGUAGE is en even with a thai copy', () => {
+    const run = session('pages-lang-en');
+    writeFileSync(join(run, 'questions.th.md'), Q(1).replace('question 1?', 'คำถามที่ 1?'));
+    const r = cli('pages-lang-en', { REVIEW_PAGE_LANGUAGE: 'en' }, 'questions');
+    assert.equal(r.json.pageWarning, undefined);
+    assert.ok(!readFileSync(r.json.page, 'utf8').includes('คำถามที่ 1?'));
+    cli('pages-lang-en', {}, 'close');
+  });
+
+  // BadValue / fail
+  it('should stop with exit 2, name the fix and write no page when REVIEW_PAGE_LANGUAGE is not a language code', () => {
+    const run = session('pages-lang-bad');
+    const r = cli('pages-lang-bad', { REVIEW_PAGE_LANGUAGE: 'thai' }, 'questions');
+    assert.equal(r.code, 2);
+    assert.match(r.err, /REVIEW_PAGE_LANGUAGE="thai" is not valid: set REVIEW_PAGE_LANGUAGE to a language code such as th or en/);
+    assert.ok(!existsSync(join(run, 'questions.html')));
+    assert.equal(cli('pages-lang-bad', { REVIEW_PAGE_LANGUAGE: 'thai', DOD_REVIEW_HTML_ENABLED: 'false' }, 'questions').code, 0, 'no page, so the language is not read');
+    cli('pages-lang-bad', {}, 'close');
   });
 
   // Flags / edge

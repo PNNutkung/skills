@@ -70,4 +70,18 @@ describe('qa-sweep review page', () => {
     assert.equal(r.code, 2);
     assert.match(r.err, /QA_REVIEW_HTML_ENABLED=on is not valid/);
   });
+
+  // AllSkills / happy
+  it('should render english with a warning naming report.th.md when REVIEW_PAGE_LANGUAGE is unset and there is no thai copy', () => {
+    const r = sweep();
+    assert.match(r.json.pageWarning, /^no report\.th\.md: wrote the English page/);
+    assert.equal(sweep({ REVIEW_PAGE_LANGUAGE: 'en' }).json.pageWarning, undefined);
+  });
+
+  // BadValue / fail
+  it('should stop with exit 2 naming the fix when REVIEW_PAGE_LANGUAGE is not a language code', () => {
+    const r = sweep({ REVIEW_PAGE_LANGUAGE: 'Thai' });
+    assert.equal(r.code, 2);
+    assert.match(r.err, /REVIEW_PAGE_LANGUAGE="Thai" is not valid/);
+  });
 });
