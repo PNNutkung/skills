@@ -170,5 +170,5 @@ if (process.argv[1] && realpathSync(process.argv[1]) === SELF) {
   const { code, out } = run(process.argv.slice(2));
   process.stdout.write(`${JSON.stringify(out)}\n`);
   if (code === 2) for (const e of out.errors ?? []) process.stderr.write(`${e}\n`);
-  process.exitCode = code;
+  process.exitCode = code === 0 && out.translate ? 3 : code; // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
 }

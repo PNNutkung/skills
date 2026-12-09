@@ -16,17 +16,25 @@
 // first clause), each filled one with a `_(source: ...)_` tag; 4 bold lines next to
 // `##` sections get a message that the sections turned the fast path off. Without ticket-writer only the headings are checked, with a warning.
 //
+// The page is in REVIEW_PAGE_LANGUAGE (default th; ADR 0026): it renders <report>.<lang>.md next to the report; with that copy missing or
+// older than the report, no HTML is written and the CLI exits 3 naming the copy to write. en renders the report itself.
+//
 // usage: node build-report.mjs <report.md> <report.html>
 //        node build-report.mjs sources [--pr-body F] [--issue-body F] [--base B]   (see sources.mjs)
 import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SECTIONS, headingsOf, keyOf, whyModule } from './why-sources.mjs';
 import { sources } from './sources.mjs';
 
+// The page language (ADR 0026) comes from the shared lib at the plugin root; installed alone, the report stays English.
+let reviewPage = null;
+try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
-export function buildReport(markdown, template) {
+export function buildReport(markdown, template, { lang = 'en' } = {}) {
   const heading = markdown.match(/^#[ \t]+(.+?)[ \t]*$/m);
   const title = (heading ? heading[1] : 'Branch summary').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
   const json = JSON.stringify(markdown)
@@ -39,7 +47,7 @@ export function buildReport(markdown, template) {
   const scriptHash = createHash('sha256').update(inline[0][1], 'utf8').digest('base64');
   const values = { __TITLE__: title, __MD_JSON__: json, __SCRIPT_HASH__: scriptHash };
   // One pass over the template: replaced text is never scanned for placeholders again.
-  return template.replace(/__TITLE__|__MD_JSON__|__SCRIPT_HASH__/g, (m) => values[m]);
+  return template.replace(/__TITLE__|__MD_JSON__|__SCRIPT_HASH__/g, (m) => values[m]).replace('<html lang="en"', `<html lang="${lang}"`);
 }
 
 export const FORMAT_CHECK_FLAG = 'BRANCH_SUMMARY_FORMAT_CHECK_ENABLED';
@@ -254,7 +262,22 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       process.exit(1);
     }
   }
+  // ADR 0026 (amended): the page is in REVIEW_PAGE_LANGUAGE (default th) whatever the chat language; the report stays English.
+  let lang = 'en', shown = markdown;
+  if (reviewPage) {
+    try { lang = reviewPage.pageLanguage(process.env); } catch (e) { console.error(`build-report: ${e.message}`); process.exit(2); }
+  }
+  if (lang !== 'en') {
+    const copy = mdPath.replace(/(\.md)?$/i, `.${lang}.md`);
+    const stale = existsSync(copy) && statSync(copy).mtimeMs < statSync(mdPath).mtimeMs;
+    if (!existsSync(copy) || stale) {
+      rmSync(htmlPath, { force: true });
+      console.error(`build-report: no HTML yet: ${stale ? `${basename(copy)} is older than ${basename(mdPath)}: ` : ''}write ${copy} in ${lang} (REVIEW_PAGE_LANGUAGE), then run build-report.mjs again.`);
+      process.exit(3);
+    }
+    shown = readFileSync(copy, 'utf8');
+  }
   const template = readFileSync(new URL('./report-template.html', import.meta.url), 'utf8');
-  writeFileSync(htmlPath, buildReport(markdown, template));
+  writeFileSync(htmlPath, buildReport(shown, template, { lang }));
   console.log(htmlPath);
 }

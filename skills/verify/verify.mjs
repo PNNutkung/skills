@@ -356,5 +356,5 @@ function record(v, ctx, deps) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { code, out } = await main(process.argv.slice(2));
   process.stdout.write(`${JSON.stringify(out)}\n`);
-  process.exitCode = code;
+  process.exitCode = code === 0 && out.translate ? 3 : code; // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
 }

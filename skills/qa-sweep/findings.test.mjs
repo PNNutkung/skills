@@ -262,7 +262,7 @@ test('a group-writable ledger is not trusted', () => {
 test('the CLI writes the report into the run folder and prints counts', () => {
   const fx = fixture(), { repo, run } = fx;
   const { tmp } = fx;
-  const r = spawnSync('node', [join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', join(FIX, 'findings.json')], { encoding: 'utf8', env: { ...process.env, TMPDIR: tmp } });
+  const r = spawnSync('node', [join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', join(FIX, 'findings.json')], { encoding: 'utf8', env: { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', TMPDIR: tmp } });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.deepEqual([out.report, out.verified, out.unverified, out.unconfirmed], [join(run, 'report.md'), 5, 1, 1]);
@@ -277,7 +277,7 @@ test('the CLI runs --tiers-py itself and no longer reads an inventory file', { s
   const { repo, run, tmp, tiersPy } = withInventory(INV);
   const file = join(mk('qa-fnd-in-'), 'findings.json');
   writeFileSync(file, JSON.stringify({ ...data, findings: [...data.findings, missing] }));
-  const go = (...a) => spawnSync('node', [join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', file, ...a], { encoding: 'utf8', env: { ...process.env, TMPDIR: tmp } });
+  const go = (...a) => spawnSync('node', [join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', file, ...a], { encoding: 'utf8', env: { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', TMPDIR: tmp } });
   const r = go('--tiers-py', tiersPy);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).verified, 6, 'the missing tier is verified');

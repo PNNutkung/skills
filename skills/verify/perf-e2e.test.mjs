@@ -10,6 +10,7 @@ import { FAST_SEC, PERF_SLUG, makePerfRepo, perfEntry } from './perf-fixture.mjs
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
+clean.REVIEW_PAGE_LANGUAGE = 'en'; // pages in English: this file is not about the page language (ADR 0026)
 // 7 + 7 runs with a strict p limit, to see that the flags reach a started process
 const STRICT = { VERIFY_PERF_RUNS_MIN: '7', VERIFY_PERF_P_MAX: '0.001' };
 

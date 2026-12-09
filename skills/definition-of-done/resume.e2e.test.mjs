@@ -23,6 +23,7 @@ const TOP = realpathSync(repo);
 
 // the outer shell's DoD flags and session never leak into a test
 const CLEAN = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('DOD_') && k !== 'CLAUDE_CODE_SESSION_ID'));
+CLEAN.REVIEW_PAGE_LANGUAGE = 'en'; // pages in English: this file is not about the page language (ADR 0026)
 let spaces = 0;
 function space() {
   const d = join(tmp, `space-${spaces++}`);

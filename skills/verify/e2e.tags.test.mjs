@@ -10,6 +10,7 @@ import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
+clean.REVIEW_PAGE_LANGUAGE = 'en'; // pages in English: this file is not about the page language (ADR 0026)
 
 const TAGGED = `import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

@@ -20,7 +20,7 @@ const main = async (argv, deps) => {
 const SESSION = 'sess-1';
 const setup = (opts) => {
   const fx = makeRepo(opts);
-  const env = { PATH: process.env.PATH, HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION };
+  const env = { PATH: process.env.PATH, HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION };
   const cli = (argv, deps = {}) => main(argv, { env, cwd: fx.repo, ...deps });
   return { ...fx, env, cli };
 };

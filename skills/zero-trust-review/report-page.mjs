@@ -32,5 +32,5 @@ if (direct) {
   const r = main(process.argv.slice(2));
   if (r.error) process.stderr.write(`report-page: ${r.error}\n`);
   else process.stdout.write(`${JSON.stringify(r.out)}\n`);
-  process.exitCode = r.code;
+  process.exitCode = r.code === 0 && r.out?.translate ? 3 : r.code; // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
 }

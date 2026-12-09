@@ -85,12 +85,12 @@ test('the CLI reads requirements from dodFile and writes dod refs in the report'
   const { repo, run, tmp } = fixture();
   const file = join(mk('qa-dod-in-'), 'findings.json');
   writeFileSync(file, JSON.stringify({ dodFile: FILE, findings: [] }));
-  const r = spawnSync(process.execPath, [join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', file], { encoding: 'utf8', env: { ...process.env, TMPDIR: tmp, QA_ADR_AUTO_FIND_ENABLED: '' } });
+  const r = spawnSync(process.execPath, [join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', file], { encoding: 'utf8', env: { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', TMPDIR: tmp, QA_ADR_AUTO_FIND_ENABLED: '' } });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).verified, 2);
   assert.match(readFileSync(join(run, 'report.md'), 'utf8'), /dod:S1/);
   writeFileSync(file, JSON.stringify({ dodFile: FILE, requirements: [], findings: [] }));
-  const both = spawnSync(process.execPath, [join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', file], { encoding: 'utf8', env: { ...process.env, TMPDIR: tmp } });
+  const both = spawnSync(process.execPath, [join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', file], { encoding: 'utf8', env: { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', TMPDIR: tmp } });
   assert.equal(both.status, 2);
   assert.match(both.stderr, /not both/);
 });

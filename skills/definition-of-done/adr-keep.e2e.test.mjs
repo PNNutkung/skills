@@ -13,7 +13,7 @@ const CLI = join(HERE, 'dod.mjs');
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dod-adr-keep-')));
 const repo = join(tmp, 'repo');
 execFileSync('git', ['init', '-q', repo]);
-const env = { ...process.env, DOD_MARKER_DIR: join(tmp, 'm'), DOD_RUN_BASE: join(tmp, 'r'), DOD_CONFIG_DIR: join(tmp, 'c'), DOD_GUARD: '', DOD_GUARD_ENABLED: 'true', DOD_ADR_PRECOMMIT_HOOK_ENABLED: 'false', CLAUDE_CODE_SESSION_ID: 'adr-keep-e2e' };
+const env = { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', DOD_MARKER_DIR: join(tmp, 'm'), DOD_RUN_BASE: join(tmp, 'r'), DOD_CONFIG_DIR: join(tmp, 'c'), DOD_GUARD: '', DOD_GUARD_ENABLED: 'true', DOD_ADR_PRECOMMIT_HOOK_ENABLED: 'false', CLAUDE_CODE_SESSION_ID: 'adr-keep-e2e' };
 function cli(...args) {
   const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env, encoding: 'utf8' });
   return { code: r.status, out: r.stdout + r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };

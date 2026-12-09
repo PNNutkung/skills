@@ -18,7 +18,7 @@ writeFileSync(join(repo, 'a.txt'), 'x\n');
 const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgSign=false', ...a], { encoding: 'utf8' });
 git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base');
 
-const base = { ...process.env, DOD_MARKER_DIR: join(tmp, 'm'), DOD_RUN_BASE: join(tmp, 'r'), DOD_CONFIG_DIR: join(tmp, 'c'), DOD_GUARD_ENABLED: 'false' };
+const base = { ...process.env, DOD_MARKER_DIR: join(tmp, 'm'), DOD_RUN_BASE: join(tmp, 'r'), DOD_CONFIG_DIR: join(tmp, 'c'), DOD_GUARD_ENABLED: 'false', REVIEW_PAGE_LANGUAGE: 'en' }; // English pages: this file is not about the page language
 for (const k of Object.keys(base)) if (k === 'DOD_TICKET_WHY_ENABLED') delete base[k];
 let n = 0;
 function session(env = {}) {
@@ -84,7 +84,7 @@ test('should behave as before when DOD_TICKET_WHY_ENABLED is false and stop with
 });
 
 test('should render the 4 sections first and pass ticket-check when the flag is unset (Render, TicketCheck)', () => {
-  const s = session();
+  const s = session({ REVIEW_PAGE_LANGUAGE: 'th' }); // a Thai ticket: its page needs no copy in Thai
   const f = dodJson(s.run, true);
   assert.equal(s.cli('render', '--dod', f, '--lang', 'th').code, 0);
   const text = readFileSync(join(s.run, 'ticket-new.md'), 'utf8');

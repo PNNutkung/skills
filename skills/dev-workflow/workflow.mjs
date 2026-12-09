@@ -54,7 +54,8 @@ function boardPage(run, flags) {
   writeFileSync(md, boardMarkdown(b), { mode: 0o600 });
   const picker = { items: [{ id: b.question, title: b.concept, options: b.variants.map(v => ({ letter: v.id, text: v.title, pros: v.pros, cons: v.cons })), recommended: b.recommended ?? '' }] };
   const r = reviewPage.writePage(md, { title: `Concept board: ${b.slug ?? ''}`.trim(), picker, lang: flags.pageLang });
-  return { code: 0, out: { ok: Boolean(r.page), ...r, ...(r.page ? {} : { page: null, subagent: true }) } }; // a stale translation still gives a page
+  if (r.translate) return { code: 0, out: { ok: true, ...r } }; // the page waits for its copy in REVIEW_PAGE_LANGUAGE: write it, run board again (ADR 0026)
+  return { code: 0, out: { ok: Boolean(r.page), ...r, ...(r.page ? {} : { page: null, subagent: true }) } }; // no lang asked for: a stale translation still gives a page
 }
 const VALUE_OPTS = new Set(['--slug', '--dod', '--pr', '--pr-body', '--answer', '--test-cmd', '--ptdd-run']);
 const BOOL_OPTS = new Set(['--measure']);
@@ -265,5 +266,5 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { code, out } = await main(process.argv.slice(2));
   process.stdout.write(`${JSON.stringify(out)}\n`);
-  process.exitCode = code;
+  process.exitCode = code === 0 && out.translate ? 3 : code; // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
 }

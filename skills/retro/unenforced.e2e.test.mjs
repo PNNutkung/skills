@@ -23,7 +23,7 @@ const P1 = { id: 'P1', finding: 'F1', text: 'a check for path compares', files: 
 function setup() {
   const repo = mkdtempSync(join(tmpdir(), 'retro-unenf-repo-'));
   const home = mkdtempSync(join(tmpdir(), 'retro-unenf-home-'));
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RETRO_'))), CI: '', CLAUDE_CONFIG_DIR: home,
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RETRO_'))), CI: '', REVIEW_PAGE_LANGUAGE: 'en', CLAUDE_CONFIG_DIR: home,
     GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
   const g = (...a) => execFileSync('git', ['-C', repo, ...a], { env, encoding: 'utf8' });
   const put = (rel, text) => { mkdirSync(dirname(join(repo, rel)), { recursive: true }); writeFileSync(join(repo, rel), text); };

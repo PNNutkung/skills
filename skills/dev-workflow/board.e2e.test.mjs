@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,9 +24,11 @@ function setup(board = BOARD, cliPath = CLI) {
   const repo = join(base, 'repo');
   mkdirSync(repo);
   execFileSync('git', ['init', '-q', '-b', 'feat/board'], { cwd: repo });
-  const env = { PATH: process.env.PATH, HOME: base, XDG_CACHE_HOME: join(base, 'cache') };
+  // English pages unless a test drops REVIEW_PAGE_LANGUAGE (undefined: the default th) or sets it
+  const env = { PATH: process.env.PATH, HOME: base, XDG_CACHE_HOME: join(base, 'cache'), REVIEW_PAGE_LANGUAGE: 'en' };
   const cli = (args, extra = {}) => {
-    const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    const all = Object.fromEntries(Object.entries({ ...env, ...extra }).filter(([, v]) => v !== undefined));
+    const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: repo, env: all, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout || 'null'), err: r.stderr };
   };
   const run = cli(['open', '--slug', 'csv']).out.run;
@@ -88,17 +90,18 @@ describe('concept board page', () => {
   });
 
   // Lang / fail
-  it('should keep its own page with the stale-copy warning when the board changed after it was translated', () => {
+  it('should write no page and ask for the thai copy again with exit 3 when the board changed after it was translated', () => {
     const { run, cli } = setup();
-    cli(['board']);
+    const th = { REVIEW_PAGE_LANGUAGE: undefined };
+    cli(['board'], th);
     writeFileSync(join(run, 'board.th.md'), '# บอร์ด\n');
-    assert.match(readFileSync(cli(['board']).out.page, 'utf8'), /บอร์ด/);
+    assert.match(readFileSync(cli(['board'], th).out.page, 'utf8'), /บอร์ด/);
     writeFileSync(join(run, 'board.json'), JSON.stringify({ ...BOARD, concept: 'Export a report as CSV or XLSX' }));
-    const r = cli(['board']);
-    assert.equal(r.code, 0, r.err);
-    assert.deepEqual([r.out.ok, r.out.page, r.out.subagent], [true, join(run, 'board.html'), undefined]);
-    assert.match(r.out.pageWarning, /board\.th\.md is older than board\.md/);
-    assert.match(readFileSync(r.out.page, 'utf8'), /CSV or XLSX/);
+    const r = cli(['board'], th);
+    assert.equal(r.code, 3, r.err);
+    assert.deepEqual([r.out.ok, r.out.page, r.out.translate, r.out.subagent], [true, undefined, join(run, 'board.th.md'), undefined]);
+    assert.match(r.out.pageWarning, /board\.th\.md is older than board\.md: write it again in th/);
+    assert.ok(!existsSync(join(run, 'board.html')));
   });
 
   // Alone / fail
@@ -128,12 +131,15 @@ describe('concept board page', () => {
     assert.match(JSON.stringify(r.out), /WORKFLOW_BOARD_HTML_ENABLED=y is not valid/);
   });
   // AllSkills / happy
-  it('should render the thai board copy when REVIEW_PAGE_LANGUAGE is unset and board.th.md is there, and english with a warning when it is not', () => {
+  it('should exit 3 naming board.th.md with no page, then render the thai copy, when REVIEW_PAGE_LANGUAGE is unset', () => {
     const { run, cli } = setup();
-    const first = cli(['board']);
-    assert.match(first.out.pageWarning, /^no board\.th\.md: wrote the English page/);
+    const th = { REVIEW_PAGE_LANGUAGE: undefined };
+    const first = cli(['board'], th);
+    assert.equal(first.code, 3, first.err);
+    assert.deepEqual([first.out.page, first.out.translate], [undefined, join(run, 'board.th.md')]);
     writeFileSync(join(run, 'board.th.md'), readFileSync(join(run, 'board.md'), 'utf8').replace('Export a report as CSV', 'ส่งออกรายงานเป็น CSV'));
-    const r = cli(['board']);
+    const r = cli(['board'], th);
+    assert.equal(r.code, 0, r.err);
     assert.equal(r.out.pageWarning, undefined);
     const html = readFileSync(r.out.page, 'utf8');
     assert.match(html, /<html lang="th"/);

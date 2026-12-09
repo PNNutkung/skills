@@ -64,7 +64,7 @@ test('should use a default title when the markdown has no top-level heading', ()
 
 test('should exit 64 with a usage line when an argument is missing', () => {
   const run = spawnSync(process.execPath, [fileURLToPath(here('./build-report.mjs')), 'only-one'], {
-    encoding: 'utf8',
+    encoding: 'utf8', env: { ...process.env, REVIEW_PAGE_LANGUAGE: 'en' },
   });
   assert.equal(run.status, 64);
   assert.match(run.stderr, /usage: node build-report\.mjs/);
@@ -76,7 +76,7 @@ test('should write the report file when run with two paths', () => {
   const htmlPath = join(dir, 'report.html');
   writeFileSync(mdPath, withWhy(hostile));
   const run = spawnSync(process.execPath, [fileURLToPath(here('./build-report.mjs')), mdPath, htmlPath], {
-    encoding: 'utf8',
+    encoding: 'utf8', env: { ...process.env, REVIEW_PAGE_LANGUAGE: 'en' },
   });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), htmlPath);
@@ -93,7 +93,7 @@ test('should write the report file when run through a symlinked skill directory'
   const linked = '# Linked\n**Branch**: `x` | **Base**: `main` | **Files**: 1\n' + WHY_LINES + 'body';
   writeFileSync(mdPath, linked);
   const run = spawnSync(process.execPath, [join(link, 'build-report.mjs'), mdPath, htmlPath], {
-    encoding: 'utf8',
+    encoding: 'utf8', env: { ...process.env, REVIEW_PAGE_LANGUAGE: 'en' },
   });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), htmlPath);
@@ -297,7 +297,7 @@ test('should never throw and agree with an independent oracle when it checks ran
 });
 
 const SCRIPT = fileURLToPath(here('./build-report.mjs'));
-const baseEnv = { ...process.env };
+const baseEnv = { ...process.env, REVIEW_PAGE_LANGUAGE: 'en' }; // the English page: language is in language.test.mjs
 delete baseEnv[FORMAT_CHECK_FLAG ?? 'BRANCH_SUMMARY_FORMAT_CHECK_ENABLED'];
 
 function runCli(markdown, env = baseEnv) {
