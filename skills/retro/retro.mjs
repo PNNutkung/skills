@@ -22,13 +22,13 @@ const COMMANDS = ['collect', 'check', 'applied-check', 'log'];
 let reviewPage = null;
 try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
 
-/** Picker items for report.html: one per proposal, its options as letters, the apply option preselected. */
+/** Picker items for report.html: one per proposal, its options as letters (with labels), the recommended letter preselected (else the first apply) with its reason. */
 export function proposalPicker(proposals) {
   return { items: proposals.map(p => {
     const options = p.options ?? DEFAULT_OPTIONS;
     return { id: p.id, title: p.text ?? '', context: p.finding ? `${p.finding}: ${(p.files ?? []).join(', ')}` : '',
-      options: Object.entries(options).map(([letter, v]) => ({ letter, text: v, pros: [], cons: [] })),
-      recommended: Object.keys(options).find(k => options[k] === OPTION.apply) ?? '' };
+      options: Object.entries(options).map(([letter, v]) => ({ letter, text: p.labels?.[letter] ? `${v}: ${p.labels[letter]}` : v, pros: [], cons: [] })),
+      recommended: p.recommended ?? Object.keys(options).find(k => options[k] === OPTION.apply) ?? '', reason: p.reason ?? '' };
   }) };
 }
 
