@@ -35,7 +35,7 @@ function fixtureRepo() {
 test('the chain proves a test gap and the test that closes it, and findings.mjs verifies both', { skip }, () => {
   const repo = fixtureRepo();
   // every marker and run folder in temp dirs: nothing reads or writes ~/.cache
-  const env = { ...process.env, TMPDIR: mk('qa-e2e-tmp-'), QA_MARKER_DIR: mk('qa-e2e-mark-'), ZT_MARKER_DIR: mk('qa-e2e-zt-'), CLAUDE_CODE_SESSION_ID: 'qa-e2e' };
+  const env = { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', TMPDIR: mk('qa-e2e-tmp-'), QA_MARKER_DIR: mk('qa-e2e-mark-'), ZT_MARKER_DIR: mk('qa-e2e-zt-'), CLAUDE_CODE_SESSION_ID: 'qa-e2e' };
   const node = (args, extra = {}) => {
     const r = spawnSync(process.execPath, args, { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
     assert.equal(r.status, 0, `${args.join(' ')}\n${r.stderr}`);

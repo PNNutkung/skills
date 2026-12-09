@@ -256,7 +256,7 @@ function main(argv) {
   try {
     const result = run(parsed.positionals[0], { ...parsed.values, files: parsed.positionals.slice(1) });
     process.stdout.write(JSON.stringify(result) + '\n');
-    process.exit(result.ok === false ? 1 : 0);
+    process.exit(result.ok === false ? 1 : result.translate ? 3 : 0); // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
   } catch (e) {
     process.stderr.write(`dod: ${e.message}\n`);
     process.exit(e instanceof Usage || e instanceof FlagError || e instanceof ResumeError || /a run is active|bad session id|bad slug/.test(e.message) ? 2 : 1);

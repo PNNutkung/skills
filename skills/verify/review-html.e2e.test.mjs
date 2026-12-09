@@ -15,9 +15,11 @@ const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.
 
 function fixture(cliPath = CLI) {
   const fx = makeRepo({});
-  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}` };
+  // English pages unless a test drops REVIEW_PAGE_LANGUAGE (undefined: the default th) or sets it
+  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}`, REVIEW_PAGE_LANGUAGE: 'en' };
   const cli = (args, extra = {}) => {
-    const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    const all = Object.fromEntries(Object.entries({ ...env, ...extra }).filter(([, v]) => v !== undefined));
+    const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: fx.repo, env: all, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), stderr: r.stderr };
   };
   const o = cli(['open', '--slug', SLUG]);
@@ -64,12 +66,15 @@ describe('verify review page', () => {
   });
 
   // AllSkills / happy
-  it('should render the thai copy from the run folder when REVIEW_PAGE_LANGUAGE is unset, and english with a warning before it is written', () => {
+  it('should exit 3 naming the thai copy with no page, then render the copy from the run folder, when REVIEW_PAGE_LANGUAGE is unset', () => {
     const fx = fixture();
-    const first = fx.cli(['run']);
-    assert.match(first.out.pageWarning, new RegExp(`^no ${SLUG}\\.th\\.md: wrote the English page`), JSON.stringify(first.out));
+    const th = { REVIEW_PAGE_LANGUAGE: undefined };
+    const first = fx.cli(['run'], th);
+    assert.equal(first.code, 3, JSON.stringify(first.out));
+    assert.deepEqual([first.out.ok, first.out.page, first.out.translate], [true, undefined, join(fx.run, `${SLUG}.th.md`)]);
     writeFileSync(join(fx.run, `${SLUG}.th.md`), '# ผล verify\n\nผ่าน\n');
-    const r = fx.cli(['run']);
+    const r = fx.cli(['run'], th);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
     assert.equal(r.out.pageWarning, undefined, JSON.stringify(r.out));
     assert.match(readFileSync(r.out.page, 'utf8'), /<html lang="th"[\s\S]*ผล verify/);
   });

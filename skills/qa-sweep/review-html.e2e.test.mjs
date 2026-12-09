@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +20,9 @@ function sweep(extra = {}, { cli = CLI, out, mkdir } = {}) {
   execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgSign=false', 'commit', '-qm', 'base']);
   if (mkdir) mkdirSync(join(tmp, mkdir), { mode: 0o700 });
   writeFileSync(join(tmp, 'findings.json'), JSON.stringify({ findings: [], unconfirmed: [{ question: 'Q1 <b>refund</b> over 30 days?', behavior: 'refused' }] }));
-  const env = { ...process.env, TMPDIR: tmp, ...extra };
+  const env = { ...process.env, TMPDIR: tmp, REVIEW_PAGE_LANGUAGE: 'en', ...extra }; // English pages unless a test drops (undefined) or sets the language
   if (!('QA_REVIEW_HTML_ENABLED' in extra)) delete env.QA_REVIEW_HTML_ENABLED;
+  if (env.REVIEW_PAGE_LANGUAGE === undefined) delete env.REVIEW_PAGE_LANGUAGE;
   const r = spawnSync(process.execPath, [cli, '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', join(tmp, 'findings.json'), ...(out ? ['--out', join(tmp, out)] : [])], { env, encoding: 'utf8' });
   return { tmp, run, code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
 }
@@ -72,10 +73,13 @@ describe('qa-sweep review page', () => {
   });
 
   // AllSkills / happy
-  it('should render english with a warning naming report.th.md when REVIEW_PAGE_LANGUAGE is unset and there is no thai copy', () => {
-    const r = sweep();
-    assert.match(r.json.pageWarning, /^no report\.th\.md: wrote the English page/);
-    assert.equal(sweep({ REVIEW_PAGE_LANGUAGE: 'en' }).json.pageWarning, undefined);
+  it('should write no page, name report.th.md and exit 3 when REVIEW_PAGE_LANGUAGE is unset and there is no thai copy', () => {
+    const r = sweep({ REVIEW_PAGE_LANGUAGE: undefined });
+    assert.equal(r.code, 3, r.err);
+    assert.deepEqual([r.json.page, r.json.translate], [undefined, join(r.run, 'report.th.md')]);
+    assert.ok(existsSync(join(r.run, 'report.md')) && !existsSync(join(r.run, 'report.html')));
+    const en = sweep({ REVIEW_PAGE_LANGUAGE: 'en' });
+    assert.deepEqual([en.code, en.json.pageWarning], [0, undefined]);
   });
 
   // BadValue / fail

@@ -16,7 +16,7 @@ function setup(cli = join(HERE, 'retro.mjs')) {
   const repo = mkdtempSync(join(tmpdir(), 'retro-html-repo-'));
   const home = mkdtempSync(join(tmpdir(), 'retro-html-home-'));
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RETRO_'))), CI: '', CLAUDE_CONFIG_DIR: home,
-    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', REVIEW_PAGE_LANGUAGE: 'en' }; // English pages unless a test drops (undefined) or sets the language
   const g = (...a) => execFileSync('git', ['-C', repo, ...a], { env, encoding: 'utf8' });
   g('init', '-q', '-b', 'main');
   mkdirSync(join(repo, 'src'));
@@ -27,7 +27,7 @@ function setup(cli = join(HERE, 'retro.mjs')) {
   writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = x as Foo;\n');
   g('add', '.'); g('commit', '-qm', 'feat: cast');
   const node = (args, extra = {}) => {
-    const r = spawnSync(process.execPath, [cli, ...args], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [cli, ...args], { cwd: repo, env: Object.fromEntries(Object.entries({ ...env, ...extra }).filter(([, v]) => v !== undefined)), encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout || 'null'), err: r.stderr };
   };
   const run = node(['collect', '--base', base, '--lang', 'en']).out.run;
@@ -90,12 +90,15 @@ describe('retro review page', () => {
   });
 
   // AllSkills / happy
-  it('should render the thai copy of the report when REVIEW_PAGE_LANGUAGE is unset and report.th.md is there, and english with a warning when it is not', () => {
+  it('should exit 3 naming report.th.md with no page, then render the thai copy, when REVIEW_PAGE_LANGUAGE is unset', () => {
     const { run, node } = setup();
-    const first = node(['check', '--run', run]);
-    assert.match(first.out.pageWarning, /^no report\.th\.md: wrote the English page/);
+    const th = { REVIEW_PAGE_LANGUAGE: undefined };
+    const first = node(['check', '--run', run], th);
+    assert.equal(first.code, 3, first.err);
+    assert.deepEqual([first.out.ok, first.out.page, first.out.translate], [true, undefined, join(run, 'report.th.md')]);
     writeFileSync(join(run, 'report.th.md'), '# รายงาน retro\n');
-    const r = node(['check', '--run', run]);
+    const r = node(['check', '--run', run], th);
+    assert.equal(r.code, 0, r.err);
     assert.equal(r.out.pageWarning, undefined, r.err);
     assert.match(readFileSync(r.out.page, 'utf8'), /<html lang="th"[\s\S]*รายงาน retro/);
   });

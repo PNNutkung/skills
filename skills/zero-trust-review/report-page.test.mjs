@@ -76,12 +76,15 @@ describe('zero-trust-review report page', () => {
     assert.equal(cli([]).code, 2);
   });
   // AllSkills / happy
-  it('should render the thai copy when REVIEW_PAGE_LANGUAGE is unset and review.th.md is there, and english with a warning when it is not', () => {
+  it('should exit 3 naming review.th.md with no page, then render the thai copy, when REVIEW_PAGE_LANGUAGE is unset', () => {
     const d = report();
     const fb = cli([join(d, 'review.md')]);
-    assert.match(fb.json.pageWarning, /^no review\.th\.md: wrote the English page/);
+    assert.equal(fb.code, 3, fb.err);
+    assert.equal(fb.json.translate, join(d, 'review.th.md'));
+    assert.equal(fb.json.page, undefined);
     writeFileSync(join(d, 'review.th.md'), '# รีวิว PR 7\n\nบล็อก\n');
     const r = cli([join(d, 'review.md')]);
+    assert.equal(r.code, 0, r.err);
     assert.deepEqual(r.json, { page: join(d, 'review.html') });
     assert.match(readFileSync(r.json.page, 'utf8'), /<html lang="th"[\s\S]*รีวิว PR 7/);
   });

@@ -20,9 +20,10 @@ git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base');
 
 const base = { ...process.env, DOD_MARKER_DIR: join(tmp, 'm'), DOD_RUN_BASE: join(tmp, 'r'), DOD_CONFIG_DIR: join(tmp, 'c'), DOD_GUARD_ENABLED: 'false', DOD_ADR_PRECOMMIT_HOOK_ENABLED: 'false' };
 delete base.DOD_REVIEW_HTML_ENABLED;
-delete base.REVIEW_PAGE_LANGUAGE;
+base.REVIEW_PAGE_LANGUAGE = 'en'; // the page tests read the English page; the language tests drop it (undefined) or set it
+const envOf = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 const cliAt = (path, session, extra, ...args) => {
-  const r = spawnSync(process.execPath, [path, ...args], { cwd: repo, env: { ...base, CLAUDE_CODE_SESSION_ID: session, ...extra }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path, ...args], { cwd: repo, env: envOf({ ...base, CLAUDE_CODE_SESSION_ID: session, ...extra }), encoding: 'utf8' });
   return { code: r.status, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
 };
 const cli = (session, extra, ...args) => cliAt(CLI, session, extra, ...args);
@@ -64,7 +65,7 @@ describe('dod review pages', () => {
   it('should render the thai copy of the questions when questions.th.md is in the run folder', () => {
     const run = session('pages-th');
     writeFileSync(join(run, 'questions.th.md'), Q(1).replace('question 1?', 'คำถามที่ 1?'));
-    const html = readFileSync(cli('pages-th', {}, 'questions').json.page, 'utf8');
+    const html = readFileSync(cli('pages-th', { REVIEW_PAGE_LANGUAGE: undefined }, 'questions').json.page, 'utf8');
     assert.ok(html.includes('คำถามที่ 1?') && html.includes('แนะนำ'));
     cli('pages-th', {}, 'close');
   });
@@ -127,12 +128,18 @@ describe('dod review pages', () => {
   });
 
   // AllSkills / happy
-  it('should render english with a warning naming the missing thai copy when REVIEW_PAGE_LANGUAGE is unset and there is no copy', () => {
-    session('pages-lang-fb');
-    const r = cli('pages-lang-fb', {}, 'questions');
-    assert.equal(r.code, 0, r.err);
-    assert.match(r.json.pageWarning, /^no questions\.th\.md: wrote the English page/);
-    assert.match(readFileSync(r.json.page, 'utf8'), /<html lang="en"/);
+  it('should write no page, name the thai copy to write and exit 3 when REVIEW_PAGE_LANGUAGE is unset and there is no copy', () => {
+    const run = session('pages-lang-fb');
+    const r = cli('pages-lang-fb', { REVIEW_PAGE_LANGUAGE: undefined }, 'questions');
+    assert.equal(r.code, 3, r.err);
+    assert.equal(r.json.ok, true);
+    assert.equal(r.json.translate, join(run, 'questions.th.md'));
+    assert.equal(r.json.page, undefined);
+    assert.ok(!existsSync(join(run, 'questions.html')));
+    writeFileSync(join(run, 'questions.th.md'), Q(1).replace('question 1?', 'คำถามที่ 1?') + Q(2));
+    const again = cli('pages-lang-fb', { REVIEW_PAGE_LANGUAGE: undefined }, 'questions');
+    assert.equal(again.code, 0, again.err);
+    assert.match(readFileSync(again.json.page, 'utf8'), /<html lang="th"[\s\S]*คำถามที่ 1\?/);
     cli('pages-lang-fb', {}, 'close');
   });
 

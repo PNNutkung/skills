@@ -275,7 +275,9 @@ async function main(argv) {
     if (!zt) throw new Error(`the zero-trust-review skill is not at ${ZT} (set ZT_DIR)`);
     zt.writeSafe(v.run, report, renderReport(data, verdicts, ctx.inventory));
     const all = [...verdicts.requirements, ...verdicts.findings, ...verdicts.written];
-    process.stdout.write(JSON.stringify({ report, verified: all.filter(x => x.ok).length, unverified: all.filter(x => !x.ok).length, unconfirmed: (data.unconfirmed ?? []).length, ...reportPage(html, report, resolve(v.run), lang) }) + '\n');
+    const out = { report, verified: all.filter(x => x.ok).length, unverified: all.filter(x => !x.ok).length, unconfirmed: (data.unconfirmed ?? []).length, ...reportPage(html, report, resolve(v.run), lang) };
+    process.stdout.write(JSON.stringify(out) + '\n');
+    if (out.translate) process.exitCode = 3; // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
   } catch (e) { fail(1, e.message); }
   try { touch({ session: process.env.CLAUDE_CODE_SESSION_ID }); } catch { /* the run marker is a convenience */ }
 }

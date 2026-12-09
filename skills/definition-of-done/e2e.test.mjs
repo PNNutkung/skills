@@ -27,6 +27,16 @@ function cli(...args) {
   const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env, encoding: 'utf8' });
   return { code: r.status, out: r.stdout, err: r.stderr, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
 }
+/** A command whose review page waits for its copy in REVIEW_PAGE_LANGUAGE (exit 3): the agent writes the copy, then runs it again (ADR 0026). */
+function translated(...args) {
+  const first = cli(...args);
+  assert.equal(first.code, 3, first.out + first.err);
+  writeFileSync(first.json.translate, '# ฉบับภาษาไทย\n\nเนื้อหา\n');
+  const again = cli(...args);
+  assert.equal(again.code, 0, again.out + again.err);
+  assert.match(readFileSync(again.json.page, 'utf8'), /<html lang="th"[\s\S]*ฉบับภาษาไทย/);
+  return again;
+}
 function hook(tool, input) {
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ session_id: SESSION, cwd: repo, tool_name: tool, tool_input: input }), env, encoding: 'utf8' });
   return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'allow';
@@ -86,8 +96,7 @@ test('should drive a whole DoD session end to end when an agent and a user follo
   // Q7 answered: check passes and writes the readable DoD next to the JSON
   writeFileSync(join(run, 'answers.md'), readFileSync(join(run, 'answers.md'), 'utf8') + 'A7: B\ntime: t\n');
   writeDod({ items: [{ id: 'AC3', text: 'Cap at 10,000 rows and warn', source: u('A7', 'B', 'Q7 Over 10,000 rows? (A) all (B) cap and warn') }] });
-  const passed = cli('check', '--dod', dodFile);
-  assert.equal(passed.code, 0, passed.out + passed.err);
+  translated('check', '--dod', dodFile); // the confirm page is in Thai (the default REVIEW_PAGE_LANGUAGE) once the agent writes its copy
   assert.ok(existsSync(join(repo, 'docs', 'dod', 'report-csv.md')));
 
   // the ticket: tool choice, render, self-check, then the guard holds the post until the user approves that exact text
@@ -115,11 +124,11 @@ test('should drive a whole DoD session end to end when an agent and a user follo
   // the DoD changes later: a new render needs a new approval
   writeFileSync(join(run, 'answers.md'), readFileSync(join(run, 'answers.md'), 'utf8') + 'A8: yes, the header row is Thai\ntime: t\n');
   writeDod({ items: [{ id: 'AC3', text: 'Cap at 10,000 rows and warn', source: u('A7', 'B', 'Q7 ...') }, { id: 'AC4', text: 'Thai header row', source: u('A8', 'the header row is Thai', 'Q8 header language?') }] });
-  assert.equal(cli('render', '--dod', dodFile).code, 0);
+  translated('render', '--dod', dodFile); // an English ticket: its page needs the Thai copy
   assert.equal(hook('Bash', post), 'deny');
 
   // the fallback file when no CLI or MCP can write the ticket
-  assert.equal(cli('render', '--dod', dodFile, '--fallback').code, 0);
+  assert.equal(cli('render', '--dod', dodFile, '--fallback').code, 0, 'the copy written above is still fresh');
   assert.ok(existsSync(join(repo, 'docs', 'dod', 'report-csv.ticket.md')));
 
   // export for both skills: files the next skill reads as is
@@ -145,7 +154,7 @@ test('should exit 2 with a usage line when the command is unknown or arguments a
 });
 
 test('should refuse a time target without its measured floor in check when the flag is unset, and pass it when the flag is off (P4 of the issue #19 retro)', () => {
-  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-floor', DOD_GUARD_ENABLED: 'false' };
+  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-floor', DOD_GUARD_ENABLED: 'false', REVIEW_PAGE_LANGUAGE: 'en' }; // English pages: this test is not about the page language
   const cli2 = (extra, ...args) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env: { ...env2, ...extra }, encoding: 'utf8' });
     return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
@@ -169,7 +178,7 @@ test('should refuse a time target without its measured floor in check when the f
 });
 
 test('should name every answer whose question was never saved when questions and check run, and only once a question is saved (P7 of the issue #19 retro)', () => {
-  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-answers', DOD_GUARD_ENABLED: 'false' };
+  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-answers', DOD_GUARD_ENABLED: 'false', REVIEW_PAGE_LANGUAGE: 'en' }; // English pages: this test is not about the page language
   const cli2 = (extra, ...args) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env: { ...env2, ...extra }, encoding: 'utf8' });
     return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
@@ -201,7 +210,7 @@ test('should exit 2 when no DoD session is open for a command that needs one', (
 });
 
 test('should refuse a question in questions but not in check when it has no doing, why, gain or reason (Nut 2026-12-08)', () => {
-  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-explained', DOD_GUARD_ENABLED: 'false' };
+  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-explained', DOD_GUARD_ENABLED: 'false', REVIEW_PAGE_LANGUAGE: 'en' }; // English pages: this test is not about the page language
   const cli2 = (extra, ...args) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env: { ...env2, ...extra }, encoding: 'utf8' });
     return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
@@ -220,7 +229,7 @@ test('should refuse a question in questions but not in check when it has no doin
 });
 
 test('should refuse questions.md with a missing pro, con or second option when the agent saves it, and in check unless the flag is off (P1 of the retro)', () => {
-  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-questions', DOD_GUARD_ENABLED: 'false' };
+  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-questions', DOD_GUARD_ENABLED: 'false', REVIEW_PAGE_LANGUAGE: 'en' }; // English pages: this test is not about the page language
   const cli2 = (extra, ...args) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env: { ...env2, ...extra }, encoding: 'utf8' });
     return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
