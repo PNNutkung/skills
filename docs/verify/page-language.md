@@ -1529,6 +1529,16 @@ expect: exit 0; text "1"
 1
 ```
 
+## Samples
+<!-- verify: written by verify.mjs; sha256:eb29e93667f4de47 -->
+env: nut-app (relayed: Nut in the Claude app)
+run: open a Thai sample page in the Claude app and confirm it reads well
+result: pass
+expect: exit 0; text "reads well"
+```
+Nut, 2026-12-09 03:57 UTC, in the project thread after opening https://claude.ai/artifact/HSJcH6qJM8t1G161vVrvfZ (the Thai questions page made by the new code with no flag set): "ok แล้ว" (the Thai sample page reads well)
+```
+
 ## Outcomes: met or not
 <!-- verify: written by verify.mjs; sha256:a1f560ce0f42c4ac -->
 | Metric | Today | Target | Proven by | Result |
