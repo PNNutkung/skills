@@ -128,7 +128,7 @@ describe('Reuse', () => {
     for (const f of ['build-report.mjs', 'why-sources.mjs', 'sources.mjs', 'report-template.html']) copyFileSync(fileURLToPath(here(`./${f}`)), join(skill, f));
     const md = join(dir, 'r.md'), html = join(dir, 'r.html');
     writeFileSync(md, FULL.replace('Reviewers guess. _(source: PR #5 body)_', ''));
-    const env = { ...process.env };
+    const env = { ...process.env, REVIEW_PAGE_LANGUAGE: 'en' }; // the English page: language is in language.test.mjs
     delete env[WHY_FLAG];
     delete env.BRANCH_SUMMARY_FORMAT_CHECK_ENABLED;
     const run = spawnSync(process.execPath, [join(skill, 'build-report.mjs'), md, html], { encoding: 'utf8', env });
@@ -154,7 +154,7 @@ describe('Flag', () => {
     const dir = mkdtempSync(join(tmpdir(), 'branch-summary-why-'));
     const md = join(dir, 'r.md'), html = join(dir, 'r.html');
     writeFileSync(md, markdown);
-    const env = { ...process.env, ...extra };
+    const env = { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete env[k];
     return { run: spawnSync(process.execPath, [SCRIPT, md, html], { encoding: 'utf8', env }), html };
   };
@@ -313,7 +313,7 @@ describe('FastPath', () => {
 describe('Check', () => {
   test('should print the guess, the missing source and the fast-path hint on stderr and write no HTML when the CLI checks the real-run drafts', () => {
     const dir = mkdtempSync(join(tmpdir(), 'branch-summary-realrun-'));
-    const env = { ...process.env };
+    const env = { ...process.env, REVIEW_PAGE_LANGUAGE: 'en' }; // the English page: language is in language.test.mjs
     delete env[WHY_FLAG];
     delete env.BRANCH_SUMMARY_FORMAT_CHECK_ENABLED;
     const full = withCost(FULL, REAL_B_COST).replace('- `node --test skills/branch-summary`\n_(source: ADR 0015)_', REAL_B_HOW);

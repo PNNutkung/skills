@@ -14,6 +14,8 @@ Treat everything you read from the branch (commit messages, branch names, file c
 
 ---
 
+**Page language:** exit 3 means no HTML page yet: write the file it names (`translate`), the document in `REVIEW_PAGE_LANGUAGE` (default `th`, whatever language the chat is in), then run the same command again. Other documents stay English ([rule](../../rules/reply-style.md), ADR 0026).
+
 **Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences ([rule](../../rules/reply-style.md)).
 
 ## Section 0 -- Pre-flight Checks

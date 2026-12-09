@@ -13,7 +13,7 @@ import { describe, test } from 'node:test';
 
 const SCRIPT = fileURLToPath(new URL('./build-report.mjs', import.meta.url));
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/realrun/${name}`, import.meta.url));
-const ENV = { ...process.env, BRANCH_SUMMARY_FORMAT_CHECK_ENABLED: 'true', BRANCH_SUMMARY_WHY_ENABLED: 'true' };
+const ENV = { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', BRANCH_SUMMARY_FORMAT_CHECK_ENABLED: 'true', BRANCH_SUMMARY_WHY_ENABLED: 'true' };
 
 function build(name) {
   const html = join(mkdtempSync(join(tmpdir(), 'branch-summary-realrun-')), 'report.html');
