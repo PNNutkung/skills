@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { FlagError, readFlags } from './flags.mjs';
 
 test('should default every retro flag on with 8000 bytes when nothing is set (FFlags, CSteer)', () => {
-  assert.deepEqual(readFlags({}), { ratchetHook: true, transcripts: true, autoCollect: true, unenforcedRule: true, steeringMax: 8000 });
+  assert.deepEqual(readFlags({}), { ratchetHook: true, transcripts: true, autoCollect: true, unenforcedRule: true, reviewHtml: true, steeringMax: 8000 });
 });
 
 test('should read true, false and unlimited in any case when they are set (FFlags)', () => {
   const f = readFlags({ RETRO_RATCHET_PRECOMMIT_HOOK_ENABLED: 'FALSE', RETRO_TRANSCRIPTS_ENABLED: 'false', RETRO_AUTO_COLLECT_ENABLED: ' True ', RETRO_UNENFORCED_RULE_CHECK_ENABLED: 'False', RETRO_STEERING_BYTES_MAX: 'Unlimited' });
-  assert.deepEqual(f, { ratchetHook: false, transcripts: false, autoCollect: true, unenforcedRule: false, steeringMax: null });
+  assert.deepEqual(f, { ratchetHook: false, transcripts: false, autoCollect: true, unenforcedRule: false, reviewHtml: true, steeringMax: null });
   assert.equal(readFlags({ RETRO_STEERING_BYTES_MAX: '12000' }).steeringMax, 12000);
 });
 

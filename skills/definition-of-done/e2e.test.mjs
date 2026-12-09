@@ -175,7 +175,7 @@ test('should name every answer whose question was never saved when questions and
     return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
   };
   const run = cli2({}, 'open', '--repo', repo, '--slug', 'answers-check').json.run;
-  const Q = n => `Q${n}: question ${n}?\n(A) yes\n  + a\n  - b\n(B) no\n  + c\n  - d\nrecommended: A\ntime: t\n\n`;
+  const Q = n => `Q${n}: question ${n}?\n(A) yes\n  + a\n  - b\n(B) no\n  + c\n  - d\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n\n`;
   writeFileSync(join(run, 'ticket.md'), TICKET);
   writeFileSync(join(run, 'answers.md'), 'A1: A\ntime: t\nA2: REPORT_CSV_EXPORT\ntime: t\nA3: no API change\ntime: t\nA4: xlsx\ntime: t\nA5: staging\ntime: t\nA6: unit, e2e\ntime: t\n');
   writeDod();
@@ -200,6 +200,25 @@ test('should exit 2 when no DoD session is open for a command that needs one', (
   assert.match(r.err, /no active run/);
 });
 
+test('should refuse a question in questions but not in check when it has no doing, why, gain or reason (Nut 2026-12-08)', () => {
+  const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-explained', DOD_GUARD_ENABLED: 'false' };
+  const cli2 = (extra, ...args) => {
+    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, env: { ...env2, ...extra }, encoding: 'utf8' });
+    return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
+  };
+  const run = cli2({}, 'open', '--repo', repo, '--slug', 'questions-explained').json.run;
+  writeFileSync(join(run, 'questions.md'), 'Q1: Which pages?\nwhy: w\n(A) both\n  + consistent\n  - more work\n(B) sales\n  + small\n  - stock waits\nrecommended: A\ntime: t\n');
+  const saved = cli2({}, 'questions');
+  assert.equal(saved.code, 1);
+  assert.deepEqual(saved.json.errors, ['Q1 needs doing: what we will do', 'Q1 needs gain: what the user gets once it is answered', 'Q1 needs recommended: <letter>, <why this option>']);
+  assert.equal(cli2({ DOD_QUESTIONS_CHECK_ENABLED: 'false' }, 'questions').code, 0, 'the flag turns the check off');
+  writeFileSync(join(run, 'ticket.md'), TICKET);
+  writeFileSync(join(run, 'answers.md'), 'A1: A\ntime: t\n');
+  writeDod();
+  assert.ok(!(cli2({}, 'check', '--dod', dodFile).json.errors ?? []).some(e => /needs (doing|why|gain|recommended)/.test(e)), 'check does not ask for them');
+  cli2({}, 'close');
+});
+
 test('should refuse questions.md with a missing pro, con or second option when the agent saves it, and in check unless the flag is off (P1 of the retro)', () => {
   const env2 = { ...env, CLAUDE_CODE_SESSION_ID: 'e2e-questions', DOD_GUARD_ENABLED: 'false' };
   const cli2 = (extra, ...args) => {
@@ -207,7 +226,7 @@ test('should refuse questions.md with a missing pro, con or second option when t
     return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
   };
   const run = cli2({}, 'open', '--repo', repo, '--slug', 'questions-check').json.run;
-  writeFileSync(join(run, 'questions.md'), 'Q1: Which pages?\n(A) both\n  + consistent\n(B) sales\n  + small\nrecommended: A\ntime: t\n\nQ2: Flag?\n(A) yes\n  + safe\n  - one more flag\nrecommended: A\ntime: t\n');
+  writeFileSync(join(run, 'questions.md'), 'Q1: Which pages?\n(A) both\n  + consistent\n(B) sales\n  + small\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n\nQ2: Flag?\n(A) yes\n  + safe\n  - one more flag\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n');
   const saved = cli2({}, 'questions');
   assert.equal(saved.code, 1);
   assert.deepEqual(saved.json.errors, ['Q1 (A) needs at least one pro and one con', 'Q1 (B) needs at least one pro and one con', 'Q2 needs at least two options']);
@@ -221,7 +240,7 @@ test('should refuse questions.md with a missing pro, con or second option when t
   assert.equal(cli2({ DOD_QUESTIONS_CHECK_ENABLED: 'false' }, 'check', '--dod', dodFile).code, 0, 'the flag turns the new check off');
   assert.equal(cli2({ DOD_QUESTIONS_CHECK_ENABLED: 'no' }, 'check', '--dod', dodFile).code, 2, 'a value outside true|false stops the tool');
 
-  writeFileSync(join(run, 'questions.md'), 'Q1: Which pages?\n(A) both\n  + consistent\n  - more work\n(B) sales\n  + small\n  - stock waits\nrecommended: A\ntime: t\n');
+  writeFileSync(join(run, 'questions.md'), 'Q1: Which pages?\n(A) both\n  + consistent\n  - more work\n(B) sales\n  + small\n  - stock waits\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n');
   const fixed = cli2({}, 'questions'); // the pros and cons are fixed; answers.md now also holds A2-A6, whose questions were never saved (P7 of the issue #19 retro)
   assert.deepEqual(fixed.json.errors, [2, 3, 4, 5, 6].map(n => `Q${n} is not in questions.md: save each question with its options, pros and cons when you ask it`));
   assert.equal(cli2({ DOD_QUESTIONS_CHECK_ENABLED: 'false' }, 'questions').code, 0, 'the flag turns the answers check off');

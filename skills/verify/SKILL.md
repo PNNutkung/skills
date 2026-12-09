@@ -111,6 +111,7 @@ Run the command where the user allowed it (Remote Control, a device shell), then
 | `VERIFY_PERF_RUNS_MIN` | a whole number from 3 to 50 | `5` | counted runs per side of a perf entry |
 | `VERIFY_PERF_P_MAX` | a number above 0 and below 1 | `0.05` | the p limit: a difference is measurable only below it |
 | `VERIFY_PRESET_TAG_ENABLED` | `true` \| `false` | `true` | presets also credit a passing test tagged `// <Id> / <kind>`; `false`: only the id in the name, as before (ADR 0024) |
+| `VERIFY_REVIEW_HTML_ENABLED` | `true` \| `false` | `true` | `run` and `record` also write the HTML page of `docs/verify/<slug>.md` in the run folder (`page` in the output; give it to the user, as an Artifact when the host has one); `false`: no page (ADR 0025) |
 
 An invalid value, or the removed `VERIFY_FLAG_RUNS_ENABLED` still set, stops every command with exit 2 and the fix.
 

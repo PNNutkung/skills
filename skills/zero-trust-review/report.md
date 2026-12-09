@@ -6,7 +6,7 @@ The lead writes this report from the proofchecked return (graph node `report`). 
 REPORT="${TMPDIR:-/tmp}/review-$(git rev-parse --abbrev-ref HEAD | tr '/' '-')-$(date +%Y%m%d-%H%M%S).md"
 ```
 
-`${TMPDIR:-/tmp}` keeps macOS's per-user isolation. Write the report with the Write tool from the compact return and print its absolute path as the last line. Its grouping is independent of Step 3's posting. Sections in order, "None found" rather than padding:
+`${TMPDIR:-/tmp}` keeps macOS's per-user isolation. Write the report with the Write tool from the compact return and print its absolute path as the last line. Its grouping is independent of Step 3's posting. Start with a **Summary** table, `Result` | `Count`, one row each for `confirmed`, `plausible` and `refuted` and a last row `verdict` | the verdict. Write the findings of sections 1, 3, 4 and 7 as a table, one row per finding: `#` | `Severity` (`critical`, `high`, `medium`, `low`) | `Status` (`confirmed`, `plausible`) | `Where` (the permalink) | `Defect` | `Failure scenario` | `Fix`. The review page colors the Severity and Status cells ([ADR 0025](../../docs/adr/0025-review-html.md)). Sections in order, "None found" rather than padding:
 
 1. **Critical Blockers** — missing requirements, broken edge cases, security flaws, unindexed queries, OOM risk, async leaks, pool starvation, swallowed errors, contract breaks, dual-write bugs, data loss, flaky tests, SIGTERM drops, LLM failure cascades, rollback hazards.
 2. **Test Coverage, Integrity and Flakiness** — table: `File/Function` | `Deficit (missing case / flaky / deceptive mock / weakened)` | `Risk`.

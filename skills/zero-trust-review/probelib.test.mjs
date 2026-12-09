@@ -123,8 +123,9 @@ import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 const a = process.argv.slice(2), cut = a.indexOf('--'), log = process.env.PLIB_LOG;
 const child = spawn(a[cut + 1], a.slice(cut + 2), { stdio: 'inherit', detached: true });
-appendFileSync(log, child.pid + '\\n');
+// the handler goes in before the pid is logged: a test that stops the command once the pid is logged never kills a runner with no handler
 process.on('SIGTERM', () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } });
+appendFileSync(log, child.pid + '\\n');
 child.on('exit', code => { process.stderr.write('ZT-RUN r1 exit=' + (code ?? 1) + '\\n'); process.exit(code ?? 1); });
 `;
 function runnerFixture(t) {
@@ -155,9 +156,13 @@ test('should return the same fields as before when no stop signal is given', asy
 
 test('should stop a running command and its process tree when the signal aborts, and say it was stopped', async t => {
   const { dir, o, groups } = runnerFixture(t);
-  const stop = new AbortController(), t0 = performance.now();
-  const pending = runIn({ ...o, signal: stop.signal }, dir, 'sleep 30 & sleep 30; wait');
-  await tick(300);
+  const stop = new AbortController();
+  const pending = runIn({ ...o, signal: stop.signal }, dir, `sleep 30 & sleep 30 & echo up > '${join(dir, 'up.txt')}'; wait`);
+  // stop only once both sleeps run: the runner logs the group after its SIGTERM handler is set, and the command writes up.txt
+  // after it forked both sleeps. A stop during a fork can miss the new process, which then holds the pipes open and runIn
+  // waits KILL_GRACE_SEC (10.3 s seen on macOS CI); that race is the runner's, not what this test checks.
+  for (const until = performance.now() + 10_000; !(groups().length && existsSync(join(dir, 'up.txt'))) && performance.now() < until;) await tick(50);
+  const t0 = performance.now();
   stop.abort();
   const r = await pending;
   assert.equal(r.aborted, true);

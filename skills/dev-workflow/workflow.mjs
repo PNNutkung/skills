@@ -10,19 +10,52 @@
 //                                   equivalent marks of the ptdd run DIR (kept in the run) or RUN/mutation-equivalent.json; the result is RUN/mutation.json
 //   skip [--slug S] --answer A<n>   skip the current step on the user's saved answer (never dod, verify, retro)
 //   tick [--slug S]                 DoD items whose real run passed in verify.md: tick these on the ticket without asking
+//   board [--slug S]                render RUN/board.json into RUN/board.md and RUN/board.html (a picker over the variants; ADR 0025);
+//                                   WORKFLOW_BOARD_HTML_ENABLED=false prints {"page": null, "subagent": true}: a subagent makes the page as before
 //   close [--slug S]                end the run
 // Exit 0 ok, 1 gate closed or refused, 2 usage or flag error. Node 22+, no dependencies.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FlagError, readFlags } from './flags.mjs';
 import { SLUG_RE, currentBranch, evidence, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
 import { STEPS, advance, gate, inferStep, skip } from './steps.mjs';
+import { checkBoard } from './check.mjs';
 
 class Usage extends Error {}
 const HERE = dirname(fileURLToPath(import.meta.url));
-const COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'close'];
+const COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'board', 'close'];
+// The shared page renderer at the plugin root (ADR 0025); installed alone, board says so and the subagent makes the page.
+let reviewPage = null;
+try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+
+/** board.json -> the Markdown of the concept board (the page renders it, with a picker built from the same variants). */
+export function boardMarkdown(b) {
+  const lines = [`# Concept board: ${b.slug ?? ''}`.trim(), '', b.concept, ''];
+  if (b.diagram) lines.push('```mermaid', b.diagram, '```', '');
+  lines.push(`## ${b.question}`, '');
+  for (const v of b.variants) {
+    lines.push(`### ${v.id}: ${v.title}${v.id === b.recommended ? ' (recommended)' : ''}`, '', ...v.pros.map(p => `- + ${p}`), ...v.cons.map(c => `- - ${c}`), '');
+  }
+  return lines.join('\n');
+}
+
+function boardPage(run, flags) {
+  if (!flags.boardHtml) return { code: 0, out: { ok: true, page: null, subagent: true } };
+  const file = join(run, 'board.json');
+  if (!existsSync(file)) return { code: 1, out: { ok: false, errors: ['board.json is missing: write it first'] } };
+  let b;
+  try { b = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return { code: 1, out: { ok: false, errors: [`board.json: ${e.message}`] } }; }
+  const checked = checkBoard(b);
+  if (!checked.ok) return { code: 1, out: { ok: false, errors: checked.errors } };
+  if (!reviewPage) return { code: 0, out: { ok: true, page: null, subagent: true, pageWarning: 'lib/review-page not installed' } };
+  const md = join(run, 'board.md');
+  writeFileSync(md, boardMarkdown(b), { mode: 0o600 });
+  const picker = { items: [{ id: b.question, title: b.concept, options: b.variants.map(v => ({ letter: v.id, text: v.title, pros: v.pros, cons: v.cons })), recommended: b.recommended ?? '' }] };
+  const r = reviewPage.writePage(md, { title: `Concept board: ${b.slug ?? ''}`.trim(), picker });
+  return { code: 0, out: { ok: Boolean(r.page), ...r, ...(r.page ? {} : { page: null, subagent: true }) } }; // a stale translation still gives a page
+}
 const VALUE_OPTS = new Set(['--slug', '--dod', '--pr', '--pr-body', '--answer', '--test-cmd', '--ptdd-run']);
 const BOOL_OPTS = new Set(['--measure']);
 
@@ -187,6 +220,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     if (state.closed && cmd !== 'status') return { code: 1, out: { ok: false, errors: [`the run for ${state.slug} is closed`] } };
 
     if (cmd === 'close') { writeState(run, { ...state, closed: new Date().toISOString() }); return { code: 0, out: { ok: true, closed: run } }; }
+    if (cmd === 'board') return boardPage(run, flags);
 
     if (cmd === 'next') {
       if (v.dod) state = { ...state, dod: resolve(cwd, v.dod) };

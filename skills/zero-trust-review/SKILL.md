@@ -174,4 +174,4 @@ A mechanical fix is an **applyable suggestion block**, not prose; judgment calls
 
 ## Step 4 — Write the report to the OS temp directory
 
-Follow [`report.md`](./report.md): the path, the 8 sections and the verdict rule. Print the report's absolute path as the last line.
+Follow [`report.md`](./report.md): the path, the 8 sections and the verdict rule. Then `node "$SK/report-page.mjs" <report>` writes its HTML page next to it (`page`, ADR 0025; `ZT_REVIEW_HTML_ENABLED=false`: none); give the user that page, as an Artifact when the host has one. Print the report's absolute path as the last line.

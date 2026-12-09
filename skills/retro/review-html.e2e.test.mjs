@@ -1,0 +1,91 @@
+// E2E: retro check writes report.html with an answer picker over the proposals (ADR 0025); its Copy line is the "P1 A, P2 B" form
+// that applied-check reads. RETRO_REVIEW_HTML_ENABLED=false writes no page; a bad value stops the command.
+// flags: defaults (every RETRO_* flag is dropped; the page flag is the one under test).
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseApprovals } from './approvals.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+function setup(cli = join(HERE, 'retro.mjs')) {
+  const repo = mkdtempSync(join(tmpdir(), 'retro-html-repo-'));
+  const home = mkdtempSync(join(tmpdir(), 'retro-html-home-'));
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RETRO_'))), CI: '', CLAUDE_CONFIG_DIR: home,
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { env, encoding: 'utf8' });
+  g('init', '-q', '-b', 'main');
+  mkdirSync(join(repo, 'src'));
+  writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = 1;\n');
+  g('add', '.'); g('commit', '-qm', 'init');
+  const base = g('rev-parse', 'HEAD').trim();
+  g('checkout', '-qb', 'feat');
+  writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = x as Foo;\n');
+  g('add', '.'); g('commit', '-qm', 'feat: cast');
+  const node = (args, extra = {}) => {
+    const r = spawnSync(process.execPath, [cli, ...args], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
+    return { code: r.status, out: JSON.parse(r.stdout || 'null'), err: r.stderr };
+  };
+  const run = node(['collect', '--base', base, '--lang', 'en']).out.run;
+  writeFileSync(join(run, 'findings.json'), JSON.stringify([{ id: 'F1', title: 'an as cast', category: 'coding-standards', evidence: [{ kind: 'file', ref: 'src/a.ts:1', quote: 'x as Foo' }] }]));
+  writeFileSync(join(run, 'proposals.json'), JSON.stringify([
+    { id: 'P1', finding: 'F1', text: 'ratchet retro:ts-as-cast', files: ['.ratchet.json'] },
+    { id: 'P2', finding: 'F1', text: 'a standards line', files: ['CODING_STANDARDS.md'], options: { A: 'skip', B: 'apply', C: 'skip' } },
+  ]));
+  return { run, node };
+}
+
+describe('retro review page', () => {
+  // RetroPick / happy
+  it('should write report.html with a picker per proposal when check passes', () => {
+    const { run, node } = setup();
+    const r = node(['check', '--run', run]);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out.page, join(run, 'report.html'));
+    const html = readFileSync(r.out.page, 'utf8');
+    assert.ok(html.includes('<input type="radio" name="P1" value="A" checked>'));
+    assert.ok(html.includes('<input type="radio" name="P2" value="B" checked>'), 'the apply option of P2 is B');
+    assert.ok(html.includes('<input type="radio" name="P2" value="C">'));
+    assert.ok(html.includes('ratchet retro:ts-as-cast'));
+    // Lang / edge: an English retro gets an English page
+    assert.ok(html.includes('<html lang="en" '));
+  });
+
+  // Alone / fail
+  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+    const alone = mkdtempSync(join(tmpdir(), 'retro-alone-'));
+    cpSync(join(HERE, '..'), join(alone, 'skills'), { recursive: true });
+    const { run, node } = setup(join(alone, 'skills', 'retro', 'retro.mjs'));
+    const r = node(['check', '--run', run]);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out.pageWarning, 'lib/review-page not installed');
+    assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
+  });
+
+  // RetroPick / happy
+  it('should approve the picked proposals when the copied line is saved as the answer', () => {
+    const proposals = [{ id: 'P1' }, { id: 'P2', options: { A: 'skip', B: 'apply' } }];
+    assert.deepEqual([...parseApprovals('P1 A, P2 B: keep it short', proposals)], [['P1', true], ['P2', true]]);
+  });
+
+  // Flags / fail
+  it('should write no page and add no field when RETRO_REVIEW_HTML_ENABLED is false', () => {
+    const { run, node } = setup();
+    const r = node(['check', '--run', run], { RETRO_REVIEW_HTML_ENABLED: 'false' });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out.page, undefined);
+    assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
+  });
+
+  // Flags / edge
+  it('should stop with exit 2 when RETRO_REVIEW_HTML_ENABLED has a bad value', () => {
+    const { run, node } = setup();
+    const r = node(['check', '--run', run], { RETRO_REVIEW_HTML_ENABLED: 'yes' });
+    assert.equal(r.code, 2);
+    assert.match(r.err, /RETRO_REVIEW_HTML_ENABLED=yes is not valid/);
+  });
+});

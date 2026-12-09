@@ -1,0 +1,73 @@
+/* Style source of the review pages (ADR 0025, Nut chose V3: Tailwind slate + indigo). Edit this file, then run
+   node lib/review-page/build-css.mjs: it writes page.css, which page.mjs puts inline in each page (no network).
+   Two themes: light is the default; the theme button sets data-theme="dark" on <html>. Contrast (WCAG AA, as Material
+   asks): text 4.5:1, large text and the edges of controls 3:1, in both themes. Sizes are in rem, so the page follows the
+   reader's text size; no text is cut off: long words wrap. */
+@import "tailwindcss" source(none);
+@plugin "@tailwindcss/typography";
+@source inline("prose prose-slate dark:prose-invert max-w-none");
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@layer base {
+  :root { color-scheme: light; }
+  [data-theme=dark] { color-scheme: dark; }
+  body { @apply bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Sarabun, sans-serif; overflow-x: clip; overflow-wrap: anywhere; }
+}
+@layer components {
+  main { @apply mx-auto max-w-4xl px-4 pt-6 pb-32 sm:px-8; }
+  .tools { @apply mb-4 flex justify-end; }
+  .icon-btn { @apply inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full; }
+  .icon { @apply size-6 fill-none stroke-current; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .tools .icon-btn { @apply border border-slate-500 bg-white text-slate-900 hover:bg-slate-100 dark:border-slate-400 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800; }
+  .i-sun, [data-theme=dark] .i-moon, .i-check, [data-state=copied] .i-copy { display: none; }
+  [data-theme=dark] .i-sun, [data-state=copied] .i-check { display: block; }
+  .prose h1 { @apply border-t-4 border-slate-900 pt-4 dark:border-slate-100; }
+  .empty { @apply italic text-slate-600 dark:text-slate-300; }
+  .item { @apply mt-6 rounded-xl border border-slate-300 bg-slate-50 p-5 dark:border-slate-700 dark:bg-slate-900; }
+  .item h2 { @apply m-0 text-lg font-semibold; }
+  .id { @apply font-extrabold text-indigo-700 dark:text-indigo-300; }
+  .ctx { @apply mt-1 mb-3 text-sm text-slate-600 dark:text-slate-300; }
+  .why { @apply my-3 grid gap-x-4 gap-y-1 rounded-lg border-l-4 border-indigo-700 bg-white px-4 py-3 text-sm dark:border-indigo-300 dark:bg-slate-950; grid-template-columns: max-content 1fr; }
+  .why dt { @apply font-semibold text-slate-900 dark:text-slate-100; }
+  .why dd { @apply m-0 text-slate-700 dark:text-slate-200; }
+  @media (max-width: 36rem) { .why { grid-template-columns: 1fr; } .why dd { @apply mb-1; } }
+  .reason { @apply mt-3 mb-0 rounded-lg bg-indigo-50 px-4 py-2 text-sm text-slate-800 dark:bg-indigo-950 dark:text-slate-100; }
+  .opts { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+  .opt { @apply block cursor-pointer rounded-lg border border-slate-500 bg-white p-3 transition hover:border-slate-700 dark:border-slate-400 dark:bg-slate-950 dark:hover:border-slate-200; }
+  .opt input { @apply absolute opacity-0; }
+  .opt:has(input:checked) { @apply border-indigo-700 bg-indigo-50 ring-2 ring-indigo-700 dark:border-indigo-300 dark:bg-indigo-950 dark:ring-indigo-300; }
+  .opt:has(input:focus-visible) { @apply ring-4 ring-indigo-700/70 ring-offset-2 dark:ring-indigo-300/70 dark:ring-offset-slate-950; }
+  .ot { @apply mb-1.5 block font-semibold; }
+  .rec { @apply ml-1 rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100; }
+  .opt ul { @apply m-0 list-none p-0 text-sm; }
+  li.pro::before, .sign.pro { @apply font-bold text-green-700 dark:text-green-400; }
+  li.con::before, .sign.con { @apply font-bold text-red-700 dark:text-red-400; }
+  li.pro::before { content: "+ "; }
+  li.con::before { content: "\2212  "; }
+  .note { @apply mt-3 block min-h-11 w-full rounded-lg border border-slate-500 bg-white p-2.5 text-base text-slate-900 placeholder:text-slate-600 dark:border-slate-400 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-300; }
+  .bar { @apply fixed inset-x-0 bottom-0 flex flex-wrap items-center gap-3 border-t border-slate-300 bg-white px-4 py-3 sm:px-8 dark:border-slate-700 dark:bg-slate-950; }
+  .bar output { @apply font-semibold; flex: 1 1 18rem; }
+  .bar button { @apply bg-indigo-700 text-white hover:bg-indigo-800 dark:bg-indigo-300 dark:text-indigo-950 dark:hover:bg-indigo-200; }
+  .status { @apply inline-block rounded-full px-2 py-0.5 text-sm font-semibold whitespace-nowrap; }
+  .status.ok { @apply bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200; }
+  .status.bad { @apply bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200; }
+  .status.wait { @apply bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200; }
+  .status.info { @apply bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200; }
+  .diagram { @apply my-4 overflow-hidden rounded-xl border border-slate-300 dark:border-slate-700; }
+  .zoom { @apply flex flex-wrap gap-1.5 border-b border-slate-300 bg-slate-50 p-1.5 dark:border-slate-700 dark:bg-slate-900; }
+  .zoom button { @apply min-h-11 min-w-11 cursor-pointer rounded-md border border-slate-500 bg-white px-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 dark:border-slate-400 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800; }
+  .canvas { @apply max-h-[80vh] overflow-auto p-2; }
+  .table-wrap { @apply overflow-x-auto; }
+  .prose pre { @apply overflow-x-auto; }
+  .canvas pre.mermaid { @apply m-0 block bg-transparent p-0 text-inherit; }
+}
+@layer utilities {
+  .prose :where(code):not(:where(pre *))::before, .prose :where(code):not(:where(pre *))::after { content: none; }
+  .prose :where(code):not(:where(pre *)) { @apply rounded bg-black/5 px-1.5 py-0.5 font-medium dark:bg-white/10; }
+  .prose table { @apply my-0 w-full; table-layout: auto; }
+  .prose .table-wrap { @apply my-6; }
+  .prose :where(th, td) { overflow-wrap: break-word; }
+  .prose :where(th, td).short { white-space: nowrap; }
+  .prose .diagram pre.mermaid { @apply m-0 rounded-none bg-transparent p-0; }
+  .prose .zoom button { @apply m-0; }
+}

@@ -12,7 +12,7 @@ const ROOT = join(HERE, '..', '..');
 const read = f => readFileSync(join(HERE, f), 'utf8');
 const root = f => readFileSync(join(ROOT, f), 'utf8');
 const skill = read('SKILL.md');
-const CLI_COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'close'];
+const CLI_COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'close', 'board'];
 
 test('should keep the dev-workflow name and a quoted description when SKILL.md changes', () => {
   assert.match(skill, /^---\nname: dev-workflow\ndescription: "[^"]+"\n---/);

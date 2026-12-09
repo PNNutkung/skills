@@ -54,3 +54,10 @@ test('should throw a FlagError naming the fix when WORKFLOW_MUTATION_SCORE_MIN i
     assert.throws(() => readFlags({ WORKFLOW_MUTATION_SCORE_MIN: bad }), e => e instanceof FlagError && e.message.includes(`WORKFLOW_MUTATION_SCORE_MIN=${bad} is not valid: use a whole number from 0 to 100`), bad);
   }
 });
+
+// Flags / happy
+test('should keep the code-made board page on when WORKFLOW_BOARD_HTML_ENABLED is unset, and read true or false', () => {
+  assert.equal(readFlags({}).boardHtml, true);
+  assert.equal(readFlags({ [FLAG.boardHtml]: 'false' }).boardHtml, false);
+  assert.equal(readFlags({ [FLAG.boardHtml]: 'true' }).boardHtml, true);
+});

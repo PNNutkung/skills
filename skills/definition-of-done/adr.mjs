@@ -49,6 +49,7 @@ export function parseQuestions(text) {
     if (!q) continue;
     let m;
     if ((m = /^context: (.*)$/.exec(raw))) q.context = norm(m[1]);
+    else if ((m = /^(doing|why|gain): (.*)$/.exec(raw))) q[m[1]] = norm(m[2]);
     else if ((m = /^recommended: (.*)$/.exec(raw))) q.recommended = norm(m[1]);
     else if ((m = /^\(([A-Z])\) (.+)$/.exec(raw))) { opt = { key: m[1], label: norm(m[2]), pros: [], cons: [] }; q.options.push(opt); }
     else if (opt && (m = /^\s+\+ (.+)$/.exec(raw))) opt.pros.push(norm(m[1]));
@@ -66,6 +67,19 @@ function questionProblems(q, n) {
   if (q.options.length < 2) return [`Q${n} needs at least two options`];
   return q.options.filter(o => !o.pros.length || !o.cons.length).map(o => `Q${n} (${o.key}) needs at least one pro and one con`);
 }
+
+/**
+ * Every question tells the user what we will do (`doing:`), why it must be decided (`why:`), what they get (`gain:`), and why the
+ * recommended option is recommended (`recommended: B, <reason>`), so a reader sees where the question comes from. Only `questions` runs
+ * this, before a round is sent: questions saved before these lines existed still pass `check` and `adr`. -> errors
+ */
+export function checkExplained(text) {
+  return [...parseQuestions(text).entries()].sort(([a], [b]) => a - b).flatMap(([n, q]) => [
+    ...['doing', 'why', 'gain'].filter(k => !q[k]).map(k => `Q${n} needs ${k}: ${EXPLAIN[k]}`),
+    ...(/^[A-Z]\b[,:;]?\s*[^\s,:;]/.test(q.recommended) ? [] : [`Q${n} needs recommended: <letter>, <why this option>`]),
+  ]);
+}
+const EXPLAIN = { doing: 'what we will do', why: 'why this must be decided now', gain: 'what the user gets once it is answered' };
 
 /** Every question saved in questions.md, checked the way adr will check it, so a gap shows when the question is saved. -> errors */
 export function checkQuestions(text) {

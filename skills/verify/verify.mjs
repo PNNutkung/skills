@@ -16,7 +16,7 @@ import { adrItems, adrNumber, adrOutcomes, bookedEnvs, flagNames, newFlags, pars
 import { ciCheck } from './ci.mjs';
 import { candidatesFromDiff, claimItems } from './claims.mjs';
 import { describeExpect, flagErrorShown, judge, presetOf } from './expect.mjs';
-import { FlagError, checkRemoved, guardEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, timeoutMax } from './flags.mjs';
+import { FlagError, checkRemoved, guardEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, reviewHtmlEnabled, timeoutMax } from './flags.mjs';
 import { tagMap } from './tagmap.mjs';
 import { FILES, SLUG_RE, findAdr, git, readJson, readOr, removeFile, repoRoot, verifyPath, writePrivateJson, writeText } from './io.mjs';
 import { duplicateMarked, markedSections, splitSections } from './marker.mjs';
@@ -26,6 +26,18 @@ import { CAP, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcom
 import { runCommand } from './runner.mjs';
 import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
+// The shared page renderer at the plugin root (ADR 0025); installed alone, verify writes no page and says so.
+let reviewPage = null;
+try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+/** The verify doc's page in the run folder: { page } | { pageWarning } | {} when VERIFY_REVIEW_HTML_ENABLED is false or no doc. */
+function verifyPage(deps, file, run) {
+  if (!deps.reviewHtml || !file || !existsSync(file)) return {};
+  if (!reviewPage) {
+    process.stderr.write('verify: warning: no HTML page: lib/review-page not installed\n');
+    return { pageWarning: 'lib/review-page not installed' };
+  }
+  return reviewPage.pageFor(true, file, { outDir: run });
+}
 
 class Usage extends Error {}
 const COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'status', 'close'];
@@ -58,7 +70,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     const timeoutSec = timeoutMax(env);
     const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env), tags: presetTagEnabled(env) }; // tags rides along: plan writes the expect line with it
     const { cmd, v } = parse(argv);
-    const deps = { env, cwd, gh, stdin, home, timeoutSec, perf };
+    const deps = { env, cwd, gh, stdin, home, timeoutSec, perf, reviewHtml: reviewHtmlEnabled(env) };
     if (cmd === 'open') return open(v, deps);
     if (cmd === 'claims') return claims(v, deps);
     const ctx = locate(v, deps);
@@ -317,7 +329,7 @@ async function run(v, ctx, deps) {
   const failed = done.filter(x => !x.pass).map(x => ({ id: x.e.id, why: x.why }));
   const errors = duplicateErrors(readOr(f, ''), f);
   const bad = failed.length || errors.length;
-  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), verifyFile: f, ...tags.warnings() } };
+  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
 }
 
 function record(v, ctx, deps) {
@@ -335,7 +347,7 @@ function record(v, ctx, deps) {
   const tags = presetTags(r.entries, ctx.state.repo, deps.perf.tags);
   const j = judge(e, { code: Number(v.exit), output, timedOut: false }, { titles: tags.titlesOf(e) });
   const f = writeSections(ctx, c, [section(e, { ...j, env: `${e.env} (relayed: ${v.from})`, run: e.run, output })]);
-  return { code: j.pass ? 0 : 1, out: { ok: j.pass, id: e.id, why: j.why, verifyFile: f, expect: describeExpect(e, { tags: deps.perf.tags }), ...tags.warnings() } };
+  return { code: j.pass ? 0 : 1, out: { ok: j.pass, id: e.id, why: j.why, verifyFile: f, expect: describeExpect(e, { tags: deps.perf.tags }), ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

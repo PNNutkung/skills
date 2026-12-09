@@ -29,6 +29,7 @@ export function percent(env, name, dflt) {
 export const FLAG = {
   guard: 'WORKFLOW_GUARD_ENABLED', verifyEnv: 'WORKFLOW_VERIFY_ENV_CHECK_ENABLED', prWhy: 'WORKFLOW_PR_WHY_CHECK_ENABLED',
   mutationCheck: 'WORKFLOW_MUTATION_CHECK_ENABLED', mutationScoreMin: 'WORKFLOW_MUTATION_SCORE_MIN',
+  boardHtml: 'WORKFLOW_BOARD_HTML_ENABLED',
 };
 
 /** Every dev-workflow flag at once (throws FlagError on a bad value). */
@@ -36,5 +37,6 @@ export function readFlags(env = process.env) {
   return {
     guard: enabled(env, FLAG.guard, true), verifyEnv: enabled(env, FLAG.verifyEnv, true), prWhy: enabled(env, FLAG.prWhy, true),
     mutationCheck: enabled(env, FLAG.mutationCheck, true), mutationScoreMin: percent(env, FLAG.mutationScoreMin, 100),
+    boardHtml: enabled(env, FLAG.boardHtml, true),
   };
 }

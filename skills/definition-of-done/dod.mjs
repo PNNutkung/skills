@@ -4,7 +4,7 @@
 //   open --repo DIR --slug SLUG --resume [OLD_RUN]
 //                                        continue an expired run (ADR 0020): OLD_RUN, or the newest run of this slug and repo; copies its files
 //                                        except .ticket-ok, and its whyFields and adrFiles ($DOD_RESUME_ENABLED=false: a usage error)
-//   questions                            questions.md as adr will read it: every question has two options or more, each with a pro and a con (run it after each save)
+//   questions                            questions.md as adr will read it: every question has two options or more, each with a pro and a con, and doing:, why:, gain: and a reason after recommended: (run it after each save)
 //                                        and every answer in answers.md has its question saved ($DOD_QUESTIONS_CHECK_ENABLED=false: not the answers)
 //   check --dod FILE                     the gate: every item and required section quoted, no open question, questions.md as `questions` checks it
 //                                        and every answer's question ($DOD_QUESTIONS_CHECK_ENABLED=false: neither); on pass writes docs/dod/<slug>.md
@@ -38,7 +38,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { checkAdrSources, checkAnswersHaveQuestions, checkQuestions, renderAdr } from './adr.mjs';
+import { checkAdrSources, checkAnswersHaveQuestions, checkExplained, checkQuestions, renderAdr } from './adr.mjs';
 import { FlagError, enabled } from './flags.mjs';
 import { HOOK_ENV, adrTarget, findAdrsFor, installHook, repoFiles, stagedRenames, syncRepo, topLevel, writeIndex } from './adrio.mjs';
 import { checkDod, checkTimeFloors, checkWhy, exportPtdd, exportQa, renderMarkdown, renderPrTop, renderTicket, sectionsAvailable, ticketCheck, verifyResults } from './dodcheck.mjs';
@@ -52,6 +52,19 @@ const QUESTIONS_ENV = 'DOD_QUESTIONS_CHECK_ENABLED';
 const TIME_FLOOR_ENV = 'DOD_TIME_FLOOR_CHECK_ENABLED';
 export const TICKET_WHY_ENV = 'DOD_TICKET_WHY_ENABLED';
 export const RESUME_ENV = 'DOD_RESUME_ENABLED';
+export const REVIEW_HTML_ENV = 'DOD_REVIEW_HTML_ENABLED';
+// The shared page renderer at the plugin root (ADR 0025); installed alone, this skill writes no page and says so.
+let reviewPage = null;
+try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+/** The review page of mdPath as output fields: { page } or { pageWarning }; {} when DOD_REVIEW_HTML_ENABLED is false. */
+function page(env, mdPath, opts = {}) {
+  if (!enabled(env, REVIEW_HTML_ENV, true)) return {};
+  if (!reviewPage) {
+    process.stderr.write('warning: no HTML page: lib/review-page not installed\n');
+    return { pageWarning: 'lib/review-page not installed' };
+  }
+  return reviewPage.pageFor(true, mdPath, opts);
+}
 const PR_TOP_FILE = 'pr-top.md';
 const USAGE = `usage: dod.mjs ${COMMANDS.join(' | ')} [--session ID]; see the header of dod.mjs`;
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -87,8 +100,10 @@ export function run(cmd, v, env = process.env) {
     if (!active) throw noRun(session, env);
     const questions = readOr(join(active.run, 'questions.md'));
     const errors = checkQuestions(questions);
-    if (enabled(env, QUESTIONS_ENV, true)) errors.push(...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), questions));
-    return errors.length ? { ok: false, errors } : { ok: true, questions: join(active.run, 'questions.md') };
+    if (enabled(env, QUESTIONS_ENV, true)) errors.push(...checkExplained(questions), ...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), questions));
+    if (errors.length) return { ok: false, errors };
+    const file = join(active.run, 'questions.md');
+    return { ok: true, questions: file, ...(existsSync(file) ? page(env, file, { picker: 'questions', title: `Questions: ${active.slug ?? ''}`.trim() }) : {}) };
   }
   if (cmd !== 'approve' && !v.dod) throw new Usage(`${cmd} needs --dod FILE`);
   const active = NEEDS_RUN.has(cmd) ? readActive({ session, env }) : null;
@@ -109,7 +124,7 @@ export function run(cmd, v, env = process.env) {
     const md = inRun ? join(dirname(resolve(v.dod)), `${dod.slug}.md`) : join(active.repo, 'docs', 'dod', `${dod.slug}.md`);
     mkdirSync(dirname(md), { recursive: true });
     writeFileSync(md, renderMarkdown(dod), inRun ? { mode: 0o600 } : undefined); // private in the run folder: open --resume refuses a file others can write
-    return { ok: true, items: dod.items.length, markdown: md };
+    return { ok: true, items: dod.items.length, markdown: md, ...page(env, md, inRun ? {} : { outDir: active.run }) };
   }
   if (errors.length) return { ok: false, errors: ['the DoD does not pass check; fix it first', ...errors] };
 
@@ -127,7 +142,7 @@ export function run(cmd, v, env = process.env) {
   if (cmd === 'render') {
     const text = renderTicket(dod, ctx.ticket, { lang: v.lang, sections: why });
     writeFileSync(rendered, text, { mode: 0o600 });
-    const out = { ok: true, rendered };
+    const out = { ok: true, rendered, ...page(env, rendered) };
     if (v.fallback) { out.fallback = join(active.repo, 'docs', 'dod', `${dod.slug}.ticket.md`); mkdirSync(dirname(out.fallback), { recursive: true }); writeFileSync(out.fallback, text); }
     return out;
   }
@@ -205,7 +220,7 @@ function writeAdr(dod, ctx, active, session, env, why = true) {
   const index = join(active.repo, writeIndex(active.repo).file);
   recordAdr({ session, env, files: [file, index] }); // DOD_GUARD_ENABLED lets the agent edit these two files, no other ADR
   const hook = !enabled(env, HOOK_ENV, true) ? { skipped: `${HOOK_ENV}=false` } : installHook({ repo: active.repo, dodMjs: DOD_MJS });
-  return { ok: true, adr: file, index, rewritten: target.existing, kept: r.kept, hook };
+  return { ok: true, adr: file, index, rewritten: target.existing, kept: r.kept, hook, ...page(env, file, { outDir: active.run }) };
 }
 
 const say = line => process.stderr.write(`dod-adr: ${line}\n`);

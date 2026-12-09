@@ -9,6 +9,7 @@ export const FLAG = {
   guard: 'VERIFY_GUARD_ENABLED', timeout: 'VERIFY_RUN_TIMEOUT_MAX',
   perfCheck: 'VERIFY_PERF_CHECK_ENABLED', runsMin: 'VERIFY_PERF_RUNS_MIN', pMax: 'VERIFY_PERF_P_MAX',
   presetTag: 'VERIFY_PRESET_TAG_ENABLED',
+  reviewHtml: 'VERIFY_REVIEW_HTML_ENABLED',
 };
 export const PERF_DEFAULT = { runsMin: 5, pMax: 0.05 };
 // the exact test cannot say anything useful with fewer runs per side (ADR 0014 A3)
@@ -43,6 +44,9 @@ export const perfCheckEnabled = (env = process.env) => toggle(env, FLAG.perfChec
 
 /** VERIFY_PRESET_TAG_ENABLED: true unless set to false; a preset also credits a passing test whose title has a `// <Id> / <kind>` tag (ADR 0024). */
 export const presetTagEnabled = (env = process.env) => toggle(env, FLAG.presetTag);
+
+/** VERIFY_REVIEW_HTML_ENABLED: true unless set to false; run and record write the verify doc's HTML page into the run folder (ADR 0025). */
+export const reviewHtmlEnabled = (env = process.env) => toggle(env, FLAG.reviewHtml);
 
 /** VERIFY_PERF_RUNS_MIN: counted runs per side, at least 3. */
 export function perfRunsMin(env = process.env) {

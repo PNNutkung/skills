@@ -195,6 +195,10 @@ def main():
         print(f'triage: {e}', file=sys.stderr)
         sys.exit(2)
     if a.self_test: return self_test()
+    if a.diff_dir is not None and os.path.dirname(os.path.abspath(a.diff_dir or '/')) in ('/', os.path.abspath(a.diff_dir or '/')):
+        # an empty run-folder variable turns "$RUN/diff" into "/diff": refuse a folder right under the filesystem root (retro P2)
+        print(f'triage: --diff-dir {a.diff_dir!r} is at the filesystem root: give a folder inside the run folder', file=sys.stderr)
+        sys.exit(2)
     head, tip = git('rev-parse', a.head, a.base).split()
     mb = git('merge-base', a.base, head).strip()
     rng = f'{a.base}...{head}'  # three-dot: merge-base diff, not a moving target

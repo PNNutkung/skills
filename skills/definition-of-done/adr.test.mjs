@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DOD_HEADING, adrFileName, checkAdr, checkAdrSources, checkQuestions, matchGlob, nextNumber, parseAdr, parseFrontmatter, parseQuestions,
+  DOD_HEADING, adrFileName, checkAdr, checkAdrSources, checkExplained, checkQuestions, matchGlob, nextNumber, parseAdr, parseFrontmatter, parseQuestions,
   renderAdr, setTouches, splitSections, syncTouches, toPlanDod, toRequirements, upsertIndex, checkAnswersHaveQuestions, unsavedQuestions,
 } from './adr.mjs';
 
@@ -525,6 +525,32 @@ test('should list every question that adr would refuse when questions.md is chec
   assert.deepEqual(checkQuestions('Q3: Only one?\n(A) yes\n  + quick\n  - none\n\nQ1: Half?\n(A) a\n  + p\n(B) b\n  - c\n'),
     ['Q1 (A) needs at least one pro and one con', 'Q1 (B) needs at least one pro and one con', 'Q3 needs at least two options']);
   assert.deepEqual(checkQuestions(''), []);
+});
+
+// Nut 2026-12-08: a question says what we will do, why, what the user gets, and why the recommended option is recommended
+const EXPLAINED = 'Q1: Cap?\ndoing: set a row cap\nwhy: big exports time out\ngain: exports finish\n(A) cap\n  + fast\n  - partial\n(B) none\n  + all rows\n  - time out\nrecommended: A, a long export times out\n';
+
+test('should accept a question when it has doing, why, gain and a reason after the recommended letter', () => {
+  assert.deepEqual(checkExplained(EXPLAINED), []);
+  assert.deepEqual(checkExplained(EXPLAINED.replace('A, a long', 'A: a long')), []);
+  assert.deepEqual(checkExplained(''), []);
+});
+
+test('should name each missing line in question order when doing, why, gain or the reason is missing', () => {
+  const bare = 'Q2: Flag?\n(A) yes\n  + safe\n  - more\n(B) no\n  + less\n  - risk\nrecommended: A\n';
+  assert.deepEqual(checkExplained(bare + '\n' + EXPLAINED.replace('why: big exports time out\n', '')), [
+    'Q1 needs why: why this must be decided now',
+    'Q2 needs doing: what we will do', 'Q2 needs why: why this must be decided now', 'Q2 needs gain: what the user gets once it is answered',
+    'Q2 needs recommended: <letter>, <why this option>']);
+});
+
+test('should refuse a recommendation when the letter has no reason, only a comma, or is not a single letter', () => {
+  for (const rec of ['A', 'A,', 'A ,  ', 'Because A', 'AB, why', ''])
+    assert.deepEqual(checkExplained(EXPLAINED.replace('recommended: A, a long export times out\n', rec ? `recommended: ${rec}\n` : '')), ['Q1 needs recommended: <letter>, <why this option>'], rec);
+});
+
+test('should keep check passing when an old question has no doing, why or gain', () => {
+  assert.deepEqual(checkQuestions('Q1: Old?\n(A) a\n  + p\n  - c\n(B) b\n  + p\n  - c\nrecommended: A\n'), []);
 });
 
 // every answer has its question saved (P7 of the issue #19 retro: Q21's record was missing and only adr found it)
