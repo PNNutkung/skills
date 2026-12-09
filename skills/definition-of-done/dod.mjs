@@ -63,7 +63,12 @@ function page(env, mdPath, opts = {}) {
     process.stderr.write('warning: no HTML page: lib/review-page not installed\n');
     return { pageWarning: 'lib/review-page not installed' };
   }
-  return reviewPage.pageFor(true, mdPath, opts);
+  return reviewPage.pageFor(true, mdPath, { lang: pageLang(env), ...opts });
+}
+/** REVIEW_PAGE_LANGUAGE through the page lib (ADR 0026), as this skill's flag error; null when no page is written. */
+function pageLang(env) {
+  if (!reviewPage || !enabled(env, REVIEW_HTML_ENV, true)) return null;
+  try { return reviewPage.pageLanguage(env); } catch (e) { throw new FlagError(e.message); }
 }
 const PR_TOP_FILE = 'pr-top.md';
 const USAGE = `usage: dod.mjs ${COMMANDS.join(' | ')} [--session ID]; see the header of dod.mjs`;
@@ -88,6 +93,7 @@ function loadDod(file) {
 export function run(cmd, v, env = process.env) {
   const session = v.session ?? env.CLAUDE_CODE_SESSION_ID;
   if (!COMMANDS.includes(cmd)) throw new Usage(USAGE);
+  pageLang(env); // a bad REVIEW_PAGE_LANGUAGE stops every command before it writes anything
   if (cmd === 'tools') { if (!v.system) throw new Usage('tools needs --system'); return toolFor({ system: v.system, env }); }
   if (cmd === 'trust') { if (!v.cli) throw new Usage('trust needs --cli NAME'); return trust({ cli: v.cli, env }); }
   if (cmd === 'adrs') return adrs(v, env);
@@ -142,7 +148,7 @@ export function run(cmd, v, env = process.env) {
   if (cmd === 'render') {
     const text = renderTicket(dod, ctx.ticket, { lang: v.lang, sections: why });
     writeFileSync(rendered, text, { mode: 0o600 });
-    const out = { ok: true, rendered, ...page(env, rendered) };
+    const out = { ok: true, rendered, ...page(env, rendered, { sourceLang: v.lang ?? 'en' }) };
     if (v.fallback) { out.fallback = join(active.repo, 'docs', 'dod', `${dod.slug}.ticket.md`); mkdirSync(dirname(out.fallback), { recursive: true }); writeFileSync(out.fallback, text); }
     return out;
   }

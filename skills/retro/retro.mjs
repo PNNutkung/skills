@@ -99,7 +99,7 @@ function check(opts) {
   writeFileSync(join(run, 'verified.json'), `${JSON.stringify(verified, null, 1)}\n`);
   const shown = errors.length ? [] : proposals;
   writeFileSync(join(run, 'report.md'), renderReport({ work: collected.work?.label ?? '', findings: verified, proposals: shown, lang: collected.lang }));
-  const page = reportPage(opts.flags, join(run, 'report.md'), shown, collected.lang === 'th' ? 'th' : undefined); // an English report may have a .th.md copy
+  const page = reportPage(opts.flags, join(run, 'report.md'), shown, opts.flags.pageLang); // the English report, or its copy in the reader's language (ADR 0026)
   return { code: errors.length ? 1 : 0, out: { ok: !errors.length, counts, errors, report: join(run, 'report.md'), ...page } };
 }
 
@@ -145,6 +145,9 @@ export function run(argv, env = process.env, cwd = process.cwd()) {
     const [cmd, ...rest] = argv;
     if (!COMMANDS.includes(cmd)) throw new UsageError(`usage: retro.mjs ${COMMANDS.join('|')} ...`);
     const flags = readFlags(env);
+    if (flags.reviewHtml && reviewPage) { // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops the command like this skill's own flags
+      try { flags.pageLang = reviewPage.pageLanguage(env); } catch (e) { throw new FlagError(e.message); }
+    }
     const opts = parseArgs(rest);
     if (cmd === 'collect') {
       const repo = topLevel(opts.repo ?? cwd);
