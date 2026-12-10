@@ -32,7 +32,7 @@ try {
     const session = input?.session_id;
     const marker = input?.tool_name === READ && typeof path === 'string' ? mods.sessionMarker(session, process.env) : null;
     const m = marker ? readJson(marker) : null;
-    if (m && typeof m.run === 'string' && typeof m.repo === 'string') {
+    if (typeof m?.run === 'string' && typeof m?.repo === 'string') {
       const real = realpathSync(isAbsolute(path) ? path : resolve(input.cwd || process.cwd(), path));
       const rel = relative(realpathSync(m.repo), real);
       const images = new Set((readJson(join(m.run, 'plan.json'))?.items ?? []).filter(e => typeof e?.image === 'string').map(e => normalize(e.image)));
