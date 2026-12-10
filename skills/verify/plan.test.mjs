@@ -251,3 +251,12 @@ describe('image entries (ADR 0027)', () => {
     assert.equal(withImage({ ci: 'test', image: 's.png' }, { ...ctx, imageSeen: false }).ok, true);
   });
 });
+
+describe('checkPlan defaults', () => {
+  test('should write the expect line with test names only when checkPlan is called without the tags option', () => {
+    const line = checkPlan(good, ctx).entries[0].expectLine;
+    assert.match(line, /a passing test named with AC1$/);
+    assert.doesNotMatch(line, /tagged/);
+    assert.match(checkPlan(good, { ...ctx, tags: true }).entries[0].expectLine, /a passing test named or tagged with AC1$/);
+  });
+});

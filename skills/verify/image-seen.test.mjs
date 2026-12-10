@@ -270,6 +270,23 @@ describe('stale seen', () => {
   });
 });
 
+describe('stale seen on a hand-edited section', () => {
+  // Stale / edge
+  it('should leave a hand-edited image section alone and list no staleSeen when the image changed', async () => {
+    const s = await waitingRun();
+    s.read();
+    assert.equal((await s.cli(['seen', '--id', 'AC1', '--text', SEEN])).code, 0);
+    writeFileSync(s.file, readFileSync(s.file, 'utf8').replace(`seen: ${SEEN}`, 'seen: changed by hand after the look'));
+    const before = readFileSync(s.file, 'utf8');
+    writeFileSync(s.image, 'edited');
+    const st = await s.cli(['status']);
+    assert.deepEqual(st.out.staleSeen, []);
+    assert.equal(st.code, 0, JSON.stringify(st.out));
+    assert.deepEqual(st.out.items.find(i => i.id === 'AC1'), { id: 'AC1', result: 'pass', intact: false });
+    assert.equal(readFileSync(s.file, 'utf8'), before, 'the file is not rewritten');
+  });
+});
+
 describe('image seen flag', () => {
   // Flag / happy
   it('should refuse an image entry with no want when VERIFY_IMAGE_SEEN_ENABLED is unset', async () => {

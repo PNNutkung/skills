@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { markedSections } from './marker.mjs';
+import { markedSections, markerLine } from './marker.mjs';
 import { CAP, OUTCOMES_ID, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection, sectionFields, withSeen, withoutSeen } from './section.mjs';
 
 const base = { id: 'AC1', env: 'cloud (local shell)', run: 'node --test a.test.mjs', result: 'pass', expect: 'exit 0', output: '✔ ok (AC1)\nℹ fail 0' };
@@ -198,5 +198,42 @@ describe('image section (ADR 0027)', () => {
     const s = renderSection(base);
     assert.deepEqual(sectionFields(s), { result: 'pass', image: null, want: null, imageSha: null, seen: null });
     assert.ok(withSeen(`${waiting()}\n\n`, { seen: SEEN }).endsWith('```\n\n\n\n'));
+  });
+});
+
+describe('image section rebuild boundaries (ADR 0027)', () => {
+  const SEEN = 'the KPI tile shows 55.8M rows in large type';
+  const SHA = 'ab'.repeat(32);
+  // a code-written section from a body given line by line (renderSection always starts with env:, so odd shapes are built here)
+  const marked = body => `## AC1\n${markerLine(body)}\n${body}\n`;
+
+  // Section / edge
+  test('should leave a section whose output block starts its body unchanged and intact when withoutSeen rebuilds it', () => {
+    const s = marked('```\nresult: pass\nseen: from the output\n```\n');
+    assert.equal(withoutSeen(s), s);
+    assert.equal(markedSections(withoutSeen(s)).get('AC1').intact, true);
+  });
+
+  // Seen / edge
+  test('should put seen right after image when image is the first field line and there is no want or hash', () => {
+    const s = withSeen(marked('image: out/kpi.png\nresult: waiting\n```\nx\n```\n'), { seen: SEEN });
+    assert.deepEqual(s.split('\n').slice(2, 5), ['image: out/kpi.png', `seen: ${SEEN}`, 'result: pass']);
+    assert.equal(markedSections(s).get('AC1').intact, true);
+  });
+
+  // Seen / edge
+  test('should rebuild a section with no output block and keep every line when withSeen gets one', () => {
+    const s = withSeen(marked('result: waiting\nimage: out/kpi.png\nwant: a tile'), { seen: SEEN });
+    assert.deepEqual(s.split('\n').slice(2), ['result: pass', 'image: out/kpi.png', 'want: a tile', `seen: ${SEEN}`, '']);
+    assert.equal(markedSections(s).get('AC1').intact, true);
+  });
+
+  // Section / happy
+  test('should put seen right after image-sha256 and before the perf lines when the section has extra lines', () => {
+    const args = { ...base, image: 'out/kpi.png', want: 'a tile', imageSha: SHA, extra: ['perf: no measurable difference', 'target: 5 s'] };
+    const s = withSeen(renderSection({ ...args, result: 'waiting' }), { seen: SEEN });
+    assert.equal(s, renderSection({ ...args, result: 'pass', seen: SEEN }));
+    const lines = s.split('\n');
+    assert.deepEqual(lines.slice(lines.indexOf(`image-sha256: ${SHA}`), lines.indexOf(`image-sha256: ${SHA}`) + 3), [`image-sha256: ${SHA}`, `seen: ${SEEN}`, 'perf: no measurable difference']);
   });
 });

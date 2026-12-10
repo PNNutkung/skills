@@ -110,6 +110,19 @@ describe('verify-read hook ignores other reads', () => {
   });
 });
 
+describe('verify-read hook with a broken session marker', () => {
+  // Read / edge
+  it('should record nothing and exit 0 silently when the session marker has no run or repo string', () => {
+    const fx = fixture();
+    const marker = join(fx.cache, 'sessions', `${SESSION}.json`);
+    for (const m of [{}, null, true, { run: 5, repo: fx.repo }, { run: fx.run }, { run: fx.run, repo: 42 }, { repo: fx.repo }]) {
+      writeFileSync(marker, JSON.stringify(m));
+      assert.deepEqual(fx.read(join(fx.repo, 'out', 'kpi.png')), { code: 0, stdout: '', stderr: '' }, JSON.stringify(m));
+    }
+    assert.deepEqual(fx.reads(), []);
+  });
+});
+
 describe('verify-read hook flag error', () => {
   // Flag / fail
   it('should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid', () => {
