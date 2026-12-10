@@ -20,6 +20,7 @@
     "path-relative": {
       "hooks/dod-adr-sync.mjs": 1,
       "hooks/qa-guard.mjs": 1,
+      "hooks/verify-read.mjs": 1,
       "rules/checks/run-tests.mjs": 2,
       "rules/checks/test-time.mjs": 1,
       "skills/qa-sweep/run.mjs": 1,
@@ -85,6 +86,14 @@
       "to": 1,
       "reason": "ADR 0011 A18: this test proves zero-trust-review probelib.mjs re-exports the proc.mjs helpers that moved to skills/mutation",
       "time": "2026-11-27T13:04:20.607Z"
+    },
+    {
+      "rule": "path-relative",
+      "file": "hooks/verify-read.mjs",
+      "from": 0,
+      "to": 1,
+      "reason": "both sides realpathed: realpathSync(m.repo) and realpathSync(file) (rules/paths.md)",
+      "time": "2026-12-10T09:38:31.548Z"
     }
   ]
 }
