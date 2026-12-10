@@ -2,6 +2,7 @@
 //   VERIFY_GUARD_ENABLED=true|false (any case, default true)   VERIFY_RUN_TIMEOUT_MAX=<seconds above 0>|unlimited (default unlimited)
 //   VERIFY_PERF_CHECK_ENABLED=true|false (default true)   VERIFY_PERF_RUNS_MIN=<whole number, 3 or more> (default 5)
 //   VERIFY_PERF_P_MAX=<number above 0 and below 1> (default 0.05)   VERIFY_PRESET_TAG_ENABLED=true|false (default true)
+//   VERIFY_REVIEW_HTML_ENABLED=true|false (default true)   VERIFY_IMAGE_SEEN_ENABLED=true|false (default true; ADR 0027)
 // Unset or empty keeps the default. This skill reads only its own flags.
 export class FlagError extends Error {}
 
@@ -10,6 +11,7 @@ export const FLAG = {
   perfCheck: 'VERIFY_PERF_CHECK_ENABLED', runsMin: 'VERIFY_PERF_RUNS_MIN', pMax: 'VERIFY_PERF_P_MAX',
   presetTag: 'VERIFY_PRESET_TAG_ENABLED',
   reviewHtml: 'VERIFY_REVIEW_HTML_ENABLED',
+  imageSeen: 'VERIFY_IMAGE_SEEN_ENABLED',
 };
 export const PERF_DEFAULT = { runsMin: 5, pMax: 0.05 };
 // the exact test cannot say anything useful with fewer runs per side (ADR 0014 A3)
@@ -47,6 +49,9 @@ export const presetTagEnabled = (env = process.env) => toggle(env, FLAG.presetTa
 
 /** VERIFY_REVIEW_HTML_ENABLED: true unless set to false; run and record write the verify doc's HTML page into the run folder (ADR 0025). */
 export const reviewHtmlEnabled = (env = process.env) => toggle(env, FLAG.reviewHtml);
+
+/** VERIFY_IMAGE_SEEN_ENABLED: true unless set to false; an image item needs want: in the plan and a seen: after a recorded Read (ADR 0027). */
+export const imageSeenEnabled = (env = process.env) => toggle(env, FLAG.imageSeen);
 
 /** VERIFY_PERF_RUNS_MIN: counted runs per side, at least 3. */
 export function perfRunsMin(env = process.env) {
