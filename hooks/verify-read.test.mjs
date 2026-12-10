@@ -169,3 +169,22 @@ describe('verify-read hook wiring', () => {
     assert.deepEqual(entry.hooks, [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/verify-read.mjs"', timeout: 5 }]);
   });
 });
+
+describe('verify-read hook with a hand-written plan', () => {
+  // Read / edge
+  it('should record nothing when the plan names an image outside the repo and that file is read', () => {
+    const fx = fixture();
+    const outside = join(fx.base, 'outside.png');
+    writeFileSync(outside, PNG);
+    writeFileSync(join(fx.run, 'plan.json'), JSON.stringify({ items: [{ id: 'AC1', env: 'cloud', run: 'x', image: '../outside.png', want: 'w' }, { id: 'AC2', env: 'cloud', run: 'y', image: outside, want: 'w' }] }));
+    assert.deepEqual([fx.read(outside).code, fx.reads()], [0, []]);
+  });
+
+  // Read / edge
+  it('should name the image that was read when an earlier planned image does not exist', () => {
+    const fx = fixture();
+    writeFileSync(join(fx.run, 'plan.json'), JSON.stringify({ items: [{ id: 'AC1', env: 'cloud', run: 'x', image: 'out/missing.png', want: 'w' }, { id: 'AC2', env: 'cloud', run: 'y', image: 'out/other.png', want: 'w' }] }));
+    fx.read(join(fx.repo, 'out', 'other.png'));
+    assert.deepEqual(fx.reads().map(r => r.path), ['out/other.png']);
+  });
+});
