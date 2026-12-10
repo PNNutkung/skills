@@ -142,7 +142,7 @@ describe('image seen (ADR 0027)', () => {
   });
 
   // SeenText / happy
-  it('should always accept a one-line text of 20 or more characters that is not the want and not a bare word', () => {
+  it('should always accept the text when it is one line of 20 or more characters, not the want and not a bare word', () => {
     for (let i = 0; i < RUNS; i++) {
       const t = `${text(SEEN_PIECES.filter(x => !/[\r\n]/.test(x)), 20)} ${'x'.repeat(SEEN_MIN)}`;
       const want = text(SEEN_PIECES.filter(x => !/[\r\n]/.test(x)), 20);
