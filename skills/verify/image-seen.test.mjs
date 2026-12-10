@@ -184,13 +184,13 @@ describe('seen after the image was read', () => {
     s.read();
     const r = await s.cli(['seen', '--id', 'AC1', '--text', SEEN, '--slug', SLUG], { CLAUDE_CODE_SESSION_ID: '' });
     assert.equal(r.code, 1);
-    assert.ok(r.out.errors.some(e => e.includes(seenFix(IMAGE))), r.out.errors.join());
+    assert.match(r.out.errors.join(), /AC1: no session id: CLAUDE_CODE_SESSION_ID is not set, so no Read record of this session can be found/);
     const off = await s.cli(['seen', '--id', 'AC1', '--text', SEEN], { VERIFY_IMAGE_SEEN_ENABLED: 'false' });
     assert.equal(off.code, 1);
     assert.match(off.out.errors.join(), /seen is off: VERIFY_IMAGE_SEEN_ENABLED=false/);
   });
 
-  // NoRecord / happy
+  // Read / happy
   it('should accept seen when the Read record is the one the hook writes', async () => {
     const s = await waitingRun();
     s.read();
@@ -281,9 +281,59 @@ describe('stale seen on a hand-edited section', () => {
     writeFileSync(s.image, 'edited');
     const st = await s.cli(['status']);
     assert.deepEqual(st.out.staleSeen, []);
-    assert.equal(st.code, 0, JSON.stringify(st.out));
+    assert.deepEqual(st.out.errors, ['product files changed since open: out/kpi.png'], 'a hand-edited section does not vouch for the image');
     assert.deepEqual(st.out.items.find(i => i.id === 'AC1'), { id: 'AC1', result: 'pass', intact: false });
     assert.equal(readFileSync(s.file, 'utf8'), before, 'the file is not rewritten');
+  });
+});
+
+describe('product check after the run', () => {
+  // Stale / edge
+  it('should still report a product file as changed when plan.json names it as an image after the run', async () => {
+    const s = await waitingRun();
+    s.read();
+    assert.equal((await s.cli(['seen', '--id', 'AC1', '--text', SEEN])).code, 0);
+    writeFileSync(join(s.repo, 'tool.mjs'), 'console.log("x=true"); // changed\n');
+    const plan = imagePlan();
+    plan.items[1] = { ...plan.items[1], image: 'tool.mjs', want: 'anything at all written here' };
+    writeFileSync(join(s.run, 'plan.json'), JSON.stringify(plan));
+    const st = await s.cli(['status']);
+    assert.equal(st.code, 1);
+    assert.match(st.out.errors.join(), /product files changed since open: tool\.mjs/);
+    const c = await s.cli(['close']);
+    assert.match(c.out.errors.join(), /product files changed since open: tool\.mjs/);
+  });
+
+  // Stale / edge
+  it('should keep the image a run made and seen out of the change list and report it when it changed after the run', async () => {
+    const s = await waitingRun();
+    assert.deepEqual((await s.cli(['status'])).out.errors, [], 'a waiting image from the last run is run output');
+    writeFileSync(s.image, 'edited after the run');
+    assert.match((await s.cli(['status'])).out.errors.join(), /product files changed since open: out\/kpi\.png/);
+  });
+});
+
+describe('image section written with the flag off', () => {
+  // Flag / edge
+  it('should report an image section with no image-sha256 and exit 1 when status and close run with the flag on', async () => {
+    const s = await opened({ flags: { VERIFY_IMAGE_SEEN_ENABLED: 'false' } });
+    assert.equal((await s.cli(['run'])).code, 0);
+    const on = { VERIFY_IMAGE_SEEN_ENABLED: 'true' };
+    const st = await s.cli(['status'], on);
+    assert.equal(st.code, 1);
+    assert.ok(st.out.errors.includes(`AC1: the section of image ${IMAGE} has no image-sha256: line (written with VERIFY_IMAGE_SEEN_ENABLED=false): run --only AC1 again with the flag on, Read the image, then seen`), st.out.errors.join());
+    const c = await s.cli(['close'], on);
+    assert.equal(c.code, 1);
+    assert.match(c.out.errors.join(), /AC1: the section of image out\/kpi\.png has no image-sha256: line/);
+  });
+
+  // Flag / edge
+  it('should report nothing about image-sha256 when status runs with the flag off', async () => {
+    const s = await opened({ flags: { VERIFY_IMAGE_SEEN_ENABLED: 'false' } });
+    await s.cli(['run']);
+    const st = await s.cli(['status']);
+    assert.doesNotMatch(st.out.errors.join(), /image-sha256/);
+    assert.equal(st.out.staleSeen, undefined);
   });
 });
 

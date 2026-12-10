@@ -86,9 +86,9 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     if (cmd === 'close') {
       removeRunWorktrees(ctx.state.repo, ctx.run);
       if (ctx.marker) removeFile(ctx.marker);
-      const { c, r } = checked(ctx, perf);
+      const { c } = checked(ctx, perf);
       const stale = perf.imageSeen ? staleSeen(ctx, c) : [];
-      const errors = [...productErrors(ctx, imageSkip(perf, r)), ...stale.map(x => `${x.id}: image ${x.image} changed since seen: back to ${WAITING}; ${x.next}, Read it, then seen`)];
+      const errors = [...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...stale.map(x => `${x.id}: image ${x.image} changed since seen: back to ${WAITING}; ${x.next}, Read it, then seen`)];
       return { code: errors.length ? 1 : 0, out: { ok: !errors.length, closed: ctx.run, errors } };
     }
     if (cmd === 'status') return status(ctx, perf);
@@ -209,12 +209,21 @@ function productErrors(ctx, skip) {
 /** Errors for a verify file whose code-written section has a second heading of its id. */
 const duplicateErrors = (md, file) => duplicateMarked(md).map(d => `${d.id}: ${d.count} sections in ${file}; dev-workflow reads the last one, so only the section verify.mjs wrote may use that heading`);
 
-/** With image seen on, the planned image paths are run output, not product files (ADR 0027): status and close leave them out too. */
-const imageSkip = (perf, r) => {
+/** The intact code-written sections of the verify file as [{ id, intact, ...sectionFields }]. */
+const imageSections = ctx => [...markedSections(readOr(verifyPath(ctx.state.repo, ctx.state.slug), ''))].map(([id, m]) => ({ id, intact: m.intact, ...sectionFields(m.body) })).filter(x => x.intact && x.image);
+
+/** With image seen on, an image a run made is run output, not a product file (ADR 0027): status and close leave a path out only while an intact
+ *  section verify.mjs wrote names it with an image-sha256 equal to the file's hash now. plan.json can be edited after the run, so it is not trusted here. */
+const imageSkip = (ctx, perf) => {
   if (!perf.imageSeen) return undefined;
-  const images = new Set(r.entries.filter(e => e.image).map(e => normalize(e.image)));
-  return p => images.has(p);
+  const made = new Set(imageSections(ctx).filter(x => x.imageSha && sha256File(join(ctx.state.repo, x.image)) === x.imageSha).map(x => normalize(x.image)));
+  return p => made.has(p);
 };
+
+/** With image seen on: errors for passed or waiting image sections with no image-sha256 line, written while the flag was off (ADR 0027 A11). */
+const unhashedErrors = (ctx, perf) => (perf.imageSeen ? imageSections(ctx) : [])
+  .filter(x => !x.imageSha && (x.result === 'pass' || x.result === WAITING))
+  .map(x => `${x.id}: the section of image ${x.image} has no image-sha256: line (written with VERIFY_IMAGE_SEEN_ENABLED=false): run --only ${x.id} again with the flag on, Read the image, then seen`);
 
 /** Image sections whose image-sha256 is not the file's hash now (A9): a passed one is rewritten as waiting. -> [{ id, image, next }]. */
 function staleSeen(ctx, c) {
@@ -234,14 +243,14 @@ function staleSeen(ctx, c) {
 }
 
 function status(ctx, perf) {
-  const { c, r } = checked(ctx, perf);
+  const { c } = checked(ctx, perf);
   const stale = perf.imageSeen ? staleSeen(ctx, c) : null;
   const file = verifyPath(ctx.state.repo, ctx.state.slug);
   const md = readOr(file, '');
   const marked = markedSections(md);
   const results = new Map(splitSections(md).filter(p => p.id).map(p => [p.id, /^result:\s*(.*)$/m.exec(p.text)?.[1].trim() ?? null]));
   const items = c.items.map(({ id }) => ({ id, result: results.get(id) ?? null, intact: marked.has(id) ? marked.get(id).intact : null }));
-  const errors = [...c.errors, ...duplicateErrors(md, file), ...productErrors(ctx, imageSkip(perf, r))];
+  const errors = [...c.errors, ...duplicateErrors(md, file), ...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf)];
   const bad = errors.length > c.errors.length || stale?.length > 0;
   return { code: bad ? 1 : 0, out: { ok: !bad, run: ctx.run, slug: ctx.state.slug, verifyFile: file, items, errors, ...(stale ? { staleSeen: stale } : {}) } };
 }
@@ -368,7 +377,12 @@ async function run(v, ctx, deps) {
   }
   // ADR 0027 A4: a passing image item waits for seen; the section holds the want and the hash of the image it must describe
   if (deps.perf.imageSeen) {
-    for (const x of done) if (x.pass && x.e.image) { x.result = WAITING; x.imageSha = sha256File(join(repo, x.e.image)); }
+    // a failed item keeps the hash of an image it made too, so status and close know that file as run output
+    for (const x of done) {
+      if (!x.e.image) continue;
+      x.imageSha = sha256File(join(repo, x.e.image)) ?? undefined;
+      if (x.pass) x.result = WAITING;
+    }
   }
   const f = done.length ? writeSections(ctx, c, done.map(x => section(x.e, x))) : verifyPath(repo, ctx.state.slug);
   const failed = done.filter(x => !x.pass).map(x => ({ id: x.e.id, why: x.why }));
@@ -398,7 +412,9 @@ function seen(v, ctx, deps) {
   const sha256 = sha256File(join(repo, image));
   if (!f.imageSha || sha256 !== f.imageSha) return refuse([`${e.id}: image ${image} changed since the run: run --only ${e.id} again, Read the new image, then seen`]);
   const errors = checkSeenText(v.text, f.want ?? e.want);
-  if (!readOk(readReads(ctx.run), { session: deps.env.CLAUDE_CODE_SESSION_ID, path: image, sha256 })) errors.push(`${e.id}: this session has no Read of ${image} as it is now: ${seenFix(image)}`);
+  const session = deps.env.CLAUDE_CODE_SESSION_ID;
+  if (!session) errors.push(`${e.id}: no session id: CLAUDE_CODE_SESSION_ID is not set, so no Read record of this session can be found; run seen from the Claude Code session that read the image`);
+  else if (!readOk(readReads(ctx.run), { session, path: image, sha256 })) errors.push(`${e.id}: this session has no Read of ${image} as it is now: ${seenFix(image)}`);
   if (errors.length) return refuse(errors);
   const text = withSeen(splitSections(md).find(p => p.id === e.id).text, { seen: v.text });
   const out = writeSections(ctx, c, [text]);

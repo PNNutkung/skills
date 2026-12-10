@@ -95,7 +95,7 @@ A failing item is written as `result: fail` with a `why:` line and its output; t
 
 When the ADR has an `### Expected outcome` table with a `Proven by` column (ADR 0012), every write also puts `## Outcomes: met or not` at the end of the file, under a marker: each outcome is `met` when all its items passed or were accepted, `not met` when one failed, else `not run`. An ADR with no such table gets no section.
 
-**Seen** (ADR 0027): for each `needsSeen` item, open the image with the Read tool (the `verify-read` hook records the Read and the file hash), then `node "$SK/verify.mjs" seen --id AC5 --text "<what you see: numbers, labels, layout>"`. It refuses a bare word, under 20 characters, the `want:` text, or no Read of the current file in this session. It writes `seen:` and `result: pass`. When the image changes, `status` puts the item back to `waiting` (`staleSeen`).
+**Seen** (ADR 0027): for each `needsSeen` item, open the image with the Read tool (the `verify-read` hook starts on every Read; it records a Read of a planned image, with its hash, only while a run is open; the guard denies any other write of `reads.jsonl`), then `node "$SK/verify.mjs" seen --id AC5 --text "<what you see: numbers, labels, layout>"`. It refuses a bare word, under 20 characters, the `want:` text, or no Read of the current file in this session. It writes `seen:` and `result: pass`. When the image changes, `status` puts the item back to `waiting` (`staleSeen`).
 
 ## 5. Record a remote run
 

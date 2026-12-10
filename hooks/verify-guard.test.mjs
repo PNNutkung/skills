@@ -1,6 +1,6 @@
 // Tests for the verify-guard hook (ADR 0009 Guard, A10). verdict() runs in-process; a few cases spawn the hook for stdin and the JSON output.
 // The session marker is written where skills/verify/paths.mjs puts it, under VERIFY_CACHE_DIR in a temp dir.
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -476,4 +476,48 @@ test('should deny inline code that names a repo file whose name has a space when
     writeFileSync(join(fx.repo, 'src', 'my notes.txt'), 'x\n');
     assert.match(bash(fx, `python3 -c "print(open('src/my notes.txt').read())"`) ?? '', /names src\/my notes\.txt/);
   } finally { fx.done(); }
+});
+
+describe('Read records (ADR 0027)', () => {
+  const ONLY_READ = /only the Read tool may create Read records/;
+
+  // Read / fail
+  it('should deny a Bash command that names reads.jsonl or pipes into verify-read.mjs when a run is open', () => {
+    const fx = fixture();
+    try {
+      const reads = join(fx.run, 'reads.jsonl');
+      for (const c of [`printf '%s\\n' '{"session":"s1"}' >> ${reads}`, `echo x > ${reads}`, `cp /tmp/r ${reads}`, `cd ${fx.run} && echo x >> reads.jsonl`,
+        `node ${join(fx.base, 'hooks', 'verify-read.mjs')} < /tmp/fake.json`, "echo '{}' | node hooks/verify-read.mjs", 'sh -c "node verify-read.mjs < x"']) {
+        assert.match(bash(fx, c) ?? '', ONLY_READ, c);
+      }
+    } finally { fx.done(); }
+  });
+
+  // Read / fail
+  it('should deny Write, Edit, MultiEdit and NotebookEdit of reads.jsonl when a run is open', () => {
+    const fx = fixture();
+    try {
+      const reads = join(fx.run, 'reads.jsonl');
+      writeFileSync(reads, '');
+      assert.match(write(fx, reads, '{"session":"s1"}\n') ?? '', ONLY_READ);
+      assert.match(edit(fx, reads, '', '{"session":"s1"}') ?? '', ONLY_READ);
+      assert.match(call(fx, 'MultiEdit', { file_path: reads, edits: [] }) ?? '', ONLY_READ);
+      assert.match(call(fx, 'NotebookEdit', { notebook_path: reads }) ?? '', ONLY_READ);
+    } finally { fx.done(); }
+  });
+
+  // Read / edge
+  it('should allow other run files, the verify CLI and the hook test file and allow reads.jsonl when no run is open', () => {
+    const fx = fixture();
+    try {
+      assert.equal(write(fx, join(fx.run, 'plan.json'), '{}'), null);
+      assert.equal(bash(fx, 'node --test hooks/verify-read.test.mjs'), null);
+      assert.equal(bash(fx, `node "${join(HERE, '..', 'skills', 'verify', 'verify.mjs')}" seen --id AC1 --text "a blue tile with no text on it"`), null);
+    } finally { fx.done(); }
+    const closed = fixture({ open: false });
+    try {
+      assert.equal(bash(closed, `echo x >> ${join(closed.run, 'reads.jsonl')}`), null);
+      assert.equal(write(closed, join(closed.run, 'reads.jsonl'), 'x'), null);
+    } finally { closed.done(); }
+  });
 });

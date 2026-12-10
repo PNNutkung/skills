@@ -20,7 +20,6 @@
     "path-relative": {
       "hooks/dod-adr-sync.mjs": 1,
       "hooks/qa-guard.mjs": 1,
-      "hooks/verify-read.mjs": 1,
       "rules/checks/run-tests.mjs": 2,
       "rules/checks/test-time.mjs": 1,
       "skills/qa-sweep/run.mjs": 1,

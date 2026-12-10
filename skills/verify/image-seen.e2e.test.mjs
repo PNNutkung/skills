@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IMAGE, SHOT, SLUG, WANT, imagePlan, makeRepo } from './fixture.mjs';
@@ -101,6 +101,7 @@ describe('image seen flag', () => {
     assert.deepEqual(r.out.passed, ['AC1', 'Flag1']);
     assert.equal(fx.section('AC1').result, 'pass');
     assert.deepEqual([fx.hookRead(fx.image, off).stdout], ['']);
+    assert.equal(existsSync(join(o.out.run, 'reads.jsonl')), false, 'the hook recorded no Read');
     assert.match(fx.cli(['seen', '--id', 'AC1', '--text', SEEN], off).out.errors.join(), /seen is off/);
   });
 

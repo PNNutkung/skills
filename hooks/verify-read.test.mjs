@@ -64,6 +64,21 @@ describe('verify-read hook records a Read of a planned image', () => {
   });
 });
 
+describe('verify-read hook with a symlinked planned image', () => {
+  // Read / edge
+  it('should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target', () => {
+    const fx = fixture();
+    mkdirSync(join(fx.repo, 'gen'));
+    writeFileSync(join(fx.repo, 'gen', 'kpi.png'), Buffer.concat([PNG, Buffer.from('gen')]));
+    symlinkSync(join(fx.repo, 'gen', 'kpi.png'), join(fx.repo, 'out', 'latest.png'));
+    writeFileSync(join(fx.run, 'plan.json'), JSON.stringify({ items: [{ id: 'AC1', env: 'cloud', run: 'node shot.mjs', image: 'out/latest.png', want: 'a tile' }] }));
+    fx.read(join(fx.repo, 'out', 'latest.png'));
+    fx.read('gen/kpi.png');
+    const want = { session: SESSION, path: 'out/latest.png', sha256: sha(Buffer.concat([PNG, Buffer.from('gen')])) };
+    assert.deepEqual(fx.reads().map(({ time, ...r }) => r), [want, want]);
+  });
+});
+
 describe('verify-read hook ignores other reads', () => {
   // Read / fail
   it('should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read', () => {
