@@ -346,6 +346,7 @@ flowchart LR
   - `status` and `close`, flag on: planned image paths do not count as changed product files (as in `run`), so a run that makes an image can end with exit 0.
   - `status`, flag on: an image section whose `image-sha256:` differs from the file now is rewritten with `withoutSeen`; the output lists it in `staleSeen` and exits 1 (A9). `close` does the same check and reports it as an error.
   - `record` and `ci`/`accepted` kinds: unchanged; plan now refuses images there (A8).
+- Review fixes (independent review, before merge): `hooks/verify-guard.mjs` denies, while a run is open, a Bash command that names `reads.jsonl` or `verify-read.mjs` and a file edit of `reads.jsonl`, so only the Read tool makes records (S1). `status` and `close` skip an image path only when an intact section names it and its `image-sha256:` equals the file now, never from plan.json (S2). With the flag on, `status` and `close` exit 1 for an image section with no `image-sha256:` line (written with the flag off) (S3). The hook matches a planned image by its real path, so a symlinked image records (S4). The hook starts on every Read and records only while this session has a run open.
 - Docs: `skills/verify/SKILL.md` (Image bullet, step 4 seen, flags table row), README flags table row, `rules/README` enforcer row for the new hook, plugin 2.25.0.
 
 
