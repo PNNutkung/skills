@@ -236,14 +236,15 @@ test('should refuse to run a remote entry the user has not approved and name it 
 test('should write accepted A<n> with the answer and fail a missing image when an entry has no command or its image is not made (Image)', async () => {
   const s = await opened();
   writeFileSync(join(s.run, 'answers.md'), 'A3: I checked the screen myself\n');
-  putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', accepted: 'A3' }, { ...goodPlan().items[1], image: 'shot.png' }] });
+  putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', accepted: 'A3' }, { ...goodPlan().items[1], image: 'shot.png', want: 'the tool output x=true in a terminal' }] });
   let r = await s.cli(['run']);
   assert.equal(r.code, 1);
   assert.match(r.out.failed[0].why.join(), /image shot\.png was not made/);
   const md = readFileSync(verifyFile(s.repo), 'utf8');
   assert.match(md, /## AC1\n[^\n]*\nenv: cloud \(accepted\)\nrun: \(none: accepted by the user\)\nresult: accepted A3\n[\s\S]*A3: I checked the screen myself/);
   putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', accepted: 'A3' }, { ...goodPlan().items[1], run: 'node tool.mjs && touch shot.png', image: 'shot.png' }] });
-  r = await s.cli(['run', '--only', 'Flag1']);
+  // ADR 0027: with VERIFY_IMAGE_SEEN_ENABLED=false the image existing is enough, as before; the default needs want and seen (image-seen.test.mjs)
+  r = await s.cli(['run', '--only', 'Flag1'], { env: { ...s.env, VERIFY_IMAGE_SEEN_ENABLED: 'false' } });
   assert.equal(r.code, 0, JSON.stringify(r.out));
   assert.match(readFileSync(verifyFile(s.repo), 'utf8'), /image: shot\.png/);
 });
@@ -424,8 +425,9 @@ test('should keep the files that differed at open, the image the plan names and 
   const s = setup();
   writeFiles(s.repo, { 'tool.test.mjs': `${readFileSync(join(s.repo, 'tool.test.mjs'), 'utf8')}// local edit before open\n`, 'scratch.txt': 'x\n' });
   const o = await s.cli(['open', '--slug', SLUG]);
-  putPlan(o.out.run, { items: [goodPlan().items[0], { ...goodPlan().items[1], run: 'node tool.mjs && touch shot.png', image: 'shot.png' }] });
-  assert.equal((await s.cli(['run'])).code, 0);
+  putPlan(o.out.run, { items: [goodPlan().items[0], { ...goodPlan().items[1], run: 'node tool.mjs && echo png > shot.png', image: 'shot.png', want: 'the tool output x=true in a terminal' }] });
+  const ran = await s.cli(['run']);
+  assert.deepEqual([ran.out.failed, ran.out.passed, ran.out.needsSeen.map(x => x.id)], [[], ['AC1'], ['Flag1']], 'the made image is no product change; the item waits for seen (ADR 0027)');
   writeFiles(s.repo, { 'scratch.txt': 'y\n' });
   assert.equal((await s.cli(['open', '--slug', SLUG])).code, 0);
   assert.match((await s.cli(['status'])).out.errors.join(), /changed since open: scratch\.txt/, 'a reopen keeps the snapshot of the first open');
