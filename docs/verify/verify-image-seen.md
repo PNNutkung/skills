@@ -1,7 +1,7 @@
 # Verify: verify-image-seen (ADR 0027)
 
 ## Want
-<!-- verify: written by verify.mjs; sha256:e9fafa088d84b16b -->
+<!-- verify: written by verify.mjs; sha256:0313c3a4231a8d76 -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -12,230 +12,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 67.594978
+      duration_ms: 89.638188
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 365.089667
+      duration_ms: 317.590093
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 433.348941
+  duration_ms: 408.003103
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 197.28612
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 197.423627
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 478.684496
+      duration_ms: 533.852217
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 262.289822
+      duration_ms: 200.03024
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 118.508063
+      duration_ms: 169.633808
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 699.664738
+      duration_ms: 790.643881
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 154.264294
+      duration_ms: 56.647998
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 1714.009535
+  duration_ms: 1751.240347
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 774.705406
+      duration_ms: 814.452305
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 774.85291
+  duration_ms: 814.692932
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 116.507402
+      duration_ms: 236.395996
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 83.018628
+      duration_ms: 172.069858
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 199.696873
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.281748
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.382113
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GUA
-... [cut: the output was 46775 chars; the first and last 4000 are kept] ...
-he want when the agent says what it saw
+  duration_ms: 408.62988
+... [cut: the output was 49459 chars; the first and last 4000 are kept] ...
+ want when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.264464
+      duration_ms: 0.29362
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.19439
+      duration_ms: 6.423122
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.061386
+      duration_ms: 0.133852
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.063343
+      duration_ms: 0.081956
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.667262
+  duration_ms: 7.064736
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 0.10668
+      duration_ms: 0.16339
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.11032
+      duration_ms: 0.066788
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.047207
+      duration_ms: 0.084679
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 0.083947
+      duration_ms: 0.091484
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 0.404523
+  duration_ms: 0.474484
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 9.535559
+      duration_ms: 0.603105
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.661139
+      duration_ms: 0.285192
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 0.842603
+      duration_ms: 0.546768
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 11.258154
+  duration_ms: 1.561297
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 171.407132
+      duration_ms: 158.333179
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 190.931132
+      duration_ms: 330.562931
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 64.340752
+      duration_ms: 169.080665
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 427.441982
+  duration_ms: 658.677037
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8396.727097
+# duration_ms 11329.656983
 ```
 
 ## Waiting
-<!-- verify: written by verify.mjs; sha256:9199690f46fce6ab -->
+<!-- verify: written by verify.mjs; sha256:8ca4a3cb54b1901b -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -246,230 +242,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 96.36803
+      duration_ms: 125.228907
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 220.219377
+      duration_ms: 280.491887
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 317.304433
+  duration_ms: 406.378701
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 234.619759
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 234.789638
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 594.788129
+      duration_ms: 487.165438
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 254.084313
+      duration_ms: 276.229521
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 235.203276
+      duration_ms: 225.346125
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 824.872517
+      duration_ms: 838.987021
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 113.413442
+      duration_ms: 127.866198
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 2022.869854
+  duration_ms: 1956.05091
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 926.75172
+      duration_ms: 1079.392482
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 926.892268
+  duration_ms: 1079.657614
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 65.847845
+      duration_ms: 171.792667
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 141.177299
+      duration_ms: 74.766335
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 207.174638
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 2.045359
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 2.170606
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GUAR
-... [cut: the output was 46769 chars; the first and last 4000 are kept] ...
-want when the agent says what it saw
+  duration_ms: 246.7
+... [cut: the output was 49453 chars; the first and last 4000 are kept] ...
+he want when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.226187
+      duration_ms: 0.301127
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.154411
+      duration_ms: 0.174413
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.051961
+      duration_ms: 0.059045
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.058005
+      duration_ms: 0.064285
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.569947
+  duration_ms: 0.723926
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 0.094399
+      duration_ms: 0.100523
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.097685
+      duration_ms: 0.047045
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.044512
+      duration_ms: 0.0409
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 0.077696
+      duration_ms: 0.075407
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 0.368415
+  duration_ms: 0.319183
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 0.549206
+      duration_ms: 0.65772
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.329696
+      duration_ms: 0.344006
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 0.534834
+      duration_ms: 0.666883
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 1.529379
+  duration_ms: 1.781885
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 105.058429
+      duration_ms: 95.023954
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 112.725093
+      duration_ms: 258.817401
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 133.379358
+      duration_ms: 109.073928
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 351.898309
+  duration_ms: 463.682852
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8425.910991
+# duration_ms 11455.482867
 ```
 
 ## Seen
-<!-- verify: written by verify.mjs; sha256:a4235a73b9c03fef -->
+<!-- verify: written by verify.mjs; sha256:345a571b4e9f314f -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -480,230 +472,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 106.920583
+      duration_ms: 119.719596
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 288.109663
+      duration_ms: 329.71324
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 395.698027
+  duration_ms: 450.214583
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 213.289315
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 213.399791
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 470.675985
+      duration_ms: 464.736428
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 238.125119
+      duration_ms: 274.228466
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 399.67361
+      duration_ms: 281.581153
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 764.638983
+      duration_ms: 769.827232
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 160.917249
+      duration_ms: 123.046626
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 2037.71829
+  duration_ms: 1913.932159
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 891.508982
+      duration_ms: 940.522752
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 891.692438
+  duration_ms: 940.780264
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 156.530018
+      duration_ms: 226.931641
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 148.643637
+      duration_ms: 140.469505
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 305.355766
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.340463
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.445754
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GU
-... [cut: the output was 46766 chars; the first and last 4000 are kept] ...
-e want when the agent says what it saw
+  duration_ms: 367.54
+... [cut: the output was 49450 chars; the first and last 4000 are kept] ...
+the want when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.211314
+      duration_ms: 0.220914
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.145404
+      duration_ms: 0.175149
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.049307
+      duration_ms: 0.055577
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.056852
+      duration_ms: 0.060825
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.531171
+  duration_ms: 0.635411
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 0.150007
+      duration_ms: 0.10204
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.051556
+      duration_ms: 0.046962
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.039821
+      duration_ms: 0.038935
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 0.074169
+      duration_ms: 0.074228
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 0.36577
+  duration_ms: 0.314193
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 0.524173
+      duration_ms: 0.639677
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.430865
+      duration_ms: 0.252965
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 0.547077
+      duration_ms: 0.656394
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 1.622592
+  duration_ms: 1.6666
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 103.170044
+      duration_ms: 51.804347
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 323.010232
+      duration_ms: 193.014335
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 48.451198
+      duration_ms: 146.274042
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 491.417738
+  duration_ms: 391.84052
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8411.295855
+# duration_ms 11554.447364
 ```
 
 ## Section
-<!-- verify: written by verify.mjs; sha256:5a0649bc9576924f -->
+<!-- verify: written by verify.mjs; sha256:daecf69b07f661cc -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -714,230 +702,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 156.997463
+      duration_ms: 108.543192
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 317.190359
+      duration_ms: 358.976292
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 474.804916
+  duration_ms: 468.244044
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 233.476699
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 233.644329
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 479.161773
+      duration_ms: 633.409183
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 276.851453
+      duration_ms: 233.916634
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 160.916091
+      duration_ms: 189.396622
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 689.157004
+      duration_ms: 618.941905
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 85.688049
+      duration_ms: 173.337914
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 1692.424664
+  duration_ms: 1849.465357
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 825.682826
+      duration_ms: 919.12272
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 825.836877
+  duration_ms: 919.468097
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 149.719947
+      duration_ms: 120.173234
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 103.949658
+      duration_ms: 251.952722
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 253.833315
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.311652
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.451433
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_G
-... [cut: the output was 46773 chars; the first and last 4000 are kept] ...
-e want when the agent says what it saw
+  duration_ms: 372.32
+... [cut: the output was 49470 chars; the first and last 4000 are kept] ...
+nt when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.220222
+      duration_ms: 0.274746
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.155181
+      duration_ms: 0.171474
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.052126
+      duration_ms: 0.056323
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.057756
+      duration_ms: 0.061447
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.563059
+  duration_ms: 0.645178
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 0.094957
+      duration_ms: 0.093026
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.101832
+      duration_ms: 0.046608
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.047855
+      duration_ms: 0.039256
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 4.792731
+      duration_ms: 0.082834
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 5.116166
+  duration_ms: 0.317404
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 0.531537
+      duration_ms: 0.619874
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.250499
+      duration_ms: 0.24187
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 0.619531
+      duration_ms: 10.166637
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 1.53952
+  duration_ms: 11.173433
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 92.538013
+      duration_ms: 135.923377
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 230.639244
+      duration_ms: 199.721082
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 158.385111
+      duration_ms: 126.223528
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 494.724198
+  duration_ms: 462.637757
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8822.871648
+# duration_ms 11561.126181
 ```
 
 ## Read
-<!-- verify: written by verify.mjs; sha256:361a231808e8ba75 -->
+<!-- verify: written by verify.mjs; sha256:8146c227e55a8fc9 -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -948,230 +932,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 101.349022
+      duration_ms: 117.674287
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 273.363933
+      duration_ms: 264.022488
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 375.468973
+  duration_ms: 382.414822
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 146.257138
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 146.398149
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 595.340527
+      duration_ms: 422.167349
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 197.119324
+      duration_ms: 175.214421
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 176.588417
+      duration_ms: 265.544022
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 618.225503
+      duration_ms: 901.016891
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 97.029038
+      duration_ms: 195.851241
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 1684.805622
+  duration_ms: 1960.200071
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 587.372683
+      duration_ms: 997.513793
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 587.497151
+  duration_ms: 997.751771
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 153.684801
+      duration_ms: 124.075375
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 74.027477
+      duration_ms: 223.954644
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 227.850716
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.234174
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.311904
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GU
-... [cut: the output was 46771 chars; the first and last 4000 are kept] ...
-e want when the agent says what it saw
+  duration_ms: 348.1
+... [cut: the output was 49468 chars; the first and last 4000 are kept] ...
+ant when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.34523
+      duration_ms: 0.243378
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.227426
+      duration_ms: 0.232974
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.143246
+      duration_ms: 0.065114
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.096163
+      duration_ms: 0.06471
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.928199
+  duration_ms: 0.695069
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 8.610549
+      duration_ms: 0.100455
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.129852
+      duration_ms: 0.050126
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.070682
+      duration_ms: 0.038167
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 0.103823
+      duration_ms: 0.075273
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 9.026262
+  duration_ms: 0.314545
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 0.626869
+      duration_ms: 0.711913
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.421623
+      duration_ms: 0.280206
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 8.210615
+      duration_ms: 26.933927
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 9.405983
+  duration_ms: 28.065645
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 99.883954
+      duration_ms: 150.062203
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 210.025773
+      duration_ms: 227.089122
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 106.071137
+      duration_ms: 70.402845
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 416.725046
+  duration_ms: 448.329863
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8301.713151
+# duration_ms 10174.577826
 ```
 
 ## NoRecord
-<!-- verify: written by verify.mjs; sha256:89e7c8a2c953e952 -->
+<!-- verify: written by verify.mjs; sha256:f5da8608be811538 -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -1182,230 +1162,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 183.006222
+      duration_ms: 71.485028
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 263.998494
+      duration_ms: 380.700095
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 447.77799
+  duration_ms: 453.165699
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 306.226594
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 306.422316
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 432.474974
+      duration_ms: 572.256887
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 321.084365
+      duration_ms: 233.137593
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 151.554584
+      duration_ms: 314.285051
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 557.928745
+      duration_ms: 721.921589
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 68.189715
+      duration_ms: 127.459509
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 1531.759151
+  duration_ms: 1969.496673
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 715.387393
+      duration_ms: 1012.075303
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 715.550792
+  duration_ms: 1012.277771
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 93.183708
+      duration_ms: 119.90932
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 114.092504
+      duration_ms: 217.707249
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 207.457633
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.215169
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.286535
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GUA
-... [cut: the output was 46757 chars; the first and last 4000 are kept] ...
- want when the agent says what it saw
+  duration_ms: 337.7
+... [cut: the output was 49454 chars; the first and last 4000 are kept] ...
+t the want when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.370737
+      duration_ms: 0.241294
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.179005
+      duration_ms: 0.149182
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.07127
+      duration_ms: 0.053017
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.066808
+      duration_ms: 0.058364
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.781404
+  duration_ms: 0.5757
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 13.68573
+      duration_ms: 0.280853
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.108522
+      duration_ms: 0.071
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.069074
+      duration_ms: 0.047317
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 0.119387
+      duration_ms: 0.093554
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 14.083739
+  duration_ms: 12.677653
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 0.672423
+      duration_ms: 0.67497
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.288241
+      duration_ms: 0.273331
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 0.626141
+      duration_ms: 0.612238
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 1.734261
+  duration_ms: 1.697064
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 132.014018
+      duration_ms: 155.088868
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 283.626288
+      duration_ms: 203.681762
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 99.301654
+      duration_ms: 60.961173
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 519.914129
+  duration_ms: 420.52027
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8009.059562
+# duration_ms 10220.769121
 ```
 
 ## SeenText
-<!-- verify: written by verify.mjs; sha256:fe71eff0202a5bed -->
+<!-- verify: written by verify.mjs; sha256:7b25ba8de69c305b -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -1416,230 +1392,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 161.654998
+      duration_ms: 78.275176
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 333.486081
+      duration_ms: 312.147673
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 495.953169
+  duration_ms: 391.091998
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 235.806548
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 235.944104
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 442.324196
+      duration_ms: 604.01772
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 193.497532
+      duration_ms: 294.978142
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 160.064367
+      duration_ms: 253.324732
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 762.591026
+      duration_ms: 511.762615
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 150.121705
+      duration_ms: 164.449016
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 1709.108726
+  duration_ms: 1829.007628
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 719.574135
+      duration_ms: 1344.979156
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 719.733807
+  duration_ms: 1345.232725
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 67.97008
+      duration_ms: 139.427884
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 74.99944
+      duration_ms: 142.115725
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 143.128288
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.242842
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.360941
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GUAR
-... [cut: the output was 46776 chars; the first and last 4000 are kept] ...
- want when the agent says what it saw
+  duration_ms: 281.6
+... [cut: the output was 49453 chars; the first and last 4000 are kept] ...
+he want when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 3.940381
+      duration_ms: 0.654431
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.313098
+      duration_ms: 0.419168
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.069999
+      duration_ms: 0.107232
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.066905
+      duration_ms: 0.100842
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 4.508008
+  duration_ms: 6.878274
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 0.103046
+      duration_ms: 0.14777
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.047158
+      duration_ms: 0.057151
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.038398
+      duration_ms: 0.041106
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 0.071713
+      duration_ms: 0.0812
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 0.313425
+  duration_ms: 0.433821
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 1.525722
+      duration_ms: 0.618634
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.285707
+      duration_ms: 0.258487
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 2.690743
+      duration_ms: 0.470964
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 4.632536
+  duration_ms: 1.464428
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 125.063342
+      duration_ms: 130.302612
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 151.519336
+      duration_ms: 166.405958
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 94.431676
+      duration_ms: 113.030392
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 371.750744
+  duration_ms: 410.50948
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8267.824982
+# duration_ms 10078.850069
 ```
 
 ## Kinds
-<!-- verify: written by verify.mjs; sha256:219b7b1e8a31517d -->
+<!-- verify: written by verify.mjs; sha256:7ae969246d489fa8 -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -1650,230 +1622,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 129.109838
+      duration_ms: 130.096491
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 224.670259
+      duration_ms: 360.496602
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 354.405821
+  duration_ms: 510.710259
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 304.909866
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 305.045333
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 603.324716
+      duration_ms: 527.868774
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 332.614118
+      duration_ms: 241.609414
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 189.602981
+      duration_ms: 214.036624
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 887.796684
+      duration_ms: 746.050558
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 134.098125
+      duration_ms: 63.273901
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 2147.951761
+  duration_ms: 1793.374675
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 828.838148
+      duration_ms: 821.042119
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 828.97235
+  duration_ms: 821.304424
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 164.441808
+      duration_ms: 139.846034
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 107.51117
+      duration_ms: 196.797441
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 272.102455
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.312463
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.47597
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GUA
-... [cut: the output was 46759 chars; the first and last 4000 are kept] ...
-e want when the agent says what it saw
+  duration_ms: 336.79
+... [cut: the output was 49461 chars; the first and last 4000 are kept] ...
+want when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.206089
+      duration_ms: 0.283445
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.141062
+      duration_ms: 0.168677
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.050622
+      duration_ms: 0.055198
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.057446
+      duration_ms: 0.058685
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.524496
+  duration_ms: 0.654636
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 0.136953
+      duration_ms: 0.098015
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.057404
+      duration_ms: 0.098745
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.042171
+      duration_ms: 0.050626
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 0.074287
+      duration_ms: 0.078138
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 0.363225
+  duration_ms: 0.37972
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 0.510124
+      duration_ms: 0.648439
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.288847
+      duration_ms: 0.352899
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 0.624321
+      duration_ms: 16.910084
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 5.587918
+  duration_ms: 18.088262
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 80.639105
+      duration_ms: 130.404962
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 115.988588
+      duration_ms: 135.44992
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 66.333276
+      duration_ms: 117.183418
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 270.395535
+  duration_ms: 383.81234
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 8234.610798
+# duration_ms 10023.090845
 ```
 
 ## Stale
-<!-- verify: written by verify.mjs; sha256:18138251360a204d -->
+<!-- verify: written by verify.mjs; sha256:90a1fffc627bd9dd -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -1884,230 +1852,226 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 35.836375
+      duration_ms: 96.11812
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 151.165551
+      duration_ms: 206.995061
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 187.625229
+  duration_ms: 303.717689
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 138.619062
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 138.747689
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 339.902155
+      duration_ms: 274.480943
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 88.500921
+      duration_ms: 146.531893
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 168.50825
+      duration_ms: 85.229942
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 345.937002
+      duration_ms: 649.542597
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 77.787272
+      duration_ms: 86.011512
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 1021.159544
+  duration_ms: 1242.184384
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 496.407003
+      duration_ms: 523.18783
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 496.557327
+  duration_ms: 523.408641
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 107.320417
+      duration_ms: 104.372799
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 48.298795
+      duration_ms: 112.731929
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 155.771778
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.277424
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.411055
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GUARD
-... [cut: the output was 46758 chars; the first and last 4000 are kept] ...
- want when the agent says what it saw
+  duration_ms: 217.232221
+... [cut: the output was 49440 chars; the first and last 4000 are kept] ...
+he want when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.376071
+      duration_ms: 25.235751
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.229941
+      duration_ms: 0.293553
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.078749
+      duration_ms: 0.077194
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.087082
+      duration_ms: 0.080131
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.889732
+  duration_ms: 25.810364
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 0.133287
+      duration_ms: 0.12318
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.068742
+      duration_ms: 0.060027
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.118191
+      duration_ms: 0.045299
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 1.332388
+      duration_ms: 0.13848
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 1.930081
+  duration_ms: 0.428654
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 0.863165
+      duration_ms: 0.638723
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.388387
+      duration_ms: 0.358289
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 0.799532
+      duration_ms: 0.937897
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 4.790841
+  duration_ms: 11.949341
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 115.278708
+      duration_ms: 64.9053
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 179.430381
+      duration_ms: 245.434397
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 77.753441
+      duration_ms: 75.847286
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 373.136743
+  duration_ms: 387.097376
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6873.830959
+# duration_ms 7927.437163
 ```
 
 ## Empty
-<!-- verify: written by verify.mjs; sha256:c4ea8b8d02db9b1a -->
+<!-- verify: written by verify.mjs; sha256:6bd9ad5d8feae95c -->
 env: cloud (local shell)
 run: node --test skills/verify/seen.test.mjs skills/verify/image-seen.test.mjs skills/verify/image-seen.e2e.test.mjs hooks/verify-read.test.mjs skills/verify/plan.test.mjs skills/verify/section.test.mjs skills/verify/fuzz.test.mjs skills/verify/flags.test.mjs skills/verify/shot-png.test.mjs
 result: pass
@@ -2118,253 +2082,249 @@ TAP version 13
     # Subtest: should append the session, repo path, file hash and time when this session reads a planned image
     ok 1 - should append the session, repo path, file hash and time when this session reads a planned image
       ---
-      duration_ms: 68.799446
+      duration_ms: 105.180431
       type: 'test'
       ...
     # Subtest: should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
     ok 2 - should resolve a relative path from cwd and a symlinked path to the real file when the Read names them so
       ---
-      duration_ms: 233.700157
+      duration_ms: 221.071711
       type: 'test'
       ...
     1..2
 ok 1 - verify-read hook records a Read of a planned image
   ---
-  duration_ms: 303.272752
+  duration_ms: 330.323307
+  type: 'suite'
+  ...
+# Subtest: verify-read hook with a symlinked planned image
+    # Subtest: should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+    ok 1 - should record the planned path with the target bytes hash when the planned image is a symlink and the Read names it or its target
+      ---
+      duration_ms: 131.043792
+      type: 'test'
+      ...
+    1..1
+ok 2 - verify-read hook with a symlinked planned image
+  ---
+  duration_ms: 131.170932
   type: 'suite'
   ...
 # Subtest: verify-read hook ignores other reads
     # Subtest: should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
     ok 1 - should record nothing when the file is not a planned image, outside the repo, missing, or the tool is not Read
       ---
-      duration_ms: 348.976695
+      duration_ms: 396.718969
       type: 'test'
       ...
     # Subtest: should record nothing when another session with no run open reads the image
     ok 2 - should record nothing when another session with no run open reads the image
       ---
-      duration_ms: 188.229893
+      duration_ms: 141.822342
       type: 'test'
       ...
     # Subtest: should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
     ok 3 - should record nothing when VERIFY_IMAGE_SEEN_ENABLED is false and record when VERIFY_GUARD_ENABLED is false
       ---
-      duration_ms: 82.028537
+      duration_ms: 177.498562
       type: 'test'
       ...
     # Subtest: should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
     ok 4 - should exit 0 with no output when stdin is not JSON, a field is missing or no run is open
       ---
-      duration_ms: 716.708659
+      duration_ms: 791.596645
       type: 'test'
       ...
     # Subtest: should record nothing and stay silent when the run has no plan.json or a broken one
     ok 5 - should record nothing and stay silent when the run has no plan.json or a broken one
       ---
-      duration_ms: 67.48816
+      duration_ms: 70.411568
       type: 'test'
       ...
     1..5
-ok 2 - verify-read hook ignores other reads
+ok 3 - verify-read hook ignores other reads
   ---
-  duration_ms: 1409.461113
+  duration_ms: 1582.881731
   type: 'suite'
   ...
 # Subtest: verify-read hook with a broken session marker
     # Subtest: should record nothing and exit 0 silently when the session marker has no run or repo string
     ok 1 - should record nothing and exit 0 silently when the session marker has no run or repo string
       ---
-      duration_ms: 650.986773
+      duration_ms: 505.433371
       type: 'test'
       ...
     1..1
-ok 3 - verify-read hook with a broken session marker
+ok 4 - verify-read hook with a broken session marker
   ---
-  duration_ms: 651.108136
+  duration_ms: 505.618527
   type: 'suite'
   ...
 # Subtest: verify-read hook flag error
     # Subtest: should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
     ok 1 - should print a PostToolUse block naming the flag and value when VERIFY_IMAGE_SEEN_ENABLED is invalid
       ---
-      duration_ms: 84.466747
+      duration_ms: 74.91443
       type: 'test'
       ...
     # Subtest: should still print the block when the flag is invalid and stdin is not JSON
     ok 2 - should still print the block when the flag is invalid and stdin is not JSON
       ---
-      duration_ms: 66.095226
+      duration_ms: 97.81117
       type: 'test'
       ...
     1..2
-ok 4 - verify-read hook flag error
+ok 5 - verify-read hook flag error
   ---
-  duration_ms: 150.702653
-  type: 'suite'
-  ...
-# Subtest: verify-read hook wiring
-    # Subtest: should be registered as a PostToolUse hook for Read when hooks.json is read
-    ok 1 - should be registered as a PostToolUse hook for Read when hooks.json is read
-      ---
-      duration_ms: 0.3196
-      type: 'test'
-      ...
-    1..1
-ok 5 - verify-read hook wiring
-  ---
-  duration_ms: 0.410119
-  type: 'suite'
-  ...
-# Subtest: should turn the guard on when VERIFY_GUARD_ENABLED is unset or empty (Guard)
-ok 6 - should turn the guard on when VERIFY_GUARD_EN
-... [cut: the output was 46751 chars; the first and last 4000 are kept] ...
-e want when the agent says what it saw
+  duration_ms: 172.858395
+... [cut: the output was 49436 chars; the first and last 4000 are kept] ...
+he want when the agent says what it saw
     ok 1 - should accept a one-line text of 20 or more characters that is not the want when the agent says what it saw
       ---
-      duration_ms: 0.222556
+      duration_ms: 0.215093
       type: 'test'
       ...
     # Subtest: should refuse each bare word and text under 20 characters when the text says nothing
     ok 2 - should refuse each bare word and text under 20 characters when the text says nothing
       ---
-      duration_ms: 0.145744
+      duration_ms: 0.142773
       type: 'test'
       ...
     # Subtest: should refuse text equal to want when case and spaces differ only
     ok 3 - should refuse text equal to want when case and spaces differ only
       ---
-      duration_ms: 0.106595
+      duration_ms: 0.059322
       type: 'test'
       ...
     # Subtest: should refuse empty, multi-line and non-string text when seen is given
     ok 4 - should refuse empty, multi-line and non-string text when seen is given
       ---
-      duration_ms: 0.067913
+      duration_ms: 0.059018
       type: 'test'
       ...
     1..4
-ok 74 - seen text
+ok 78 - seen text
   ---
-  duration_ms: 0.627738
+  duration_ms: 0.549236
   type: 'suite'
   ...
 # Subtest: read record
     # Subtest: should find the read when one record has this session, path and hash
     ok 1 - should find the read when one record has this session, path and hash
       ---
-      duration_ms: 0.093884
+      duration_ms: 0.090065
       type: 'test'
       ...
     # Subtest: should not find the read when the session, path or hash differs
     ok 2 - should not find the read when the session, path or hash differs
       ---
-      duration_ms: 0.046942
+      duration_ms: 0.100175
       type: 'test'
       ...
     # Subtest: should not find the read when the records are empty, not an array, or hold junk and no session is given
     ok 3 - should not find the read when the records are empty, not an array, or hold junk and no session is given
       ---
-      duration_ms: 0.037703
+      duration_ms: 0.045805
       type: 'test'
       ...
     # Subtest: should name the Read tool, the hook and the flag when the fix is shown
     ok 4 - should name the Read tool, the hook and the flag when the fix is shown
       ---
-      duration_ms: 0.071433
+      duration_ms: 0.074045
       type: 'test'
       ...
     1..4
-ok 75 - read record
+ok 79 - read record
   ---
-  duration_ms: 0.301724
+  duration_ms: 0.363904
   type: 'suite'
   ...
 # Subtest: reads log
     # Subtest: should append one JSON line per read with mode 0600 and read every record back when reads are logged
     ok 1 - should append one JSON line per read with mode 0600 and read every record back when reads are logged
       ---
-      duration_ms: 0.575933
+      duration_ms: 0.471239
       type: 'test'
       ...
     # Subtest: should skip bad lines and give no records when the log is broken or missing
     ok 2 - should skip bad lines and give no records when the log is broken or missing
       ---
-      duration_ms: 0.250659
+      duration_ms: 0.294747
       type: 'test'
       ...
     # Subtest: should give the sha256 hex of the file bytes when a file is hashed
     ok 3 - should give the sha256 hex of the file bytes when a file is hashed
       ---
-      duration_ms: 0.494643
+      duration_ms: 0.52055
       type: 'test'
       ...
     1..3
-ok 76 - reads log
+ok 80 - reads log
   ---
-  duration_ms: 1.417283
+  duration_ms: 1.387484
   type: 'suite'
   ...
 # Subtest: SHOT fixture PNG
     # Subtest: should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
     ok 1 - should write a PNG with a valid signature, chunk lengths and CRCs, IHDR, IDAT rows and IEND last when the script runs
       ---
-      duration_ms: 95.070676
+      duration_ms: 143.648402
       type: 'test'
       ...
     # Subtest: should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
     ok 2 - should write 0 bytes when --empty is given and a valid 64x32 PNG when no size is given
       ---
-      duration_ms: 119.82363
+      duration_ms: 144.34161
       type: 'test'
       ...
     # Subtest: should reject a PNG when one CRC byte is wrong
     ok 3 - should reject a PNG when one CRC byte is wrong
       ---
-      duration_ms: 108.592826
+      duration_ms: 51.674139
       type: 'test'
       ...
     1..3
-ok 77 - SHOT fixture PNG
+ok 81 - SHOT fixture PNG
   ---
-  duration_ms: 324.350483
+  duration_ms: 340.384957
   type: 'suite'
   ...
-1..77
-# tests 159
-# suites 36
-# pass 159
+1..81
+# tests 166
+# suites 40
+# pass 166
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 6751.041884
+# duration_ms 7794.855049
 ```
 
 ## Flag
-<!-- verify: written by verify.mjs; sha256:cc8445d4b17095e9 -->
+<!-- verify: written by verify.mjs; sha256:fed79c08a9f464dc -->
 env: cloud (local shell)
 run: node skills/verify/verify.mjs claims --base origin/main
 result: pass
 expect: exit 0; regex /"base":"origin\/main"/
 ```
 --- 1/3 VERIFY_IMAGE_SEEN_ENABLED unset (default true): exit 0 ---
-{"ok":true,"base":"origin/main","flags":[{"name":"VERIFY_IMAGE_SEEN_ENABLED","file":"README.md"},{"name":"VERIFY_GUARD_ENABLED","file":"docs/adr/0027-verify-image-seen.md"},{"name":"VERIFY_REVIEW_HTML_ENABLED","file":"skills/verify/flags.mjs"},{"name":"SEEN_MIN","file":"skills/verify/fuzz.test.mjs"}],"options":[{"name":"--empty","file":"skills/verify/fixture.mjs"},{"name":"--slug","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--id","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--text","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--only","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--base","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--from","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--exit","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--test","file":"skills/verify/section.test.mjs"},{"name":"--repo","file":"skills/verify/verify.mjs"},{"name":"--dod","file":"skills/verify/verify.mjs"},{"name":"--file","file":"skills/verify/verify.mjs"}],"configKeys":[{"key":"version","file":".claude-plugin/plugin.json"},{"key":"rule","file":".ratchet.json"},{"key":"file","file":".ratchet.json"},{"key":"from","file":".ratchet.json"},{"key":"to","file":".ratchet.json"},{"key":"reason","file":".ratchet.json"},{"key":"time","file":".ratchet.json"},{"key":"matcher","file":"hooks/hooks.json"},{"key":"hooks","file":"hooks/hooks.json"},{"key":"type","file":"hooks/hooks.json"},{"key":"command","file":"hooks/hooks.json"},{"key":"timeout","file":"hooks/hooks.json"}],"next":"ask the user to confirm each claim; save the answers in answers.md and the claims in claims.json"}
+{"ok":true,"base":"origin/main","flags":[{"name":"VERIFY_IMAGE_SEEN_ENABLED","file":"README.md"},{"name":"VERIFY_GUARD_ENABLED","file":"docs/adr/0027-verify-image-seen.md"},{"name":"VERIFY_REVIEW_HTML_ENABLED","file":"docs/verify/verify-image-seen.md"},{"name":"SEEN_MIN","file":"docs/verify/verify-image-seen.md"}],"options":[{"name":"--test","file":"hooks/verify-guard.test.mjs"},{"name":"--id","file":"hooks/verify-guard.test.mjs"},{"name":"--text","file":"hooks/verify-guard.test.mjs"},{"name":"--empty","file":"skills/verify/fixture.mjs"},{"name":"--slug","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--only","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--base","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--from","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--exit","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--repo","file":"skills/verify/verify.mjs"},{"name":"--dod","file":"skills/verify/verify.mjs"},{"name":"--file","file":"skills/verify/verify.mjs"}],"configKeys":[{"key":"version","file":".claude-plugin/plugin.json"},{"key":"rule","file":".ratchet.json"},{"key":"file","file":".ratchet.json"},{"key":"from","file":".ratchet.json"},{"key":"to","file":".ratchet.json"},{"key":"reason","file":".ratchet.json"},{"key":"time","file":".ratchet.json"},{"key":"matcher","file":"hooks/hooks.json"},{"key":"hooks","file":"hooks/hooks.json"},{"key":"type","file":"hooks/hooks.json"},{"key":"command","file":"hooks/hooks.json"},{"key":"timeout","file":"hooks/hooks.json"}],"next":"ask the user to confirm each claim; save the answers in answers.md and the claims in claims.json"}
 --- 2/3 VERIFY_IMAGE_SEEN_ENABLED=false: exit 0 ---
-{"ok":true,"base":"origin/main","flags":[{"name":"VERIFY_IMAGE_SEEN_ENABLED","file":"README.md"},{"name":"VERIFY_GUARD_ENABLED","file":"docs/adr/0027-verify-image-seen.md"},{"name":"VERIFY_REVIEW_HTML_ENABLED","file":"skills/verify/flags.mjs"},{"name":"SEEN_MIN","file":"skills/verify/fuzz.test.mjs"}],"options":[{"name":"--empty","file":"skills/verify/fixture.mjs"},{"name":"--slug","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--id","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--text","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--only","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--base","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--from","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--exit","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--test","file":"skills/verify/section.test.mjs"},{"name":"--repo","file":"skills/verify/verify.mjs"},{"name":"--dod","file":"skills/verify/verify.mjs"},{"name":"--file","file":"skills/verify/verify.mjs"}],"configKeys":[{"key":"version","file":".claude-plugin/plugin.json"},{"key":"rule","file":".ratchet.json"},{"key":"file","file":".ratchet.json"},{"key":"from","file":".ratchet.json"},{"key":"to","file":".ratchet.json"},{"key":"reason","file":".ratchet.json"},{"key":"time","file":".ratchet.json"},{"key":"matcher","file":"hooks/hooks.json"},{"key":"hooks","file":"hooks/hooks.json"},{"key":"type","file":"hooks/hooks.json"},{"key":"command","file":"hooks/hooks.json"},{"key":"timeout","file":"hooks/hooks.json"}],"next":"ask the user to confirm each claim; save the answers in answers.md and the claims in claims.json"}
+{"ok":true,"base":"origin/main","flags":[{"name":"VERIFY_IMAGE_SEEN_ENABLED","file":"README.md"},{"name":"VERIFY_GUARD_ENABLED","file":"docs/adr/0027-verify-image-seen.md"},{"name":"VERIFY_REVIEW_HTML_ENABLED","file":"docs/verify/verify-image-seen.md"},{"name":"SEEN_MIN","file":"docs/verify/verify-image-seen.md"}],"options":[{"name":"--test","file":"hooks/verify-guard.test.mjs"},{"name":"--id","file":"hooks/verify-guard.test.mjs"},{"name":"--text","file":"hooks/verify-guard.test.mjs"},{"name":"--empty","file":"skills/verify/fixture.mjs"},{"name":"--slug","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--only","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--base","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--from","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--exit","file":"skills/verify/image-seen.e2e.test.mjs"},{"name":"--repo","file":"skills/verify/verify.mjs"},{"name":"--dod","file":"skills/verify/verify.mjs"},{"name":"--file","file":"skills/verify/verify.mjs"}],"configKeys":[{"key":"version","file":".claude-plugin/plugin.json"},{"key":"rule","file":".ratchet.json"},{"key":"file","file":".ratchet.json"},{"key":"from","file":".ratchet.json"},{"key":"to","file":".ratchet.json"},{"key":"reason","file":".ratchet.json"},{"key":"time","file":".ratchet.json"},{"key":"matcher","file":"hooks/hooks.json"},{"key":"hooks","file":"hooks/hooks.json"},{"key":"type","file":"hooks/hooks.json"},{"key":"command","file":"hooks/hooks.json"},{"key":"timeout","file":"hooks/hooks.json"}],"next":"ask the user to confirm each claim; save the answers in answers.md and the claims in claims.json"}
 --- 3/3 VERIFY_IMAGE_SEEN_ENABLED=maybe (invalid): exit 2 ---
 {"ok":false,"errors":["VERIFY_IMAGE_SEEN_ENABLED=maybe is not valid: use true or false"]}
 ```
 
 ## Real
-<!-- verify: written by verify.mjs; sha256:457dec40deee1acf -->
+<!-- verify: written by verify.mjs; sha256:e4a8c597336ce58c -->
 env: cloud (local shell)
 run: bash /mnt/project-files/verify-image-seen/realrun/run.sh
 result: pass
 expect: exit 0; regex /^check: verify-read hook recorded the Read$/m
 ```
-workdir: /tmp/realrun-KjPN
+workdir: /tmp/realrun-6lvV
 --- 4-run.json (indented)
-    {"ok":false,"errors":[],"ran":["Shot"],"passed":[],"failed":[],"waiting":[],"needsSeen":[{"id":"Shot","image":"out/kpi.png","want":"the tile reads Orders, last 3 months and the value 55.8M","next":"node \"/home/user/skills/skills/verify/verify.mjs\" seen --id Shot --text \"<what the image shows>\""}],"verifyFile":"/tmp/realrun-KjPN/repo/docs/verify/kpi.md","translate":"/root/.cache/verify/repo-a182f48f1390/kpi/kpi.th.md","pageWarning":"no page yet: write /root/.cache/verify/repo-a182f48f1390/kpi/kpi.th.md in th (REVIEW_PAGE_LANGUAGE), then run the command again"}
+    {"ok":false,"errors":[],"ran":["Shot"],"passed":[],"failed":[],"waiting":[],"needsSeen":[{"id":"Shot","image":"out/kpi.png","want":"the tile reads Orders, last 3 months and the value 55.8M","next":"node \"/home/user/skills/skills/verify/verify.mjs\" seen --id Shot --text \"<what the image shows>\""}],"verifyFile":"/tmp/realrun-6lvV/repo/docs/verify/kpi.md","translate":"/root/.cache/verify/repo-9479c6dc6c1d/kpi/kpi.th.md","pageWarning":"no page yet: write /root/.cache/verify/repo-9479c6dc6c1d/kpi/kpi.th.md in th (REVIEW_PAGE_LANGUAGE), then run the command again"}
     exit=1
 
 --- 5-seen-before-read.json (indented)
@@ -2372,18 +2332,18 @@ workdir: /tmp/realrun-KjPN
     exit=1
 
 --- 7-seen.json (indented)
-    {"ok":true,"id":"Shot","result":"pass","verifyFile":"/tmp/realrun-KjPN/repo/docs/verify/kpi.md"}
+    {"ok":true,"id":"Shot","result":"pass","verifyFile":"/tmp/realrun-6lvV/repo/docs/verify/kpi.md"}
     exit=0
 
 --- 8-status.json (indented)
-    {"ok":true,"run":"/root/.cache/verify/repo-a182f48f1390/kpi","slug":"kpi","verifyFile":"/tmp/realrun-KjPN/repo/docs/verify/kpi.md","items":[{"id":"Shot","result":"pass","intact":true}],"errors":[],"staleSeen":[]}
+    {"ok":true,"run":"/root/.cache/verify/repo-9479c6dc6c1d/kpi","slug":"kpi","verifyFile":"/tmp/realrun-6lvV/repo/docs/verify/kpi.md","items":[{"id":"Shot","result":"pass","intact":true}],"errors":[],"staleSeen":[]}
     exit=0
 
 --- kpi.md (indented)
     # Verify: kpi (ADR 0001)
     
     ## Shot
-    <!-- verify: written by verify.mjs; sha256:1788710d5c7dbc5b -->
+    <!-- verify: written by verify.mjs; sha256:8a1c939ba091db32 -->
     env: cloud (local shell)
     run: node shot.cjs
     result: pass
@@ -2391,14 +2351,14 @@ workdir: /tmp/realrun-KjPN
     image: out/kpi.png
     want: the tile reads Orders, last 3 months and the value 55.8M
     image-sha256: 9599cb0605b194c0bd4b1bbd3dd3e5f4dd225e1f90cd6307fbf73ff7ed983e45
-    seen: A bordered tile with small grey title 'Orders, last 3 months' and a large bold number 55.8M
+    seen: A white tile with a small grey title reading Orders, last 3 months and a large bold value 55.8M
     ```
     saved out/kpi.png
     ```
     
 
 --- reads.jsonl
-{"session":"a24e472a-46f3-490f-9f29-f0361b0dfa07","path":"out/kpi.png","sha256":"9599cb0605b194c0bd4b1bbd3dd3e5f4dd225e1f90cd6307fbf73ff7ed983e45","time":"2026-12-10T10:06:15.996Z"}
+{"session":"77474659-e1d7-4060-bd46-c0869f35fd75","path":"out/kpi.png","sha256":"9599cb0605b194c0bd4b1bbd3dd3e5f4dd225e1f90cd6307fbf73ff7ed983e45","time":"2026-12-10T10:19:09.424Z"}
 check: run left Shot waiting with exit 1
 check: seen before Read refused
 check: transcript has a real Read of out/kpi.png
@@ -2409,16 +2369,16 @@ verdict: pass
 ```
 
 ## Ci
-<!-- verify: written by verify.mjs; sha256:2f492b92d1b7facf -->
+<!-- verify: written by verify.mjs; sha256:013220e98371da05 -->
 env: ci (gh check runs)
-run: gh api repos/{owner}/{repo}/commits/088f9aa21645f3c66360e1445042abe9a386e139/check-runs (check "node 26 on ubuntu-latest")
+run: gh api repos/{owner}/{repo}/commits/d62dd14a8b3351f2a34fa28cb0de2f73e89bd27a/check-runs (check "node 26 on ubuntu-latest")
 result: pass
 expect: exit 0
 ```
 name: node 26 on ubuntu-latest
 status: completed
 conclusion: success
-html_url: https://github.com/PNNutkung/skills/actions/runs/48519779332/job/149059177350
+html_url: https://github.com/PNNutkung/skills/actions/runs/48523618232/job/149072688250
 ```
 
 ## Outcomes: met or not
