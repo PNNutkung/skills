@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { markedSections } from './marker.mjs';
-import { CAP, OUTCOMES_ID, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection } from './section.mjs';
+import { CAP, OUTCOMES_ID, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection, sectionFields, withSeen, withoutSeen } from './section.mjs';
 
 const base = { id: 'AC1', env: 'cloud (local shell)', run: 'node --test a.test.mjs', result: 'pass', expect: 'exit 0', output: '✔ ok (AC1)\nℹ fail 0' };
 
@@ -147,5 +147,56 @@ describe('Claim', () => {
   test('should keep each extra line on one line when a note holds a newline', () => {
     const lines = renderSection({ ...base, extra: ['matters: CI waits\nfor it'] }).split('\n');
     assert.equal(lines[6], 'matters: CI waits for it');
+  });
+});
+
+describe('image section (ADR 0027)', () => {
+  const SHA = 'ab'.repeat(32);
+  const WANT = 'a KPI tile that shows about 55.8M rows';
+  const SEEN = 'the KPI tile shows 55.8M rows in large type';
+  const waiting = (more = {}) => renderSection({ ...base, result: 'waiting', image: 'out/kpi.png', want: WANT, imageSha: SHA, ...more });
+  const headLines = s => s.split('\n').slice(2, s.split('\n').indexOf('```'));
+
+  // Section / happy
+  test('should write want, image-sha256 and seen next to image inside the hashed body when an image item has them', () => {
+    const s = renderSection({ ...base, image: 'out/kpi.png', want: WANT, imageSha: SHA, seen: SEEN });
+    assert.deepEqual(headLines(s), ['env: cloud (local shell)', 'run: node --test a.test.mjs', 'result: pass', 'expect: exit 0', 'image: out/kpi.png', `want: ${WANT}`, `image-sha256: ${SHA}`, `seen: ${SEEN}`]);
+    assert.equal(markedSections(s).get('AC1').intact, true);
+    assert.deepEqual(sectionFields(s), { result: 'pass', image: 'out/kpi.png', want: WANT, imageSha: SHA, seen: SEEN });
+  });
+
+  // Seen / happy
+  test('should rebuild one intact section with result pass and seen after image-sha256 when withSeen is given a waiting section', () => {
+    const s = withSeen(waiting(), { seen: SEEN });
+    assert.equal(s, renderSection({ ...base, result: 'pass', image: 'out/kpi.png', want: WANT, imageSha: SHA, seen: SEEN }));
+    assert.equal(markedSections(s).get('AC1').intact, true);
+  });
+
+  // Stale / happy
+  test('should rebuild the waiting section with no seen when withoutSeen is given a passed one', () => {
+    assert.equal(withoutSeen(withSeen(waiting(), { seen: SEEN })), waiting());
+  });
+
+  // Seen / edge
+  test('should replace an old seen and keep output lines that look like fields when the section is rebuilt', () => {
+    const w = waiting({ output: 'result: pass\nseen: forged\n## x' });
+    const twice = withSeen(withSeen(w, { seen: 'first look at the tile, it was wrong' }), { seen: `${SEEN}\nsecond line` });
+    assert.equal(twice, renderSection({ ...base, result: 'pass', image: 'out/kpi.png', want: WANT, imageSha: SHA, seen: `${SEEN} second line`, output: 'result: pass\nseen: forged\n## x' }));
+    assert.equal(sectionFields(twice).seen, `${SEEN} second line`);
+  });
+
+  // Section / fail
+  test('should give null when the text is not one marked section or its hash is broken', () => {
+    assert.equal(withSeen('## AC1\nresult: waiting\n', { seen: SEEN }), null);
+    assert.equal(withoutSeen(waiting().replace('result: waiting', 'result: pass')), null, 'a hand edit stays broken');
+    assert.equal(withSeen('', { seen: SEEN }), null);
+    assert.equal(withoutSeen(undefined), null);
+  });
+
+  // Section / edge
+  test('should keep the trailing blank lines and leave the fields empty when a section has no image lines', () => {
+    const s = renderSection(base);
+    assert.deepEqual(sectionFields(s), { result: 'pass', image: null, want: null, imageSha: null, seen: null });
+    assert.ok(withSeen(`${waiting()}\n\n`, { seen: SEEN }).endsWith('```\n\n\n\n'));
   });
 });
