@@ -282,6 +282,34 @@ Recommended: A, it proves a Read that worked, on the exact file, and keeps verif
 Answer: A (a new PostToolUse hook hooks/verify-read.mjs (matcher Read): while this session has a run open, it appends {path, sha256, time} of a planned image to reads.jsonl in the run folder; `verify.mjs seen` reads it; a pure seen.mjs holds the text and state rules)
 Trade-off accepted: one more hook file and one more hooks.json entry
 
+### A18: Is the Interface right?
+
+Context: ADR 0027 ## Interface (interface page): seen.mjs (pure), readlog.mjs, hooks/verify-read.mjs, flag, plan/section/verify.mjs changes, new lines want:, seen:, image-sha256:. The hook records while VERIFY_IMAGE_SEEN_ENABLED is true, not tied to VERIFY_GUARD_ENABLED.
+Options considered (the agent's analysis when the question was asked):
+- (A) approve as written
+  - pro: TDD starts now
+  - con: a later change needs an ADR update
+- (B) change it (say what)
+  - pro: cheapest time to change
+  - con: one more round
+Recommended: A, it follows Q1-Q17 and the zt-authors hook pattern
+Answer: A (approve as written)
+Trade-off accepted: a later change needs an ADR update
+
+### A19: Rewrite issue #87 with the DoD checklist?
+
+Context: the skill can rewrite the ticket body (render, ticket-check, your `dod.mjs approve` in your own terminal, post). Issue #87 already has Why, Expected outcome, If we do nothing and How we know.
+Options considered (the agent's analysis when the question was asked):
+- (A) keep the body; add one comment that links ADR 0027 and lists the 13 items
+  - pro: no terminal step for you; the issue stays as you posted it
+  - con: no tick boxes in the body
+- (B) rewrite the body with the DoD checklist (needs `dod.mjs approve` from you)
+  - pro: tick boxes on the issue
+  - con: one manual step for you
+Recommended: A, the issue already has the 4 sections, and the ADR holds the checklist
+Answer: A (keep the body; add one comment that links ADR 0027 and lists the 13 items)
+Trade-off accepted: no tick boxes in the body
+
 ## Interface
 
 One new flag, `VERIFY_IMAGE_SEEN_ENABLED` (default `true`). One new command, `verify.mjs seen`. One new plan key, `want`. One new hook, `hooks/verify-read.mjs` (PostToolUse, matcher `Read`). New output fields: `needsSeen` (run), `staleSeen` (status). With the flag `false`, plan, run and status behave as on main and the hook records nothing.
@@ -341,6 +369,8 @@ Trade-offs we accepted:
 - A15: README.md and .claude-plugin are shared with other ADRs
 - A16: a gap found later needs a DoD change round
 - A17: one more hook file and one more hooks.json entry
+- A18: a later change needs an ADR update
+- A19: no tick boxes in the body
 
 ## Definition of done
 
