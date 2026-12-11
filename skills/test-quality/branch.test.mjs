@@ -93,11 +93,17 @@ describe('the branch target', () => {
   });
 
   // BranchMin / edge
-  it('should take 100 when the target is missing or not a number from 0 to 100', () => {
-    for (const min of [undefined, 'x', NaN, -1, 101]) {
-      assert.deepEqual(ids(branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [2] }), min })), [['Branch', 'src/a.mjs', 2]], String(min));
-    }
+  it('should take 100 when no target is given and accept the ends 0 and 100', () => {
+    assert.deepEqual(ids(branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [2] }) })), [['Branch', 'src/a.mjs', 2]]);
+    assert.deepEqual(ids(branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [2] }), min: 100 })), [['Branch', 'src/a.mjs', 2]]);
     assert.deepEqual(branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [2, 5] }), min: 0 }).findings, []);
+  });
+
+  // BranchMin / fail
+  it('should throw and name the range when the target is not a whole number from 0 to 100', () => {
+    for (const min of ['80', NaN, -1, 101, 99.5, null]) {
+      assert.throws(() => branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [2] }), min }), /whole number from 0 to 100/, String(min));
+    }
   });
 });
 
@@ -150,6 +156,13 @@ describe('coverage-ignore comments on changed lines', () => {
     const r = branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [2, 4, 6] }), ignores, allow: new Set(['A9']) });
     assert.deepEqual(ids(r).filter(x => x[0] === 'Ignore'), [['Ignore', 'src/a.mjs', 2], ['Ignore', 'src/a.mjs', 4], ['Ignore', 'src/a.mjs', 6]]);
     assert.match(r.findings.find(f => f.check === 'Ignore').fix, /allow: Ignore/);
+  });
+
+  // Ignore / fail
+  it('should sort findings by file and then by line when Ignore and Branch findings mix', () => {
+    const ignores = [{ file: 'src/a.mjs', line: 1, kind: 'c8', tags: [] }];
+    const r = branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [1, 5], 'src/0.mjs': [9] }), ignores });
+    assert.deepEqual(ids(r), [['NoData', 'src/0.mjs', 9], ['Ignore', 'src/a.mjs', 1], ['Branch', 'src/a.mjs', 5]]);
   });
 
   // Ignore / edge

@@ -54,12 +54,13 @@ export function ignoreComments(text, lang) {
 }
 
 /**
- * lcov: lcov text; changed: Map(repo path -> Set of changed lines) of the changed source files; min: the target percent 0-100 (default 100);
+ * lcov: lcov text; changed: Map(repo path -> Set of changed lines) of the changed source files; min: the target, a whole number 0-100 (default 100; anything else throws);
  * ignores: [{file, line, kind, tags}] from ignoreComments; allow: the valid allow ids (Set or array).
  * -> {pct, findings}: pct is the covered share of the branches on changed lines (100 when there are none).
  */
 export function branchFindings({ lcov, changed, min, ignores = [], allow } = {}) {
-  const target = typeof min === 'number' && min >= 0 && min <= 100 ? min : 100;
+  if (min !== undefined && !(Number.isInteger(min) && min >= 0 && min <= 100)) throw new TypeError(`branch target must be a whole number from 0 to 100, got ${String(min)}`);
+  const target = min ?? 100;
   const valid = allow instanceof Set ? allow : new Set(Array.isArray(allow) ? allow : []);
   const records = parseLcovBranches(lcov);
   const findings = [];
@@ -92,6 +93,6 @@ export function branchFindings({ lcov, changed, min, ignores = [], allow } = {})
     if ((ig.tags || []).some(t => String(t.check).toLowerCase() === 'ignore' && valid.has(t.id))) continue;
     findings.push({ check: 'Ignore', file: ig.file, line: ig.line, message: `a ${ig.kind} coverage-ignore comment on the changed line ${ig.file}:${ig.line} hides a branch from the check`, fix: FIX.Ignore });
   }
-  findings.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line || (a.check < b.check ? -1 : a.check > b.check ? 1 : 0)));
+  findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   return { pct, findings };
 }

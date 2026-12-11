@@ -55,6 +55,18 @@ describe('JUnit XML', () => {
   });
 
   // Kill / edge
+  it('should keep a failure, skip suite-level elements and read numeric entities when the XML has them', () => {
+    const xml = src(
+      '<testsuites><testsuite name="s" file="x.test.js"/>',
+      '<testsuite name="t"><error message="setup failed"/><skipped/>',
+      '<testcase name="a &#x0041;&#66;"><failure message="x"/><system-out>log</system-out><skipped/></testcase>',
+      '</testsuite>',
+      '<testsuite name="u" file="u.test.js"><testcase name="b"></testcase></testsuite></testsuites>',
+    );
+    assert.deepEqual(testResults(xml, 'junit'), [{ name: 'a AB', file: '', status: 'failed' }, { name: 'b', file: 'u.test.js', status: 'passed' }]);
+  });
+
+  // Kill / edge
   it('should give no results when the XML is empty or holds no test case', () => {
     assert.deepEqual(testResults('', 'junit'), []);
     assert.deepEqual(testResults('<testsuites/>', 'junit'), []);
