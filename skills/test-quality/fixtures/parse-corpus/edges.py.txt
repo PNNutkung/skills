@@ -1,0 +1,59 @@
+import q as
+cfg import thing
+1 = 2
+ONLY += 1
+EMPTY =
+IDX = 0
+for IDX in range(3): pass
+H = None
+with open('f') as H: pass
+S12 = f"{{x}}"
+S13 = f"{x['"']}" + "t"
+S14 = f"{ {1: 2}['"'] }"
+S15 = f"""{a +
+ b}"""
+x = 1 + \
+    2
+custom = pytest.mark.skip
+patcher = patch("app.calc.LIMIT")
+
+
+def helper2():
+    pytestmark = pytest.mark.skip
+    def inner_t(self): pass
+
+
+class TestZ:
+  	def test_should_tab_when_mixed(self):
+            assert 1
+        @other.skip
+        def test_should_ignore_other_when_decorated(self): assert 2
+        def test_last(self): assert 3
+
+
+class TestLast:
+    def test_a(self): pass
+    pytestmark = pytest.mark.skip
+
+
+def test_should_handle_odd_asserts_when_written_oddly():
+    assert (a, b), "msg"
+    assert ok,
+    assert x ==
+    assert == x
+    assert not in y
+    thing.object(1)
+    monkeypatch.setattr(foo.bar)
+    foo:
+        pass
+    except E:
+        pass
+    try:
+        assert
+    except E:
+        pass
+    last = 1
+
+
+def test_should_end_with_urlopen_when_bound():
+    handler = urlopen

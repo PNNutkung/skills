@@ -1,0 +1,5 @@
+const frag = <>a</>;
+const c1 = <div>{/* in child */}</div>;
+const c2 = <div a={/* in attr */ 1} b="x>y" c='z' />;
+const c3 = <a.b-c:d>text</a.b-c:d>;
+const after = 1;

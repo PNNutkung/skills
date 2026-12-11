@@ -58,6 +58,17 @@ const BROKEN = [
   ['rb', 'puts 1'],
   ['js', ''],
   ['js', 42],
+  ['js', '/a/.test(x)'],
+  ['js', 'a\n`open'],
+  ['js', 'a = `\nopen'],
+  ['js', 'a } b'],
+  ['js', '(a)'],
+  ['js', 'spyOn(a, "b")'],
+  ['js', "import { q }\n'use strict'"],
+  ['py', '  def test_a():\n    assert x'],
+  ['py', 'class K'],
+  ['py', '(a)'],
+  ['py', 'patch("a")'],
 ];
 
 describe('reading the corpus files', () => {
