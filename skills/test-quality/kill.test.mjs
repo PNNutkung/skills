@@ -89,6 +89,16 @@ describe('the whole-file run of a test file', () => {
   });
 
   // Kill / happy
+  it('should take the files in turn, first file first, when two files still have a test with no kill', async () => {
+    const calls = [];
+    const two = { mutants: [M('X-1', 'src/a.mjs', 'test/a.test.mjs'), M('X-2', 'src/a.mjs', 'test/b.test.mjs'), M('X-3', 'src/a.mjs', null)] };
+    const run = (m, file, slot) => fakeFile(['should a when b'], [['X-3', 'should a when b']], calls)(m, file, slot);
+    const r = await killCheck({ added: [T('should a when b'), T('should a when b', 'test/b.test.mjs')], mutation: two, runFile: run, runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual(r.findings, []);
+    assert.deepEqual(calls.map(c => `${c[1]} ${c[0]}`), ['test/a.test.mjs null', 'test/b.test.mjs null', 'test/a.test.mjs X-1', 'test/b.test.mjs X-2', 'test/a.test.mjs X-2', 'test/b.test.mjs X-1', 'test/a.test.mjs X-3', 'test/b.test.mjs X-3']);
+  });
+
+  // Kill / happy
   it('should hand the mutants of one file to all workers, each with its own slot, when jobs is above one', async () => {
     const calls = [];
     const names = ['should a when b'];
