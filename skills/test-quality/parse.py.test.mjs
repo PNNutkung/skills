@@ -190,7 +190,7 @@ describe('reading Python imports, constants, helpers and UI use', () => {
     assert.deepEqual(t.fixtures, ['page']);
     assert.equal(t.httpOnly, false);
     assert.deepEqual(p.helpers.map(h => [h.name, h.asserts.length]), [['check', 1]]);
-    assert.ok(t.calls.includes('check'));
+    assert.ok(t.callSites.some(c => c.name === 'check'));
   });
 
   // Smoke / happy

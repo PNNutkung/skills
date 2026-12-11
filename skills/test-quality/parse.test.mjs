@@ -357,7 +357,7 @@ describe('reading imports, constants and helpers', () => {
       "test('should a when b', async () => { check(f()); });",
     ));
     assert.deepEqual(p.helpers.map(h => [h.name, h.line, h.end, h.asserts.length, h.actions.length]), [['check', 1, 3, 1, 0], ['go', 4, 4, 0, 1]]);
-    assert.deepEqual(p.tests[0].calls, ['check', 'f']);
+    assert.deepEqual(p.tests[0].callSites.map(c => c.name), ['check', 'f']);
   });
 });
 

@@ -13,26 +13,13 @@ export const family = lang => (JS_LANGS.has(lang) ? 'js' : lang === 'py' ? 'py' 
 
 // ---------- shared token helpers ----------
 
+// The 1-based line of each position of s (and of s.length).
 function lineIndex(s) {
-  const starts = [0];
-  for (let i = 0; i < s.length; i++) if (s[i] === '\n') starts.push(i + 1);
-  return pos => {
-    let lo = 0, hi = starts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (starts[mid] <= pos) lo = mid; else hi = mid - 1;
-    }
-    return lo + 1;
-  };
-}
-
-function decodeEscapes(raw) {
-  return raw.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r?\n|[\s\S])/g, (all, e) => {
-    if (e[0] === 'u' && e[1] === '{') return String.fromCodePoint(Math.min(parseInt(e.slice(2, -1), 16), 0x10ffff));
-    if ((e[0] === 'u' || e[0] === 'x') && e.length > 1) return String.fromCharCode(parseInt(e.slice(1), 16));
-    if (e === '\n' || e === '\r\n') return '';
-    return { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0' }[e] ?? e;
-  });
+  const lines = new Int32Array(s.length + 1);
+  let line = 1;
+  for (let i = 0; i < s.length; i++) { lines[i] = line; if (s[i] === '\n') line++; }
+  lines[s.length] = line;
+  return pos => lines[pos];
 }
 
 // Bracket matching over punctuation tokens (and template heads to tails); sets tok.depth; the first mismatch becomes the error.
@@ -99,18 +86,18 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
   if (start === 0 && s.startsWith('#!')) i = s.indexOf('\n') < 0 ? n : s.indexOf('\n');
   while (i < n) {
     const c = s[i];
-    if (c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f' || c === '\v' || c === ' ' || c === '﻿' || c === ' ' || c === ' ') { i++; continue; }
+    if (/\s/.test(c)) { i++; continue; }
     if (c === '/' && s[i + 1] === '/') {
       let e = s.indexOf('\n', i);
       if (e < 0) e = n;
-      comments.push({ pos: i, text: s.slice(i + 2, e), block: false });
+      comments.push({ pos: i, text: s.slice(i + 2, e) });
       i = e;
       continue;
     }
     if (c === '/' && s[i + 1] === '*') {
       let e = s.indexOf('*/', i + 2);
       if (e < 0) { fail(i, 'unterminated comment'); e = n; }
-      comments.push({ pos: i, text: s.slice(i + 2, e), block: true });
+      comments.push({ pos: i, text: s.slice(i + 2, e) });
       i = Math.min(n, e + 2);
       continue;
     }
@@ -274,13 +261,13 @@ function lexPy(s, out, fail) {
     if (c === '#') {
       let e = s.indexOf('\n', i);
       if (e < 0) e = n;
-      comments.push({ pos: i, text: s.slice(i + 1, e), block: false });
+      comments.push({ pos: i, text: s.slice(i + 1, e) });
       i = e;
       continue;
     }
     if (c === '"' || c === "'" || (/[rRbBuUfF]/.test(c) && /^[rRbBuUfF]{1,2}['"]/.test(s.slice(i, i + 3)))) {
       const r = pyString(s, i, fail);
-      push('str', s.slice(r.bodyFrom, r.bodyTo), i, r.end, { sub: r.sub, raw: /[rR]/.test(s.slice(i, r.bodyFrom - 1)) });
+      push('str', s.slice(r.bodyFrom, r.bodyTo), i, r.end, { sub: r.sub });
       i = r.end;
       continue;
     }
@@ -328,9 +315,9 @@ export function tokenize(source, lang) {
   for (const c of out.comments) { c.line = lineAt(c.pos); }
   out.comments.sort((a, b) => a.pos - b.pos);
   const match = matchBrackets(out.tokens, (line, message) => { if (!error) error = { line, message }; });
-  for (const l of out.lines) { if (l.last === undefined) l.last = out.tokens.length - 1; l.line = out.tokens[l.first]?.line; l.endLine = out.tokens[l.last]?.endLine; }
+  for (const l of out.lines) { l.line = out.tokens[l.first].line; l.endLine = out.tokens[l.last].endLine; }
   const res = { tokens: out.tokens, comments: out.comments, match };
-  if (fam === 'py') res.lines = out.lines.filter(l => l.last >= l.first);
+  if (fam === 'py') res.lines = out.lines;
   if (error) res.error = error;
   return res;
 }
@@ -377,7 +364,6 @@ function reader(source, toks) {
     for (;;) {
       if (T[k] && T[k].t === 'p' && CLOSE[T[k].v] && M[k] >= 0) { k = M[k]; if (isId(k - 1) || isP(k - 1, ')') || isP(k - 1, ']')) { k--; continue; } return k; }
       if (T[k] && (T[k].t === 'id' || T[k].t === 'str' || T[k].t === 'num') && isDot(k - 1)) { k -= 2; continue; }
-      if (isP(k, ']') || isP(k, ')')) return k;
       return k;
     }
   };
@@ -397,7 +383,8 @@ export function argsOf(T, M, open) {
   return out;
 }
 
-const strValue = t => (t.t === 'str' && !t.sub ? (t.raw ? t.v : decodeEscapes(t.v)) : t.t === 'tpl' ? decodeEscapes(t.v) : undefined);
+// A string's value is its source text between the quotes: escapes are not decoded.
+const strValue = t => ((t.t === 'str' && !t.sub) || t.t === 'tpl' ? t.v : undefined);
 
 /** The literal value of tokens [lo, hi]: {value} for a single number, string, boolean, null or a negative number; null when it is not one. */
 export function literalValue(T, lo, hi) {
@@ -445,7 +432,7 @@ function readJs(source, toks) {
       continue;
     }
     if (isP(i + 1, '(')) {
-      if (T[i + 2]?.t === 'str') result.imports.push({ spec: strValue(T[i + 2]), names: [], line: T[i].line, pos: T[i].pos, dynamic: true });
+      if (T[i + 2]?.t === 'str') result.imports.push({ spec: strValue(T[i + 2]), names: [], line: T[i].line, pos: T[i].pos });
       continue;
     }
     if (isP(i + 1, '.')) continue; // import.meta
@@ -550,8 +537,7 @@ function readJs(source, toks) {
 
   // body analysis of a test or helper over tokens [lo, hi]
   const analyze = (lo, hi, params, ctxParam) => {
-    const rec = { asserts: [], actions: [], catches: [], skips: [], calls: [], callSites: [], locals: new Map(), fixtures: [...params], usesFetch: false, guarded: false };
-    const callSeen = new Set();
+    const rec = { asserts: [], actions: [], catches: [], skips: [], callSites: [], locals: new Map(), fixtures: [...params], usesFetch: false, guarded: false };
     const pushAssert = (k, kind, matcher, actual, expected, negated, endTok) => {
       rec.asserts.push({ line: T[k].line, kind, matcher, negated, actual: actual ? text(...actual) : null, expected: expected ? text(...expected) : null, a: actual, e: expected, k, text: text(k, endTok) });
     };
@@ -622,7 +608,6 @@ function readJs(source, toks) {
       if (isP(k + 1, '(')) {
         if (member && JS_ACTIONS.has(t.v)) rec.actions.push({ line: t.line, name: t.v, k });
         if (!member && !KEYWORDS.has(t.v) && t.v !== 'expect' && t.v !== 'assert') {
-          if (!callSeen.has(t.v)) { callSeen.add(t.v); rec.calls.push(t.v); }
           rec.callSites.push({ name: t.v, k, args: args(k + 1) });
         }
       }
@@ -670,12 +655,11 @@ function readJs(source, toks) {
     if (isP(b, '=>')) b++;
     else if (!isP(b, '{')) return null;
     const names = [], simple = [];
-    for (const [alo, ahi] of args(pOpen)) {
+    for (const [alo] of args(pOpen)) {
       if (isP(alo, '{')) {
         for (let k = alo + 1; k < close(alo); k++) if (isId(k) && !isP(k - 1, ':') && (isP(k - 1, '{') || isP(k - 1, ','))) names.push(T[k].v);
         simple.push(null);
       } else simple.push(isId(alo) ? T[alo].v : null);
-      void ahi;
     }
     return { names, simple, ctx: simple[0] || null, bodyLo: b, bodyHi: isP(b, '{') ? close(b) : hi };
   };
@@ -796,10 +780,9 @@ function readPy(source, toks) {
       const names = [];
       let lo = k + 1, hi = l.last;
       if (isP(lo, '(')) { hi = close(lo) - 1; lo++; }
-      for (const [a, b] of splitTop(lo, hi)) {
+      for (const [a] of splitTop(lo, hi)) {
         if (!isId(a)) continue;
         names.push({ local: isId(a + 1, 'as') && isId(a + 2) ? T[a + 2].v : T[a].v, imported: T[a].v });
-        void b;
       }
       result.imports.push({ spec, names, line: l.line });
     }
@@ -876,8 +859,7 @@ function readPy(source, toks) {
   };
 
   const analyze = (lo, hi, params, lineIdxs) => {
-    const rec = { asserts: [], actions: [], catches: [], skips: [], calls: [], callSites: [], locals: new Map(), fixtures: params.filter(p => p !== 'self' && p !== 'cls'), usesHttp: false, guarded: false };
-    const callSeen = new Set();
+    const rec = { asserts: [], actions: [], catches: [], skips: [], callSites: [], locals: new Map(), fixtures: params.filter(p => p !== 'self' && p !== 'cls'), usesHttp: false, guarded: false };
     const stmtEnd = k => { let e = k; while (e + 1 <= hi && T[e + 1].t !== 'nl' && !isP(e + 1, ';')) { e++; if (T[e].t === 'p' && OPEN[T[e].v] && R.M[e] >= 0) e = R.M[e]; } return e; };
     const pushAssert = (k, kind, matcher, actual, expected, negated, endTok) => {
       rec.asserts.push({ line: T[k].line, kind, matcher, negated, actual: actual ? text(...actual) : null, expected: expected ? text(...expected) : null, a: actual, e: expected, k, text: text(k, endTok) });
@@ -942,7 +924,6 @@ function readPy(source, toks) {
         if (member && PY_ACTIONS.has(t.v)) rec.actions.push({ line: t.line, name: t.v, k });
         const selfCall = member && isId(k - 2, 'self') && !isDot(k - 3);
         if ((!member || selfCall) && !KEYWORDS.has(t.v)) {
-          if (!callSeen.has(t.v)) { callSeen.add(t.v); rec.calls.push(t.v); }
           rec.callSites.push({ name: t.v, k, args: args(k + 1) });
         }
       }
@@ -1001,12 +982,11 @@ function readPy(source, toks) {
     if (!h) return;
     const e = blockEnd(idx);
     const startTok = decos.length ? L[decos[0]].first : l.first;
-    const bodyLo = h.colon + 1, bodyHi = L[e].last;
+    const bodyHi = L[e].last;
     const lineIdxs = [];
     for (let x = idx + 1; x <= e; x++) lineIdxs.push(x);
     const isTest = h.name.startsWith('test') && (!cls || cls.name.startsWith('Test') || /TestCase/.test(cls.bases));
     const body = analyze(startTok, bodyHi, h.params, lineIdxs);
-    void bodyLo;
     const end = L[e].endLine;
     if (isTest) {
       const decoMarks = decos.flatMap(d => marksOf(L[d].first, L[d].last));
@@ -1053,7 +1033,7 @@ function readPy(source, toks) {
 
 /**
  * Read a test file. lang: js, ts, jsx, tsx, mjs, cjs or py.
- * -> {lang, tests: [{name, line, start, end, describe, asserts, actions, fixtures, httpOnly, skips, catches, mocks, calls, callSites, locals, guarded, range}],
+ * -> {lang, tests: [{name, line, start, end, describe, asserts, actions, fixtures, httpOnly, skips, catches, mocks, callSites, locals, guarded, range}],
  *     imports: [{spec, names: [{local, imported}], line}], consts: [{name, value, line}], helpers, mocks (file level), comments, tokens, match, decls, error?}
  * Never throws.
  */
