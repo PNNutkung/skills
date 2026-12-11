@@ -46,23 +46,30 @@ export async function sweepQuality({ data, repo, head, run, env = process.env, h
   const tier = w => (data.findings ?? []).find(f => f?.id === w?.finding)?.tier;
   const unit = [...new Set((data.tests_written ?? []).filter(w => written.includes(w?.path) && tier(w) === 'unit').map(w => w.path))];
   const scratch = mkdtempSync(join(tmpdir(), 'qa-tq-'));
+  let out;
   try {
-    const base = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', `${head}^{commit}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); // HEAD in the throwaway repo is the snapshot
-    const links = list(data.link).map(n => [n, join(repo, n)]);
-    const run1 = (files, stages, extra = {}) => pq.checkQuality({ tq, repo, base, head: commitFiles({ repo, files, indexDir: scratch, on: base }), scratch, cmd: data.testCmd ?? '', cover: data.cover,
-      stages, branchMin: flags.branchMin, links, env, ...extra });
-    const parts = [written.length ? await run1(written, ['static']) : { findings: [], skipped: [], notChecked: [], notes: ['no test written: nothing to check'], branch: { pct: null, min: flags.branchMin }, stages: ['static'] }];
-    if (cover && unit.length) {
-      const mutants = list(data.mutation).flatMap(p => JSON.parse(readFileSync(isAbsolute(p) ? p : join(run, p), 'utf8')).mutants ?? []);
-      const mutation = join(scratch, 'mutation.json');
-      writeFileSync(mutation, JSON.stringify({ mutants }));
-      parts.push(await run1(unit, ['branch', 'blank', 'kill'], { mutation }));
-    } else parts[0].notes = [...parts[0].notes ?? [], cover ? 'branch, blank and kill not run: no written test is a unit test' : 'branch, blank and kill not run: findings.json has no cover'];
-    const failed = parts.find(p => p.error);
-    if (failed) return { error: failed.error };
-    const findings = parts.flatMap(p => p.findings);
-    return { ok: !findings.length, findings, skipped: parts.flatMap(p => p.skipped), notChecked: parts[0].notChecked, notes: parts.flatMap(p => p.notes), branch: parts.at(-1).branch, stages: parts.flatMap(p => p.stages) };
+    out = await checkParts({ data, repo, head, run, env, flags, cover, pq, tq, written, unit, scratch });
   } catch (e) {
-    return { error: `test-quality: ${e.message}` };
+    out = { error: `test-quality: ${e.message}` };
   } finally { rmSync(scratch, { recursive: true, force: true }); }
+  return out;
+}
+
+/** the static run on every written test, then branch, blank and kill on the unit ones when there is cover -> the merged result or {error} */
+async function checkParts({ data, repo, head, run, env, flags, cover, pq, tq, written, unit, scratch }) {
+  const base = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', `${head}^{commit}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); // HEAD in the throwaway repo is the snapshot
+  const links = list(data.link).map(n => [n, join(repo, n)]);
+  const run1 = (files, stages, extra = {}) => pq.checkQuality({ tq, repo, base, head: commitFiles({ repo, files, indexDir: scratch, on: base }), scratch, cmd: data.testCmd ?? '', cover: data.cover,
+    stages, branchMin: flags.branchMin, links, env, ...extra });
+  const parts = [written.length ? await run1(written, ['static']) : { findings: [], skipped: [], notChecked: [], notes: ['no test written: nothing to check'], branch: { pct: null, min: flags.branchMin }, stages: ['static'] }];
+  if (cover && unit.length) {
+    const mutants = list(data.mutation).flatMap(p => JSON.parse(readFileSync(isAbsolute(p) ? p : join(run, p), 'utf8')).mutants ?? []);
+    const mutation = join(scratch, 'mutation.json');
+    writeFileSync(mutation, JSON.stringify({ mutants }));
+    parts.push(await run1(unit, ['branch', 'blank', 'kill'], { mutation }));
+  } else parts[0].notes = [...parts[0].notes, cover ? 'branch, blank and kill not run: no written test is a unit test' : 'branch, blank and kill not run: findings.json has no cover'];
+  const failed = parts.find(p => p.error);
+  if (failed) return { error: failed.error };
+  const findings = parts.flatMap(p => p.findings);
+  return { ok: !findings.length, findings, skipped: parts.flatMap(p => p.skipped), notChecked: parts[0].notChecked, notes: parts.flatMap(p => p.notes), branch: parts.at(-1).branch, stages: parts.flatMap(p => p.stages) };
 }

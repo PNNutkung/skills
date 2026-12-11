@@ -327,6 +327,14 @@ describe('the CLI with the test-quality check', () => {
     assert.match(readFileSync(join(fx.run, 'report.md'), 'utf8'), /## Test quality\n\nstages: static; 1 finding\(s\)\n- TQ Taut tests\/unit\/test\\_a\.py:10 /);
     assert.match(r.stderr, /TQ Taut tests\/unit\/test_a\.py:10 /);
   });
+  // NoData / fail
+  test('should exit 1 with the install command and write no report when the test-quality skill is not found', () => {
+    const fx = fixture();
+    const r = cli(fx, { TEST_QUALITY_DIR: '/nonexistent-tq' });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /the test-quality skill is not at \/nonexistent-tq/);
+    assert.equal(existsSync(join(fx.run, 'report.md')), false);
+  });
   // Flags / fail
   // allow: Copy Flags
   test('should exit 2 with the fix and write no report when a test-quality flag is not valid', () => {

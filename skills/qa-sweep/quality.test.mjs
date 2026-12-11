@@ -104,6 +104,16 @@ describe('a missing test-quality skill', () => {
     const r = await check(sweep(t, CLEAN), { TEST_QUALITY_DIR: '/nonexistent-tq' });
     assert.match(r.error, /the test-quality skill is not at \/nonexistent-tq: install it .*--skill test-quality.* or set TEST_QUALITY_DIR/);
   });
+  // NoData / fail
+  it('should stop with the install command when the paired-agent-tdd skill is not found', async t => {
+    const r = await check(sweep(t, CLEAN), { PTDD_DIR: '/nonexistent-ptdd' });
+    assert.match(r.error, /the paired-agent-tdd skill is not at \/nonexistent-ptdd: install it .*--skill paired-agent-tdd.* or set PTDD_DIR/);
+  });
+  // Kill / fail
+  it('should stop with the error of the check when the kill stage cannot load the mutation skill', async t => {
+    const r = await check(sweep(t, CLEAN, FULL), { MUTATION_DIR: '/nonexistent-mut' });
+    assert.match(r.error, /^test-quality: the mutation skill is not at \/nonexistent-mut/);
+  });
 });
 
 describe('the tests_written entries', () => {
@@ -112,6 +122,28 @@ describe('the tests_written entries', () => {
     const s = sweep(t, TAUT);
     s.data.tests_written.push({ path: '', finding: 'G1' }, { finding: 'G1' });
     assert.deepEqual((await check(s)).findings.map(f => f.check), ['Taut']);
+  });
+  // Where / edge
+  it('should pass with only static and say why when findings.json lists no test written and no finding', async t => {
+    const s = sweep(t, CLEAN);
+    const r = await check({ ...s, data: {} });
+    assert.deepEqual([r.ok, r.stages, r.notes], [true, ['static'], ['no test written: nothing to check', 'branch, blank and kill not run: findings.json has no cover']]);
+  });
+  // Where / edge
+  it('should run only static when findings.json has cover but no finding to give a written test its tier', async t => {
+    const s = sweep(t, TAUT, FULL);
+    delete s.data.findings;
+    const r = await check(s);
+    assert.deepEqual([r.stages, r.findings.map(f => f.check)], [['static'], ['Taut']]);
+    assert.match(r.notes.join('\n'), /branch, blank and kill not run: no written test is a unit test/);
+  });
+  // Kill / edge
+  it('should read the mutants of an absolute mutation path and of a file that lists none when findings.json names both', async t => {
+    const s = sweep(t, CLEAN, FULL);
+    writeFileSync(join(s.run, 'empty.json'), '{}');
+    s.data.mutation = [join(s.run, 'mutation-g1.json'), 'empty.json'];
+    const r = await check(s);
+    assert.deepEqual([r.ok, r.stages], [true, ['static', 'branch', 'blank', 'kill']], JSON.stringify(r));
   });
   // Fail / edge
   it('should give the error when a written path is outside the repo', async t => {
