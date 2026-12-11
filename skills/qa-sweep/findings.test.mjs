@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { checkFinding, checkProof, checkSource, checkWritten, loadContext, renderReport, verifyAll } from './findings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,13 +27,18 @@ const templateRepo = () => {
   return template;
 };
 
-// a git repo at HEAD with a spec and a source file, plus a run dir holding the fixture ledger and answers
+const WRITTEN = 'tests/unit/test_a.py';
+const CLEAN_PY = 'from src.a import refund\n\n\ndef test_r1_unit_refused_over_30_days():\n    assert refund(31) is False\n';
+const TAUT_PY = `${CLEAN_PY}\n\ndef test_r1_unit_limit():\n    limit = 30\n    assert limit == 30\n`;
+// a git repo at HEAD with a spec and a source file, plus the written test in the work tree and a run dir holding the fixture ledger and answers
 function fixture() {
   const repo = mk('qa-fnd-repo-');
   cpSync(templateRepo(), repo, { recursive: true });
   const tmp = mk('qa-fnd-tmp-');
   const run = createRunDir('qa-fnd-' + Math.random().toString(36).slice(2), { tmp });
   for (const f of ['exec.jsonl', 'answers.md']) { copyFileSync(join(FIX, f), join(run, f)); chmodSync(join(run, f), 0o600); }
+  mkdirSync(join(repo, 'tests/unit'), { recursive: true });
+  writeFileSync(join(repo, WRITTEN), CLEAN_PY); // the fixture's written test, in the work tree as a sweep leaves it: the test-quality check reads it
   return { repo, run, tmp, ctx: loadContext({ run, repo, head: 'HEAD', requirements: data.requirements, tmp }) };
 }
 
@@ -283,4 +288,60 @@ test('the CLI runs --tiers-py itself and no longer reads an inventory file', { s
   assert.equal(JSON.parse(r.stdout).verified, 6, 'the missing tier is verified');
   assert.match(readFileSync(join(run, 'report.md'), 'utf8'), /## Inventory\n\n\| module /);
   assert.equal(go('--inventory', file).status, 2, '--inventory FILE is gone: an agent-written file is no proof');
+});
+
+describe('the test-quality section of the report (ADR 0028)', () => {
+  const TQ = { ok: false, stages: ['static'], findings: [{ check: 'Taut', file: 'tests/unit/test_a.py', line: 9, message: 'the assert compares `limit`, built from literals', fix: 'assert a result of the code under test' }], skipped: [], notes: ['branch, blank and kill not run: findings.json has no cover'] };
+  // Fail / happy
+  test('should list each finding with file:line, check and fix when the check found one', () => {
+    const md = renderReport(data, verifyAll(data, fixture().ctx), undefined, TQ);
+    assert.match(md, /## Test quality\n\nstages: static; 1 finding\(s\)\n- TQ Taut tests/);
+    assert.ok(md.includes('- TQ Taut tests/unit/test\\_a.py:9 the assert compares \\`limit\\`, built from literals; fix: assert a result of the code under test'), md);
+    assert.match(md, /- note: branch, blank and kill not run: findings.json has no cover/);
+  });
+  // Flags / edge
+  test('should say the check is off when QA_TEST_QUALITY_CHECK_ENABLED is false', () => {
+    assert.match(renderReport(data, verifyAll(data, fixture().ctx), undefined, { off: true }), /## Test quality\n\ntest-quality: off \(QA_TEST_QUALITY_CHECK_ENABLED=false\)\n/);
+  });
+  // Fail / edge
+  test('should leave the section out when no check ran', () => {
+    assert.doesNotMatch(renderReport(data, verifyAll(data, fixture().ctx)), /Test quality/);
+  });
+});
+
+describe('the CLI with the test-quality check', () => {
+  const cli = (fx, env = {}) => spawnSync('node', [join(HERE, 'findings.mjs'), '--run', fx.run, '--repo', fx.repo, '--head', 'HEAD', '--findings', join(FIX, 'findings.json')], { encoding: 'utf8', env: { ...process.env, REVIEW_PAGE_LANGUAGE: 'en', TMPDIR: fx.tmp, QA_TEST_QUALITY_CHECK_ENABLED: '', QA_BRANCH_COVERAGE_MIN: '', ...env } });
+  // Where / happy
+  test('should pass and print the check when the written test is clean', () => {
+    const r = cli(fixture());
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).testQuality, { ok: true, findings: 0, stages: ['static'] });
+  });
+  // Fail / fail
+  test('should exit 1 with the finding in the report when the written test asserts a test-local constant', () => {
+    const fx = fixture();
+    writeFileSync(join(fx.repo, WRITTEN), TAUT_PY);
+    const r = cli(fx);
+    assert.equal(r.status, 1, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).testQuality, { ok: false, findings: 1, stages: ['static'] });
+    assert.match(readFileSync(join(fx.run, 'report.md'), 'utf8'), /## Test quality\n\nstages: static; 1 finding\(s\)\n- TQ Taut tests\/unit\/test\\_a\.py:10 /);
+    assert.match(r.stderr, /TQ Taut tests\/unit\/test_a\.py:10 /);
+  });
+  // Flags / fail
+  test('should exit 2 with the fix and write no report when a test-quality flag is not valid', () => {
+    const fx = fixture();
+    const r = cli(fx, { QA_TEST_QUALITY_CHECK_ENABLED: 'yes' });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /QA_TEST_QUALITY_CHECK_ENABLED=yes is not valid: use true or false/);
+    assert.equal(existsSync(join(fx.run, 'report.md')), false);
+  });
+  // Flags / edge
+  test('should print that the check is off and pass when QA_TEST_QUALITY_CHECK_ENABLED is false', () => {
+    const fx = fixture();
+    writeFileSync(join(fx.repo, WRITTEN), TAUT_PY);
+    const r = cli(fx, { QA_TEST_QUALITY_CHECK_ENABLED: 'false' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).testQuality, { off: true });
+    assert.match(r.stderr, /test-quality: off \(QA_TEST_QUALITY_CHECK_ENABLED=false\)/);
+  });
 });

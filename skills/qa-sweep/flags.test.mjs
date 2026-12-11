@@ -1,7 +1,7 @@
 // Tests for flags.mjs: a flag means what it says or the run stops. Unset or empty keeps the default; any other value, or an old name, is an error.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FlagError, enabled, oneOf, positiveInt } from './flags.mjs';
+import { FlagError, TQ_FLAGS, enabled, oneOf, positiveInt, testQualityFlags } from './flags.mjs';
 
 test('should read true and false in any case, and use the default when the flag is unset or empty', () => {
   for (const [v, d, want] of [['true', false, true], ['TRUE', false, true], [' False ', true, false], ['false', true, false], [undefined, true, true], ['', false, false]]) {
@@ -34,4 +34,25 @@ test('should read one of the listed modes, the default when unset, and stop on a
   assert.equal(oneOf({}, 'M_MODE', ['auto', 'docker'], 'auto'), 'auto');
   assert.throws(() => oneOf({ M_MODE: 'podman' }, 'M_MODE', ['auto', 'docker'], 'auto'), { message: 'M_MODE=podman is not valid: use one of auto, docker' });
   assert.throws(() => oneOf({ M_FORCE: 'docker' }, 'M_MODE', ['auto', 'docker'], 'auto', { renamedFrom: 'M_FORCE' }), /M_FORCE was renamed: use M_MODE=auto\|docker/);
+});
+
+describe('the test-quality flags (ADR 0028)', () => {
+  // Flags / happy
+  test('should turn the check on with a 100 % branch target when neither flag is set', () => {
+    assert.deepEqual(testQualityFlags({}), { enabled: true, branchMin: 100 });
+    assert.deepEqual(TQ_FLAGS, { enabled: 'QA_TEST_QUALITY_CHECK_ENABLED', branchMin: 'QA_BRANCH_COVERAGE_MIN' });
+  });
+  // Flags / edge
+  test('should read false and a whole number from 0 to 100 when the flags are set', () => {
+    assert.deepEqual(testQualityFlags({ QA_TEST_QUALITY_CHECK_ENABLED: 'FALSE', QA_BRANCH_COVERAGE_MIN: '0' }), { enabled: false, branchMin: 0 });
+    assert.equal(testQualityFlags({ QA_BRANCH_COVERAGE_MIN: ' 100 ' }).branchMin, 100);
+  });
+  // Flags / fail
+  test('should stop with the fix when the on/off value is not true or false', () => {
+    assert.throws(() => testQualityFlags({ QA_TEST_QUALITY_CHECK_ENABLED: 'yes' }), e => e instanceof FlagError && e.message === 'QA_TEST_QUALITY_CHECK_ENABLED=yes is not valid: use true or false');
+  });
+  // BranchMin / fail
+  test('should stop with the fix when the branch target is not a whole number from 0 to 100', () => {
+    for (const v of ['101', '-1', '50.5', 'all', '1e2']) assert.throws(() => testQualityFlags({ QA_BRANCH_COVERAGE_MIN: v }), e => e instanceof FlagError && e.message === `QA_BRANCH_COVERAGE_MIN=${v} is not valid: use a whole number from 0 to 100`, v);
+  });
 });

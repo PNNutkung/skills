@@ -93,21 +93,26 @@ export function snap(o = {}) {
   const active = readActive(o);
   if (!active) throw new Error('no active run: run.mjs start first');
   if (!o.files?.length) throw new Error('snap needs --files');
-  const { repo, run } = active, index = join(run, `snap-${process.pid}-${Date.now()}.index`);
+  const sha = commitFiles({ repo: active.repo, files: o.files, indexDir: active.run });
+  touch(o);
+  return { snap: sha };
+}
+
+/** The commit of `on` (default HEAD) plus those working-tree files of repo (a temporary index in indexDir, removed after): its sha. Throws on a file outside the repo. */
+export function commitFiles({ repo, files, indexDir, on = 'HEAD' }) {
+  const index = join(indexDir, `snap-${process.pid}-${Date.now()}.index`);
   // commit.gpgSign=false: a signing setup must not fail the snapshot (git before 2.9.1 applied it to commit-tree too)
   const g = (...a) => execFileSync('git', ['-C', repo, '-c', 'commit.gpgSign=false', ...a], { encoding: 'utf8', env: { ...process.env, ...COMMIT_ENV, GIT_INDEX_FILE: index }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   try {
-    const parent = g('rev-parse', '--verify', 'HEAD^{commit}');
+    const parent = g('rev-parse', '--verify', `${on}^{commit}`);
     g('read-tree', parent);
-    for (const f of new Set(o.files)) {
+    for (const f of new Set(files)) {
       const rel = insideFile(repo, f);
       if (!rel) throw new Error(`refusing to snapshot ${f}: not a regular file inside the repo`);
       const mode = lstatSync(join(repo, rel)).mode & 0o111 ? '100755' : '100644';
       g('update-index', '--add', '--cacheinfo', `${mode},${g('hash-object', '-w', '--no-filters', '--', rel)},${rel}`);
     }
-    const sha = g('commit-tree', g('write-tree'), '-p', parent, '-m', 'qa-sweep snapshot');
-    touch(o);
-    return { snap: sha };
+    return g('commit-tree', g('write-tree'), '-p', parent, '-m', 'qa-sweep snapshot');
   } finally { rmSync(index, { force: true }); }
 }
 
