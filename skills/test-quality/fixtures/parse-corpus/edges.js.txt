@@ -9,6 +9,11 @@ const lone = 1 / 2 / 3;
 loader.import('./dyn.js');
 obj.require('./not');
 const o = [{ a }, require('./w')];
+const { d3 = 1 } = require('./def');
+import { type } from './ty';
+const 'q': T = 1;
+const h6 = () => cy;
+const h8 = cy => { go(); };
 const { a: { b }, x1, x2 } = require('./xs');
 const w = a +
   b c;

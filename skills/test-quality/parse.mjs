@@ -337,7 +337,7 @@ function reader(source, toks) {
   const isDot = i => isP(i, '.') || isP(i, '?.');
   const text = (lo, hi) => (lo > hi ? '' : source.slice(T[lo].pos, T[hi].endPos));
   const close = i => M[i] ?? T.length - 1;
-  const isOpen = i => T[i].t === 'p' && OPEN[T[i].v] !== undefined;
+  const isOpen = i => T[i]?.t === 'p' && OPEN[T[i].v] !== undefined;
   const args = i => argsOf(T, M, i);
   // Names of the member chain that ends at token i (an id): ['t', 'mock', 'module'].
   const chainBack = i => {
@@ -427,7 +427,7 @@ function readJs(source, toks) {
     if (T[k]?.t === 'str') { result.imports.push({ spec: strValue(T[k]), names: [], line: T[i].line }); continue; }
     if (isId(k, 'type') && !isId(k + 1, 'from') && !isP(k + 1, ',')) k++;
     const names = [];
-    while (k < T.length && !isId(k, 'from')) {
+    while (!isId(k, 'from')) {
       if (isP(k, '*') && isId(k + 1, 'as') && isId(k + 2)) { names.push({ local: T[k + 2].v, imported: '*' }); k += 3; continue; }
       if (isP(k, '{')) {
         for (const [lo, hi] of args(k)) names.push({ local: T[hi].v, imported: T[isId(lo, 'type') && lo < hi ? lo + 1 : lo].v });
@@ -464,19 +464,19 @@ function readJs(source, toks) {
   const declarators = (i, limit) => {
     const out = [];
     let k = i + 1;
-    while (k <= limit) {
+    for (;;) {
       if (isId(k) && isP(k + 1, '=')) {
         const hi = exprEnd(k + 2, limit);
         if (hi >= k + 2) out.push({ name: T[k].v, lo: k + 2, hi, line: T[k].line });
         k = hi + 1;
       } else if (isId(k) && isP(k + 1, ':')) { // TS type annotation
         let j = k + 2;
-        while (j <= limit && !isP(j, '=') && !isP(j, ';') && !isP(j, ',')) j = (isOpen(j) ? close(j) : j) + 1;
+        while (T[j] !== undefined && !isP(j, '=') && !isP(j, ';') && !isP(j, ',')) j = (isOpen(j) ? close(j) : j) + 1;
         if (!isP(j, '=')) break;
         const hi = exprEnd(j + 1, limit);
         if (hi > j) out.push({ name: T[k].v, lo: j + 1, hi, line: T[k].line });
         k = hi + 1;
-      } else if (T[k] && isOpen(k)) {
+      } else if (isOpen(k)) {
         k = close(k) + 1;
         if (isP(k, '=')) k = exprEnd(k + 1, limit) + 1;
       } else break;
@@ -579,7 +579,7 @@ function readJs(source, toks) {
       if ((TEST_FNS.has(t.v) && !member && isP(k + 1, '.') && MARKS.has(T[k + 2]?.v || '') && isP(k + 3, '(')) ||
           ((t.v === ctxParam || t.v === 'this') && !member && isP(k + 1, '.') && /^(skip|todo)$/.test(T[k + 2]?.v || '') && isP(k + 3, '('))) {
         rec.skips.push({ kind: T[k + 2].v, line: t.line });
-        k += 2;
+        k += 3;
         continue;
       }
       if (t.v === 'cy' && !member && !rec.fixtures.includes('cy')) rec.fixtures.push('cy');
@@ -630,7 +630,7 @@ function readJs(source, toks) {
     if (!isP(pOpen, '(')) return null;
     const pClose = close(pOpen);
     let b = pClose + 1;
-    if (isP(b, ':')) b = T.findIndex((x, k) => k > b && x.t === 'p' && (x.v === '{' || x.v === '=>')); // TS return type
+    if (isP(b, ':')) b += T.slice(b).findIndex(x => x.t === 'p' && (x.v === '{' || x.v === '=>')); // TS return type
     if (isP(b, '=>')) b++;
     else if (!isP(b, '{')) return null;
     const names = [], simple = [];
@@ -780,8 +780,8 @@ function readPy(source, toks) {
         count.set(f.v, (count.get(f.v) || 0) + 1);
         if (T[l.first + 1].v === '=' && l.last >= l.first + 2) init.set(f.v, { lo: l.first + 2, hi: l.last, line: l.line });
       }
-      for (let k = l.first; k <= l.last; k++) {
-        if ((isId(k, 'for') || isId(k, 'as')) && isId(k + 1)) count.set(T[k + 1].v, (count.get(T[k + 1].v) || 0) + 2);
+      for (let k = l.first + 1; k <= l.last; k++) {
+        if ((isId(k - 1, 'for') || isId(k - 1, 'as')) && isId(k)) count.set(T[k].v, (count.get(T[k].v) || 0) + 2);
       }
     }
     const out = new Map();
@@ -827,7 +827,7 @@ function readPy(source, toks) {
 
   const analyze = (lo, hi, params, lineIdxs) => {
     const rec = { asserts: [], actions: [], catches: [], skips: [], callSites: [], locals: new Map(), fixtures: params.filter(p => p !== 'self' && p !== 'cls'), usesHttp: false, guarded: false };
-    const stmtEnd = k => { let e = k; while (e + 1 <= hi && T[e + 1].t !== 'nl' && !isP(e + 1, ';')) { e++; if (isOpen(e)) e = close(e); } return e; };
+    const stmtEnd = k => { let e = k; while (e + 1 < T.length && T[e + 1].t !== 'nl' && !isP(e + 1, ';')) { e++; if (isOpen(e)) e = close(e); } return e; };
     const pushAssert = (k, kind, matcher, actual, expected, negated, endTok) => {
       rec.asserts.push({ line: T[k].line, kind, matcher, negated, actual: actual ? text(...actual) : null, expected: expected ? text(...expected) : null, a: actual, e: expected, k, text: text(k, endTok) });
     };

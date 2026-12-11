@@ -69,6 +69,10 @@ const BROKEN = [
   ['py', 'class K'],
   ['py', '(a)'],
   ['py', 'patch("a")'],
+  ['js', "import { q } 'a' 'b'"],
+  ['ts', 'const t: T'],
+  ['js', "test('a', () => { spyOn("],
+  ['py', 'def test_a():\n    assert f('],
 ];
 
 describe('reading the corpus files', () => {
