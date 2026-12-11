@@ -49,7 +49,7 @@ describe('reading lcov branch records', () => {
   });
 
   // Lcov / edge
-  it('should join records of a file that shows up twice and read CRLF line ends and backslash paths', () => {
+  it('should join the records and read CRLF ends and backslash paths when a file shows up twice', () => {
     const m = parseLcovBranches('SF:src\\c.py\r\nBRDA:3,0,0,0\r\nend_of_record\r\nSF:src\\c.py\r\nBRDA:3,0,0,4\r\nBRDA:3,0,1,-\r\nend_of_record\r\n');
     assert.deepEqual(m.get('src/c.py'), [{ line: 3, block: '0', branch: '0', taken: 4 }, { line: 3, block: '0', branch: '1', taken: 0 }]);
   });

@@ -37,6 +37,7 @@ describe('a tautology on test-local values', () => {
   it('should report nothing when the actual value comes from a call into the code', () => {
     assert.deepEqual(run(src("test('should a when b', () => {", '  expect(add(2, 3)).toBe(5);', '  const r = add(1, 1);', '  expect(r).toBe(2);', '});')), []);
     assert.deepEqual(run(src('def test_should_a_when_b():', '    r = add(1, 1)', '    assert r == 2'), { lang: 'py', file: 'test_a.py' }), []);
+    assert.deepEqual(run(src('def test_should_a_when_b():', '    assert f"{run()}" == "5"'), { lang: 'py', file: 'test_a.py' }), []);
   });
 
   // Taut / edge

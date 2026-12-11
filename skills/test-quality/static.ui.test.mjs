@@ -66,6 +66,18 @@ describe('an assert on the order of sections', () => {
     assert.deepEqual(ids(run(src('def test_should_a_when_b(page):', '    page.goto("/")', '    expect(page.locator("#x")).to_be_visible()', '    sel = "main section:nth-of-type(2)"'), PY)), [['Order', 4]]);
   });
 
+  // Order / edge
+  it('should follow the whole chain when calls and properties link the section, and stop at an index, a paren or the end of the test', () => {
+    const f = run(ui(
+      "  await expect(page.locator('section').locator('li').first()).toBeVisible();",
+      "  await expect(locator['section'].first()).toBeVisible();",
+    ));
+    assert.deepEqual(ids(f), [['Order', 3]]);
+    assert.deepEqual(ids(run(src('def test_should_a_when_b(page):', '    page.goto("/")', '    item = (page.locator("section").first', '        .locator("li").nth(1))', '    expect(item).to_be_visible()'), PY)),
+      [['Order', 3], ['Order', 4]]);
+    assert.deepEqual(run(src(...ui("  await expect(page.locator('#a')).toBeVisible();").split('\n'), '`main :nth-child(2)`'), { lang: 'js', file: 'a.spec.js' }), []);
+  });
+
   // Order / happy
   it('should report nothing when sections are found by role and name, or a list of items is picked by position', () => {
     assert.deepEqual(run(ui(
