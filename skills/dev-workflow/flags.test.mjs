@@ -76,9 +76,9 @@ describe('the test-quality flags', () => {
 
   // Flags / happy
   it('should read true or false in any case and a whole number from 0 to 100 when the flags are set', () => {
-    assert.equal(readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'FALSE' }).testQuality, false);
+    assert.deepEqual([readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'FALSE' })].map(f => [f.testQuality, f.branchMin]), [[false, 100]]);
     assert.equal(readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'true' }).testQuality, true);
-    for (const [v, want] of [['0', 0], ['100', 100], ['80', 80]]) assert.equal(readFlags({ WORKFLOW_BRANCH_COVERAGE_MIN: v }).branchMin, want, v);
+    for (const [v, want] of [['0', 0], ['100', 100], ['80', 80]]) assert.deepEqual([readFlags({ WORKFLOW_BRANCH_COVERAGE_MIN: v })].map(f => [f.testQuality, f.branchMin]), [[true, want]], v);
   });
 
   // Flags / fail

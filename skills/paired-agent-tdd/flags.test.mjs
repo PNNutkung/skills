@@ -74,7 +74,8 @@ describe('the test-quality flags', () => {
   // Flags / happy
   it('should read false and a whole number from 0 to 100 when the flags are set', () => {
     assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: 'FALSE', PTDD_BRANCH_COVERAGE_MIN: '0' }), { enabled: false, branchMin: 0 });
-    assert.equal(flags.testQualityFlags({ PTDD_BRANCH_COVERAGE_MIN: '75' }).branchMin, 75);
+    assert.deepEqual(flags.testQualityFlags({ PTDD_BRANCH_COVERAGE_MIN: '75' }), { enabled: true, branchMin: 75 });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: 'false' }), { enabled: false, branchMin: 100 });
   });
 
   // Flags / fail
