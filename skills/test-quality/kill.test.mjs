@@ -3,7 +3,7 @@
 //   node --test skills/test-quality/kill.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { capHeap, filterCmd, killCheck } from './kill.mjs';
+import { capHeap, filterCmd, killCheck, ranLines } from './kill.mjs';
 
 const M = (id, file, by, result = 'killed') => ({ id, file, line: 1, op: 'eq-ne', result, by });
 const mutation = { mutants: [M('X-1', 'src/a.mjs', 'test/a.test.mjs'), M('X-2', 'src/a.mjs', 'test/a.test.mjs'), M('X-3', 'src/b.mjs', 'test/b.test.mjs'), M('X-4', 'src/a.mjs', null, 'survived')] };
@@ -35,6 +35,17 @@ describe('the whole-file run of a test file', () => {
     const names = ['should a when b', 'should c when d', 'should e when f'];
     await killCheck({ added: [T(names[0]), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: fakeFile(names, [['X-1', names[0]], ['X-2', names[1]]], calls), runOne: fakeRun([]), jobs: 1 });
     assert.deepEqual(calls.map(c => [c[0], c[3]]), [[null, [names[0], names[1]]], ['X-1', [names[0], names[1]]], ['X-2', [names[1]]]]);
+  });
+
+  // Kill / happy
+  it('should try only the mutants on lines the run with no mutant ran when that run gives coverage', async () => {
+    const calls = [];
+    const names = ['should a when b'];
+    const plain = fakeFile(names, [], calls);
+    const run = async (m, file, slot, only) => ({ ...await plain(m, file, slot, only), ...(!m && { ran: f => f === 'src/b.mjs' }) });
+    const r = await killCheck({ added: [T(names[0])], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual(calls.map(c => c[0]), [null, 'X-3']);
+    assert.match(r.findings[0].message, /kills none of the 3 killed mutants/);
   });
 
   // Kill / happy
@@ -116,6 +127,41 @@ describe('the whole-file run of a test file', () => {
     assert.deepEqual(r.findings, []);
     assert.equal(most, 2);
     assert.deepEqual(new Set(calls.filter(c => c[0]).map(c => c[2])), new Set([0, 1]));
+  });
+});
+
+describe('the lines a run ran, from V8 coverage', () => {
+  const TEXT = 'export function f(x) {\n  if (x) {\n    return 1;\n  }\n  return 2;\n}\nf(0);\n';
+  const fn = (s, e, count) => ({ startOffset: s, endOffset: e, count });
+  const at = (text, piece) => text.indexOf(piece);
+  const doc = (url, ranges) => ({ result: [{ url, functions: [{ ranges }] }] });
+  const root = '/r';
+
+  // Kill / happy
+  it('should list the lines with code that ran when an inner block has a zero count', () => {
+    const ranges = [fn(0, TEXT.length, 1), fn(at(TEXT, 'export'), at(TEXT, '\nf(0)'), 1), fn(at(TEXT, '{\n    return 1'), at(TEXT, '\n  return 2'), 0)];
+    const out = ranLines([doc('file:///r/src/f.mjs', ranges)], root, () => TEXT);
+    assert.deepEqual([...out.lines.get('src/f.mjs')].sort(), [1, 2, 5, 6, 7]);
+    assert.deepEqual([...out.all], []);
+  });
+
+  // Kill / edge
+  it('should join the lines of a file when two processes ran it', () => {
+    const a = doc('file:///r/src/f.mjs', [fn(0, TEXT.length, 1), fn(at(TEXT, '{\n    return 1'), at(TEXT, '\n  return 2'), 0)]);
+    const b = doc('file:///r/src/f.mjs', [fn(0, TEXT.length, 1), fn(at(TEXT, '\n  return 2'), at(TEXT, '\n}\nf(0)'), 0)]);
+    assert.deepEqual([...ranLines([a, b], root, () => TEXT).lines.get('src/f.mjs')].sort(), [1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  // Kill / edge
+  it('should leave out files outside the root and node internals when coverage lists them', () => {
+    const out = ranLines([doc('node:internal/x', [fn(0, 5, 1)]), doc('file:///other/src/f.mjs', [fn(0, 5, 1)])], root, () => TEXT);
+    assert.deepEqual([out.lines.size, out.all.size], [0, 0]);
+  });
+
+  // Kill / fail
+  it('should count every line of a file as run when its ranges do not fit its text', () => {
+    const out = ranLines([doc('file:///r/src/f.mjs', [fn(0, TEXT.length + 40, 1)])], root, () => TEXT);
+    assert.deepEqual([[...out.all], out.lines.has('src/f.mjs')], [['src/f.mjs'], false]);
   });
 });
 

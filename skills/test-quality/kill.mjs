@@ -6,16 +6,17 @@
 // `jobs` workers at once, each with its own HEAD tree (the mutation skill's proc.extract, once per worker) where a mutant is written and undone around the
 // run. A test the report does not name, or a runner with no report this check reads, falls back to the test run alone by name (runOne). makeRunner builds
 // both runners; a mutant run gets a heap cap in NODE_OPTIONS, so a mutant that allocates without end dies (and fails) instead of filling the machine.
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { reporterFor, runShell, shq } from './blank.mjs';
 import { testResults } from './results.mjs';
 
 const FIX = 'assert on the result the code under test gives, so that a change to that code makes the test fail; or remove the test';
 const LINKS = ['node_modules', '.venv', 'venv'];
 export const HEAP_MB = 2048;
+const NODE_TEST = /\bnode\b[^|;&]*\s--test(\s|$)/;
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** env with NODE_OPTIONS --max-old-space-size at most HEAP_MB: added when missing, lowered when larger (a shell profile may set 8192 for every node). */
@@ -26,10 +27,38 @@ export const capHeap = env => {
   return Number(m[1]) > HEAP_MB ? { ...env, NODE_OPTIONS: opts.replace(m[0], cap) } : env;
 };
 
+/**
+ * The lines that ran, from V8 coverage documents (NODE_V8_COVERAGE): {lines: Map(file -> Set of line numbers with code that ran), all: Set of files whose
+ * ranges do not fit their text (a loader changed the code: count every line as run)}. root: the tree the urls point into; textOf(file) -> text | null.
+ * A char counts with the count of the smallest range around it; the lines of all documents are joined.
+ */
+export function ranLines(docs, root, textOf) {
+  const lines = new Map(), all = new Set();
+  for (const s of docs.flatMap(d => d.result ?? [])) {
+    if (!s.url?.startsWith('file:')) continue;
+    const abs = fileURLToPath(s.url);
+    if (!abs.startsWith(root + sep)) continue;
+    const file = abs.slice(root.length + 1).split(sep).join('/'), text = textOf(file);
+    if (text === null) continue;
+    const ranges = s.functions.flatMap(f => f.ranges).sort((a, b) => b.endOffset - b.startOffset - (a.endOffset - a.startOffset));
+    if (ranges.some(r => r.endOffset > text.length)) { all.add(file); continue; }
+    const ran = new Uint8Array(text.length);
+    for (const r of ranges) ran.fill(r.count > 0 ? 1 : 0, r.startOffset, r.endOffset);
+    const set = lines.get(file) ?? new Set();
+    for (let i = 0, line = 1; i < text.length; i++) {
+      if (text[i] === '\n') line++;
+      else if (ran[i] && text[i].trim()) set.add(line);
+    }
+    lines.set(file, set);
+  }
+  for (const f of all) lines.delete(f);
+  return { lines, all };
+}
+
 /** The test command narrowed to the tests of one name or a list of names: {cmd, whole} (whole: the runner cannot filter, so the whole file runs). */
 export function filterCmd(cmd, name) {
   const names = [name].flat(), res = names.map(n => `${escapeRe(n)}$`);
-  if (/\bnode\b[^|;&]*\s--test(\s|$)/.test(cmd)) return { cmd: cmd.replace(/(\s--test)(?=\s|$)/, t => `${t} ${res.map(re => shq(`--test-name-pattern=${re}`)).join(' ')}`), whole: false };
+  if (NODE_TEST.test(cmd)) return { cmd: cmd.replace(/(\s--test)(?=\s|$)/, t => `${t} ${res.map(re => shq(`--test-name-pattern=${re}`)).join(' ')}`), whole: false };
   if (/\b(vitest|jest)\b/.test(cmd)) return { cmd: `${cmd} -t ${shq(res.join('|'))}`, whole: false };
   if (/\bpytest\b/.test(cmd)) return { cmd: `${cmd} -k ${shq(names.join(' or '))}`, whole: false };
   return { cmd, whole: true };
@@ -89,7 +118,8 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
       else if (mine.some(x => x.status !== 'passed')) finding(t, `${t.name} fails with no mutant applied, so a failure on a mutant proves nothing`);
       else pending.add(t);
     }
-    if (pending.size) whole.push({ ...f, pending, next: 0 });
+    // a mutant on a line the tests did not run cannot fail them: with coverage, only the mutants on lines that ran are tried
+    if (pending.size) whole.push({ ...f, total: f.list.length, list: r.ran ? f.list.filter(m => r.ran(m.file, m.line)) : f.list, pending, next: 0 });
   };
   // one mutant against a whole file: each pending test that failed has a kill
   const mutantRun = (w, m) => async slot => {
@@ -111,7 +141,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
     return lone.length ? alone(lone.shift()) : null;
   };
   await work(take, jobs);
-  for (const w of whole) for (const t of w.pending) finding(t, `${t.name} kills none of the ${w.list.length} killed mutants of the sources its file imports`);
+  for (const w of whole) for (const t of w.pending) finding(t, `${t.name} kills none of the ${w.total} killed mutants of the sources its file imports`);
   return { findings: added.filter(t => findings.has(t)).map(t => findings.get(t)), notes: [...notes] };
 }
 
@@ -154,10 +184,10 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     return trees.get(slot);
   };
   // the command run in the slot's tree with the mutant on its line; the original text is back when it returns
-  const inTree = async (mutant, file, slot, cmd) => {
+  const inTree = async (mutant, file, slot, cmd, more = {}) => {
     const tree = await treeOf(slot);
     if (!existsSync(join(tree, file))) throw new Error(`${file} is not in ${head}: commit it first`);
-    if (!mutant) return runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: runEnv, timeout });
+    if (!mutant) return runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: { ...runEnv, ...more }, timeout });
     const path = join(tree, mutant.file);
     const text = readFileSync(path, 'utf8');
     if (!lines.has(mutant.id)) lines.set(mutant.id, mutation.mutants.generateMutants(mutant.file, text, [mutant.line]).find(x => x.id === mutant.id)?.newLine ?? null);
@@ -173,12 +203,21 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     }
   };
   const runFile = async (mutant, file, slot, names) => {
-    const out = join(scratch, `report-${slot}`);
+    const out = join(scratch, `report-${slot}`), cov = join(scratch, `cov-${slot}`);
     const { cmd, format } = reporterFor(names ? filterCmd(testCmd, names).cmd : testCmd, out);
     if (!format) return { results: null };
     rmSync(out, { force: true });
-    await inTree(mutant, file, slot, cmd);
-    try { return { results: testResults(readFileSync(out, 'utf8'), format) }; } catch { return { results: [] }; }
+    const covered = !mutant && NODE_TEST.test(testCmd);
+    if (covered) { rmSync(cov, { recursive: true, force: true }); mkdirSync(cov); }
+    await inTree(mutant, file, slot, cmd, covered ? { NODE_V8_COVERAGE: cov } : {});
+    let results;
+    try { results = testResults(readFileSync(out, 'utf8'), format); } catch { results = []; }
+    if (!covered) return { results };
+    const tree = await treeOf(slot);
+    const docs = readdirSync(cov).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(cov, f), 'utf8')));
+    const text = f => (existsSync(join(tree, f)) ? readFileSync(join(tree, f), 'utf8') : null);
+    const { lines, all } = ranLines(docs, tree, text);
+    return { results, ran: (f, line) => all.has(f) || lines.get(f)?.has(line) === true };
   };
   const runOne = async (mutant, file, name, slot) => {
     const { cmd, whole } = filterCmd(testCmd, name);

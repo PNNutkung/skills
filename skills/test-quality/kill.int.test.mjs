@@ -61,6 +61,23 @@ describe('the default runners', () => {
   });
 
   // Kill / edge
+  it('should give the lines the named tests ran when the run has no mutant', async () => {
+    const { r } = setup();
+    const { runFile } = runner(r);
+    const fnOnly = await runFile(null, 'test/cart.test.mjs', 0, ['should be a function when imported']);
+    const sum = await runFile(null, 'test/cart.test.mjs', 0, ['should sum the prices when the cart has items']);
+    assert.deepEqual([1, 2, 3].map(l => [fnOnly.ran('src/cart.mjs', l), sum.ran('src/cart.mjs', l)]), [[true, true], [false, true], [false, true]]);
+    assert.equal(fnOnly.ran('src/other.mjs', 1), false);
+  });
+
+  // Kill / edge
+  it('should give no lines when the command is not node --test', async () => {
+    const { r } = setup();
+    const { runFile } = runner(r, 'npx --no-install vitest run {file}');
+    assert.equal((await runFile(null, 'test/cart.test.mjs', 0)).ran, undefined);
+  });
+
+  // Kill / edge
   it('should put the source back after a mutant run when the same tree runs again', async () => {
     const { r, result } = setup();
     const { runFile } = runner(r);
