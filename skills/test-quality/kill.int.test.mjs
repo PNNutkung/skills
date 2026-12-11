@@ -3,6 +3,9 @@
 //   node --test skills/test-quality/kill.int.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HEAP_MB, killCheck, loadMutation, makeRunner } from './kill.mjs';
 import { makeRepo } from './fixtures/gitrepo.mjs';
@@ -69,6 +72,20 @@ describe('the default runners', () => {
     assert.deepEqual([1, 2, 3].map(l => [fnOnly.ran('src/cart.mjs', l), sum.ran('src/cart.mjs', l)]), [[true, true], [false, true], [false, true]]);
     assert.equal(fnOnly.ran('src/other.mjs', 1), false);
     assert.equal(fnOnly.ran('src/other.py', 1), true, 'V8 coverage never lists a Python file');
+  });
+
+  // Kill / edge
+  it('should give the lines the tests ran when the temp folder is reached through a symlink', async () => {
+    const { r } = setup();
+    const real = mkdtempSync(join(tmpdir(), 'tq-real-')), link = `${real}-link`;
+    symlinkSync(real, link);
+    cleanups.push(() => { rmSync(link, { force: true }); rmSync(real, { recursive: true, force: true }); });
+    const before = process.env.TMPDIR;
+    process.env.TMPDIR = link; // macOS: os.tmpdir() is /var/..., a symlink to /private/var/..., and V8 coverage names the real path
+    let run;
+    try { run = runner(r); } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
+    const out = await run.runFile(null, 'test/cart.test.mjs', 0, ['should sum the prices when the cart has items']);
+    assert.deepEqual([1, 2, 3].map(l => out.ran('src/cart.mjs', l)), [true, true, true]);
   });
 
   // Kill / edge
