@@ -4,11 +4,11 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkQuality, loadTestQuality } from './quality.mjs';
+import { checkQuality, loadTestQuality, snapshotRepo } from './quality.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const dirs = [];
@@ -94,3 +94,15 @@ describe('the kill stage and the sibling skill', () => {
     assert.equal(existsSync(r.dir ?? '/nonexistent'), false);
   });
 });
+
+describe('the throwaway repo', () => {
+  // Where / edge
+  it('should put a link git ignores in place of a folder the snapshot tracks under that name, and return its folder', async () => {
+    const fx = fixture(CLEAN);
+    const target = mkdtempSync(join(fx.scratch, 'deps-')), dir = mkdtempSync(join(fx.scratch, 'snap-'));
+    assert.equal(snapshotRepo({ repo: fx.repo, head: fx.head, dir, links: [['src', target]] }), dir);
+    assert.ok(lstatSync(join(dir, 'src')).isSymbolicLink());
+    assert.equal(readlinkSync(join(dir, 'src')), target);
+  });
+});
+

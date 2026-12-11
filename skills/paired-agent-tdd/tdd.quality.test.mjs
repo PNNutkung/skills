@@ -4,6 +4,8 @@
 //   node --test skills/paired-agent-tdd/tdd.quality.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fixture, planned, put } from './fixtures/test-fixture.mjs';
 
 const ON = { PTDD_TEST_QUALITY_CHECK_ENABLED: 'true' };
@@ -86,6 +88,40 @@ describe('the GREEN gate', () => {
   });
 });
 
+describe('the GREEN gate details', () => {
+  // Fail / edge
+  it('should print the first 8 findings and keep all of them in the gate file when there are 9', async t => {
+    const many = Array.from({ length: 9 }, (_, i) => `test('should hold limit ${i} when it is read', () => { const limit = ${i + 2}; assert.equal(limit, ${i + 2}); });\n`).join('');
+    const fx = await greenReady(t, CLEAN + many);
+    const r = await fx.tdd('green', ['--group', 'a'], ON);
+    assert.equal(fx.gate('a.green.json').testQuality.findings.length, 9);
+    assert.equal(r.out.split('\n').filter(l => /^ {4}TQ Taut /.test(l)).length, 8, r.out);
+  });
+
+  // Lcov / happy
+  it('should run the cover command with the plan env when plan.env sets a variable', async t => {
+    const plan = { ...PLAN, env: ['TQ_COVER_ON=yes=1'], cover: `test "$TQ_COVER_ON" = "yes=1" && ${COVER}` };
+    const fx = await planned(t, { ...OPTS, plan });
+    put(fx.repo, { [TEST]: CLEAN });
+    await fx.tdd('red', ['--group', 'a'], ON);
+    put(fx.repo, { [SRC]: SIGN });
+    await fx.tdd('green', ['--group', 'a'], ON);
+    assert.deepEqual(fx.gate('a.green.json').testQuality.findings, []);
+  });
+
+  // Where / edge
+  it('should run the check again on a reused gate whose cache entry has no test-quality result', async t => {
+    const fx = await greenReady(t, TAUT);
+    await fx.tdd('green', ['--group', 'a', '--reuse'], ON); // a miss: the full run stores its entry
+    const file = join(fx.run, 'gates', 'a.green.cache.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/,?"tq":\{.*?"stages":\[[^\]]*\]\}/, ''));
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /"tq":/);
+    await fx.tdd('green', ['--group', 'a', '--reuse'], ON);
+    const g = fx.gate('a.green.json');
+    assert.deepEqual([g.reused, g.testQuality.findings.map(f => f.check)], [true, ['Taut']]);
+  });
+});
+
 describe('plan.cover', () => {
   // Lcov / fail
   it('should refuse the plan and name cover when the check is on and the plan has no cover', async t => {
@@ -133,6 +169,16 @@ describe('the final gate', () => {
     const f = fx.gate('final.json');
     assert.equal(f.ok, true, `${JSON.stringify(f.reasons)}\n${r.out}`);
     assert.deepEqual([f.testQuality.stages, f.testQuality.findings], [['kill'], []]);
+  });
+
+  // Flags / edge
+  it('should print that the check is off at final when PTDD_TEST_QUALITY_CHECK_ENABLED is false', async t => {
+    const off = { PTDD_TEST_QUALITY_CHECK_ENABLED: 'false' };
+    const fx = await greenReady(t, CLEAN, off);
+    await fx.tdd('green', ['--group', 'a'], off);
+    const r = await fx.tdd('final', [], off);
+    assert.match(r.out, /^ {2}test-quality: off \(PTDD_TEST_QUALITY_CHECK_ENABLED=false\)$/m);
+    assert.equal(fx.gate('final.json').testQuality, undefined);
   });
 
   // Fail / edge
