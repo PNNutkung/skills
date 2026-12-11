@@ -17,7 +17,7 @@ const golden = WRITE ? {} : JSON.parse(readFileSync(GOLDEN, 'utf8'));
 // Plain JSON of a parse result: Maps become [key, value] lists, the source text is left out.
 const plain = v => {
   if (v instanceof Map) return [...v].map(([k, x]) => [k, plain(x)]);
-  if (Array.isArray(v)) return v.map(plain);
+  if (Array.isArray(v)) return Array.from(v, x => plain(x) ?? null);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'source').map(([k, x]) => [k, plain(x)]));
   return v;
 };

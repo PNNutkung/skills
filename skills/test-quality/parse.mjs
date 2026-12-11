@@ -13,18 +13,24 @@ export const family = lang => (JS_LANGS.has(lang) ? 'js' : lang === 'py' ? 'py' 
 
 // ---------- shared token helpers ----------
 
+// The end of the match of the sticky regex re at position i of s (i itself when it matches nothing).
+function sticky(re, s, i) {
+  re.lastIndex = i;
+  re.exec(s);
+  return re.lastIndex || i;
+}
+
 // The 1-based line of each position of s (and of s.length).
 function lineIndex(s) {
-  const lines = new Int32Array(s.length + 1);
   let line = 1;
-  for (let i = 0; i < s.length; i++) { lines[i] = line; if (s[i] === '\n') line++; }
-  lines[s.length] = line;
+  const lines = s.split('').map(ch => (ch === '\n' ? line++ : line));
+  lines.push(line);
   return pos => lines[pos];
 }
 
 // Bracket matching over punctuation tokens (and template heads to tails); sets tok.depth; the first mismatch becomes the error.
 function matchBrackets(tokens, fail) {
-  const match = new Array(tokens.length).fill(-1), stack = [];
+  const match = [], stack = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     t.depth = stack.length;
@@ -54,7 +60,7 @@ function matchBrackets(tokens, fail) {
 const JS_PUNCT = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--',
   '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>'];
 const REGEX_AFTER = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
-const ID_START = /[A-Za-z_$#\u0080-￿]/, ID_PART = /[\w$\u0080-￿]/;
+const ID_START = /[A-Za-z_$#\u0080-\uffff]/, ID_REST = /[\w$\u0080-\uffff]*/y;
 const NUM = /(?:0[xXbBoO][\da-fA-F_]+n?|\d[\d_]*\.?[\d_]*(?:[eE][+-]?\d+)?n?|\.\d[\d_]*(?:[eE][+-]?\d+)?)/y;
 
 function exprStart(prev) {
@@ -83,22 +89,23 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
     push(first ? 'tpl' : 'tplt', s.slice(from), from - 1, n);
     return n;
   };
-  if (start === 0 && s.startsWith('#!')) i = s.indexOf('\n') < 0 ? n : s.indexOf('\n');
+  if (start === 0) i = sticky(/#![^\n]*/y, s, 0);
   while (i < n) {
     const c = s[i];
     if (/\s/.test(c)) { i++; continue; }
     if (c === '/' && s[i + 1] === '/') {
-      let e = s.indexOf('\n', i);
-      if (e < 0) e = n;
+      const e = sticky(/[^\n]*/y, s, i);
       comments.push({ pos: i, text: s.slice(i + 2, e) });
       i = e;
       continue;
     }
     if (c === '/' && s[i + 1] === '*') {
-      let e = s.indexOf('*/', i + 2);
-      if (e < 0) { fail(i, 'unterminated comment'); e = n; }
-      comments.push({ pos: i, text: s.slice(i + 2, e) });
-      i = Math.min(n, e + 2);
+      const m = /\/\*([\s\S]*?)(\*\/|$)/y;
+      m.lastIndex = i;
+      const r = m.exec(s);
+      if (!r[2]) fail(i, 'unterminated comment');
+      comments.push({ pos: i, text: r[1] });
+      i = m.lastIndex;
       continue;
     }
     if (c === '"' || c === "'") {
@@ -134,7 +141,7 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
       }
       if (ok) {
         j++;
-        while (j < n && /[a-z]/i.test(s[j])) j++;
+        j = sticky(/[a-z]*/iy, s, j);
         push('re', s.slice(i, j), i, j);
         i = j;
         continue;
@@ -147,16 +154,13 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
       continue;
     }
     if (/\d/.test(c) || (c === '.' && /\d/.test(s[i + 1] || ''))) {
-      NUM.lastIndex = i;
-      const m = NUM.exec(s);
-      const e = m && m[0].length ? i + m[0].length : i + 1;
+      const e = sticky(NUM, s, i);
       push('num', s.slice(i, e), i, e);
       i = e;
       continue;
     }
     if (ID_START.test(c)) {
-      let j = i + 1;
-      while (j < n && ID_PART.test(s[j])) j++;
+      const j = sticky(ID_REST, s, i + 1);
       push('id', s.slice(i, j), i, j);
       i = j;
       continue;
@@ -176,21 +180,21 @@ function jsxElement(s, i, out, fail) {
   let p = i + 1;
   if (s[p] === '>') p++;
   else {
-    while (p < n && /[\w$.:-]/.test(s[p])) p++;
+    p = sticky(/[\w$.:-]*/y, s, p);
     for (;;) {
       if (p >= n) { fail(i, 'unterminated JSX element'); return n; }
       const c = s[p];
       if (c === '/' && s[p + 1] === '>') return p + 2;
       if (c === '>') { p++; break; }
       if (c === '{') { p = inner(p + 1); continue; }
-      if (c === '"' || c === "'") { const e = s.indexOf(c, p + 1); p = e < 0 ? n : e + 1; continue; }
+      if (c === '"' || c === "'") { p = sticky(/"[^"]*"?|'[^']*'?/y, s, p); continue; }
       p++;
     }
   }
   for (;;) {
     if (p >= n) { fail(i, 'unterminated JSX element'); return n; }
     const c = s[p];
-    if (c === '<' && s[p + 1] === '/') { const e = s.indexOf('>', p); return e < 0 ? n : e + 1; }
+    if (c === '<' && s[p + 1] === '/') return sticky(/<\/[^>]*>?/y, s, p);
     if (c === '<') { p = jsxElement(s, p, out, fail); continue; }
     if (c === '{') { p = inner(p + 1); continue; }
     p++;
@@ -205,7 +209,7 @@ const PY_PUNCT = ['**=', '//=', '>>=', '<<=', '...', '==', '!=', '<=', '>=', '->
 function pyString(s, i, fail) {
   const n = s.length;
   let p = i;
-  while (p < n && /[rRbBuUfF]/.test(s[p])) p++;
+  p = sticky(/[rRbBuUfF]*/y, s, p);
   const f = /[fF]/.test(s.slice(i, p));
   const q = s[p];
   const triple = s[p + 1] === q && s[p + 2] === q;
@@ -259,8 +263,7 @@ function lexPy(s, out, fail) {
     if (c === '\\' && (s[i + 1] === '\n' || (s[i + 1] === '\r' && s[i + 2] === '\n'))) { i += s[i + 1] === '\n' ? 2 : 3; continue; }
     if (c === ' ' || c === '\t' || c === '\r' || c === '\f' || c === '﻿') { i++; continue; }
     if (c === '#') {
-      let e = s.indexOf('\n', i);
-      if (e < 0) e = n;
+      const e = sticky(/[^\n]*/y, s, i);
       comments.push({ pos: i, text: s.slice(i + 1, e) });
       i = e;
       continue;
@@ -272,17 +275,13 @@ function lexPy(s, out, fail) {
       continue;
     }
     if (/\d/.test(c) || (c === '.' && /\d/.test(s[i + 1] || ''))) {
-      const m = /(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*\.?[\d_]*(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)[jJlL]?/y;
-      m.lastIndex = i;
-      const r = m.exec(s);
-      const e = r && r[0].length ? i + r[0].length : i + 1;
+      const e = sticky(/(?:0[xXbBoO][\da-fA-F_]+|\d[\d_]*\.?[\d_]*(?:[eE][+-]?\d+)?|\.\d[\d_]*(?:[eE][+-]?\d+)?)[jJlL]?/y, s, i);
       push('num', s.slice(i, e), i, e);
       i = e;
       continue;
     }
-    if (/[A-Za-z_\u0080-￿]/.test(c)) {
-      let j = i + 1;
-      while (j < n && /[\w\u0080-￿]/.test(s[j])) j++;
+    if (/[A-Za-z_\u0080-\uffff]/.test(c)) {
+      const j = sticky(/[\w\u0080-\uffff]*/y, s, i + 1);
       push('id', s.slice(i, j), i, j);
       i = j;
       continue;
@@ -313,7 +312,6 @@ export function tokenize(source, lang) {
   }
   for (const t of out.tokens) { t.line = lineAt(t.pos); t.endLine = lineAt(Math.max(t.pos, t.endPos - 1)); }
   for (const c of out.comments) { c.line = lineAt(c.pos); }
-  out.comments.sort((a, b) => a.pos - b.pos);
   const match = matchBrackets(out.tokens, (line, message) => { if (!error) error = { line, message }; });
   for (const l of out.lines) { l.line = out.tokens[l.first].line; l.endLine = out.tokens[l.last].endLine; }
   const res = { tokens: out.tokens, comments: out.comments, match };
@@ -349,7 +347,8 @@ function reader(source, toks) {
   const isId = (i, v) => T[i] !== undefined && T[i].t === 'id' && (v === undefined || T[i].v === v);
   const isDot = i => isP(i, '.') || isP(i, '?.');
   const text = (lo, hi) => (lo > hi || !T[lo] || !T[hi] ? '' : source.slice(T[lo].pos, T[hi].endPos));
-  const close = i => (M[i] >= 0 ? M[i] : T.length - 1);
+  const close = i => M[i] ?? T.length - 1;
+  const isOpen = i => T[i].t === 'p' && OPEN[T[i].v] !== undefined;
   const args = i => argsOf(T, M, i);
   // Names of the member chain that ends at token i (an id): ['t', 'mock', 'module'].
   const chainBack = i => {
@@ -362,21 +361,21 @@ function reader(source, toks) {
   const receiverStart = i => {
     let k = i;
     for (;;) {
-      if (T[k] && T[k].t === 'p' && CLOSE[T[k].v] && M[k] >= 0) { k = M[k]; if (isId(k - 1) || isP(k - 1, ')') || isP(k - 1, ']')) { k--; continue; } return k; }
+      if (M[k] < k) { k = M[k]; if (isId(k - 1) || isP(k - 1, ')') || isP(k - 1, ']')) { k--; continue; } return k; }
       if (T[k] && (T[k].t === 'id' || T[k].t === 'str' || T[k].t === 'num') && isDot(k - 1)) { k -= 2; continue; }
       return k;
     }
   };
-  return { T, M, at, isP, isId, isDot, text, close, args, chainBack, receiverStart };
+  return { T, M, at, isP, isId, isDot, isOpen, text, close, args, chainBack, receiverStart };
 }
 
 /** The items inside the bracket at token `open` ('(' or '['): [[lo, hi], ...] token ranges split on top-level commas (an empty item is dropped). */
 export function argsOf(T, M, open) {
-  const end = M[open] >= 0 ? M[open] : T.length;
+  const end = M[open] ?? T.length;
   const out = [];
   let lo = open + 1;
   for (let k = open + 1; k < end; k++) {
-    if ((T[k].t === 'p' && OPEN[T[k].v]) || T[k].t === 'tplh') { k = Math.max(k, M[k] >= 0 ? M[k] : end); continue; }
+    if ((T[k].t === 'p' && OPEN[T[k].v]) || T[k].t === 'tplh') { k = M[k] ?? end; continue; }
     if (T[k].t === 'p' && T[k].v === ',') { if (k > lo) out.push([lo, k - 1]); lo = k + 1; }
   }
   if (end > lo) out.push([lo, end - 1]);
@@ -410,7 +409,7 @@ export function literalValue(T, lo, hi) {
 
 function readJs(source, toks) {
   const R = reader(source, toks);
-  const { T, isP, isId, isDot, text, close, args, chainBack, receiverStart } = R;
+  const { T, isP, isId, isDot, isOpen, text, close, args, chainBack, receiverStart } = R;
   const result = { tests: [], imports: [], consts: [], helpers: [], mocks: [], decls: new Map() };
   const assertNames = new Set();
 
@@ -420,28 +419,27 @@ function readJs(source, toks) {
       if (isId(i, 'require') && isP(i + 1, '(') && T[i + 2]?.t === 'str' && isP(i + 3, ')') && !isDot(i - 1)) {
         const names = [];
         if (isP(i - 1, '=') && isId(i - 2) && /^(const|let|var)$/.test(T[i - 3]?.v || '')) names.push({ local: T[i - 2].v, imported: 'default' });
-        else if (isP(i - 1, '=') && isP(i - 2, '}') && R.M[i - 2] >= 0) {
+        else if (isP(i - 1, '=') && isP(i - 2, '}') && R.M[i - 2] !== undefined) {
           for (let k = R.M[i - 2] + 1; k < i - 2; k++) {
             if (!isId(k) || isP(k - 1, ':')) continue;
             if (isP(k + 1, ':') && isId(k + 2)) names.push({ local: T[k + 2].v, imported: T[k].v });
             else names.push({ local: T[k].v, imported: T[k].v });
           }
         }
-        result.imports.push({ spec: strValue(T[i + 2]), names, line: T[i].line, pos: T[i].pos });
+        result.imports.push({ spec: strValue(T[i + 2]), names, line: T[i].line });
       }
       continue;
     }
     if (isP(i + 1, '(')) {
-      if (T[i + 2]?.t === 'str') result.imports.push({ spec: strValue(T[i + 2]), names: [], line: T[i].line, pos: T[i].pos });
+      if (T[i + 2]?.t === 'str') result.imports.push({ spec: strValue(T[i + 2]), names: [], line: T[i].line });
       continue;
     }
     if (isP(i + 1, '.')) continue; // import.meta
     let k = i + 1;
-    if (T[k]?.t === 'str') { result.imports.push({ spec: strValue(T[k]), names: [], line: T[i].line, pos: T[i].pos }); continue; }
+    if (T[k]?.t === 'str') { result.imports.push({ spec: strValue(T[k]), names: [], line: T[i].line }); continue; }
     if (isId(k, 'type') && !isId(k + 1, 'from') && !isP(k + 1, ',')) k++;
     const names = [];
-    let guard = 0;
-    while (k < T.length && !isId(k, 'from') && guard++ < 10000) {
+    while (k < T.length && !isId(k, 'from')) {
       if (isP(k, '*') && isId(k + 1, 'as') && isId(k + 2)) { names.push({ local: T[k + 2].v, imported: '*' }); k += 3; continue; }
       if (isP(k, '{')) {
         const end = close(k);
@@ -457,11 +455,9 @@ function readJs(source, toks) {
       if (isP(k, ',')) { k++; continue; }
       break;
     }
-    if (isId(k, 'from') && T[k + 1]?.t === 'str') result.imports.push({ spec: strValue(T[k + 1]), names, line: T[i].line, pos: T[i].pos });
+    if (isId(k, 'from') && T[k + 1]?.t === 'str') result.imports.push({ spec: strValue(T[k + 1]), names, line: T[i].line });
   }
-  result.imports.sort((a, b) => a.pos - b.pos);
   for (const im of result.imports) {
-    delete im.pos;
     if (ASSERT_MODULES.has(im.spec)) for (const nm of im.names) if (nm.imported !== 'default' && nm.imported !== '*') assertNames.add(nm.local);
   }
 
@@ -476,7 +472,7 @@ function readJs(source, toks) {
         const nextCont = t.t === 'p' && CONT.has(t.v) && t.v !== '(' && t.v !== '[' && t.v !== '{';
         if (!prevCont && !nextCont) return k - 1;
       }
-      if ((t.t === 'p' && OPEN[t.v]) || t.t === 'tplh') { if (R.M[k] < 0) return limit; k = R.M[k]; continue; }
+      if (isOpen(k) || t.t === 'tplh') { k = close(k); continue; }
       if (t.t === 'p' && (t.v === ',' || t.v === ';' || CLOSE[t.v])) return k - 1;
     }
     return limit;
@@ -485,20 +481,20 @@ function readJs(source, toks) {
   const declarators = (i, limit) => {
     const out = [];
     let k = i + 1;
-    for (let guard = 0; guard < 10000 && k <= limit; guard++) {
+    while (k <= limit) {
       if (isId(k) && isP(k + 1, '=')) {
         const hi = exprEnd(k + 2, limit);
         if (hi >= k + 2) out.push({ name: T[k].v, lo: k + 2, hi, line: T[k].line });
         k = hi + 1;
       } else if (isId(k) && isP(k + 1, ':')) { // TS type annotation
         let j = k + 2;
-        while (j <= limit && !isP(j, '=') && !isP(j, ';') && !isP(j, ',')) j = (T[j].t === 'p' && OPEN[T[j].v] && R.M[j] > 0) ? R.M[j] + 1 : j + 1;
+        while (j <= limit && !isP(j, '=') && !isP(j, ';') && !isP(j, ',')) j = (isOpen(j) ? close(j) : j) + 1;
         if (!isP(j, '=')) break;
         const hi = exprEnd(j + 1, limit);
         if (hi > j) out.push({ name: T[k].v, lo: j + 1, hi, line: T[k].line });
         k = hi + 1;
-      } else if (T[k]?.t === 'p' && OPEN[T[k].v] && R.M[k] > 0) {
-        k = R.M[k] + 1;
+      } else if (T[k] && isOpen(k)) {
+        k = close(k) + 1;
         if (isP(k, '=')) k = exprEnd(k + 1, limit) + 1;
       } else break;
       if (!isP(k, ',')) break;
@@ -758,7 +754,7 @@ const PY_CMP = new Set(['==', '!=', '<', '>', '<=', '>=']);
 
 function readPy(source, toks) {
   const R = reader(source, toks);
-  const { T, isP, isId, isDot, text, close, args, chainBack, receiverStart } = R;
+  const { T, isP, isId, isDot, isOpen, text, close, args, chainBack, receiverStart } = R;
   const L = toks.lines;
   const result = { tests: [], imports: [], consts: [], helpers: [], mocks: [], decls: new Map() };
   const first = l => T[l.first], tokAt = (l, n) => T[l.first + n];
@@ -791,7 +787,7 @@ function readPy(source, toks) {
     const out = [];
     let s = lo;
     for (let k = lo; k <= hi; k++) {
-      if (T[k].t === 'p' && OPEN[T[k].v] && R.M[k] >= 0) { k = R.M[k]; continue; }
+      if (isOpen(k)) { k = close(k); continue; }
       if (isP(k, ',')) { if (k > s) out.push([s, k - 1]); s = k + 1; }
     }
     if (hi >= s) out.push([s, hi]);
@@ -826,7 +822,6 @@ function readPy(source, toks) {
     const lit = literalValue(T, d.lo, d.hi);
     if (lit) result.consts.push({ name, value: lit.value, line: d.line });
   }
-  result.consts.sort((a, b) => a.line - b.line);
 
   // mocks anywhere
   const allMocks = [];
@@ -860,7 +855,7 @@ function readPy(source, toks) {
 
   const analyze = (lo, hi, params, lineIdxs) => {
     const rec = { asserts: [], actions: [], catches: [], skips: [], callSites: [], locals: new Map(), fixtures: params.filter(p => p !== 'self' && p !== 'cls'), usesHttp: false, guarded: false };
-    const stmtEnd = k => { let e = k; while (e + 1 <= hi && T[e + 1].t !== 'nl' && !isP(e + 1, ';')) { e++; if (T[e].t === 'p' && OPEN[T[e].v] && R.M[e] >= 0) e = R.M[e]; } return e; };
+    const stmtEnd = k => { let e = k; while (e + 1 <= hi && T[e + 1].t !== 'nl' && !isP(e + 1, ';')) { e++; if (isOpen(e)) e = close(e); } return e; };
     const pushAssert = (k, kind, matcher, actual, expected, negated, endTok) => {
       rec.asserts.push({ line: T[k].line, kind, matcher, negated, actual: actual ? text(...actual) : null, expected: expected ? text(...expected) : null, a: actual, e: expected, k, text: text(k, endTok) });
     };
@@ -873,13 +868,13 @@ function readPy(source, toks) {
         const parts = [];
         let s = k + 1;
         for (let j = k + 1; j <= end; j++) {
-          if (T[j].t === 'p' && OPEN[T[j].v] && R.M[j] >= 0) { j = R.M[j]; continue; }
+          if (isOpen(j)) { j = close(j); continue; }
           if (isP(j, ',')) { parts.push([s, j - 1]); s = j + 1; break; }
         }
         const expr = parts.length ? parts[0] : [s, end];
         let actual = expr, expected = null, negated = false, op = null;
         for (let j = expr[0]; j <= expr[1]; j++) {
-          if (T[j].t === 'p' && OPEN[T[j].v] && R.M[j] >= 0) { j = R.M[j]; continue; }
+          if (isOpen(j)) { j = close(j); continue; }
           const cmp = (T[j].t === 'p' && PY_CMP.has(T[j].v)) || isId(j, 'in') || isId(j, 'is') || (isId(j, 'not') && isId(j + 1, 'in'));
           if (!cmp || j === expr[0]) continue;
           let e = j + 1;
@@ -972,7 +967,7 @@ function readPy(source, toks) {
       if (isId(p)) params.push(T[p].v);
     }
     let colon = pClose + 1;
-    while (colon <= l.last && !isP(colon, ':')) colon = (T[colon].t === 'p' && OPEN[T[colon].v] && R.M[colon] >= 0) ? R.M[colon] + 1 : colon + 1;
+    while (colon <= l.last && !isP(colon, ':')) colon = (isOpen(colon) ? close(colon) : colon) + 1;
     return { name, params, colon, simple: params.filter(p => p !== 'self' && p !== 'cls') };
   };
 
@@ -1039,21 +1034,14 @@ function readPy(source, toks) {
  */
 export function parseTests(source, lang) {
   const fam = family(lang);
-  const empty = { lang: fam, tests: [], imports: [], consts: [], helpers: [], mocks: [], comments: [], tokens: [], match: [], decls: new Map(), source: '' };
+  const s = typeof source === 'string' ? source : '';
+  const toks = tokenize(s, lang);
+  const out = { lang: fam, tests: [], imports: [], consts: [], helpers: [], mocks: [], decls: new Map(), comments: toks.comments, tokens: toks.tokens, match: toks.match, source: s };
   try {
-    const s = typeof source === 'string' ? source : '';
-    const toks = tokenize(s, lang);
-    if (!fam) return { ...empty, error: toks.error };
-    let res;
-    try {
-      res = fam === 'js' ? readJs(s, toks) : readPy(s, toks);
-    } catch (e) {
-      return { ...empty, comments: toks.comments, tokens: toks.tokens, match: toks.match, source: s, error: toks.error || { line: 1, message: `could not read the file: ${e.message}` } };
-    }
-    const out = { lang: fam, ...res, comments: toks.comments, tokens: toks.tokens, match: toks.match, source: s };
-    if (toks.error) out.error = toks.error;
-    return out;
-  } catch (e) {
-    return { ...empty, error: { line: 1, message: `could not read the file: ${e && e.message}` } };
+    if (fam) Object.assign(out, fam === 'js' ? readJs(s, toks) : readPy(s, toks));
+  } catch (e) { // a reader bug: keep the promise never to throw
+    out.error = { line: 1, message: `could not read the file: ${e.message}` };
   }
+  if (toks.error) out.error = toks.error;
+  return out;
 }
