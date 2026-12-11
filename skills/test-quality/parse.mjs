@@ -13,12 +13,19 @@ export const family = lang => (JS_LANGS.has(lang) ? 'js' : lang === 'py' ? 'py' 
 
 // ---------- shared token helpers ----------
 
-// The end of the match of the sticky regex re at position i of s (i itself when it matches nothing).
-function sticky(re, s, i) {
+// The match of the sticky regex re at position i of s, or null.
+function exec(re, s, i) {
   re.lastIndex = i;
-  re.exec(s);
-  return re.lastIndex || i;
+  return re.exec(s);
 }
+
+// The end of the match of the sticky regex re at position i of s (i itself when it matches nothing).
+const sticky = (re, s, i) => i + (exec(re, s, i)?.[0].length ?? 0);
+
+// A quoted string, a template part and a regex literal: [all, body, end] where end is empty when the text ends first.
+const SQ = /'((?:\\[\s\S]|[^'\\\n])*)(')?/y, DQ = /"((?:\\[\s\S]|[^"\\\n])*)(")?/y;
+const TPL = /((?:\\[\s\S]|[^`\\$]|\$(?!\{))*)(`|\$\{)?/y;
+const REGEX = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^\\/\n[])+\/[a-z]*/iy;
 
 // The 1-based line of each position of s (and of s.length).
 function lineIndex(s) {
@@ -78,16 +85,13 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
   const push = (t, v, pos, end, more) => tokens.push({ t, v, pos, endPos: end, ...more });
   const prevTok = () => tokens[tokens.length - 1];
   const tplScan = (from, first) => { // from: first char after ` or }
-    let j = from;
-    while (j < n) {
-      if (s[j] === '\\') { j += 2; continue; }
-      if (s[j] === '`') { push(first ? 'tpl' : 'tplt', s.slice(from, j), first ? from - 1 : from - 1, j + 1); return j + 1; }
-      if (s[j] === '$' && s[j + 1] === '{') { push(first ? 'tplh' : 'tplm', s.slice(from, j), from - 1, j + 2); braces.push('tpl'); return j + 2; }
-      j++;
+    const [all, body, end] = exec(TPL, s, from);
+    if (end === '${') { push(first ? 'tplh' : 'tplm', body, from - 1, from + all.length); braces.push('tpl'); }
+    else {
+      if (!end) fail(from - 1, 'unterminated template literal');
+      push(first ? 'tpl' : 'tplt', body, from - 1, from + all.length);
     }
-    fail(from - 1, 'unterminated template literal');
-    push(first ? 'tpl' : 'tplt', s.slice(from), from - 1, n);
-    return n;
+    return from + all.length;
   };
   if (start === 0) i = sticky(/#![^\n]*/y, s, 0);
   while (i < n) {
@@ -109,14 +113,10 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
       continue;
     }
     if (c === '"' || c === "'") {
-      let j = i + 1;
-      for (; j < n && s[j] !== c; j++) {
-        if (s[j] === '\\') { j++; continue; }
-        if (s[j] === '\n') break;
-      }
-      if (j >= n || s[j] !== c) { fail(i, 'unterminated string'); push('str', s.slice(i + 1, j), i, j, { q: c }); i = j; continue; }
-      push('str', s.slice(i + 1, j), i, j + 1, { q: c });
-      i = j + 1;
+      const [all, body, end] = exec(c === '"' ? DQ : SQ, s, i);
+      if (!end) fail(i, 'unterminated string');
+      push('str', body, i, i + all.length);
+      i += all.length;
       continue;
     }
     if (c === '`') { i = tplScan(i + 1, true); continue; }
@@ -129,23 +129,11 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
       i++;
       continue;
     }
-    if (c === '/' && exprStart(prevTok())) {
-      let j = i + 1, cls = false, ok = false;
-      for (; j < n; j++) {
-        const d = s[j];
-        if (d === '\n') break;
-        if (d === '\\') { j++; continue; }
-        if (d === '[') cls = true;
-        else if (d === ']') cls = false;
-        else if (d === '/' && !cls) { ok = true; break; }
-      }
-      if (ok) {
-        j++;
-        j = sticky(/[a-z]*/iy, s, j);
-        push('re', s.slice(i, j), i, j);
-        i = j;
-        continue;
-      }
+    const re = c === '/' && exprStart(prevTok()) && exec(REGEX, s, i);
+    if (re) {
+      push('re', re[0], i, i + re[0].length);
+      i += re[0].length;
+      continue;
     }
     if (c === '<' && jsx && exprStart(prevTok()) && /[A-Za-z>]/.test(s[i + 1] || '')) {
       const e = jsxElement(s, i, out, fail);
@@ -182,8 +170,8 @@ function jsxElement(s, i, out, fail) {
   else {
     p = sticky(/[\w$.:-]*/y, s, p);
     for (;;) {
-      if (p >= n) { fail(i, 'unterminated JSX element'); return n; }
       const c = s[p];
+      if (c === undefined) { fail(i, 'unterminated JSX element'); return n; }
       if (c === '/' && s[p + 1] === '>') return p + 2;
       if (c === '>') { p++; break; }
       if (c === '{') { p = inner(p + 1); continue; }
@@ -192,8 +180,8 @@ function jsxElement(s, i, out, fail) {
     }
   }
   for (;;) {
-    if (p >= n) { fail(i, 'unterminated JSX element'); return n; }
     const c = s[p];
+    if (c === undefined) { fail(i, 'unterminated JSX element'); return n; }
     if (c === '<' && s[p + 1] === '/') return sticky(/<\/[^>]*>?/y, s, p);
     if (c === '<') { p = jsxElement(s, p, out, fail); continue; }
     if (c === '{') { p = inner(p + 1); continue; }
@@ -208,14 +196,13 @@ const PY_PUNCT = ['**=', '//=', '>>=', '<<=', '...', '==', '!=', '<=', '>=', '->
 // One Python string from its prefix start; returns its end and whether it is an f-string with a {substitution}.
 function pyString(s, i, fail) {
   const n = s.length;
-  let p = i;
-  p = sticky(/[rRbBuUfF]*/y, s, p);
+  const p = sticky(/[rRbBuUfF]*/y, s, i);
   const f = /[fF]/.test(s.slice(i, p));
   const q = s[p];
   const triple = s[p + 1] === q && s[p + 2] === q;
   const close = triple ? q.repeat(3) : q;
   let j = p + close.length, sub = false;
-  while (j < n) {
+  while (s[j] !== undefined) {
     if (s[j] === '\\') { j += 2; continue; }
     if (s.startsWith(close, j)) return { end: j + close.length, bodyFrom: p + close.length, bodyTo: j, sub };
     if (!triple && s[j] === '\n') break;
@@ -224,7 +211,7 @@ function pyString(s, i, fail) {
       sub = true;
       let depth = 1;
       j++;
-      while (j < n && depth > 0) {
+      while (s[j] !== undefined && depth > 0) {
         const c = s[j];
         if (/['"]/.test(c) || (/[rRbBuUfF]/.test(c) && /^[rRbBuUfF]{1,2}['"]/.test(s.slice(j, j + 3)) && !/[\w]/.test(s[j - 1]))) { j = pyString(s, j, fail).end; continue; }
         if (c === '\n' && !triple) break;
@@ -237,7 +224,8 @@ function pyString(s, i, fail) {
     j++;
   }
   fail(i, 'unterminated string');
-  return { end: j >= n ? n : j, bodyFrom: p + close.length, bodyTo: Math.min(j, n), sub };
+  const end = Math.min(j, n);
+  return { end, bodyFrom: p + close.length, bodyTo: end, sub };
 }
 
 function lexPy(s, out, fail) {
@@ -251,17 +239,19 @@ function lexPy(s, out, fail) {
   const endLine = pos => { if (cur) { cur.last = tokens.length - 1; tokens.push({ t: 'nl', v: '', pos, endPos: pos }); cur = null; } };
   while (i < n) {
     if (bol && depth === 0) {
-      let col = 0, j = i;
-      while (j < n && (s[j] === ' ' || s[j] === '\t' || s[j] === '\f' || s[j] === '\r')) { col = s[j] === '\t' ? (col - (col % 8)) + 8 : col + 1; j++; }
+      const ws = exec(/[ \t\f\r]*/y, s, i)[0];
+      let col = 0;
+      for (const ch of ws) col = ch === '\t' ? col - (col % 8) + 8 : col + 1;
       out.indent = col;
       bol = false;
-      i = j;
+      i += ws.length;
       continue;
     }
     const c = s[i];
     if (c === '\n') { if (depth === 0) { endLine(i); bol = true; } i++; continue; }
-    if (c === '\\' && (s[i + 1] === '\n' || (s[i + 1] === '\r' && s[i + 2] === '\n'))) { i += s[i + 1] === '\n' ? 2 : 3; continue; }
-    if (c === ' ' || c === '\t' || c === '\r' || c === '\f' || c === '﻿') { i++; continue; }
+    const cont = exec(/\\\r?\n/y, s, i);
+    if (cont) { i += cont[0].length; continue; }
+    if (/[ \t\r\f\ufeff]/.test(c)) { i++; continue; }
     if (c === '#') {
       const e = sticky(/[^\n]*/y, s, i);
       comments.push({ pos: i, text: s.slice(i + 1, e) });
@@ -300,19 +290,19 @@ export function tokenize(source, lang) {
   const s = typeof source === 'string' ? source : '';
   const fam = family(lang);
   const lineAt = lineIndex(s);
-  const out = { tokens: [], comments: [], lines: [], indent: 0 };
+  const out = { tokens: [], comments: [], lines: [] };
   let error;
-  const failPos = (pos, message) => { if (!error) error = { line: lineAt(Math.max(0, Math.min(pos, s.length))), message }; };
+  const failPos = (pos, message) => { error ??= { line: lineAt(pos), message }; };
   try {
     if (fam === 'js') lexJs(s, 0, !NO_JSX.has(lang), false, out, failPos);
     else if (fam === 'py') lexPy(s, out, failPos);
     else error = { line: 1, message: `unsupported language: ${lang} (want js, ts, jsx, tsx, mjs, cjs or py)` };
-  } catch (e) {
+  } catch (e) { // a lexer bug: keep the promise never to throw
     failPos(s.length, `could not read the file: ${e.message}`);
   }
   for (const t of out.tokens) { t.line = lineAt(t.pos); t.endLine = lineAt(Math.max(t.pos, t.endPos - 1)); }
   for (const c of out.comments) { c.line = lineAt(c.pos); }
-  const match = matchBrackets(out.tokens, (line, message) => { if (!error) error = { line, message }; });
+  const match = matchBrackets(out.tokens, (line, message) => { error ??= { line, message }; });
   for (const l of out.lines) { l.line = out.tokens[l.first].line; l.endLine = out.tokens[l.last].endLine; }
   const res = { tokens: out.tokens, comments: out.comments, match };
   if (fam === 'py') res.lines = out.lines;
