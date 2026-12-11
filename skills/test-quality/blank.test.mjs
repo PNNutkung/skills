@@ -134,6 +134,14 @@ describe('findings from per-test results', () => {
     assert.equal(blankFindings({ file: 't/a.test.js', parsed, results, changed: new Set([1]) }).length, 1);
   });
 
+  // Allow / happy
+  it('should leave out a passing test when an allow tag with a valid id sits above it, and keep it when the id is not valid', () => {
+    const tagged = js(['// why: it tests the stub itself', '// allow: Blank Blank', "test('should a when b', () => { assert.equal(1, 1); });", '// allow: Blank Nope', "test('should c when d', () => {});"].join('\n'));
+    const res = [{ name: 'should a when b', status: 'passed' }, { name: 'should c when d', status: 'passed' }];
+    assert.deepEqual(blankFindings({ file: 't/a.test.js', parsed: tagged, results: res, changed: null, allow: new Set(['Blank']) }).map(x => x.line), [5]);
+    assert.deepEqual(blankFindings({ file: 't/a.test.js', parsed: tagged, results: res, changed: null }).map(x => x.line), [3, 5]);
+  });
+
   // Blank / edge
   it('should match a parametrized pytest case to its test when the report adds the parameters', () => {
     const py = parseTests('import pytest\n\n@pytest.mark.parametrize("x", [1, 2])\ndef test_should_a_when_b(x):\n    assert x\n', 'py');

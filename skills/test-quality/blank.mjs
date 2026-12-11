@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { allowedAt } from './allow.mjs';
 import { parseTests } from './parse.mjs';
 import { testResults } from './results.mjs';
 import { ownRunner, runnerSetup } from './runner-stub.mjs';
@@ -47,13 +48,15 @@ export function stubEnv({ lang, root, env: given }) {
 /** Whether a parsed test touches a changed line (changed: a Set of lines, or null for every line). */
 export const inScope = (t, changed) => !changed || Array.from({ length: t.end - (t.start ?? t.line) + 1 }, (_, i) => (t.start ?? t.line) + i).some(l => changed.has(l));
 
-/** Blank findings from per-test results: each passed result whose test is in scope (a name the parser cannot place counts only when changed is null). */
-export function blankFindings({ file, parsed, results, changed }) {
+/** Blank findings from per-test results: each passed result whose test is in scope (a name the parser cannot place counts only when changed is null) and
+ * has no `allow: Blank <id>` tag with a valid id (allow: the valid allow ids) above it. */
+export function blankFindings({ file, parsed, results, changed, allow }) {
+  const valid = new Set(allow);
   const out = [];
   for (const r of results) {
     if (r.status !== 'passed') continue;
     const test = parsed.tests.find(t => t.name === r.name || t.name === r.name.replace(/\[.*\]$/s, ''));
-    if (test ? !inScope(test, changed) : changed) continue;
+    if (test ? !inScope(test, changed) || allowedAt(parsed, test.start, 'Blank', valid) : changed) continue;
     out.push({ check: 'Blank', file, line: test ? test.line : 1, message: `${r.name} still passes with every imported source module replaced by a stub that throws`, fix: FIX });
   }
   return out;
@@ -72,11 +75,11 @@ export function runShell(cmd, { cwd, env, timeout }) {
 
 /**
  * repo: the work tree; file: the test file (repo path); lang: its parseTests lang; testCmd: the run's test command with {file}; changed: the changed lines
- * of the file (null = all); text: the file's text (default: read it); env: the base environment; timeout: seconds (default 120).
+ * of the file (null = all); text: the file's text (default: read it); env: the base environment; timeout: seconds (default 120); allow: the valid allow ids.
  * jest and vitest load modules through their own module system, which the Node hook does not reach: they get a temp config instead (runner-stub.mjs).
  * -> {skipped: 'e2e'}, {skipped: 'runner', reason} (jest or vitest with no config this run can make) or {findings, passed: [name], exit, note?}
  */
-export async function blankRun({ repo, file, lang, testCmd, changed = null, text, env = process.env, timeout = 120 }) {
+export async function blankRun({ repo, file, lang, testCmd, changed = null, text, env = process.env, timeout = 120, allow }) {
   const parsed = parseTests(text ?? readFileSync(join(repo, file), 'utf8'), lang);
   if (isE2e(parsed)) return { skipped: 'e2e' };
   const root = realpathSync(repo);
@@ -98,7 +101,7 @@ export async function blankRun({ repo, file, lang, testCmd, changed = null, text
       note = NO_REPORT;
       results = r.exit === 0 ? parsed.tests.map(t => ({ name: t.name, status: 'passed' })) : [];
     }
-    const findings = blankFindings({ file, parsed, results, changed });
+    const findings = blankFindings({ file, parsed, results, changed, allow });
     return { findings, passed: results.filter(x => x.status === 'passed').map(x => x.name), exit: r.exit, ...(note && { note }) };
   } finally {
     rmSync(tmp, { recursive: true, force: true });

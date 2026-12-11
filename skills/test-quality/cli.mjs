@@ -184,7 +184,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env } = {}
     }
     const runnable = files.filter(f => !(isE2e(f.parsed) && skipped.push({ file: f.file, reason: SKIP_REASON.e2e }))); // listed with any stage: e2e files never take the dynamic ones
     if (o.stages.has('blank')) {
-      const runs = await pool(runnable, availableParallelism(), f => blankRun({ repo, file: f.file, lang: f.lang, testCmd: o.testCmd, changed: f.lines, env: runEnv }));
+      const runs = await pool(runnable, availableParallelism(), f => blankRun({ repo, file: f.file, lang: f.lang, testCmd: o.testCmd, changed: f.lines, env: runEnv, allow }));
       runs.forEach((r, i) => {
         if (r.skipped) skipped.push({ file: runnable[i].file, reason: `blank: ${r.reason}` });
         else { findings.push(...r.findings); if (r.note) notes.push(`${runnable[i].file}: ${r.note}`); }
