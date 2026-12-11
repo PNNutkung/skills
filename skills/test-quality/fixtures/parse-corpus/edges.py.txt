@@ -78,3 +78,7 @@ def helper4():
     pytestmark = pytest.mark.skip
 class TestAfter2:
     def test_c(self): pass
+Z = 1
+Z = 2
+Z = 3
+for Z in r: pass
