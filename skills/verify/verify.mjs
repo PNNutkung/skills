@@ -5,10 +5,11 @@
 //   plan                                        check <run>/plan.json; print it with the preset expects and needsAsk
 //   run [--only ID,...]                         run the plan and write docs/verify/<slug>.md sections from the real runs
 //   record --id ID --from HOW --exit N [--file F]   a remote entry's output (stdin or --file), judged like a local run
-//   status                                      each item's written result and whether its section is intact
+//   seen --id ID --text TEXT                    an image item: what the image shows, after this session read it (ADR 0027); writes result: pass
+//   status                                      each item's written result and whether its section is intact; a changed image goes back to waiting
 //   close                                       end the run (deletes the session marker)
 // Exit 0 ok, 1 refused or an item failed, 2 usage or flag error. Node 22+, no dependencies.
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { availableParallelism, homedir } from 'node:os';
 import { basename, dirname, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,13 +17,15 @@ import { adrItems, adrNumber, adrOutcomes, bookedEnvs, flagNames, newFlags, pars
 import { ciCheck } from './ci.mjs';
 import { candidatesFromDiff, claimItems } from './claims.mjs';
 import { describeExpect, flagErrorShown, judge, presetOf } from './expect.mjs';
-import { FlagError, checkRemoved, guardEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, reviewHtmlEnabled, timeoutMax } from './flags.mjs';
+import { FlagError, checkRemoved, guardEnabled, imageSeenEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, reviewHtmlEnabled, timeoutMax } from './flags.mjs';
 import { tagMap } from './tagmap.mjs';
 import { FILES, SLUG_RE, findAdr, git, readJson, readOr, removeFile, repoRoot, verifyPath, writePrivateJson, writeText } from './io.mjs';
 import { duplicateMarked, markedSections, splitSections } from './marker.mjs';
 import { runDir, sessionMarker } from './paths.mjs';
 import { KIND, checkPlan, flipped } from './plan.mjs';
-import { CAP, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection } from './section.mjs';
+import { CAP, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection, sectionFields, withSeen, withoutSeen } from './section.mjs';
+import { readReads, sha256File } from './readlog.mjs';
+import { checkSeenText, readOk, seenFix } from './seen.mjs';
 import { runCommand } from './runner.mjs';
 import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
@@ -40,8 +43,10 @@ function verifyPage(deps, file, run) {
 }
 
 class Usage extends Error {}
-const COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'status', 'close'];
-const VALUE_OPTS = new Set(['--slug', '--repo', '--dod', '--base', '--only', '--id', '--from', '--exit', '--file']);
+const COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'seen', 'status', 'close'];
+const VALUE_OPTS = new Set(['--slug', '--repo', '--dod', '--base', '--only', '--id', '--from', '--exit', '--file', '--text']);
+const VERIFY_MJS = fileURLToPath(import.meta.url);
+const WAITING = 'waiting';
 const INVALID_FLAG_VALUE = 'maybe';
 const HOW = { run: 'local shell', ci: 'gh check runs', accept: 'accepted' };
 const RESULT = { pass: 'pass', fail: 'fail' };
@@ -68,7 +73,8 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     checkRemoved(env);
     guardEnabled(env);
     const timeoutSec = timeoutMax(env);
-    const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env), tags: presetTagEnabled(env) }; // tags rides along: plan writes the expect line with it
+    // tags and imageSeen ride along: plan writes the expect line with tags and checks image entries with imageSeen (ADR 0027)
+    const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env), tags: presetTagEnabled(env), imageSeen: imageSeenEnabled(env) };
     const { cmd, v } = parse(argv);
     const deps = { env, cwd, gh, stdin, home, timeoutSec, perf, reviewHtml: reviewHtmlEnabled(env) };
     if (deps.reviewHtml && reviewPage) { // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops the command like this skill's own flags
@@ -80,11 +86,14 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     if (cmd === 'close') {
       removeRunWorktrees(ctx.state.repo, ctx.run);
       if (ctx.marker) removeFile(ctx.marker);
-      const errors = productErrors(ctx);
+      const { c } = checked(ctx, perf);
+      const stale = perf.imageSeen ? staleSeen(ctx, c) : [];
+      const errors = [...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...stale.map(x => `${x.id}: image ${x.image} changed since seen: back to ${WAITING}; ${x.next}, Read it, then seen`)];
       return { code: errors.length ? 1 : 0, out: { ok: !errors.length, closed: ctx.run, errors } };
     }
     if (cmd === 'status') return status(ctx, perf);
     if (cmd === 'plan') return plan(ctx, perf);
+    if (cmd === 'seen') return seen(v, ctx, deps);
     if (cmd === 'run') return await run(v, ctx, deps);
     return record(v, ctx, deps);
   } catch (e) {
@@ -192,24 +201,58 @@ function productChanges(ctx, skip = () => false) {
   const own = p => p === runRel || p.startsWith(`${runRel}/`) || p === markerRel;
   return changedSince(before, snapshot(ctx.state.repo), p => own(p) || skip(p));
 }
-function productErrors(ctx) {
-  const changed = productChanges(ctx);
+function productErrors(ctx, skip) {
+  const changed = productChanges(ctx, skip);
   return changed[0] === NO_SNAPSHOT ? changed : changed.length ? [`product files changed since open: ${changed.join(', ')}`] : [];
 }
 
 /** Errors for a verify file whose code-written section has a second heading of its id. */
 const duplicateErrors = (md, file) => duplicateMarked(md).map(d => `${d.id}: ${d.count} sections in ${file}; dev-workflow reads the last one, so only the section verify.mjs wrote may use that heading`);
 
+/** The intact code-written sections of the verify file as [{ id, intact, ...sectionFields }]. */
+const imageSections = ctx => [...markedSections(readOr(verifyPath(ctx.state.repo, ctx.state.slug), ''))].map(([id, m]) => ({ id, intact: m.intact, ...sectionFields(m.body) })).filter(x => x.intact && x.image);
+
+/** With image seen on, an image a run made is run output, not a product file (ADR 0027): status and close leave a path out only while an intact
+ *  section verify.mjs wrote names it with an image-sha256 equal to the file's hash now. plan.json can be edited after the run, so it is not trusted here. */
+const imageSkip = (ctx, perf) => {
+  if (!perf.imageSeen) return undefined;
+  const made = new Set(imageSections(ctx).filter(x => x.imageSha && sha256File(join(ctx.state.repo, x.image)) === x.imageSha).map(x => normalize(x.image)));
+  return p => made.has(p);
+};
+
+/** With image seen on: errors for passed or waiting image sections with no image-sha256 line, written while the flag was off (ADR 0027 A11). */
+const unhashedErrors = (ctx, perf) => (perf.imageSeen ? imageSections(ctx) : [])
+  .filter(x => !x.imageSha && (x.result === 'pass' || x.result === WAITING))
+  .map(x => `${x.id}: the section of image ${x.image} has no image-sha256: line (written with VERIFY_IMAGE_SEEN_ENABLED=false): run --only ${x.id} again with the flag on, Read the image, then seen`);
+
+/** Image sections whose image-sha256 is not the file's hash now (A9): a passed one is rewritten as waiting. -> [{ id, image, next }]. */
+function staleSeen(ctx, c) {
+  const file = verifyPath(ctx.state.repo, ctx.state.slug);
+  const md = readOr(file, null);
+  if (md === null) return [];
+  const out = [], fresh = [];
+  for (const { id, body, intact } of [...markedSections(md)].map(([id, m]) => ({ id, ...m }))) {
+    const f = sectionFields(body);
+    if (!intact || !f.image || !f.imageSha || (f.result !== 'pass' && f.result !== WAITING)) continue;
+    if (sha256File(join(ctx.state.repo, f.image)) === f.imageSha) continue;
+    out.push({ id, image: f.image, next: `node "${VERIFY_MJS}" run --only ${id}` });
+    if (f.result === 'pass') fresh.push(withoutSeen(splitSections(md).find(p => p.id === id).text));
+  }
+  if (fresh.length) writeSections(ctx, c, fresh.filter(Boolean));
+  return out;
+}
+
 function status(ctx, perf) {
   const { c } = checked(ctx, perf);
+  const stale = perf.imageSeen ? staleSeen(ctx, c) : null;
   const file = verifyPath(ctx.state.repo, ctx.state.slug);
   const md = readOr(file, '');
   const marked = markedSections(md);
   const results = new Map(splitSections(md).filter(p => p.id).map(p => [p.id, /^result:\s*(.*)$/m.exec(p.text)?.[1].trim() ?? null]));
   const items = c.items.map(({ id }) => ({ id, result: results.get(id) ?? null, intact: marked.has(id) ? marked.get(id).intact : null }));
-  const errors = [...c.errors, ...duplicateErrors(md, file), ...productErrors(ctx)];
-  const bad = errors.length > c.errors.length;
-  return { code: bad ? 1 : 0, out: { ok: !bad, run: ctx.run, slug: ctx.state.slug, verifyFile: file, items, errors } };
+  const errors = [...c.errors, ...duplicateErrors(md, file), ...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf)];
+  const bad = errors.length > c.errors.length || stale?.length > 0;
+  return { code: bad ? 1 : 0, out: { ok: !bad, run: ctx.run, slug: ctx.state.slug, verifyFile: file, items, errors, ...(stale ? { staleSeen: stale } : {}) } };
 }
 
 /** Runs fn over items, at most `limit` at a time, results in item order. */
@@ -248,10 +291,10 @@ async function runLocal(e, { env, timeoutSec }, repo, titles) {
   return { pass: why.length === 0, why, output: parts.join('\n') };
 }
 
-function section(e, { env, run, pass, why, output, result, extra }) {
+function section(e, { env, run, pass, why, output, result, extra, imageSha }) {
   const failed = !pass && !result;
   // why: only on a failed item; renderSection puts it inside the hashed body
-  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, why: failed ? why.join('; ') : undefined, extra: e.perf ? extra : undefined, output });
+  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, want: imageSha ? e.want : undefined, imageSha, why: failed ? why.join('; ') : undefined, extra: e.perf ? extra : undefined, output });
 }
 
 function writeSections(ctx, c, sections) {
@@ -298,7 +341,11 @@ async function run(v, ctx, deps) {
   const repo = ctx.state.repo;
   const tags = presetTags(r.entries, repo, deps.perf.tags);
   let sha = null;
-  const imageCheck = (e, r2) => { if (e.image && !existsSync(join(repo, e.image))) { r2.pass = false; r2.why.push(`image ${e.image} was not made by the run`); } };
+  const imageCheck = (e, r2) => {
+    if (!e.image) return;
+    const abs = join(repo, e.image);
+    if (!existsSync(abs)) { r2.pass = false; r2.why.push(`image ${e.image} was not made by the run`); } else if (deps.perf.imageSeen && r2.pass && statSync(abs).size === 0) { r2.pass = false; r2.why.push(`image ${e.image} is empty`); } // A10
+  };
   const results = await pool(entries, availableParallelism(), async e => {
     if (e.kind === KIND.remote || isPerf(e)) return null;
     if (e.kind === KIND.accept) {
@@ -328,11 +375,50 @@ async function run(v, ctx, deps) {
     const why = changed[0] === NO_SNAPSHOT ? NO_SNAPSHOT : `changed product files: ${changed.join(', ')}`;
     for (const x of done) { x.pass = false; x.result = undefined; x.why = [...x.why, why]; }
   }
+  // ADR 0027 A4: a passing image item waits for seen; the section holds the want and the hash of the image it must describe
+  if (deps.perf.imageSeen) {
+    // a failed item keeps the hash of an image it made too, so status and close know that file as run output
+    for (const x of done) {
+      if (!x.e.image) continue;
+      x.imageSha = sha256File(join(repo, x.e.image)) ?? undefined;
+      if (x.pass) x.result = WAITING;
+    }
+  }
   const f = done.length ? writeSections(ctx, c, done.map(x => section(x.e, x))) : verifyPath(repo, ctx.state.slug);
   const failed = done.filter(x => !x.pass).map(x => ({ id: x.e.id, why: x.why }));
+  const needsSeen = done.filter(x => x.result === WAITING).map(x => ({ id: x.e.id, image: x.e.image, want: x.e.want, next: `node "${VERIFY_MJS}" seen --id ${x.e.id} --text "<what the image shows>"` }));
   const errors = duplicateErrors(readOr(f, ''), f);
-  const bad = failed.length || errors.length;
-  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
+  const bad = failed.length || errors.length || needsSeen.length;
+  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
+}
+
+/** seen --id ID --text TEXT (ADR 0027 A3, A5, A6, A7): the item's section goes from waiting (or pass) to pass with seen: TEXT. */
+function seen(v, ctx, deps) {
+  if (!v.id || v.text === undefined) throw new Usage('seen needs --id ID --text "<what the image shows>"');
+  const refuse = errors => ({ code: 1, out: { ok: false, id: v.id, errors } });
+  if (!deps.perf.imageSeen) return refuse(['seen is off: VERIFY_IMAGE_SEEN_ENABLED=false (an image item passes when the file exists)']);
+  const { c, r } = checked(ctx, deps.perf);
+  if (!r.ok) return refuse(r.errors);
+  const e = r.entries.find(x => x.id === v.id);
+  if (!e?.image) return refuse([`${v.id} has no image entry in the plan`]);
+  const repo = ctx.state.repo, file = verifyPath(repo, ctx.state.slug);
+  const md = readOr(file, '');
+  const m = markedSections(md).get(e.id);
+  if (!m) return refuse([`${e.id}: no section in ${file}: run it first (node "${VERIFY_MJS}" run --only ${e.id})`]);
+  if (!m.intact) return refuse([`${e.id}: the section in ${file} was edited by hand: run --only ${e.id} again`]);
+  const f = sectionFields(m.body);
+  if (f.result !== WAITING && f.result !== 'pass') return refuse([`${e.id}: result is ${f.result}, not ${WAITING} or pass: fix the run first`]);
+  const image = normalize(f.image ?? e.image);
+  const sha256 = sha256File(join(repo, image));
+  if (!f.imageSha || sha256 !== f.imageSha) return refuse([`${e.id}: image ${image} changed since the run: run --only ${e.id} again, Read the new image, then seen`]);
+  const errors = checkSeenText(v.text, f.want ?? e.want);
+  const session = deps.env.CLAUDE_CODE_SESSION_ID;
+  if (!session) errors.push(`${e.id}: no session id: CLAUDE_CODE_SESSION_ID is not set, so no Read record of this session can be found; run seen from the Claude Code session that read the image`);
+  else if (!readOk(readReads(ctx.run), { session, path: image, sha256 })) errors.push(`${e.id}: this session has no Read of ${image} as it is now: ${seenFix(image)}`);
+  if (errors.length) return refuse(errors);
+  const text = withSeen(splitSections(md).find(p => p.id === e.id).text, { seen: v.text });
+  const out = writeSections(ctx, c, [text]);
+  return { code: 0, out: { ok: true, id: e.id, result: 'pass', verifyFile: out } };
 }
 
 function record(v, ctx, deps) {

@@ -1,11 +1,12 @@
 // Fuzz: random plans, outputs and files never make the core throw, and never turn into a pass the input does not hold.
-import { describe, test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { judge, lintExpect } from './expect.mjs';
 import { markedSections, splitSections } from './marker.mjs';
 import { median, uTest, verdict } from './perf.mjs';
 import { checkPlan } from './plan.mjs';
-import { mergeSections, renderSection } from './section.mjs';
+import { mergeSections, renderSection, sectionFields, withSeen, withoutSeen } from './section.mjs';
+import { BARE_WORDS, SEEN_MIN, checkImageEntry, checkSeenText, readOk } from './seen.mjs';
 
 let seed = 0x2545f491;
 const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 2 ** 32; };
@@ -118,6 +119,75 @@ describe('Claim', () => {
       assert.equal(v.measurable, v.direction !== null);
       assert.ok(v.p > 0 && v.p <= 1);
       assert.ok(Math.abs(v.gapSec - (median(before) - median(after))) < 1e-9);
+    }
+  });
+});
+
+describe('image seen (ADR 0027)', () => {
+  const SEEN_PIECES = ['ok', 'OK', ' ', '  ', '.', '!', 'looks', 'good', 'blue', 'tile', '55.8M', 'rows', '\n', '\r', 'é', '\u0000', '```', '## X', 'result: pass', 'seen: x', '-', '0', 'a'];
+  const PATHS = ['out/kpi.png', './out/kpi.png', '../x.png', '/abs.png', 'a b/c.png', 'é/ü.png', '', 'out/../kpi.png', 'C:\\x.png'];
+  const IDS = ['AC1', 'Flag1', 'X', '', '## x', 'a b', 'é'];
+  const decorate = w => pick([w, w.toUpperCase(), ` ${w} `, `${w}.`, `${w}!`, w.replace(' ', '   ')]);
+
+  // SeenText / edge
+  it('should never throw and always refuse a bare word when the seen text is random or a decorated bare word', () => {
+    for (let i = 0; i < RUNS; i++) {
+      const want = rand() < 0.2 ? pick(VALUES) : text(SEEN_PIECES, 12);
+      const t = rand() < 0.1 ? pick(VALUES) : text(SEEN_PIECES, 20);
+      const errs = checkSeenText(t, want);
+      assert.ok(Array.isArray(errs));
+      if (typeof t !== 'string' || t.trim().length < SEEN_MIN) assert.ok(errs.length > 0, JSON.stringify(t));
+      assert.ok(checkSeenText(decorate(pick(BARE_WORDS)), want).length > 0);
+    }
+  });
+
+  // SeenText / happy
+  it('should always accept the text when it is one line of 20 or more characters, not the want and not a bare word', () => {
+    for (let i = 0; i < RUNS; i++) {
+      const t = `${text(SEEN_PIECES.filter(x => !/[\r\n]/.test(x)), 20)} ${'x'.repeat(SEEN_MIN)}`;
+      const want = text(SEEN_PIECES.filter(x => !/[\r\n]/.test(x)), 20);
+      if (t.replace(/\s/g, '').toLowerCase() === want.replace(/\s/g, '').toLowerCase()) continue;
+      assert.deepEqual(checkSeenText(t, want), [], JSON.stringify([t, want]));
+    }
+  });
+
+  // Want / edge
+  it('should never throw on random ids, paths, wants and kinds when an image entry is checked', () => {
+    for (let i = 0; i < RUNS; i++) {
+      const e = { id: pick(IDS), image: rand() < 0.8 ? pick(PATHS) : pick(VALUES), want: rand() < 0.5 ? text(SEEN_PIECES, 10) : pick(VALUES) };
+      const kind = pick(['run', 'remote', 'ci', 'accept', null, undefined]);
+      const errs = checkImageEntry(e, kind);
+      if (e.image === undefined) assert.deepEqual(errs, []);
+      else if (kind !== 'run') assert.ok(errs.some(x => x.includes('image is only for run entries')), JSON.stringify([e, kind]));
+      const r = checkPlan({ items: [{ id: 'AC1', env: 'cloud', run: 'node shot.mjs', expect: 'wrote', image: e.image, want: e.want }] }, { items: [{ id: 'AC1' }], booked: ['cloud'] });
+      assert.equal(r.ok, r.errors.length === 0);
+      if (r.ok && e.image !== undefined) assert.ok(typeof e.want === 'string' && e.want.trim() !== '' && !/[\r\n]/.test(e.want), JSON.stringify(e));
+    }
+  });
+
+  // Read / edge
+  it('should never throw and match only an exact session, path and hash when read records are random', () => {
+    for (let i = 0; i < RUNS; i++) {
+      const recs = Array.from({ length: Math.floor(rand() * 4) }, () => (rand() < 0.2 ? pick(VALUES) : { session: pick(['s1', 's2', '', undefined]), path: pick(PATHS), sha256: pick(['a', 'b', '', null]) }));
+      const q = { session: pick(['s1', 's2', '', undefined]), path: pick(PATHS), sha256: pick(['a', 'b', '', null]) };
+      const ok = readOk(recs, q);
+      assert.equal(ok, Boolean(q.session && q.path && q.sha256) && recs.some(r => r && r.session === q.session && r.path === q.path && r.sha256 === q.sha256));
+    }
+  });
+
+  // Seen / edge
+  it('should keep the hash intact and give the waiting section back when withSeen and withoutSeen round trip random sections', () => {
+    for (let i = 0; i < RUNS; i++) {
+      const id = pick(['AC1', 'Flag1', 'X9']);
+      const waiting = renderSection({ id, env: 'cloud (local shell)', run: text(SEEN_PIECES, 6), result: 'waiting', expect: 'exit 0', image: pick(PATHS) || 'o.png', want: text(SEEN_PIECES, 8) || 'w', imageSha: 'ab'.repeat(32), output: text(OUT_PIECES, 30) });
+      const seen = text(SEEN_PIECES, 25);
+      const passed = withSeen(waiting, { seen });
+      if (!seen.replace(/\s*\n\s*/g, ' ').trim()) continue; // an empty seen line is not written back as text
+      assert.ok(passed, JSON.stringify(waiting));
+      assert.equal(markedSections(passed).get(id).intact, true);
+      assert.equal(sectionFields(passed).result, 'pass');
+      assert.equal(withoutSeen(passed), waiting);
+      assert.equal(markedSections(withoutSeen(passed)).get(id).intact, true);
     }
   });
 });

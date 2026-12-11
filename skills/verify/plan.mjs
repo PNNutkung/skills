@@ -1,8 +1,10 @@
-// Pure check of plan.json against the items, the booked envs, the new flags and answers.md (ADR 0009 A1, A3, A5, A6, A8, A14), and the perf entries (ADR 0014).
+// Pure check of plan.json against the items, the booked envs, the new flags and answers.md (ADR 0009 A1, A3, A5, A6, A8, A14), the perf entries (ADR 0014)
+// and, while imageSeen is true, the image entries (want, run kind only: ADR 0027).
 import { isAbsolute, normalize } from 'node:path';
 import { describeExpect, lintExpect } from './expect.mjs';
 import { FLAG, PERF_DEFAULT } from './flags.mjs';
 import { checkPerfEntry, timeTargets } from './perf.mjs';
+import { checkImageEntry } from './seen.mjs';
 
 export const KIND = { run: 'run', ci: 'ci', remote: 'remote', accept: 'accept' };
 const FLAG_RE = /^[A-Z][A-Z0-9]*_[A-Z0-9_]*(ENABLED|MODE|MAX|MIN)$/;
@@ -23,7 +25,7 @@ const answerOk = (a, answers) => typeof a === 'string' && ANSWER_ID_RE.test(a) &
 
 /** -> { ok, errors, entries, needsAsk }; entries carry kind and expectLine. Never throws. */
 export function checkPlan(plan, {
-  items = [], booked = [], newFlags = [], answers = {}, perfCheck = true, runsMin = PERF_DEFAULT.runsMin, pMax = PERF_DEFAULT.pMax, tags = false,
+  items = [], booked = [], newFlags = [], answers = {}, perfCheck = true, runsMin = PERF_DEFAULT.runsMin, pMax = PERF_DEFAULT.pMax, tags = false, imageSeen = true,
 } = {}) {
   const errors = [], entries = [], needsAsk = [];
   if (!isObject(plan) || !Array.isArray(plan.items)) return { ok: false, errors: ['plan.json must be an object with items: [{ id, env, run, expect }]'], entries, needsAsk };
@@ -49,6 +51,7 @@ export function checkPlan(plan, {
     }
     if (e.exit !== undefined && !(Number.isInteger(e.exit) && e.exit >= 0 && e.exit <= 255)) errors.push(`${id}: exit must be a whole number from 0 to 255`);
     if (e.image !== undefined && (!nonEmpty(e.image) || isAbsolute(e.image) || normalize(e.image).startsWith('..'))) errors.push(`${id}: image must be a path inside the repo, relative to its root`);
+    if (imageSeen) errors.push(...checkImageEntry(e, kind));
     if (kind === KIND.run || kind === KIND.remote) errors.push(...lintExpect(e));
     if (e.flag !== undefined) {
       if (!isObject(e.flag) || !FLAG_RE.test(String(e.flag.name ?? ''))) errors.push(`${id}: flag name must look like NAME_ENABLED, NAME_MODE, NAME_MAX or NAME_MIN`);

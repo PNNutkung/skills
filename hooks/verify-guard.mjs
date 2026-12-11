@@ -6,6 +6,7 @@
 //   - an edit of a docs/verify file that changes, removes or forges a section verify.mjs wrote (skills/verify/marker.mjs) is denied,
 //   - Bash commands that write into the repo outside docs/verify/, or overwrite a verify file with code-written sections, are denied;
 //     so is inline interpreter code (python -c, node -e, perl -e/-i, ruby -e) that writes or names a repo path outside docs/verify/.
+//   - any Bash, Write or Edit that names reads.jsonl or verify-read.mjs is denied: only a real Read makes a Read record (ADR 0027).
 // `node .../verify/verify.mjs ...` is always allowed. The Bash checks are best effort: pattern matching on the command text, with
 // `cd`/`pushd` followed within one command and shell -c / eval scripts read a few levels deep, but no shell evaluation (variables,
 // globs, scripts in files and heredocs fed to an interpreter go unseen). The backstop is verify.mjs itself: it snapshots the work tree
@@ -60,6 +61,9 @@ const WRITE_API_RE = new RegExp([
 ].join('|'));
 const PATH_IN_CODE_RE = /(['"`])((?:(?!\1)[^\n])+)\1|(?<![\w./-])((?:\.{0,2}\/)?[\w.-]+(?:\/[\w.-]+)+)/g;
 const MARKER_TEXT_RE = /<!-- verify: written by verify\.mjs/;
+// ADR 0027: the Read records in <run>/reads.jsonl come only from the verify-read hook after a real Read
+const READ_RECORD_RE = /\breads\.jsonl\b|\bverify-read\.mjs\b/;
+const READ_RECORD_WHY = 'only the Read tool may create Read records: reads.jsonl is written only by the verify-read hook after a Read, never by Bash, Write or Edit, and verify-read.mjs is never run by hand';
 // commands that write the files they get on stdin (xargs) or under their start paths (find)
 const XARGS_WRITERS = new Set(['rm', 'mv', 'cp', 'tee', 'touch', 'truncate', 'ln', 'install', 'dd', 'shred']);
 const FIND_WRITERS = new Set(['rm', 'mv', 'cp', 'tee', 'truncate', 'shred', 'sed', 'perl']);
@@ -329,6 +333,8 @@ export function verdict(input, env = process.env) {
   try {
     const r = openRun(sid || env.CLAUDE_CODE_SESSION_ID, env);
     if (!r) return null;
+    const target = tool === BASH ? command : String(ti.file_path ?? ti.notebook_path ?? '');
+    if (READ_RECORD_RE.test(target)) return denyText(r.slug, READ_RECORD_WHY);
     const cwd = typeof rawCwd === 'string' && isAbsolute(rawCwd) ? rawCwd : r.repo;
     const why = tool === BASH ? bashVerdict(command, cwd, r) : fileVerdict(tool, ti, cwd, r);
     return why ? denyText(r.slug, why) : null;

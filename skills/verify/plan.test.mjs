@@ -75,7 +75,7 @@ test('should refuse an entry with no command, ci, remote or accepted answer and 
   assert.equal(r.ok, true, r.errors.join());
   assert.equal(r.entries[1].kind, 'accept');
   assert.match(errs({ items: [good.items[0], { id: 'AC2', env: 'ci', accepted: 'A2' }] }), /A2 is not in answers.md/);
-  assert.equal(checkPlan({ items: [good.items[0], { id: 'AC2', env: 'ci', run: 'node shot.mjs', image: 'out/s.png' }] }, ctx).ok, true);
+  assert.equal(checkPlan({ items: [good.items[0], { id: 'AC2', env: 'ci', run: 'node shot.mjs', image: 'out/s.png', want: 'the export page with one row per order' }] }, ctx).ok, true);
   assert.match(errs({ items: [good.items[0], { id: 'AC2', env: 'ci', run: 'node s.mjs', image: '/abs.png' }] }), /image must be a path inside the repo/);
 });
 
@@ -206,5 +206,57 @@ describe('PerfKind', () => {
   test('should accept a flag entry when the flag name ends in _MIN', () => {
     const plan = { items: [{ id: 'AC1', env: 'cloud', run: 'node a.mjs', expect: 'a done', flag: { name: 'VERIFY_PERF_RUNS_MIN', default: '5', flipped: '7' } }, good.items[1]] };
     assert.equal(errs(plan).includes('flag name must look like'), false, errs(plan));
+  });
+});
+
+describe('image entries (ADR 0027)', () => {
+  const WANT = 'the export page with one row per order';
+  const withImage = (e2, c = ctx) => checkPlan({ items: [good.items[0], { id: 'AC2', env: 'ci', ...e2 }] }, c);
+
+  // Want / happy
+  test('should accept a run entry with image and want when the image check is on by default', () => {
+    const r = withImage({ run: 'node shot.mjs', image: 'out/s.png', want: WANT });
+    assert.equal(r.ok, true, r.errors.join());
+    assert.equal(r.entries[1].want, WANT);
+  });
+
+  // Want / fail
+  test('should refuse an image entry with no want and name the fix when the image check is on', () => {
+    const r = withImage({ run: 'node shot.mjs', image: 'out/s.png' });
+    assert.equal(r.ok, false);
+    assert.ok(r.errors.includes('AC2: image needs want: what the image must show (one line), written before the run'), r.errors.join());
+  });
+
+  // Want / edge
+  test('should accept an image entry with no want when imageSeen is false', () => {
+    assert.equal(withImage({ run: 'node shot.mjs', image: 'out/s.png' }, { ...ctx, imageSeen: false }).ok, true);
+  });
+
+  // Kinds / fail
+  test('should refuse an image on remote, ci and accepted entries when the image check is on', () => {
+    const c = { ...ctx, answers: { ...ctx.answers } };
+    assert.match(withImage({ ci: 'test', image: 's.png', want: WANT }, c).errors.join(), /AC2: image is only for run entries \(this one is ci\)/);
+    assert.match(withImage({ accepted: 'A1', image: 's.png', want: WANT }, c).errors.join(), /AC2: image is only for run entries \(this one is accepted\)/);
+    assert.match(withImage({ run: 'node s.mjs', remote: true, approved: 'A4', image: 's.png', want: WANT }, { ...c, booked: ['cloud', 'ci', 'box'] }).errors.join(), /AC2: image is only for run entries \(this one is remote\)/);
+  });
+
+  // Kinds / happy
+  test('should accept an image on a perf run entry when it has want', () => {
+    const r = withImage({ run: 'node bench.mjs', image: 'p.png', want: WANT, perf: { target: 5, limiter: 'the disk read of the input file', matters: 'the user waits for the export to end' } });
+    assert.equal(r.errors.some(e => /image/.test(e)), false, r.errors.join());
+  });
+
+  // Kinds / edge
+  test('should keep an image on a ci entry when imageSeen is false', () => {
+    assert.equal(withImage({ ci: 'test', image: 's.png' }, { ...ctx, imageSeen: false }).ok, true);
+  });
+});
+
+describe('checkPlan defaults', () => {
+  test('should write the expect line with test names only when checkPlan is called without the tags option', () => {
+    const line = checkPlan(good, ctx).entries[0].expectLine;
+    assert.match(line, /a passing test named with AC1$/);
+    assert.doesNotMatch(line, /tagged/);
+    assert.match(checkPlan(good, { ...ctx, tags: true }).entries[0].expectLine, /a passing test named or tagged with AC1$/);
   });
 });
