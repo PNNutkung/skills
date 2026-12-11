@@ -16,6 +16,7 @@ import { testResults } from './results.mjs';
 const FIX = 'assert on the result the code under test gives, so that a change to that code makes the test fail; or remove the test';
 const LINKS = ['node_modules', '.venv', 'venv'];
 export const HEAP_MB = 2048;
+const V8_FILE = /\.[cm]?js$/; // the files V8 coverage can list; a mutant elsewhere (Python, a transpiled file) is always tried
 const NODE_TEST = /\bnode\b[^|;&]*\s--test(\s|$)/;
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -115,7 +116,8 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
     for (const t of f.tests) {
       const mine = r.results.filter(x => named(x, t.name));
       if (!mine.length) lone.push(t);
-      else if (mine.some(x => x.status !== 'passed')) finding(t, `${t.name} fails with no mutant applied, so a failure on a mutant proves nothing`);
+      else if (mine.some(x => x.status === 'failed')) finding(t, `${t.name} fails with no mutant applied, so a failure on a mutant proves nothing`);
+      else if (!mine.some(x => x.status === 'passed')) notes.add(`${f.file}: ${t.name} was skipped in the run, so the kill check could not check it`);
       else pending.add(t);
     }
     // a mutant on a line the tests did not run cannot fail them: with coverage, only the mutants on lines that ran are tried
@@ -217,7 +219,7 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     const docs = readdirSync(cov).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(cov, f), 'utf8')));
     const text = f => (existsSync(join(tree, f)) ? readFileSync(join(tree, f), 'utf8') : null);
     const { lines, all } = ranLines(docs, tree, text);
-    return { results, ran: (f, line) => all.has(f) || lines.get(f)?.has(line) === true };
+    return { results, ran: (f, line) => !V8_FILE.test(f) || all.has(f) || lines.get(f)?.has(line) === true };
   };
   const runOne = async (mutant, file, name, slot) => {
     const { cmd, whole } = filterCmd(testCmd, name);

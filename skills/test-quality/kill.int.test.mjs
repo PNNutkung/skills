@@ -68,6 +68,7 @@ describe('the default runners', () => {
     const sum = await runFile(null, 'test/cart.test.mjs', 0, ['should sum the prices when the cart has items']);
     assert.deepEqual([1, 2, 3].map(l => [fnOnly.ran('src/cart.mjs', l), sum.ran('src/cart.mjs', l)]), [[true, true], [false, true], [false, true]]);
     assert.equal(fnOnly.ran('src/other.mjs', 1), false);
+    assert.equal(fnOnly.ran('src/other.py', 1), true, 'V8 coverage never lists a Python file');
   });
 
   // Kill / edge

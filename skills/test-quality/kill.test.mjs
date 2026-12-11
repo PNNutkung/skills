@@ -75,6 +75,15 @@ describe('the whole-file run of a test file', () => {
   });
 
   // Kill / edge
+  it('should note a test and run no mutant for it when the run with no mutant skips it', async () => {
+    const calls = [];
+    const run = async (m, file) => { calls.push(m?.id ?? null); return { results: [{ name: 'should a when b', file, status: 'skipped' }] }; };
+    const r = await killCheck({ added: [T('should a when b')], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual([r.findings, calls], [[], [null]]);
+    assert.deepEqual(r.notes, ['test/a.test.mjs: should a when b was skipped in the run, so the kill check could not check it']);
+  });
+
+  // Kill / edge
   it('should run a test alone by name when the whole-file results do not name it', async () => {
     const calls = [], one = [];
     const r = await killCheck({ added: [T('should a when b'), T('should z when y', 'test/a.test.mjs', 9)], mutation, runFile: fakeFile(['should a when b'], [['X-1', 'should a when b']], calls), runOne: fakeRun([['X-2', 'should z when y']], one), jobs: 1 });
