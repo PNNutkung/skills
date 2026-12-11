@@ -57,7 +57,7 @@ describe('reading allow tags', () => {
   });
 
   // Allow / edge
-  it('should mark a tag with an unknown check and skip comments that are not tags', () => {
+  it('should mark the tag unknown when it names no known check and skip comments that are no tags', () => {
     const p = parseTests(src('// allow: everything A6', '// we allow: nothing here', "const s = '// allow: Order A6';", '// allow: Order'), 'js');
     assert.deepEqual(allowTags(p), [{ check: 'everything', id: 'A6', line: 1, known: false }]);
     assert.ok(CHECKS.includes('Order') && CHECKS.includes('Ignore') && CHECKS.includes('AllowId') === false);
@@ -97,7 +97,7 @@ describe('where a tag counts', () => {
   });
 
   // Allow / fail
-  it('should report AllowId for a tag with an unknown id or check on a changed line', () => {
+  it('should report AllowId when a tag on a changed line has an unknown id or check', () => {
     const q = parseTests(src('// allow: Order AC9', '// allow: magic A6', '// allow: Pin A6', "test('should a when b', () => {});"), 'js');
     const f = badTags({ file: 'a.test.js', parsed: q, valid, changed: null });
     assert.deepEqual(f.map(x => [x.check, x.file, x.line]), [['AllowId', 'a.test.js', 1], ['AllowId', 'a.test.js', 2]]);

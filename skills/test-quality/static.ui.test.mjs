@@ -26,7 +26,7 @@ describe('an assert on the order of sections', () => {
   });
 
   // Order / fail
-  it('should report Order for toHaveText of a list, a positional pick of a section, an nth-child selector and a whole-page snapshot', () => {
+  it('should report Order when a test uses toHaveText of a list, a section by position, an nth-child selector or a whole-page snapshot', () => {
     const f = run(ui(
       "  await expect(page.locator('h2')).toHaveText(['Intro', 'Pricing']);",
       "  await expect(page.locator('section').nth(1)).toBeVisible();",
@@ -102,7 +102,7 @@ describe('a UI test that checks state after an action', () => {
   });
 
   // UiState / edge
-  it('should not apply UiState to a unit test or an HTTP-only test', () => {
+  it('should report nothing when a unit test or an HTTP-only test has no user action', () => {
     assert.deepEqual(run(src("test('should add when two', () => { expect(add(1, 1)).toBe(2); });")), []);
     const smoke = run(src(
       "test('should serve the page when asked', async ({ request }) => {",
@@ -152,7 +152,7 @@ describe('a smoke test over HTTP', () => {
   });
 
   // Smoke / edge
-  it('should read a Python requests smoke test the same way', () => {
+  it('should read the smoke checks the same way when the test uses Python requests', () => {
     const ok = src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.status_code == 200', '    assert "text/html" in r.headers["content-type"]', '    assert "<title>Shop</title>" in r.text');
     assert.deepEqual(run(ok, PY), []);
     assert.deepEqual(ids(run(src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.ok'), PY)), [['Smoke', 1]]);

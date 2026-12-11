@@ -127,7 +127,7 @@ describe('a literal that copies an imported constant', () => {
   });
 
   // Copy / edge
-  it('should skip 0, 1, -1, true, false, the empty string and null and match the type of the value', () => {
+  it('should report nothing when the literal is 0, 1, -1, true, false, empty or null or has another type', () => {
     const f = run(src(
       "test('should a when b', () => {",
       "  expect(f()).toBe(0); expect(f()).toBe(1); expect(f()).toBe(-1); expect(f()).toBe(true); expect(f()).toBe(false); expect(f()).toBe(''); expect(f()).toBe(null);",
@@ -154,7 +154,7 @@ describe('a test with no assert', () => {
   });
 
   // NoAssert / edge
-  it('should leave a todo test with no body to the Skip check', () => {
+  it('should report only Skip when a todo test has no body', () => {
     assert.deepEqual(ids(run(src("test.todo('should a when b');"))), [['Skip', 1]]);
   });
 });
@@ -234,7 +234,7 @@ describe('the allow tag on a check', () => {
   });
 
   // Allow / edge
-  it('should not report a bad tag outside the changed lines but still check the changed test', () => {
+  it('should check the changed test and skip the bad tag when the tag line did not change', () => {
     assert.deepEqual(ids(run(text, { changed: new Set([4]) })), [['Pin', 4]]);
   });
 });

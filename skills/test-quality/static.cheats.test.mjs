@@ -12,7 +12,7 @@ const PY = { lang: 'py', file: 'tests/test_a.py' };
 
 describe('a skipped, focused or todo test', () => {
   // Skip / fail
-  it('should report Skip on the mark line for each JS mark', () => {
+  it('should report Skip on the mark line when a JS test has any mark', () => {
     const f = run(src(
       "test.skip('should a when b', () => { expect(f()).toBe(2); });",
       "it.only('should c when d', () => { expect(f()).toBe(2); });",
@@ -30,7 +30,7 @@ describe('a skipped, focused or todo test', () => {
   });
 
   // Skip / fail
-  it('should report Skip for pytest skip and xfail marks, a pytest.skip call and a module mark', () => {
+  it('should report Skip when a pytest test has a skip or xfail mark, a pytest.skip call or a module mark', () => {
     const f = run(src(
       '@pytest.mark.xfail(reason="bug")',
       'def test_should_a_when_b():',
