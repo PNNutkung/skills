@@ -10,10 +10,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SPEED_OFF_ENV } from './speed.mjs';
 import { SH_COVER } from './fixtures/test-e2e-run.mjs';
+import { loadWorkflow } from './fixtures/workflow-src.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TDD = join(HERE, 'tdd.mjs');
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''));
+const wf = loadWorkflow();
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pat-resume-')));

@@ -1,13 +1,10 @@
 // workflow.js with the speed flags (args.speed, written by `tdd.mjs plan`): canned agents, no git, no gate. Each flag on and off, one at a time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { SPEED_OFF } from './speed.mjs';
+import { loadWorkflow } from './fixtures/workflow-src.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''));
+const wf = loadWorkflow();
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
 const tick = ms => new Promise(r => setTimeout(r, ms));
 

@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadWorkflow } from './workflow-src.mjs';
 
 export const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'); // the skill folder: this helper lives in fixtures/
 export const TDD = join(HERE, 'tdd.mjs');
@@ -15,7 +16,7 @@ export const DIRECT_RUNNER = join(HERE, 'direct-run.mjs');
 // fixture has no source the check reads, so its cover command writes an empty lcov
 export const coverOf = node => `${node} --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out} {files}`;
 export const SH_COVER = ': > {out}';
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''));
+const wf = loadWorkflow();
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
 
 /**

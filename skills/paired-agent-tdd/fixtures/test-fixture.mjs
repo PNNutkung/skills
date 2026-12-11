@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SPEED_ENV, SPEED_OFF_ENV } from '../speed.mjs';
 import { main } from '../tdd.mjs';
+import { loadWorkflow } from './workflow-src.mjs';
 
 export const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'); // the skill folder: this helper lives in fixtures/
 export const TDD = join(HERE, 'tdd.mjs');
@@ -152,8 +153,7 @@ export const verify = async (fx, ret) => { const f = join(fx.dir, 'ret.json'); w
 export const FAST = { plan: { mode: 'fast' } };
 
 // the Workflow's own dry run (mode "plan", as the lead runs it) over the args a plan printed: no agent, no model
-const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-export const dryRun = args => new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''))(async () => null, ts => Promise.all(ts.map(f => f())), async () => [], () => {}, () => {}, { ...args, mode: 'plan' }, {});
+export const dryRun = args => loadWorkflow()(async () => null, ts => Promise.all(ts.map(f => f())), async () => [], () => {}, () => {}, { ...args, mode: 'plan' }, {});
 
 // ---------------------------------------------------------------- speed flags (ADR 0001): plan reads them once; the gates read plan.speed and their own options
 export const ON_ENV = Object.fromEntries(Object.values(SPEED_ENV).map(k => [k, '']));

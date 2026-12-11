@@ -2,12 +2,9 @@
 // them, the matrix rework before any code, and the testWrong round trip. Canned agents, no git, no gate. Run: node --test workflow.mut-writer.test.mjs
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { loadWorkflow } from './fixtures/workflow-src.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''));
+const wf = loadWorkflow();
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
 
 const KINDS = ['happy', 'fail', 'edge'];
