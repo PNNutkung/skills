@@ -8,7 +8,7 @@
 // -> {cmd: the command with `--config <generated>`} or {error: why no config can be made}; blankRun skips the file with that reason.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { namesOf, shouldStub, stubSource } from './stub-loader.mjs';
 
@@ -19,7 +19,8 @@ const DEFAULTS = {
   vitest: ['vitest.config.ts', 'vitest.config.mts', 'vitest.config.cts', 'vitest.config.js', 'vitest.config.mjs', 'vitest.config.cjs',
     'vite.config.ts', 'vite.config.mts', 'vite.config.cts', 'vite.config.js', 'vite.config.mjs', 'vite.config.cjs'],
 };
-const shq = s => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
+/** A shell word: the string as is when it is safe, else single-quoted. */
+export const shq = s => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
 const unquote = s => s.replace(/^(['"])(.*)\1$/, '$2');
 
 /** The runner a test command starts with its own module system: 'jest', 'vitest' or null. */
@@ -60,12 +61,11 @@ const repoFiles = repo => execFileSync('git', ['-C', repo, 'ls-files', '-z', '--
 
 /** Writes one stub per repo source file (tracked or untracked, not ignored) under dir/stubs; kind 'cjs' (jest) or 'esm' (vitest). -> {abs source: abs stub} */
 export function stubMap({ repo, dir, kind }) {
-  const root = repo.endsWith(sep) ? repo.slice(0, -1) : repo;
   const out = {};
   mkdirSync(join(dir, 'stubs'), { recursive: true });
-  for (const rel of repoFiles(root)) {
-    const file = join(root, rel);
-    if (!shouldStub(file, { root }) || !existsSync(file)) continue;
+  for (const rel of repoFiles(repo)) {
+    const file = join(repo, rel);
+    if (!shouldStub(file, { root: repo }) || !existsSync(file)) continue;
     const stub = join(dir, 'stubs', `${Object.keys(out).length}.${kind === 'cjs' ? 'cjs' : 'mjs'}`);
     const names = namesOf(file);
     writeFileSync(stub, kind === 'cjs' ? cjsStubSource(file, { names }) : stubSource(file, { names }));

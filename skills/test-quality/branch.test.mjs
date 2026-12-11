@@ -48,6 +48,11 @@ describe('reading lcov branch records', () => {
     assert.deepEqual([...parseLcovBranches(undefined).entries()], []);
   });
 
+  // Lcov / fail
+  it('should skip a BRDA line when its times taken is not a number', () => {
+    assert.deepEqual(parseLcovBranches(src('SF:a.js', 'BRDA:1,0,0,x', 'BRDA:2,0,0,3', 'end_of_record')).get('a.js'), [{ line: 2, block: '0', branch: '0', taken: 3 }]);
+  });
+
   // Lcov / edge
   it('should join the records and read CRLF ends and backslash paths when a file shows up twice', () => {
     const m = parseLcovBranches('SF:src\\c.py\r\nBRDA:3,0,0,0\r\nend_of_record\r\nSF:src\\c.py\r\nBRDA:3,0,0,4\r\nBRDA:3,0,1,-\r\nend_of_record\r\n');

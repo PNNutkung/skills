@@ -3,7 +3,7 @@
 // Fixture source is built from line arrays (src), so a fixture test line never starts a line of this file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTests, tokenize } from './parse.mjs';
+import { literalValue, parseTests, tokenize } from './parse.mjs';
 
 const src = (...lines) => lines.join('\n');
 const parse = (text, lang = 'js') => parseTests(text, lang);
@@ -132,6 +132,12 @@ describe('reading asserts', () => {
     assert.deepEqual(t.asserts.map(a => [a.line, a.matcher]), [[2, 'equal'], [3, 'true'], [4, 'equal'], [5, 'should']]);
     assert.equal(t.asserts[0].expected, '2');
     assert.equal(t.asserts[2].actual, 'h()');
+  });
+
+  // Trivial / edge
+  it('should take a string or number literal as the actual side when a chai should chain starts on one', () => {
+    const t = one(src("it('should a when b', () => {", "  'a'.should.equal('a');", '  1.5.should.equal(1.5);', '});'));
+    assert.deepEqual(t.asserts.map(a => [a.actual, a.expected]), [["'a'", "'a'"], ['1.5', '1.5']]);
   });
 
   // NoAssert / fail
@@ -359,6 +365,18 @@ describe('reading imports, constants and helpers', () => {
     assert.deepEqual(p.helpers.map(h => [h.name, h.line, h.end, h.asserts.length, h.actions.length]), [['check', 1, 3, 1, 0], ['go', 4, 4, 0, 1]]);
     assert.deepEqual(p.tests[0].callSites.map(c => c.name), ['check', 'f']);
   });
+
+  // Alias / edge
+  it('should read no helper and no error when a function header has no parameter list', () => {
+    const p = parse(src('function broken { expect(1).toBe(1) }', "test('should a when b', () => { broken(); });"));
+    assert.deepEqual([p.helpers, p.error], [[], undefined]);
+  });
+
+  // Trivial / edge
+  it('should give a value for a signed number and none for a signed string or name when literalValue reads them', () => {
+    const T = tokenize("-'a' -x +5 -2", 'js').tokens;
+    assert.deepEqual([literalValue(T, 0, 1), literalValue(T, 2, 3), literalValue(T, 4, 5), literalValue(T, 6, 7)], [null, null, { value: 5 }, { value: -2 }]);
+  });
 });
 
 describe('reading tricky JS text', () => {
@@ -399,5 +417,10 @@ describe('reading tricky JS text', () => {
   it('should give comments with their lines when tokenize reads a file', () => {
     const { comments } = tokenize(src('const a = "// no"; // yes', '/* block', ' two */ x();'), 'js');
     assert.deepEqual(comments.map(c => [c.line, c.text]), [[1, ' yes'], [2, ' block\n two ']]);
+  });
+
+  // Ignore / edge
+  it('should give no tokens and no comments when tokenize gets no text', () => {
+    assert.deepEqual(tokenize(undefined, 'js'), { tokens: [], comments: [], match: [] });
   });
 });

@@ -54,6 +54,15 @@ describe('a test that kills no mutant', () => {
     assert.match(r.findings[0].message, /no killed mutant/);
   });
 
+  // Kill / edge
+  it('should give a Kill finding without running the test when the mutation result lists no mutants', async () => {
+    const calls = [];
+    const r = await killCheck({ added: [T('should a when b')], mutation: {}, runOne: fakeRun([], calls) });
+    assert.deepEqual(r.findings.map(f => [f.check, f.line]), [['Kill', 3]]);
+    assert.match(r.findings[0].message, /no killed mutant/);
+    assert.deepEqual(calls, []);
+  });
+
   // Kill / fail
   it('should give a Kill finding when the test fails with no mutant applied', async () => {
     const r = await killCheck({ added: [T('should a when b')], mutation, runOne: async () => 'fail' });

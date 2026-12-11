@@ -106,7 +106,7 @@ function resolveImport(repo, file, spec, lang) {
 export function sourceConstsOf(repo, file, parsed) {
   const out = {};
   const lang = parsed.lang === 'py' ? 'py' : 'js';
-  for (const im of parsed.imports || []) {
+  for (const im of parsed.imports) {
     const rel = resolveImport(repo, file, im.spec, lang);
     const text = rel && readSource(repo, rel);
     if (text === null || text === undefined) continue;

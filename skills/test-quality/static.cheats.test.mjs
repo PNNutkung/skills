@@ -119,6 +119,9 @@ describe('a mock of the module under test', () => {
     const py = run(src('from app import cart', "@patch('app.cart.total')", 'def test_should_a_when_b(monkeypatch):', "    monkeypatch.setattr(cart, 'tax', lambda: 1)", '    assert cart.total() == 2'),
       { lang: 'py', file: 'tests/test_cart.py' });
     assert.deepEqual(ids(py), [['SelfMock', 2], ['SelfMock', 4]]);
+    const rel = run(src('from . import cart', 'def test_should_a_when_b(monkeypatch):', "    monkeypatch.setattr(cart, 'tax', lambda: 1)", '    assert cart.total() == 2'),
+      { lang: 'py', file: 'tests/test_cart.py' });
+    assert.deepEqual(ids(rel), [['SelfMock', 3]]);
   });
 
   // SelfMock / happy

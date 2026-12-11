@@ -55,7 +55,7 @@ function jestJson(text) {
 
 /** text: the report; format: junit or jest-json. -> [{name, file, status}]. Throws on an unknown format or unreadable JSON. */
 export function testResults(text, format) {
-  if (format === 'junit') return junit(text ?? '');
-  if (format === 'jest-json') return jestJson(text ?? '');
+  if (format === 'junit') return junit(text);
+  if (format === 'jest-json') return jestJson(text);
   throw new Error(`unknown format "${format}": use ${FORMATS.join(' or ')}`);
 }

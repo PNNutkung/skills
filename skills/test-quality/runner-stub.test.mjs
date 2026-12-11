@@ -37,6 +37,11 @@ describe('which runner a test command starts', () => {
     assert.equal(ownRunner('node --test {file}'), null);
     assert.equal(ownRunner('python3 -m pytest {file}'), null);
   });
+
+  // Blank / fail
+  it('should give the reason and write no config when the command runs neither jest nor vitest', () => {
+    assert.deepEqual(runnerSetup({ repo: '/nowhere', cmd: 'node --test {file}', dir: '/nowhere/tmp' }), { error: 'the command runs neither jest nor vitest' });
+  });
 });
 
 describe('the user config a runner reads', () => {

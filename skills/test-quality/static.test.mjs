@@ -83,6 +83,11 @@ describe('an assert on literals only', () => {
     assert.deepEqual(run(src("test('should a when b', () => { expect(5).toBe(add(2, 3)); assert.equal(1, count()); });")), []);
   });
 
+  // Trivial / edge
+  it('should report nothing when an assert call has no value to compare', () => {
+    assert.deepEqual(run(src("test('should a when b', () => { assert(); expect().toBe(1); });")), []);
+  });
+
   // Trivial / fail
   it('should report Trivial with the assert text when both sides are object literals', () => {
     const f = run(src("test('should a when b', () => { expect({ a: 1, b: 2 }).toEqual({ a: 1, b: 2 }); });"));
@@ -210,6 +215,18 @@ describe('one level of alias and helper', () => {
   it('should stop after one level when an alias points at an alias or a helper calls a helper', () => {
     assert.deepEqual(run(src('const A = 5;', 'const B = A;', 'const C = B;', "test('should a when b', () => { expect(C).toBe(5); });")), []);
     assert.deepEqual(ids(run(src('function inner(v) { expect(v).toBe(f()); }', 'function outer(v) { inner(v); }', "test('should a when b', () => { outer(1); });"))), [['NoAssert', 3]]);
+  });
+
+  // Alias / edge
+  it('should follow only the named params of a helper and read a missing argument as no value when a call leaves it out', () => {
+    const f = run(src(
+      'function check({ v }, w) { expect(v).toBe(5); expect(w).toBe(5); }',
+      'const NUM = 5;',
+      "test('should a when b', () => { check({ v: f() }, NUM); });",
+      "test('should c when d', () => { check(); });",
+    ));
+    assert.deepEqual(ids(f), [['Taut', 1]]);
+    assert.match(f[0].message, /should a when b/);
   });
 });
 

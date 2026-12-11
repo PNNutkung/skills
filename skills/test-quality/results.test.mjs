@@ -72,6 +72,12 @@ describe('JUnit XML', () => {
     assert.deepEqual(testResults('<testsuites/>', 'junit'), []);
     assert.deepEqual(testResults('not xml at all', 'junit'), []);
   });
+
+  // Kill / edge
+  it('should give an empty name and file when a test case has no name and a classname that is not a path', () => {
+    assert.deepEqual(testResults('<testsuite><testcase classname="Calc"/><testcase classname="Calc" name="b"></testcase></testsuite>', 'junit'),
+      [{ name: '', file: '', status: 'passed' }, { name: 'b', file: '', status: 'passed' }]);
+  });
 });
 
 describe('jest and vitest JSON', () => {
@@ -111,5 +117,11 @@ describe('jest and vitest JSON', () => {
   it('should give no results when the JSON has no test results', () => {
     assert.deepEqual(testResults('{}', 'jest-json'), []);
     assert.deepEqual(testResults(JSON.stringify({ testResults: [{ name: 'a' }] }), 'jest-json'), []);
+  });
+
+  // Kill / edge
+  it('should take the full name, else an empty name and file, when a report entry has no title or no file', () => {
+    const json = JSON.stringify({ testResults: [{ assertionResults: [{ fullName: 'grp should a when b', status: 'passed' }, { status: 'failed' }] }] });
+    assert.deepEqual(testResults(json, 'jest-json'), [{ name: 'grp should a when b', file: '', status: 'passed' }, { name: '', file: '', status: 'failed' }]);
   });
 });

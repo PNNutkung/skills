@@ -193,6 +193,12 @@ describe('reading Python imports, constants, helpers and UI use', () => {
     assert.ok(t.callSites.some(c => c.name === 'check'));
   });
 
+  // Alias / edge
+  it('should read no helper and no test when a def line has no name and parameter list', () => {
+    const p = parseTests(src('def broken:', '    assert 1 == 1', 'def test_should_a_when_b():', '    assert f() == 1'), 'py');
+    assert.deepEqual([p.helpers, p.tests.map(t => t.name)], [[], ['test_should_a_when_b']]);
+  });
+
   // Smoke / happy
   it('should mark a test HTTP only when it calls requests or httpx and has no page', () => {
     const p = parseTests(src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.status_code == 200'), 'py');

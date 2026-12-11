@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { exportNames, load, resolve, shouldStub, stubSource, STUB_MARK } from './stub-loader.mjs';
+import { exportNames, load, namesOf, resolve, shouldStub, stubSource, STUB_MARK } from './stub-loader.mjs';
 
 const LOADER = fileURLToPath(new URL('./stub-loader.mjs', import.meta.url));
 const dirs = [];
@@ -51,6 +51,18 @@ describe('export names of a real module', () => {
   it('should give no names and no default when the module exports nothing', () => {
     assert.deepEqual(exportNames('const x = 1;\n// export const y = 2\n'), { names: [], hasDefault: false, starFrom: [] });
   });
+
+  // Blank / edge
+  it('should list a rest element and skip an entry that names nothing when a destructured export or a list has them', () => {
+    assert.deepEqual(exportNames('export const { a, ...rest } = o;\nexport { b, 1 };').names, ['a', 'rest', 'b']);
+  });
+
+  // Blank / fail
+  it('should give no names when the module file or a file it re-exports cannot be read', () => {
+    const d = tree({ 'a.mjs': 'export const A = 1;\nexport * from "./gone.mjs";\n' });
+    assert.deepEqual(namesOf(join(d, 'a.mjs')), ['A']);
+    assert.deepEqual(namesOf(join(d, 'none.mjs')), []);
+  });
 });
 
 describe('which files become stubs', () => {
@@ -59,6 +71,11 @@ describe('which files become stubs', () => {
   it('should stub a JS or TS source file inside the repo when the import is relative', () => {
     assert.equal(shouldStub('/r/src/a.mjs', { root }), true);
     assert.equal(shouldStub('/r/lib/b.ts', { root }), true);
+  });
+
+  // Blank / edge
+  it('should read the root the same way when it ends with a path separator', () => {
+    assert.deepEqual(['/r/src/a.mjs', '/rx/a.mjs'].map(f => shouldStub(f, { root: '/r/' })), [true, false]);
   });
 
   // Blank / fail
@@ -113,6 +130,13 @@ describe('the resolve and load hooks', () => {
   });
 
   // Blank / edge
+  it('should mark only the files TQ_STUB_FILES lists when the variable is set', () => {
+    const only = { ...env, TQ_STUB_FILES: ['', join(root, 'src/b.mjs')].join(delimiter) };
+    assert.equal(resolve('../src/a.mjs', { parentURL }, next, only).url, pathToFileURL(join(root, 'src/a.mjs')).href);
+    assert.equal(resolve('../src/b.mjs', { parentURL }, next, only).url, `${pathToFileURL(join(root, 'src/b.mjs')).href}?${STUB_MARK}`);
+  });
+
+  // Blank / edge
   it('should wait for an async next resolve when the hooks run off the main thread', async () => {
     const r = await resolve('../src/a.mjs', { parentURL }, async (s, c) => next(s, c), env);
     assert.match(r.url, new RegExp(`\\?${STUB_MARK}$`));
@@ -160,5 +184,17 @@ describe('a node process started with the loader', () => {
     delete env.TQ_STUB_ROOT;
     const r = spawnSync(process.execPath, ['--import', pathToFileURL(LOADER).href, 'test/run.mjs'], { cwd: root, encoding: 'utf8', env });
     assert.equal(r.stdout.trim(), '4', r.stderr);
+  });
+
+  // Blank / edge
+  // it tests the stub mechanism itself: its own node process with the loader, on its own tree, with its own TQ_STUB_ROOT
+  // allow: Blank Blank
+  it('should give stubs through module.register when node has no module.registerHooks', () => {
+    const root = tree({
+      'src/a.mjs': 'export const twice = x => 2 * x;\n', 'test/old-node.mjs': "import module from 'node:module';\nmodule.registerHooks = undefined;\n",
+      'test/run.mjs': "import { twice } from '../src/a.mjs';\ntry { console.log(twice(1)); } catch (e) { console.log(e.code); }\n",
+    });
+    const r = spawnSync(process.execPath, ['--import', './test/old-node.mjs', '--import', pathToFileURL(LOADER).href, 'test/run.mjs'], { cwd: root, encoding: 'utf8', env: { ...process.env, TQ_STUB_ROOT: root } });
+    assert.equal(r.stdout.trim(), 'TQ_STUB', r.stderr);
   });
 });

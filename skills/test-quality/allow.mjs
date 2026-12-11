@@ -12,7 +12,7 @@ const FIX = 'name a DoD item id or an answer id (A<n>) of the ADR whose touches 
  * (`### A<n>:` headings) of the given ADR texts. */
 export function validIds(adrTexts) {
   const ids = new Set();
-  for (const text of Array.isArray(adrTexts) ? adrTexts : []) {
+  for (const text of adrTexts) {
     if (typeof text !== 'string') continue;
     let inDod = false;
     for (const line of text.split('\n')) {
@@ -32,7 +32,7 @@ export function validIds(adrTexts) {
 /** The allow tags in a parsed or tokenized file ({comments}): [{check, id, line, known}]; check is the canonical id when known. */
 export function allowTags(parsed) {
   const out = [];
-  for (const c of parsed?.comments || []) {
+  for (const c of parsed.comments) {
     const m = TAG.exec(c.text);
     if (!m) continue;
     const canon = BY_LOWER.get(m[1].toLowerCase());
@@ -46,7 +46,7 @@ function codeLines(parsed) {
   let set = codeLinesCache.get(parsed);
   if (set) return set;
   set = new Set();
-  for (const t of parsed?.tokens || []) {
+  for (const t of parsed.tokens) {
     if (t.t === 'nl') continue;
     for (let l = t.line; l <= t.endLine; l++) set.add(l);
   }
@@ -58,7 +58,7 @@ function codeLines(parsed) {
 export function tagsAt(parsed, line) {
   const tags = allowTags(parsed);
   const code = codeLines(parsed);
-  const commentLines = new Set((parsed?.comments || []).map(c => c.line));
+  const commentLines = new Set(parsed.comments.map(c => c.line));
   const out = tags.filter(t => t.line === line);
   for (let l = line - 1; l >= 1 && !code.has(l) && commentLines.has(l); l--) out.push(...tags.filter(t => t.line === l));
   return out;

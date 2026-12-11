@@ -113,6 +113,18 @@ describe('a shell run', () => {
   it('should give the exit code when the command ends in time', async () => {
     assert.deepEqual(await runShell('exit 3', { cwd: '/', env: process.env, timeout: 30 }), { exit: 3 });
   });
+
+  // Blank / edge
+  it('should end quietly when the group is gone by the time the hard kill comes', async () => {
+    const errors = [];
+    const onError = e => errors.push(e);
+    process.on('uncaughtException', onError);
+    try {
+      assert.deepEqual(await runShell('exec sleep 4', { cwd: '/', env: process.env, timeout: 0.1, grace: 50 }), { exit: null });
+      await new Promise(r => setTimeout(r, 200));
+    } finally { process.off('uncaughtException', onError); }
+    assert.deepEqual(errors, []);
+  });
 });
 
 describe('findings from per-test results', () => {

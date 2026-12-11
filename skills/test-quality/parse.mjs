@@ -994,18 +994,14 @@ function readPy(source, toks) {
  * Read a test file. lang: js, ts, jsx, tsx, mjs, cjs or py.
  * -> {lang, tests: [{name, line, start, end, describe, asserts, actions, fixtures, httpOnly, skips, catches, mocks, callSites, locals, guarded, range}],
  *     imports: [{spec, names: [{local, imported}], line}], consts: [{name, value, line}], helpers, mocks (file level), comments, tokens, match, decls, error?}
- * Never throws.
+ * Never throws: a broken file gives an error (parse.fuzz.test.mjs runs the readers on random text).
  */
 export function parseTests(source, lang) {
   const fam = family(lang);
   const s = typeof source === 'string' ? source : '';
   const toks = tokenize(s, lang);
   const out = { lang: fam, tests: [], imports: [], consts: [], helpers: [], mocks: [], decls: new Map(), comments: toks.comments, tokens: toks.tokens, match: toks.match, source: s };
-  try {
-    if (fam) Object.assign(out, fam === 'js' ? readJs(s, toks) : readPy(s, toks));
-  } catch (e) { // a reader bug: keep the promise never to throw
-    out.error = { line: 1, message: `could not read the file: ${e.message}` };
-  }
+  if (fam) Object.assign(out, fam === 'js' ? readJs(s, toks) : readPy(s, toks));
   if (toks.error) out.error = toks.error;
   return out;
 }

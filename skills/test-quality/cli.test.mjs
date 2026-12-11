@@ -72,6 +72,12 @@ describe('the ADRs that cover a change', () => {
   it('should give no ADR when the repo has no docs/adr folder', () => {
     assert.deepEqual(adrsFor(repo({ 'a.txt': 'x\n' }).dir, ['a.txt']), []);
   });
+
+  // Allow / edge
+  it('should leave out an ADR when its front matter has no touches list', () => {
+    const r = repo({ 'docs/adr/0001-a.md': '---\nstatus: accepted\n---\n# A\n', 'docs/adr/0002-b.md': '---\ntouches:\n  - "src/**"\n---\n# B\n' });
+    assert.deepEqual(adrsFor(r.dir, ['src/a.mjs']).map(a => a.path), ['docs/adr/0002-b.md']);
+  });
 });
 
 describe('the constants of imported sources', () => {
@@ -166,6 +172,26 @@ describe('main in this process', () => {
     assert.equal(given.out.findings.length, 2);
     const missing = await main([...base, '--stage', 'static', '--adr', 'nope.md'], { cwd: r.dir });
     assert.equal(missing.code, 2);
+  });
+
+  // Fail / edge
+  it('should exit 2 naming the flag when --repo does not exist or the --mutation file cannot be read', async () => {
+    const r = repo({ 'README.md': 'x\n' });
+    const noRepo = await main([...base, '--stage', 'static', '--repo', 'nope'], { cwd: r.dir });
+    assert.deepEqual([noRepo.code, noRepo.out.error], [2, '--repo nope does not exist']);
+    const noFile = await main([...base, '--stage', 'kill', '--test-cmd', 'node --test {file}', '--mutation', 'nope.json'], { cwd: r.dir });
+    assert.equal(noFile.code, 2);
+    assert.match(noFile.out.error, /^--mutation .*nope\.json: ENOENT/);
+  });
+
+  // Blank / edge
+  it('should list a test file as skipped with the reason when its runner gets no stub config', async () => {
+    const r = repo({ 'jest.config.ts': 'export default {};\n' });
+    r.branch('feat');
+    r.write({ 'test/a.test.js': "test('should a when b', () => { expect(f()).toBe(1); });\n" });
+    const out = await main([...base, '--stage', 'blank', '--test-cmd', 'jest {file}'], { cwd: r.dir });
+    assert.equal(out.code, 0);
+    assert.deepEqual(out.out.skipped, [{ file: 'test/a.test.js', reason: 'blank: the jest config jest.config.ts is TypeScript, which the generated config cannot load without ts-node' }]);
   });
 
   // NoData / happy

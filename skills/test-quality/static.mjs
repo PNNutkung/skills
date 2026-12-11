@@ -37,7 +37,7 @@ const UI = new Set(['page', 'cy', 'browser', 'context']);
 const TEST_PATH = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright|fixtures|helpers?)\/|(^|\/)(test_|conftest)[^/]*$|[_.](test|spec)\.\w+$/i;
 
 const OTHER = Object.freeze({ kind: 'other' });
-const pairs = obj => (obj instanceof Map ? [...obj] : Object.entries(obj ?? {}));
+const pairs = obj => (obj instanceof Map ? [...obj] : Object.entries(obj));
 const sourceEntries = sourceConsts => pairs(sourceConsts).flatMap(([spec, names]) => pairs(names).map(([name, value]) => ({ spec, name, value })));
 const IMPORT_SIG = /^i( \. i)*$/;
 

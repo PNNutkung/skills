@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { allowedAt } from './allow.mjs';
 import { parseTests } from './parse.mjs';
 import { testResults } from './results.mjs';
-import { ownRunner, runnerSetup } from './runner-stub.mjs';
+import { ownRunner, runnerSetup, shq } from './runner-stub.mjs';
 
 export const E2E_FIXTURES = new Set(['page', 'request', 'cy', 'browser', 'context']);
 export const LOADER_URL = new URL('./stub-loader.mjs', import.meta.url).href;
@@ -19,10 +19,10 @@ const FIX = 'assert on what the code under test returns or changes; a test that 
 const NO_REPORT = 'no per-test report for this runner: the exit code decided for the whole file';
 const KILL_GRACE_MS = 5000;
 
-export const shq = s => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
+export { shq };
 
 /** Whether a parsed test file drives a browser or an app (any test takes a page, request, cy, browser or context fixture). */
-export const isE2e = parsed => parsed.tests.some(t => (t.fixtures || []).some(f => E2E_FIXTURES.has(f)));
+export const isE2e = parsed => parsed.tests.some(t => t.fixtures.some(f => E2E_FIXTURES.has(f)));
 
 /** The test command with a per-test report written to `out`: {cmd, format} (format null when the runner has no report this check knows). */
 export function reporterFor(cmd, out) {
@@ -46,7 +46,7 @@ export function stubEnv({ lang, root, env: given }) {
 }
 
 /** Whether a parsed test touches a changed line (changed: a Set of lines, or null for every line). */
-export const inScope = (t, changed) => !changed || Array.from({ length: t.end - (t.start ?? t.line) + 1 }, (_, i) => (t.start ?? t.line) + i).some(l => changed.has(l));
+export const inScope = (t, changed) => !changed || Array.from({ length: t.end - t.start + 1 }, (_, i) => t.start + i).some(l => changed.has(l));
 
 /** Blank findings from per-test results: each passed result whose test is in scope (a name the parser cannot place counts only when changed is null) and
  * has no `allow: Blank <id>` tag with a valid id (allow: the valid allow ids) above it. */
@@ -62,12 +62,13 @@ export function blankFindings({ file, parsed, results, changed, allow }) {
   return out;
 }
 
-/** Runs a shell line in its own process group; after `timeout` seconds the group is stopped. -> Promise<{exit}> (null when killed or not started) */
-export function runShell(cmd, { cwd, env, timeout }) {
+/** Runs a shell line in its own process group; after `timeout` seconds the group gets SIGTERM, and SIGKILL `grace` ms later (default 5000).
+ * -> Promise<{exit}> (null when killed or not started) */
+export function runShell(cmd, { cwd, env, timeout, grace = KILL_GRACE_MS }) {
   return new Promise(done => {
     const p = spawn('sh', ['-c', cmd], { cwd, env, stdio: 'ignore', detached: true });
     const kill = sig => { try { process.kill(-p.pid, sig); } catch { /* gone */ } };
-    const timer = setTimeout(() => { kill('SIGTERM'); setTimeout(() => kill('SIGKILL'), KILL_GRACE_MS).unref(); }, timeout * 1000);
+    const timer = setTimeout(() => { kill('SIGTERM'); setTimeout(() => kill('SIGKILL'), grace).unref(); }, timeout * 1000);
     p.on('error', () => { clearTimeout(timer); done({ exit: null }); });
     p.on('close', code => { clearTimeout(timer); done({ exit: code }); });
   });

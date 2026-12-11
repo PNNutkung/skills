@@ -24,7 +24,7 @@ const CJS_PROP = new RegExp(`\\b(?:module\\.)?exports\\.(${ID})\\s*=`, 'g');
 
 // `a as b` -> b; `e: ee` (a destructured rename) -> ee; `type X` -> null
 const aliasOf = part => {
-  const p = part.trim();
+  const p = part.trim().replace(/^\.{3}\s*/, ''); // `...rest` exports rest
   if (!p || /^type\s/.test(p)) return null;
   const m = new RegExp(`(?:\\bas|:)\\s*(${ID}|'[^']*'|"[^"]*")\\s*$`).exec(p) || new RegExp(`^(${ID}|'[^']*'|"[^"]*")`).exec(p);
   return m ? m[1].replace(/^['"]|['"]$/g, '') : null;

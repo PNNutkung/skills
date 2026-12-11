@@ -51,6 +51,17 @@ describe('the default runner', () => {
     assert.match(out.notes[0], /whole file/);
   });
 
+  // Kill / edge
+  it('should run a test that imports a package when the repo keeps node_modules out of git', async () => {
+    const test = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { three } from 'dep';\ntest('should be three when dep is read', () => { assert.equal(three, 3); });\n";
+    const r = makeRepo({ '.gitignore': 'node_modules/\n', 'test/dep.test.mjs': test });
+    cleanups.push(() => r.cleanup());
+    r.write({ 'node_modules/dep/package.json': '{"name":"dep","type":"module","main":"index.mjs"}', 'node_modules/dep/index.mjs': 'export const three = 3;\n' });
+    const runOne = makeRunOne({ repo: r.dir, testCmd: 'node --test {file}', mutation });
+    cleanups.push(runOne.close);
+    assert.deepEqual(await runOne(null, 'test/dep.test.mjs', 'should be three when dep is read'), { result: 'pass' });
+  });
+
   // Kill / fail
   it('should flag the test when its file is not committed at HEAD', async () => {
     const { r, result } = setup();

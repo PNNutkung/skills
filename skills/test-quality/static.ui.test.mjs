@@ -82,6 +82,12 @@ describe('an assert on the order of sections', () => {
     assert.deepEqual(run(src("test('should a when b', async ({ page }) => { await page.goto('/'); await expect(page.locator('#a')).toBeVisible() })':nth-child(2)'"), { lang: 'js', file: 'a.spec.js' }), []);
   });
 
+  // Order / edge
+  it('should report Order only for the role query when a bare role query and a locator with a variable selector are picked by position', () => {
+    const f = run(ui('  await expect(page.locator(sel).nth(1)).toBeVisible();', "  await expect(getByRole('region').nth(1)).toBeVisible();"));
+    assert.deepEqual(ids(f), [['Order', 4]]);
+  });
+
   // Order / happy
   it('should report nothing when sections are found by role and name, or a list of items is picked by position', () => {
     assert.deepEqual(run(ui(
