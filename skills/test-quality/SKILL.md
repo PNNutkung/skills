@@ -35,10 +35,10 @@ It reads the change set `git diff <base>...HEAD` plus the work tree (uncommitted
 Default stages: `static,branch,blank`, plus `kill` when `--mutation` is given. `--branch-min` (0-100, default 100) is the branch target; the callers pass their `<SKILL>_BRANCH_COVERAGE_MIN`.
 
 - `notChecked`: changed test files in a language the parser does not read (Lang).
-- `skipped`: files the dynamic stages skip: a test that takes a browser or app fixture (`page`, `request`, `cy`, `browser`, `context`) is `e2e: dynamic checks skipped` (E2eSkip; the static checks still apply); a jest or vitest command skips the blank run (their module system is not stubbed yet).
+- `skipped`: files the dynamic stages skip: a test that takes a browser or app fixture (`page`, `request`, `cy`, `browser`, `context`) is `e2e: dynamic checks skipped` (E2eSkip; the static checks still apply); a jest or vitest command whose config cannot be extended (a TypeScript jest config, a `--config` file that does not exist) skips the blank run, with the reason.
 - `notes`: a runner with no per-test report (blank decides by exit code) or no name filter (kill runs the whole file).
 
-Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<repo>` (`stub-loader.mjs`, `module.registerHooks`; `require` too); Python gets `stub/` first on `PYTHONPATH` (`sitecustomize.py`, a meta-path finder). Tests, helpers, fixtures, `node_modules` and site-packages load as they are. `TQ_STUB_FILES` limits the stubs to the listed files. The repo is never edited: reports, lcov and kill trees go under `os.tmpdir()`.
+Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<repo>` (`stub-loader.mjs`, `module.registerHooks`; `require` too); Python gets `stub/` first on `PYTHONPATH` (`sitecustomize.py`, a meta-path finder). jest and vitest get a temp config that extends the user's (`runner-stub.mjs`): jest a `resolver` (the user's own resolver is chained), vitest a `tq-stub` plugin; each maps a relative import of a repo source to a stub file. Tests, helpers, fixtures, `node_modules` and site-packages load as they are. `TQ_STUB_FILES` limits the stubs to the listed files. The repo is never edited: reports, lcov and kill trees go under `os.tmpdir()`.
 
 ## Modules
 
@@ -50,7 +50,8 @@ Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<r
 | `branch.mjs` | `parseLcovBranches(text)`, `branchFindings({lcov, changed, min, ignores, allow})`, `ignoreComments(text, lang)` | `{pct, findings}`: Branch per uncovered branch on a changed line under the target, NoData, Ignore |
 | `results.mjs` | `testResults(text, 'junit' \| 'jest-json')` | `[{name, file, status}]` |
 | `select.mjs` | `selectChanges({repo, base})` | `{tests: [{file, lang, lines}], sources: Map(file -> lines), notChecked}` |
-| `blank.mjs` | `blankRun({repo, file, lang, testCmd, changed})` | `{findings, passed, exit, note?}` or `{skipped: 'e2e' \| 'runner'}` |
+| `blank.mjs` | `blankRun({repo, file, lang, testCmd, changed})` | `{findings, passed, exit, note?}` or `{skipped: 'e2e'}`, `{skipped: 'runner', reason}` |
+| `runner-stub.mjs` | `runnerSetup({repo, cmd, dir})` | the jest or vitest command with `--config <temp config>`, or `{error}` |
 | `kill.mjs` | `killCheck({added, mutation, runOne, reaches})`, `makeRunOne({repo, testCmd, mutation})` | `{findings, notes}` |
 | `cli.mjs` / `tq.mjs` | `main(argv, {cwd, env})` | `{code, out, lines}` |
 

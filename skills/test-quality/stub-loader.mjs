@@ -90,8 +90,8 @@ export function resolve(specifier, context, next, env = process.env) {
   });
 }
 
-// the names of a file and of the files it re-exports with `export *` (each read once)
-function namesOf(file, seen = new Set()) {
+/** The export names of a file and of the files it re-exports with `export *` (each read once). */
+export function namesOf(file, seen = new Set()) {
   if (seen.has(file)) return [];
   seen.add(file);
   let text;

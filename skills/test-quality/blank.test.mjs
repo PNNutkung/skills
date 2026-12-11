@@ -3,8 +3,10 @@
 //   node --test skills/test-quality/blank.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { delimiter } from 'node:path';
+import { readFileSync, rmSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { blankFindings, blankRun, isE2e, reporterFor, runShell, stubEnv, STUB_DIR, LOADER_URL } from './blank.mjs';
+import { makeRepo } from './fixtures/gitrepo.mjs';
 import { parseTests } from './parse.mjs';
 
 const js = text => parseTests(text, 'js');
@@ -30,13 +32,29 @@ describe('e2e files', () => {
   });
 });
 
-describe('runners the stub does not reach', () => {
+describe('jest and vitest runs', () => {
   // Blank / edge
-  it('should skip the run with the reason when the command runs jest or vitest', async () => {
-    for (const cmd of ['npx jest {file}', 'npx vitest run {file}']) {
-      const r = await blankRun({ repo: '/nonexistent', file: 'test/a.test.js', lang: 'js', testCmd: cmd, text: "test('a', () => {});" });
-      assert.deepEqual(r, { skipped: 'runner' }, cmd);
-    }
+  it('should skip the run with the reason when no stub config can be made for jest', async () => {
+    const r = makeRepo({ 'jest.config.ts': 'export default {};\n', 'test/a.test.js': "test('a', () => {});\n" });
+    try {
+      const out = await blankRun({ repo: r.dir, file: 'test/a.test.js', lang: 'js', testCmd: 'npx jest {file}' });
+      assert.equal(out.skipped, 'runner');
+      assert.match(out.reason, /jest\.config\.ts is TypeScript/);
+    } finally { r.cleanup(); }
+  });
+
+  // Blank / happy
+  it('should run the command with the generated config and no Node loader when the command runs vitest', async () => {
+    const r = makeRepo({ 'src/a.js': 'export const f = () => 1;\n', 'test/a.test.js': "import { f } from '../src/a.js';\ntest('a', () => { expect(f()).toBe(1); });\n" });
+    const log = join(r.dir, '..', `${r.dir.split('/').pop()}.log`);
+    try {
+      const out = await blankRun({ repo: r.dir, file: 'test/a.test.js', lang: 'js', testCmd: `echo "$NODE_OPTIONS" vitest {file} > ${log}`, env: { PATH: process.env.PATH, NODE_OPTIONS: '' } });
+      assert.equal(out.skipped, undefined);
+      assert.deepEqual(out.findings, []);
+      const line = readFileSync(log, 'utf8');
+      assert.match(line, /^ vitest test\/a\.test\.js --config \S+vitest\.tq\.config\.mjs/);
+      assert.equal(r.git('status', '--porcelain'), '');
+    } finally { r.cleanup(); rmSync(log, { force: true }); }
   });
 });
 

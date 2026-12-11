@@ -22,7 +22,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const STAGES = ['static', 'branch', 'blank', 'kill'];
 const VALUE_FLAGS = { '--repo': 'repo', '--base': 'base', '--test-cmd': 'testCmd', '--cover-cmd': 'coverCmd', '--stage': 'stage', '--mutation': 'mutation', '--branch-min': 'branchMin' };
 const USAGE = "usage: tq.mjs check --repo <dir> --base <ref> --test-cmd '<cmd {file}>' --cover-cmd '<cmd {out}>' [--stage static,branch,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...";
-const SKIP_REASON = { e2e: 'e2e: dynamic checks skipped', runner: 'blank: jest and vitest load modules through their own module system, which the stub does not reach yet' };
+const SKIP_REASON = { e2e: 'e2e: dynamic checks skipped' };
 const JS_TRY = ['', '.mjs', '.js', '.cjs', '.ts', '.tsx', '.jsx', '.mts', '.cts', '/index.mjs', '/index.js', '/index.ts'];
 
 export class UsageError extends Error {
@@ -184,7 +184,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env } = {}
     if (o.stages.has('blank')) {
       const runs = await pool(runnable, availableParallelism(), f => blankRun({ repo, file: f.file, lang: f.lang, testCmd: o.testCmd, changed: f.lines, env: runEnv }));
       runs.forEach((r, i) => {
-        if (r.skipped) skipped.push({ file: runnable[i].file, reason: SKIP_REASON[r.skipped] });
+        if (r.skipped) skipped.push({ file: runnable[i].file, reason: `blank: ${r.reason}` });
         else { findings.push(...r.findings); if (r.note) notes.push(`${runnable[i].file}: ${r.note}`); }
       });
     }
