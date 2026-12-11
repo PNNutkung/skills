@@ -19,6 +19,8 @@ export const HEAP_MB = 2048;
 const V8_FILE = /\.[cm]?js$/; // the files V8 coverage can list; a mutant elsewhere (Python, a transpiled file) is always tried
 const NODE_TEST = /\bnode\b[^|;&]*\s--test(\s|$)/;
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// a test name as a regex: a ${...} part of a template name (a loop fills it in) matches any text
+const namePattern = name => name.split(/\$\{[^}]*\}/).map(escapeRe).join('.*');
 
 /** env with NODE_OPTIONS --max-old-space-size at most HEAP_MB: added when missing, lowered when larger (a shell profile may set 8192 for every node). */
 export const capHeap = env => {
@@ -58,7 +60,7 @@ export function ranLines(docs, root, textOf) {
 
 /** The test command narrowed to the tests of one name or a list of names: {cmd, whole} (whole: the runner cannot filter, so the whole file runs). */
 export function filterCmd(cmd, name) {
-  const names = [name].flat(), res = names.map(n => `${escapeRe(n)}$`);
+  const names = [name].flat(), res = names.map(n => `${namePattern(n)}$`);
   if (NODE_TEST.test(cmd)) return { cmd: cmd.replace(/(\s--test)(?=\s|$)/, t => `${t} ${res.map(re => shq(`--test-name-pattern=${re}`)).join(' ')}`), whole: false };
   if (/\b(vitest|jest)\b/.test(cmd)) return { cmd: `${cmd} -t ${shq(res.join('|'))}`, whole: false };
   if (/\bpytest\b/.test(cmd)) return { cmd: `${cmd} -k ${shq(names.join(' or '))}`, whole: false };
@@ -66,8 +68,8 @@ export function filterCmd(cmd, name) {
 }
 
 const outcome = r => (typeof r === 'string' ? { result: r } : r);
-// a report entry names the test: the same name, or (pytest) the name with its [parameters]
-const named = (r, name) => r.name === name || r.name.replace(/\[.*\]$/s, '') === name;
+// a report entry names the test: the same name, (pytest) the name with its [parameters], or a run of a template name
+const named = (r, name) => r.name.replace(/\[.*\]$/s, '') === name || new RegExp(`^${namePattern(name)}$`, 's').test(r.name);
 
 /**
  * added: [{file, name, line}]; mutation: a mutation Result ({mutants: [{id, file, line, result, by, byTest?}]}); runFile(mutant | null, testFile, slot, names) ->

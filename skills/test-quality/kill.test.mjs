@@ -93,6 +93,15 @@ describe('the whole-file run of a test file', () => {
   });
 
   // Kill / edge
+  it('should match each run of a test when its name is a template the loop fills in', async () => {
+    const calls = [];
+    const name = 'should read ${file} when it is listed';
+    const run = async (m, file, slot, only) => { calls.push(only); return { results: ['a.txt', 'b.txt'].map(f => ({ name: `should read ${f} when it is listed`, file, status: m?.id === 'X-2' && f === 'b.txt' ? 'failed' : 'passed' })) }; };
+    const r = await killCheck({ added: [T(name)], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual([r.findings, calls.length], [[], 3]);
+  });
+
+  // Kill / edge
   it('should match a pytest result whose name carries parameters when the test is parametrized', async () => {
     const run = async (m, file) => ({ results: [{ name: 'test_total[1-2]', file, status: m ? 'failed' : 'passed' }] });
     const r = await killCheck({ added: [T('test_total', 'test/test_a.py')], mutation: { mutants: [M('X-1', 'src/a.py', 'test/test_a.py')] }, runFile: run, runOne: fakeRun([]), jobs: 1 });
@@ -288,6 +297,11 @@ describe('the name filter of a runner', () => {
     assert.deepEqual(filterCmd('npx vitest run {file}', ['a', 'b']), { cmd: "npx vitest run {file} -t 'a$|b$'", whole: false });
     assert.deepEqual(filterCmd('npx jest {file}', ['a', 'b']), { cmd: "npx jest {file} -t 'a$|b$'", whole: false });
     assert.deepEqual(filterCmd('pytest {file}', ['test_a', 'test_b']), { cmd: "pytest {file} -k 'test_a or test_b'", whole: false });
+  });
+
+  // Kill / edge
+  it('should match any text for each ${...} part when the name is a template', () => {
+    assert.deepEqual(filterCmd('node --test {file}', 'should read ${f} (x) when ${g}'), { cmd: "node --test '--test-name-pattern=should read .* \\(x\\) when .*$' {file}", whole: false });
   });
 
   // Kill / fail
