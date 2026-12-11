@@ -36,7 +36,7 @@ describe('the check out of tdd on a clean change', () => {
     try {
       const r = await fx.next(['--test-cmd', TEST_CMD]);
       assert.equal(r.code, 0, errs(r));
-      assert.equal(r.out.step, 'verify');
+      assert.deepEqual([r.out.ok, r.out.step], [true, 'verify']);
       const q = testQualityJson(fx.run);
       assert.equal(q.ok, true, JSON.stringify(q));
       assert.deepEqual(q.stages, ['static', 'branch', 'blank', 'kill']);
@@ -52,7 +52,7 @@ describe('the check out of tdd on a tautology', () => {
     const fx = await atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: TAUT });
     try {
       const r = await fx.next(['--test-cmd', TEST_CMD]);
-      assert.equal(r.code, 1, JSON.stringify(r.out));
+      assert.deepEqual([r.code, r.out.ok], [1, false], JSON.stringify(r.out));
       assert.match(errs(r), /^TQ Taut test\/calc\.test\.mjs:10 .*; fix: /m);
       const q = testQualityJson(fx.run);
       assert.equal(q.ok, false);
@@ -136,7 +136,7 @@ describe('the flags and the sibling skill', () => {
     const fx = await atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: TAUT }, { cover: false });
     try {
       const r = await fx.next(['--test-cmd', TEST_CMD], { WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false' });
-      assert.equal(r.code, 0, errs(r));
+      assert.deepEqual([r.code, r.out.ok], [0, true], errs(r));
       assert.deepEqual(r.out.notes, ['test-quality: off (WORKFLOW_TEST_QUALITY_CHECK_ENABLED=false)']);
       assert.equal(testQualityJson(fx.run), null);
     } finally { fx.done(); }
@@ -176,3 +176,64 @@ describe('the flags and the sibling skill', () => {
     } finally { fx.done(); }
   });
 });
+
+describe('the check around a mutation gate with nothing to run', () => {
+  // Where / edge
+  it('should still run kill when the branch changes a test and no source', async () => {
+    const fx = await atTdd({ [CALC_TEST]: STRONG.replace("from '../src/calc.mjs'", "from '../README.md'") });
+    try {
+      await fx.next(['--test-cmd', TEST_CMD]);
+      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'blank', 'kill']);
+    } finally { fx.done(); }
+  });
+
+  // Where / edge
+  it('should still run kill when the branch changes a source no test reaches', async () => {
+    const fx = await atTdd({ [CALC]: CALC_SRC });
+    try {
+      const r = await fx.next(['--test-cmd', TEST_CMD]);
+      assert.match(errs(r), /no test file reaches them/);
+      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'blank', 'kill']);
+    } finally { fx.done(); }
+  });
+});
+
+describe('a usage error from the check', () => {
+  // Fail / edge
+  it('should exit 2 with the test-quality error when the kept test command has no {file}', async () => {
+    const fx = await atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: STRONG });
+    try {
+      const f = join(fx.run, 'state.json'), st = JSON.parse(readFileSync(f, 'utf8'));
+      writeFileSync(f, JSON.stringify({ ...st, testCmd: 'node --test' }));
+      const r = await fx.next();
+      assert.deepEqual([r.code, r.out.ok], [2, false], JSON.stringify(r.out));
+      assert.match(errs(r), /^test-quality: .*--test-cmd command must contain \{file\}/m);
+    } finally { fx.done(); }
+  });
+});
+
+describe('a step other than tdd', () => {
+  // Lcov / edge
+  it('should ask for no cover command and run no check when next leaves a step before tdd', async () => {
+    const fx = mrepo({ branch: { [CALC]: CALC_SRC } });
+    try {
+      const call = (argv, env = {}) => main(argv, { env: { ...fx.env, ...env }, cwd: fx.repo, gh: noGh, dodMjs: '/none' });
+      const run = (await call(['open', '--slug', 'demo'])).out.run;
+      const r = await call(['next']);
+      assert.deepEqual([r.code, r.out.ok], [1, false], JSON.stringify(r.out));
+      assert.doesNotMatch(errs(r), /cover|test-quality/);
+      assert.equal(testQualityJson(run), null);
+    } finally { fx.done(); }
+  });
+
+  // Flags / edge
+  it('should keep the off note when the step itself is not done and the check is off', async () => {
+    const fx = await atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: STRONG }, { cover: false });
+    try {
+      const r = await fx.call(['next', '--test-cmd', TEST_CMD], { WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false' });
+      assert.deepEqual([r.code, r.out.ok], [1, false], JSON.stringify(r.out));
+      assert.deepEqual(r.out.notes, ['test-quality: off (WORKFLOW_TEST_QUALITY_CHECK_ENABLED=false)']);
+    } finally { fx.done(); }
+  });
+});
+

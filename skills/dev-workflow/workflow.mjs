@@ -224,10 +224,11 @@ async function testQualityBefore({ env, root, state, branchMin }) {
   return { ...s, report: s.result ? { ...s.result, base } : null, tq, base };
 }
 
-/** kill, after the mutation gate wrote RUN/mutation.json: its findings and notes join the report -> { errors, usage? } */
+/** kill, after the mutation gate wrote RUN/mutation.json: its findings and notes join the report -> { errors }; a usage error of this call (the stages before
+ * it took the same arguments, so only a mutation.json the check cannot read) closes the gate like a finding */
 async function testQualityKill(before, { env, root, run, state, branchMin }) {
   const s = await tqStages(before.tq, { env, root, base: before.base, state, stages: ['kill'], branchMin, mutation: join(run, MUTATION_FILE) });
-  if (s.usage) return s;
+  if (s.usage) return { errors: s.errors };
   const r = before.report;
   r.findings.push(...s.result.findings);
   r.notes.push(...s.result.notes);
@@ -314,9 +315,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...m.errors, ...r.errors] } };
         gateErrors.push(...m.errors);
         if (tq?.report && m.written) {
-          const k = await testQualityKill(tq, { env, root, run, state, branchMin: flags.branchMin });
-          if (k.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...k.errors, ...r.errors] } };
-          gateErrors.push(...k.errors);
+          gateErrors.push(...(await testQualityKill(tq, { env, root, run, state, branchMin: flags.branchMin })).errors);
         }
       } else if (tq?.report) tq.report.notes.push(`kill: not run (${FLAG.mutationCheck}=false: no mutation result to check against)`);
       if (tq?.report) writeJson(run, TQ_FILE, tq.report);
