@@ -76,6 +76,7 @@ describe('an assert on the order of sections', () => {
     assert.deepEqual(ids(run(src('def test_should_a_when_b(page):', '    page.goto("/")', '    item = (page.locator("section").first', '        .locator("li").nth(1))', '    expect(item).to_be_visible()'), PY)),
       [['Order', 3], ['Order', 4]]);
     assert.deepEqual(run(src(...ui("  await expect(page.locator('#a')).toBeVisible();").split('\n'), '`main :nth-child(2)`'), { lang: 'js', file: 'a.spec.js' }), []);
+    assert.deepEqual(run(src("test('should a when b', async ({ page }) => { await page.goto('/'); await expect(page.locator('#a')).toBeVisible() })':nth-child(2)'"), { lang: 'js', file: 'a.spec.js' }), []);
   });
 
   // Order / happy
