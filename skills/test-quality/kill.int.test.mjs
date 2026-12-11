@@ -62,7 +62,7 @@ describe('the default runners', () => {
   });
 
   // Kill / edge
-  it('should cap the heap of a mutant run and leave the run with no mutant as it is', async () => {
+  it('should cap the heap when a mutant is applied and leave it as it is when none is', async () => {
     const test = `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { total } from '../src/cart.mjs';\ntest('should see the cap when it runs', () => { assert.equal(typeof total, 'function'); assert.match(process.env.NODE_OPTIONS ?? '', /--max-old-space-size=${HEAP_MB}/); });\n`;
     const r = makeRepo({ 'src/cart.mjs': SRC, 'test/cap.test.mjs': test });
     cleanups.push(() => r.cleanup());

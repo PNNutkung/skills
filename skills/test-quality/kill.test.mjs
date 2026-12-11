@@ -38,7 +38,7 @@ describe('the whole-file run of a test file', () => {
   });
 
   // Kill / fail
-  it('should give a Kill finding for each added test that passes in every whole-file run', async () => {
+  it('should give a Kill finding for each added test when it passes in every whole-file run', async () => {
     const calls = [];
     const names = ['should a when b', 'should c when d'];
     const r = await killCheck({ added: [T(names[0], 'test/a.test.mjs', 3), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: fakeFile(names, [['X-2', names[0]]], calls), runOne: fakeRun([]), reaches: (t, src) => src === 'src/a.mjs', jobs: 1 });
