@@ -110,7 +110,7 @@ describe('the GREEN gate details', () => {
   });
 
   // Where / edge
-  it('should run the check again on a reused gate whose cache entry has no test-quality result', async t => {
+  it('should run the check again when a reused gate's cache entry has no test-quality result', async t => {
     const fx = await greenReady(t, TAUT);
     await fx.tdd('green', ['--group', 'a', '--reuse'], ON); // a miss: the full run stores its entry
     const file = join(fx.run, 'gates', 'a.green.cache.json');

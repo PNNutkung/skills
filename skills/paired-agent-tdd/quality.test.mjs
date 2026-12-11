@@ -97,7 +97,7 @@ describe('the kill stage and the sibling skill', () => {
 
 describe('the throwaway repo', () => {
   // Where / edge
-  it('should put a link git ignores in place of a folder the snapshot tracks under that name, and return its folder', async () => {
+  it('should return its folder with a link in place of a tracked folder when a link has that folder's name', async () => {
     const fx = fixture(CLEAN);
     const target = mkdtempSync(join(fx.scratch, 'deps-')), dir = mkdtempSync(join(fx.scratch, 'snap-'));
     assert.equal(snapshotRepo({ repo: fx.repo, head: fx.head, dir, links: [['src', target]] }), dir);
