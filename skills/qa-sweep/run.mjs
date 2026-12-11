@@ -79,7 +79,7 @@ const COMMIT_ENV = { GIT_AUTHOR_NAME: 'qa-sweep', GIT_AUTHOR_EMAIL: 'qa-sweep@lo
 function insideFile(repo, f) {
   try {
     const p = join(repo, f), st = lstatSync(p);
-    const rel = relative(repo, join(realpathSync(dirname(p)), basename(p)));
+    const rel = relative(realpathSync(repo), join(realpathSync(dirname(p)), basename(p)));
     return st.isFile() && rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null;
   } catch { return null; }
 }

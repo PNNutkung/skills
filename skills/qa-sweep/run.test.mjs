@@ -4,8 +4,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
-import { IDLE_MS, end, markerPath, readActive, snap, start, touch } from './run.mjs';
+import { describe, it, test } from 'node:test';
+import { IDLE_MS, commitFiles, end, markerPath, readActive, snap, start, touch } from './run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const mk = p => mkdtempSync(join(tmpdir(), p));
@@ -132,6 +132,17 @@ test('snap ignores commit.gpgSign: a repo that signs commits, with no usable key
   g('config', 'commit.gpgSign', 'true'); g('config', 'gpg.program', 'false'); // any signing attempt fails
   start({ repo, session: 's1', env, tmp });
   assert.match(snap({ session: 's1', env, tmp, files: ['tests/new.test.ts'] }).snap, /^[0-9a-f]{40}$/);
+});
+
+describe('snapshot through a linked repo folder', () => {
+  // cwd: linked
+  it('should commit the file when the repo path is a symlink to the repo (macOS /var -> /private/var)', () => {
+    const { repo, g } = dirtyRepo();
+    const link = join(mkdtempSync(join(tmpdir(), 'qa-link-')), 'repo');
+    symlinkSync(repo, link);
+    const sha = commitFiles({ repo: link, files: ['tests/new.test.ts'], indexDir: mkdtempSync(join(tmpdir(), 'qa-idx-')) });
+    assert.equal(g('show', `${sha}:tests/new.test.ts`), 'test("new", () => {});\n');
+  });
 });
 
 test('snap refuses with no active run, no files, or a path outside the repo', () => {
