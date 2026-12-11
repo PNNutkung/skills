@@ -45,7 +45,7 @@ describe('the flags', () => {
 
 describe('the ADRs that cover a change', () => {
   // Allow / happy
-  it('should match ** across folders, * inside one folder and ? for one character', () => {
+  it('should match across folders for **, inside one folder for * and one character for ? when a glob is read', () => {
     assert.equal(globRe('skills/test-quality/**').test('skills/test-quality/a/b.mjs'), true);
     assert.equal(globRe('**/*.py').test('x/y/z.py'), true);
     assert.equal(globRe('**/*.py').test('z.py'), true);
@@ -55,7 +55,7 @@ describe('the ADRs that cover a change', () => {
   });
 
   // Allow / happy
-  it('should pick the ADRs whose front-matter touches match a changed file', () => {
+  it('should pick an ADR when its front-matter touches match a changed file', () => {
     const r = repo({
       'docs/adr/0001-a.md': '---\ntouches:\n  - "src/**"\ndod: a\n---\n# A\n', 'docs/adr/0002-b.md': "---\ntouches:\n  - 'lib/*'\n---\n# B\n", 'docs/adr/0003-c.md': '# no front matter\n',
     });
@@ -71,7 +71,7 @@ describe('the ADRs that cover a change', () => {
 
 describe('the constants of imported sources', () => {
   // Scope / happy
-  it('should read the literal constants of each relative JS import and each Python module import', () => {
+  it('should read the literal constants when a test imports relative JS modules or Python modules', () => {
     const r = repo({ 'src/retry.mjs': 'export const MAX = 3;\n', 'src/index.js': 'export const NAME = "x";\n', 'app/cfg.py': 'LIMIT = 5\n', 'app/__init__.py': 'TOP = 1\n' });
     const js = parseTests("import { MAX } from '../src/retry.mjs';\nimport { NAME } from '../src';\nimport x from 'pkg';\n", 'mjs');
     assert.deepEqual(sourceConstsOf(r.dir, 'test/a.test.mjs', js), { '../src/retry.mjs': { MAX: 3 }, '../src': { NAME: 'x' } });
@@ -80,7 +80,7 @@ describe('the constants of imported sources', () => {
   });
 
   // Scope / edge
-  it('should skip an import that leaves the repo or names a test file', () => {
+  it('should skip an import when it leaves the repo or names a test file', () => {
     const r = repo({ 'test/h.mjs': 'export const H = 1;\n' });
     const js = parseTests("import { H } from './h.mjs';\nimport { Z } from '../../../z.mjs';\n", 'mjs');
     assert.deepEqual(sourceConstsOf(r.dir, 'test/a.test.mjs', js), {});

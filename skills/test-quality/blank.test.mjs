@@ -97,7 +97,7 @@ describe('findings from per-test results', () => {
   });
 
   // Scope / fail
-  it('should leave out a passing test whose lines did not change', () => {
+  it('should leave out a passing test when its lines did not change', () => {
     assert.deepEqual(blankFindings({ file: 't/a.test.js', parsed, results, changed: new Set([3]) }), []);
     assert.equal(blankFindings({ file: 't/a.test.js', parsed, results, changed: new Set([1]) }).length, 1);
   });

@@ -54,7 +54,7 @@ describe('which files become stubs', () => {
   });
 
   // Blank / fail
-  it('should not stub a test, a test helper, a fixture, a doc, node_modules or a file outside the repo', () => {
+  it('should not stub a file when it is a test, a helper, a fixture, a doc, in node_modules or outside the repo', () => {
     const no = ['/r/test/h.mjs', '/r/src/a.test.mjs', '/r/src/helpers/h.mjs', '/r/x/fixtures/f.mjs', '/r/src/__mocks__/m.js', '/r/data.json', '/r/node_modules/p/i.js', '/other/a.mjs', '/rx/a.mjs', '/r/vite.config.mjs', '/r/a.node'];
     assert.deepEqual(no.filter(f => shouldStub(f, { root })), []);
   });
@@ -98,7 +98,7 @@ describe('the resolve and load hooks', () => {
   });
 
   // Blank / fail
-  it('should pass a bare, helper or unrooted import through unchanged', () => {
+  it('should pass an import through unchanged when it is bare, a helper or the root is not set', () => {
     assert.equal(resolve('./h.mjs', { parentURL }, next, env).url, pathToFileURL(join(root, 'test/h.mjs')).href);
     assert.equal(resolve('node:fs', { parentURL }, () => ({ url: 'node:fs' }), env).url, 'node:fs');
     assert.equal(resolve('../src/a.mjs', { parentURL }, next, {}).url, pathToFileURL(join(root, 'src/a.mjs')).href);
@@ -119,7 +119,7 @@ describe('the resolve and load hooks', () => {
   });
 
   // Blank / fail
-  it('should hand an unmarked url to the next load hook', () => {
+  it('should hand the url to the next load hook when it is not marked', () => {
     assert.equal(load('file:///x.mjs', {}, url => ({ source: url })).source, 'file:///x.mjs');
   });
 });
