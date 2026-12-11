@@ -61,6 +61,12 @@ Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<r
 
 A pattern a DoD item asks for (a sorted table, a fixed API version) takes `// allow: <check> <id>` (`# allow: ...` in Python) in the comment block above the test or the line. The id must be a DoD item id or an answer id of the ADR: the `--adr` files, else every `docs/adr/*.md` whose front-matter `touches` globs match a changed file. Any other id is a finding (AllowId). The rules behind each check: [rules/test-design.md](../../rules/test-design.md).
 
-## Coming next
+## Callers
 
-The calls from paired-agent-tdd, dev-workflow and qa-sweep with their flags (`PTDD_`, `WORKFLOW_`, `QA_TEST_QUALITY_CHECK_ENABLED`, `<SKILL>_BRANCH_COVERAGE_MIN`).
+| Caller | When | Stages | Cover command | Flags |
+|---|---|---|---|---|
+| paired-agent-tdd `tdd.mjs` | each full GREEN gate; final after its mutation run | static, branch, blank; kill | `plan.cover` (required while the check is on) | `PTDD_TEST_QUALITY_CHECK_ENABLED`, `PTDD_BRANCH_COVERAGE_MIN` |
+| dev-workflow `workflow.mjs next` | out of tdd, around the mutation gate | static, branch, blank before it; kill after it | `next --cover-cmd` (kept in the run) | `WORKFLOW_TEST_QUALITY_CHECK_ENABLED`, `WORKFLOW_BRANCH_COVERAGE_MIN` |
+| qa-sweep `findings.mjs` | before the report | static on every written test; branch, blank, kill on the unit ones when `findings.json` has `cover` | `findings.json` `cover` | `QA_TEST_QUALITY_CHECK_ENABLED`, `QA_BRANCH_COVERAGE_MIN` |
+
+Each caller finds this skill beside it or at `$TEST_QUALITY_DIR`; a missing one fails the caller with the install command, never a skip. Each flag defaults to on and a 100 % branch target; any other value stops the caller with the fix.

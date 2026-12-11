@@ -84,7 +84,7 @@ describe('the flags', () => {
     assert.deepEqual(await check(sweep(t, TAUT, FULL), { QA_TEST_QUALITY_CHECK_ENABLED: 'false' }), { off: true });
   });
   // BranchMin / edge
-  it('should pass the branch target from QA_BRANCH_COVERAGE_MIN to the check', async t => {
+  it('should check against the branch target of QA_BRANCH_COVERAGE_MIN when the flag is set', async t => {
     const r = await check(sweep(t, CLEAN, FULL), { QA_BRANCH_COVERAGE_MIN: '40' });
     assert.equal(r.branch.min, 40);
   });
