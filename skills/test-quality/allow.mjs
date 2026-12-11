@@ -54,20 +54,21 @@ function codeLines(parsed) {
   return set;
 }
 
-/** Whether a valid tag for this check sits at the end of `line` or in the comment-only block right above it (a blank or code line ends the block). */
-export function allowedAt(parsed, line, check, valid) {
-  if (!valid || typeof valid.has !== 'function') return false;
-  const want = String(check).toLowerCase();
+/** The tags in reach of `line`: at its end or in the comment-only block right above it (a blank or code line ends the block). */
+export function tagsAt(parsed, line) {
   const tags = allowTags(parsed);
   const code = codeLines(parsed);
   const commentLines = new Set((parsed?.comments || []).map(c => c.line));
-  const hit = l => tags.some(t => t.line === l && t.check.toLowerCase() === want && valid.has(t.id));
-  if (hit(line)) return true;
-  for (let l = line - 1; l >= 1; l--) {
-    if (code.has(l) || !commentLines.has(l)) return false;
-    if (hit(l)) return true;
-  }
-  return false;
+  const out = tags.filter(t => t.line === line);
+  for (let l = line - 1; l >= 1 && !code.has(l) && commentLines.has(l); l--) out.push(...tags.filter(t => t.line === l));
+  return out;
+}
+
+/** Whether a valid tag for this check is in reach of `line` (tagsAt). */
+export function allowedAt(parsed, line, check, valid) {
+  if (!valid || typeof valid.has !== 'function') return false;
+  const want = String(check).toLowerCase();
+  return tagsAt(parsed, line).some(t => t.check.toLowerCase() === want && valid.has(t.id));
 }
 
 /** AllowId findings for tags on changed lines (changed: a Set of line numbers, or null for every line) whose check or id is not valid. */
