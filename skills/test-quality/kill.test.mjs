@@ -164,6 +164,13 @@ describe('the lines a run ran, from V8 coverage', () => {
   });
 
   // Kill / edge
+  it('should let the smaller range decide when coverage lists an inner range before the outer one', () => {
+    const text = 'a\n  b\n  c\n';
+    const out = ranLines([doc('file:///r/x.mjs', [fn(at(text, '  c'), text.length, 0), fn(0, text.length, 1)])], root, () => text);
+    assert.deepEqual([...out.lines.get('x.mjs')].sort(), [1, 2]);
+  });
+
+  // Kill / edge
   it('should join the lines of a file when two processes ran it', () => {
     const a = doc('file:///r/src/f.mjs', [fn(0, TEXT.length, 1), fn(at(TEXT, '{\n    return 1'), at(TEXT, '\n  return 2'), 0)]);
     const b = doc('file:///r/src/f.mjs', [fn(0, TEXT.length, 1), fn(at(TEXT, '\n  return 2'), at(TEXT, '\n}\nf(0)'), 0)]);
