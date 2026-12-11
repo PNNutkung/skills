@@ -332,20 +332,18 @@ const NOT_TESTS = new Set(['step', 'use', 'beforeEach', 'afterEach', 'beforeAll'
 
 function reader(source, toks) {
   const T = toks.tokens, M = toks.match;
-  const at = i => T[i];
   const isP = (i, v) => T[i] !== undefined && T[i].t === 'p' && T[i].v === v;
   const isId = (i, v) => T[i] !== undefined && T[i].t === 'id' && (v === undefined || T[i].v === v);
   const isDot = i => isP(i, '.') || isP(i, '?.');
-  const text = (lo, hi) => (lo > hi || !T[lo] || !T[hi] ? '' : source.slice(T[lo].pos, T[hi].endPos));
+  const text = (lo, hi) => (lo > hi ? '' : source.slice(T[lo].pos, T[hi].endPos));
   const close = i => M[i] ?? T.length - 1;
   const isOpen = i => T[i].t === 'p' && OPEN[T[i].v] !== undefined;
   const args = i => argsOf(T, M, i);
   // Names of the member chain that ends at token i (an id): ['t', 'mock', 'module'].
   const chainBack = i => {
     const names = [T[i].v];
-    let k = i;
-    while (isDot(k - 1) && isId(k - 2)) { names.unshift(T[k - 2].v); k -= 2; }
-    return { names, start: k };
+    for (let k = i; isDot(k - 1) && isId(k - 2); k -= 2) names.unshift(T[k - 2].v);
+    return names;
   };
   // The start token of the receiver expression that ends at token i (walks back over calls, indexes and member access).
   const receiverStart = i => {
@@ -356,19 +354,21 @@ function reader(source, toks) {
       return k;
     }
   };
-  return { T, M, at, isP, isId, isDot, isOpen, text, close, args, chainBack, receiverStart };
+  return { T, M, isP, isId, isDot, isOpen, text, close, args, chainBack, receiverStart };
 }
 
-/** The items inside the bracket at token `open` ('(' or '['): [[lo, hi], ...] token ranges split on top-level commas (an empty item is dropped). */
-export function argsOf(T, M, open) {
-  const end = M[open] ?? T.length;
+/** The items inside the bracket at token `open` ('(', '[' or '{'): [[lo, hi], ...] token ranges split on top-level commas (an empty item is dropped). */
+export const argsOf = (T, M, open) => splitItems(T, M, open + 1, (M[open] ?? T.length) - 1);
+
+// The items of tokens [lo, hi] split on top-level commas: [[lo, hi], ...]; an empty item is dropped.
+function splitItems(T, M, lo, hi) {
   const out = [];
-  let lo = open + 1;
-  for (let k = open + 1; k < end; k++) {
-    if ((T[k].t === 'p' && OPEN[T[k].v]) || T[k].t === 'tplh') { k = M[k] ?? end; continue; }
-    if (T[k].t === 'p' && T[k].v === ',') { if (k > lo) out.push([lo, k - 1]); lo = k + 1; }
+  let from = lo;
+  for (let k = lo; k <= hi; k++) {
+    if ((T[k].t === 'p' && OPEN[T[k].v]) || T[k].t === 'tplh') k = M[k] ?? hi;
+    else if (T[k].t === 'p' && T[k].v === ',') { if (k > from) out.push([from, k - 1]); from = k + 1; }
   }
-  if (end > lo) out.push([lo, end - 1]);
+  if (hi >= from) out.push([from, hi]);
   return out;
 }
 
@@ -404,16 +404,15 @@ function readJs(source, toks) {
   const assertNames = new Set();
 
   // imports and requires
-  for (let i = 0; i < T.length; i++) {
+  for (const i of T.keys()) {
     if (!isId(i, 'import') || isDot(i - 1) || isId(i - 1, 'export')) {
       if (isId(i, 'require') && isP(i + 1, '(') && T[i + 2]?.t === 'str' && isP(i + 3, ')') && !isDot(i - 1)) {
         const names = [];
         if (isP(i - 1, '=') && isId(i - 2) && /^(const|let|var)$/.test(T[i - 3]?.v || '')) names.push({ local: T[i - 2].v, imported: 'default' });
         else if (isP(i - 1, '=') && isP(i - 2, '}') && R.M[i - 2] !== undefined) {
-          for (let k = R.M[i - 2] + 1; k < i - 2; k++) {
-            if (!isId(k) || isP(k - 1, ':')) continue;
-            if (isP(k + 1, ':') && isId(k + 2)) names.push({ local: T[k + 2].v, imported: T[k].v });
-            else names.push({ local: T[k].v, imported: T[k].v });
+          for (const [lo, hi] of args(R.M[i - 2])) {
+            if (lo === hi && isId(lo)) names.push({ local: T[lo].v, imported: T[lo].v });
+            else if (hi === lo + 2 && isP(lo + 1, ':') && isId(hi)) names.push({ local: T[hi].v, imported: T[lo].v });
           }
         }
         result.imports.push({ spec: strValue(T[i + 2]), names, line: T[i].line });
@@ -424,7 +423,6 @@ function readJs(source, toks) {
       if (T[i + 2]?.t === 'str') result.imports.push({ spec: strValue(T[i + 2]), names: [], line: T[i].line });
       continue;
     }
-    if (isP(i + 1, '.')) continue; // import.meta
     let k = i + 1;
     if (T[k]?.t === 'str') { result.imports.push({ spec: strValue(T[k]), names: [], line: T[i].line }); continue; }
     if (isId(k, 'type') && !isId(k + 1, 'from') && !isP(k + 1, ',')) k++;
@@ -432,13 +430,8 @@ function readJs(source, toks) {
     while (k < T.length && !isId(k, 'from')) {
       if (isP(k, '*') && isId(k + 1, 'as') && isId(k + 2)) { names.push({ local: T[k + 2].v, imported: '*' }); k += 3; continue; }
       if (isP(k, '{')) {
-        const end = close(k);
-        for (let j = k + 1; j < end; j++) {
-          if (!isId(j) || isId(j, 'type') && isId(j + 1)) continue;
-          if (isId(j + 1, 'as') && (isId(j + 2) || T[j + 2]?.t === 'str')) { names.push({ local: T[j + 2].v, imported: T[j].v }); j += 2; }
-          else names.push({ local: T[j].v, imported: T[j].v });
-        }
-        k = end + 1;
+        for (const [lo, hi] of args(k)) names.push({ local: T[hi].v, imported: T[isId(lo, 'type') && lo < hi ? lo + 1 : lo].v });
+        k = close(k) + 1;
         continue;
       }
       if (isId(k)) { names.push({ local: T[k].v, imported: 'default' }); k++; continue; }
@@ -448,7 +441,7 @@ function readJs(source, toks) {
     if (isId(k, 'from') && T[k + 1]?.t === 'str') result.imports.push({ spec: strValue(T[k + 1]), names, line: T[i].line });
   }
   for (const im of result.imports) {
-    if (ASSERT_MODULES.has(im.spec)) for (const nm of im.names) if (nm.imported !== 'default' && nm.imported !== '*') assertNames.add(nm.local);
+    if (ASSERT_MODULES.has(im.spec)) for (const nm of im.names) assertNames.add(nm.local);
   }
 
   // A declaration's init ends at a top-level ',' or ';', a closer, or a line break where no operator carries the expression on.
@@ -456,7 +449,7 @@ function readJs(source, toks) {
   const exprEnd = (lo, limit) => {
     for (let k = lo; k <= limit; k++) {
       const t = T[k];
-      if (k > lo && t.line > T[k - 1].endLine) {
+      if (t.line > T[k - 1].endLine) {
         const prev = T[k - 1];
         const prevCont = prev.t === 'p' && CONT.has(prev.v) || prev.t === 'tplh' || prev.t === 'tplm' || prev.t === 'id' && REGEX_AFTER.has(prev.v);
         const nextCont = t.t === 'p' && CONT.has(t.v) && t.v !== '(' && t.v !== '[' && t.v !== '{';
@@ -492,8 +485,8 @@ function readJs(source, toks) {
     }
     return out;
   };
-  for (let i = 0; i < T.length; i++) {
-    if (T[i].depth !== 0 || !isId(i, 'const') || isDot(i - 1)) continue;
+  for (const i of T.keys()) {
+    if (T[i].depth !== 0 || !isId(i, 'const')) continue;
     for (const d of declarators(i, T.length - 1)) {
       result.decls.set(d.name, { lo: d.lo, hi: d.hi, line: d.line });
       const lit = literalValue(T, d.lo, d.hi);
@@ -505,9 +498,9 @@ function readJs(source, toks) {
   const bindingSpec = new Map();
   for (const im of result.imports) for (const nm of im.names) bindingSpec.set(nm.local, im.spec);
   const allMocks = [];
-  for (let i = 1; i < T.length; i++) {
-    if (!isP(i, '(') || !isId(i - 1)) continue;
-    const { names } = chainBack(i - 1);
+  for (const i of T.keys()) {
+    if (!(isP(i, '(') && isId(i - 1))) continue;
+    const names = chainBack(i - 1);
     const last = names[names.length - 1], prev = names[names.length - 2];
     const a = args(i);
     const first = a[0] && a[0][0] === a[0][1] ? T[a[0][0]] : null;
@@ -534,7 +527,7 @@ function readJs(source, toks) {
       // expect(...).chain
       if (t.v === 'expect' && !member) {
         let j = k + 1;
-        if (isP(j, '.') && isId(j + 1) && /^(soft|poll)$/.test(T[j + 1].v)) j += 2;
+        if (isP(j, '.') && (isId(j + 1, 'soft') || isId(j + 1, 'poll'))) j += 2;
         if (isP(j, '(')) {
           const actual = args(j)[0] || null;
           let m = close(j) + 1;
@@ -627,7 +620,7 @@ function readJs(source, toks) {
   const fnAt = (lo, hi) => {
     let f = lo;
     if (isId(f, 'async')) f++;
-    let pOpen = -1;
+    let pOpen;
     if (isId(f, 'function')) { f++; if (isP(f, '*')) f++; if (isId(f)) f++; pOpen = f; }
     else if (isP(f, '(')) pOpen = f;
     else if (isId(f) && isP(f + 1, '=>')) {
@@ -637,13 +630,13 @@ function readJs(source, toks) {
     if (!isP(pOpen, '(')) return null;
     const pClose = close(pOpen);
     let b = pClose + 1;
-    if (isP(b, ':')) { while (b <= hi && !isP(b, '{') && !isP(b, '=>')) b++; } // TS return type
+    if (isP(b, ':')) b = T.findIndex((x, k) => k > b && x.t === 'p' && (x.v === '{' || x.v === '=>')); // TS return type
     if (isP(b, '=>')) b++;
     else if (!isP(b, '{')) return null;
     const names = [], simple = [];
     for (const [alo] of args(pOpen)) {
       if (isP(alo, '{')) {
-        for (let k = alo + 1; k < close(alo); k++) if (isId(k) && !isP(k - 1, ':') && (isP(k - 1, '{') || isP(k - 1, ','))) names.push(T[k].v);
+        for (const [klo] of args(alo)) if (isId(klo)) names.push(T[klo].v);
         simple.push(null);
       } else simple.push(isId(alo) ? T[alo].v : null);
     }
@@ -713,9 +706,9 @@ function readJs(source, toks) {
       // a test declaration
       for (const [alo, ahi] of a.slice(1)) {
         if (!isP(alo, '{') || R.M[alo] !== ahi) continue;
-        for (let k = alo + 1; k < ahi; k++) {
-          if (!isId(k) || !/^(skip|todo|only)$/.test(T[k].v) || !isP(k + 1, ':') || T[k].depth !== T[alo].depth + 1) continue;
-          const v = literalValue(T, k + 2, exprEnd(k + 2, ahi - 1));
+        for (const [k, khi] of args(alo)) {
+          if (!/^(skip|todo|only)$/.test(T[k].v) || !isId(k) || !isP(k + 1, ':')) continue;
+          const v = literalValue(T, k + 2, khi);
           if (v && (v.value === false || v.value === 0 || v.value === '' || v.value === null)) continue;
           if (isId(k + 2, 'undefined')) continue;
           ownMarks.push({ kind: T[k].v, line: T[k].line });
@@ -747,7 +740,8 @@ function readPy(source, toks) {
   const { T, isP, isId, isDot, isOpen, text, close, args, chainBack, receiverStart } = R;
   const L = toks.lines;
   const result = { tests: [], imports: [], consts: [], helpers: [], mocks: [], decls: new Map() };
-  const first = l => T[l.first], tokAt = (l, n) => T[l.first + n];
+  const first = l => T[l.first];
+  const splitTop = (lo, hi) => splitItems(T, R.M, lo, hi);
   const blockEnd = idx => { let e = idx; while (e + 1 < L.length && L[e + 1].indent > L[idx].indent) e++; return e; };
 
   // imports
@@ -761,27 +755,15 @@ function readPy(source, toks) {
       }
     } else if (first(l).v === 'from' && first(l).t === 'id') {
       let k = l.first + 1, spec = '';
-      while (k <= l.last && (isId(k) || isP(k, '.') || isP(k, '...')) && !isId(k, 'import')) { spec += T[k].v; k++; }
+      while ((isId(k) || isP(k, '.') || isP(k, '...')) && !isId(k, 'import')) { spec += T[k].v; k++; }
       if (!isId(k, 'import')) continue;
       const names = [];
-      let lo = k + 1, hi = l.last;
-      if (isP(lo, '(')) { hi = close(lo) - 1; lo++; }
-      for (const [a] of splitTop(lo, hi)) {
+      for (const [a] of isP(k + 1, '(') ? args(k + 1) : splitTop(k + 1, l.last)) {
         if (!isId(a)) continue;
         names.push({ local: isId(a + 1, 'as') && isId(a + 2) ? T[a + 2].v : T[a].v, imported: T[a].v });
       }
       result.imports.push({ spec, names, line: l.line });
     }
-  }
-  function splitTop(lo, hi) {
-    const out = [];
-    let s = lo;
-    for (let k = lo; k <= hi; k++) {
-      if (isOpen(k)) { k = close(k); continue; }
-      if (isP(k, ',')) { if (k > s) out.push([s, k - 1]); s = k + 1; }
-    }
-    if (hi >= s) out.push([s, hi]);
-    return out;
   }
   const bindingSpec = new Map();
   for (const im of result.imports) {
@@ -815,9 +797,9 @@ function readPy(source, toks) {
 
   // mocks anywhere
   const allMocks = [];
-  for (let i = 1; i < T.length; i++) {
-    if (!isP(i, '(') || !isId(i - 1)) continue;
-    const { names } = chainBack(i - 1);
+  for (const i of T.keys()) {
+    if (!(isP(i, '(') && isId(i - 1))) continue;
+    const names = chainBack(i - 1);
     const last = names[names.length - 1], prev = names[names.length - 2];
     const a = args(i);
     const f0 = a[0] && a[0][0] === a[0][1] ? T[a[0][0]] : null;
@@ -855,13 +837,7 @@ function readPy(source, toks) {
       const member = isDot(k - 1);
       if (t.v === 'assert' && !member) {
         const end = stmtEnd(k);
-        const parts = [];
-        let s = k + 1;
-        for (let j = k + 1; j <= end; j++) {
-          if (isOpen(j)) { j = close(j); continue; }
-          if (isP(j, ',')) { parts.push([s, j - 1]); s = j + 1; break; }
-        }
-        const expr = parts.length ? parts[0] : [s, end];
+        const expr = splitTop(k + 1, end)[0] ?? [k + 1, end];
         let actual = expr, expected = null, negated = false, op = null;
         for (let j = expr[0]; j <= expr[1]; j++) {
           if (isOpen(j)) { j = close(j); continue; }
@@ -956,9 +932,7 @@ function readPy(source, toks) {
       while (isP(p, '*') || isP(p, '**')) p++;
       if (isId(p)) params.push(T[p].v);
     }
-    let colon = pClose + 1;
-    while (colon <= l.last && !isP(colon, ':')) colon = (isOpen(colon) ? close(colon) : colon) + 1;
-    return { name, params, colon, simple: params.filter(p => p !== 'self' && p !== 'cls') };
+    return { name, params, simple: params.filter(p => p !== 'self' && p !== 'cls') };
   };
 
   const handleDef = (idx, decos, cls, inheritedMarks) => {
