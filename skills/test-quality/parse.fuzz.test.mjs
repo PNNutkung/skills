@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseTests } from './parse.mjs';
+import { checkStatic } from './static.mjs';
 
 function prng(seed) { // mulberry32
   let a = seed >>> 0;
@@ -88,6 +89,27 @@ describe('random test source', () => {
       if (p.error) errors++;
     }
     assert.ok(errors > 0, 'some mutations break the syntax and give a named error');
+  });
+
+  // Fuzz / happy
+  it('should give well-formed findings and never throw when the static checks read random and mutated files', () => {
+    const rnd = prng(SEED + 3);
+    const js = readFileSync(new URL('./fixtures/cheats.spec.js.txt', import.meta.url), 'utf8');
+    const py = readFileSync(new URL('./fixtures/test_cheats.py.txt', import.meta.url), 'utf8');
+    const checks = new Set();
+    for (let r = 0; r < ROUNDS; r++) {
+      const lang = r % 2 ? 'py' : 'js';
+      const text = r % 3 === 0 ? Array.from({ length: int(rnd, 0, 60) }, () => pick(rnd, lang === 'py' ? PY_BITS : JS_BITS)).join('') : mutate(rnd, lang === 'py' ? py : js);
+      const parsed = parseTests(text, lang);
+      const changed = r % 4 === 0 ? null : new Set(Array.from({ length: 5 }, () => int(rnd, 1, 80)));
+      const f = checkStatic({ file: lang === 'py' ? 'tests/test_cart.py' : 'tests/cart.spec.js', parsed, changed, sourceConsts: { '../src/retry.js': { MAX_RETRIES: 3 } }, allow: ['A6'] });
+      assert.ok(Array.isArray(f), `round ${r}`);
+      for (const x of f) {
+        assert.ok(typeof x.check === 'string' && typeof x.message === 'string' && typeof x.fix === 'string' && Number.isInteger(x.line), `round ${r}: ${JSON.stringify(x)}`);
+        checks.add(x.check);
+      }
+    }
+    assert.ok(checks.has('Parse') && checks.has('Taut'), `both parse errors and findings show up: ${[...checks]}`);
   });
 
   // Fuzz / edge

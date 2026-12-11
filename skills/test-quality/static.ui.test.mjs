@@ -1,0 +1,160 @@
+// Unit tests for static.mjs checkStatic (ADR 0028 A6, A26): the UI checks Order, UiState and Smoke. Pure, no I/O.
+//   node --test skills/test-quality/static.ui.test.mjs
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkStatic } from './static.mjs';
+import { parseTests } from './parse.mjs';
+
+const src = (...lines) => lines.join('\n');
+const run = (text, { lang = 'ts', file = 'e2e/home.spec.ts', changed = null, allow } = {}) => checkStatic({ file, parsed: parseTests(text, lang), changed, sourceConsts: {}, allow });
+const ids = findings => findings.map(f => [f.check, f.line]);
+const PY = { lang: 'py', file: 'tests/test_home.py' };
+const ui = (...body) => src("test('should show the page when it loads', async ({ page }) => {", "  await page.goto('/');", ...body, '});');
+
+describe('an assert on the order of sections', () => {
+  // Order / fail
+  it('should report Order when a list of many element texts is compared with toEqual, directly or through a const', () => {
+    const f = run(ui(
+      "  expect(await page.locator('h2').allTextContents()).toEqual(['Intro', 'Pricing']);",
+      "  const titles = await page.locator('section h2').allInnerTexts();",
+      "  expect(titles).toStrictEqual(['Intro', 'Pricing', 'FAQ']);",
+      "  const names = await page.$$eval('h3', els => els.map(e => e.textContent));",
+      "  assert.deepEqual(names, ['A', 'B']);",
+    ));
+    assert.deepEqual(ids(f), [['Order', 3], ['Order', 5], ['Order', 7]]);
+    assert.match(f[0].fix, /role|name/);
+  });
+
+  // Order / fail
+  it('should report Order for toHaveText of a list, a positional pick of a section, an nth-child selector and a whole-page snapshot', () => {
+    const f = run(ui(
+      "  await expect(page.locator('h2')).toHaveText(['Intro', 'Pricing']);",
+      "  await expect(page.locator('section').nth(1)).toBeVisible();",
+      "  await expect(page.getByRole('heading').first()).toHaveText('Intro');",
+      "  await expect(page.locator('main > section:nth-child(2)')).toBeVisible();",
+      '  await expect(page).toHaveScreenshot();',
+      "  expect(await page.content()).toMatchSnapshot();",
+      "  await expect(page.locator('body')).toMatchAriaSnapshot('x');",
+    ));
+    assert.deepEqual(ids(f), [['Order', 3], ['Order', 4], ['Order', 5], ['Order', 6], ['Order', 7], ['Order', 8], ['Order', 9]]);
+  });
+
+  // Order / fail
+  it('should report Order in Cypress and Playwright for Python when they pick or list sections', () => {
+    assert.deepEqual(ids(run(src("it('should a when b', () => {", "  cy.visit('/');", "  cy.get('h2').eq(1).should('have.text', 'Pricing');", '});'), { lang: 'js', file: 'cypress/e2e/a.cy.js' })), [['Order', 3]]);
+    const py = run(src(
+      'def test_should_a_when_b(page):',
+      '    page.goto("/")',
+      '    titles = page.locator("h2").all_text_contents()',
+      '    assert titles == ["Intro", "Pricing"]',
+      '    expect(page.locator("article").first).to_be_visible()',
+      '    expect(page.locator("h2")).to_have_text(["Intro", "Pricing"])',
+    ), PY);
+    assert.deepEqual(ids(py), [['Order', 4], ['Order', 5], ['Order', 6]]);
+  });
+
+  // Order / happy
+  it('should report nothing when sections are found by role and name, or a list of items is picked by position', () => {
+    assert.deepEqual(run(ui(
+      "  await expect(page.getByRole('heading', { name: 'Pricing' })).toBeVisible();",
+      "  await expect(page.locator('h2')).toHaveText('Intro');",
+      "  await expect(page.locator('li.item').nth(2)).toHaveText('Milk');",
+      "  expect(await page.locator('h2').allTextContents()).toEqual(['Intro']);",
+      "  await expect(page.locator('#cart')).toMatchAriaSnapshot('x');",
+    )), []);
+  });
+
+  // Order / edge
+  it('should drop Order when a valid allow tag names a DoD item that asks for the order', () => {
+    const text = src("// allow: Order AC3", "test('should sort the table when loaded', async ({ page }) => {", "  await page.goto('/');", "  expect(await page.locator('h2').allTextContents()).toEqual(['A', 'B']);", '});');
+    assert.deepEqual(run(text, { allow: new Set(['AC3']) }), []);
+    assert.deepEqual(ids(run(text, { allow: new Set(['AC4']) })), [['AllowId', 1], ['Order', 4]]);
+  });
+});
+
+describe('a UI test that checks state after an action', () => {
+  // UiState / fail
+  it('should report UiState when a page test does no user action', () => {
+    const f = run(src("test('should show the page when it loads', async ({ page }) => {", "  await expect(page.getByText('Shop')).toBeVisible();", '});'));
+    assert.deepEqual(ids(f), [['UiState', 1]]);
+    assert.match(f[0].message, /action/);
+    assert.deepEqual(ids(run(src('def test_should_a_when_b(page):', '    expect(page.get_by_text("Shop")).to_be_visible()'), PY)), [['UiState', 1]]);
+  });
+
+  // UiState / fail
+  it('should report UiState when no assert follows the last action', () => {
+    const f = run(ui("  await expect(page.getByText('Shop')).toBeVisible();", "  await page.getByRole('button').click();"));
+    assert.deepEqual(ids(f), [['UiState', 1]]);
+    assert.match(f[0].message, /after the last action/);
+    assert.deepEqual(ids(run(src("it('should a when b', () => {", "  cy.visit('/');", "  cy.get('h1').should('be.visible');", "  cy.get('button').click();", '});'), { lang: 'js', file: 'a.cy.js' })), [['UiState', 1]]);
+  });
+
+  // UiState / happy
+  it('should report nothing when the test acts and then asserts state, also through a helper', () => {
+    assert.deepEqual(run(ui("  await page.getByRole('button', { name: 'Add' }).click();", "  await expect(page.getByTestId('count')).toHaveText('1');")), []);
+    assert.deepEqual(run(src(
+      'async function addItem(page) { await page.goto("/"); await page.click("#add"); }',
+      "test('should count when added', async ({ page }) => {",
+      '  await addItem(page);',
+      "  await expect(page.getByTestId('count')).toHaveText('1');",
+      '});',
+    )), []);
+  });
+
+  // UiState / edge
+  it('should not apply UiState to a unit test or an HTTP-only test', () => {
+    assert.deepEqual(run(src("test('should add when two', () => { expect(add(1, 1)).toBe(2); });")), []);
+    const smoke = run(src(
+      "test('should serve the page when asked', async ({ request }) => {",
+      "  const res = await request.get('/');",
+      '  expect(res.status()).toBe(200);',
+      "  expect(res.headers()['content-type']).toContain('text/html');",
+      "  expect(await res.text()).toContain('<title>Shop</title>');",
+      '});',
+    ));
+    assert.deepEqual(smoke, []);
+  });
+});
+
+describe('a smoke test over HTTP', () => {
+  // Smoke / fail
+  it('should report Smoke and name what is missing when an HTTP-only test checks only the status', () => {
+    const f = run(src("test('should serve the page when asked', async ({ request }) => {", "  const res = await request.get('/');", '  expect(res.status()).toBe(200);', '});'));
+    assert.deepEqual(ids(f), [['Smoke', 1]]);
+    assert.match(f[0].message, /content-type/);
+    assert.match(f[0].message, /title or landmark/);
+  });
+
+  // Smoke / fail
+  it('should report Smoke when a fetch test checks the html type but no title or landmark', () => {
+    const f = run(src(
+      "test('should serve the page when fetched', async () => {",
+      '  const res = await fetch(URL);',
+      '  assert.ok(res.ok);',
+      "  assert.match(res.headers.get('content-type'), /text\\/html/);",
+      "  assert.match(await res.text(), /Shop/);",
+      '});',
+    ), { lang: 'js', file: 'smoke.test.js' });
+    assert.deepEqual(ids(f), [['Smoke', 1]]);
+    assert.doesNotMatch(f[0].message, /status/);
+  });
+
+  // Smoke / happy
+  it('should report nothing when an HTTP-only test checks the status, the html type and a landmark', () => {
+    assert.deepEqual(run(src(
+      "test('should serve the page when fetched', async () => {",
+      '  const res = await fetch(URL);',
+      '  assert.equal(res.status, 200);',
+      "  assert.match(res.headers.get('content-type'), /text\\/html/);",
+      "  assert.match(await res.text(), /<main[ >]/);",
+      '});',
+    ), { lang: 'js', file: 'smoke.test.js' }), []);
+  });
+
+  // Smoke / edge
+  it('should read a Python requests smoke test the same way', () => {
+    const ok = src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.status_code == 200', '    assert "text/html" in r.headers["content-type"]', '    assert "<title>Shop</title>" in r.text');
+    assert.deepEqual(run(ok, PY), []);
+    assert.deepEqual(ids(run(src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.ok'), PY)), [['Smoke', 1]]);
+  });
+});

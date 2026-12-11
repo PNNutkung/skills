@@ -40,9 +40,9 @@ test.skip('should skip when skipped', () => { // plant: Skip
 });
 
 test('should throw when the input is bad', () => {
-  try {
+  try { // plant: Swallow
     retry(null);
-  } catch (e) { // plant: Swallow
+  } catch (e) {
     expect(e.message).toMatch(/bad/);
   }
 });
