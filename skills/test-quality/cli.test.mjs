@@ -1,0 +1,190 @@
+// Unit tests for cli.mjs (ADR 0028 Interface, DoD Fail, Scope, Allow): the flags and their usage errors, the ADRs whose touches cover a change, the
+// constants of the imported source modules, and main() in this process on small temp repos (static and branch stages; the runs are in cli.e2e.test.mjs).
+//   node --test skills/test-quality/cli.test.mjs
+// cwd: linked
+import { after, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { adrsFor, globRe, main, parseArgs, reachesWith, sourceConstsOf, UsageError } from './cli.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseTests } from './parse.mjs';
+import { makeRepo } from './fixtures/gitrepo.mjs';
+
+const repos = [];
+after(() => repos.forEach(r => r.cleanup()));
+const repo = files => { const r = makeRepo(files); repos.push(r); return r; };
+const base = ['check', '--base', 'main'];
+
+describe('the flags', () => {
+  // Fail / happy
+  it('should read every flag when the command line is complete', () => {
+    const o = parseArgs([...base, '--repo', 'r', '--test-cmd', 'node --test {file}', '--cover-cmd', 'c {out}', '--stage', 'static,blank', '--mutation', 'm.json', '--branch-min', '80', '--adr', 'a.md', '--adr', 'b.md']);
+    assert.deepEqual(o, { repo: 'r', base: 'main', testCmd: 'node --test {file}', coverCmd: 'c {out}', stages: new Set(['static', 'blank']), mutation: 'm.json', branchMin: 80, adr: ['a.md', 'b.md'] });
+  });
+
+  // Fail / edge
+  it('should run static, branch and blank by default and add kill when a mutation file is given', () => {
+    const cmds = ['--test-cmd', 'node --test {file}', '--cover-cmd', 'c {out}'];
+    assert.deepEqual([...parseArgs([...base, ...cmds]).stages], ['static', 'branch', 'blank']);
+    assert.deepEqual([...parseArgs([...base, ...cmds, '--mutation', 'm.json']).stages], ['static', 'branch', 'blank', 'kill']);
+    assert.deepEqual(parseArgs([...base, '--stage', 'static']), { repo: '.', base: 'main', stages: new Set(['static']), branchMin: 100, adr: [] });
+    assert.deepEqual([0, 100].map(n => parseArgs([...base, '--stage', 'static', '--branch-min', String(n)]).branchMin), [0, 100]);
+  });
+
+  // Fail / fail
+  it('should throw a usage error naming the flag when a flag is missing, unknown or bad', () => {
+    const bad = [
+      [['check'], /--base/], [['nope', '--base', 'main'], /check/], [[...base, '--stage', 'static', '--x'], /--x/], [[...base, '--stage', 'static,bogus'], /bogus/],
+      [[...base, '--stage', 'branch'], /--cover-cmd/], [[...base, '--stage', 'branch', '--cover-cmd', 'c'], /\{out\}/], [[...base, '--stage', 'blank'], /--test-cmd/],
+      [[...base, '--stage', 'blank', '--test-cmd', 'node --test'], /\{file\}/], [[...base, '--stage', 'kill', '--test-cmd', 'n {file}'], /--mutation/],
+      [[...base, '--stage', 'static', '--branch-min', '101'], /0-100/], [[...base, '--stage', 'static', '--branch-min', '5.5'], /0-100/], [[...base, '--stage', 'static', '--repo'], /--repo/],
+    ];
+    for (const [argv, re] of bad) assert.throws(() => parseArgs(argv), e => e instanceof UsageError && re.test(e.message), argv.join(' '));
+  });
+});
+
+describe('the ADRs that cover a change', () => {
+  // Allow / happy
+  it('should match across folders for **, inside one folder for * and one character for ? when a glob is read', () => {
+    assert.equal(globRe('skills/test-quality/**').test('skills/test-quality/a/b.mjs'), true);
+    assert.equal(globRe('**/*.py').test('x/y/z.py'), true);
+    assert.equal(globRe('**/*.py').test('z.py'), true);
+    assert.equal(globRe('src/*.mjs').test('src/a/b.mjs'), false);
+    assert.equal(globRe('a?.md').test('ab.md'), true);
+    assert.equal(globRe('a.md').test('aXmd'), false);
+    assert.equal(globRe('src/**/a.mjs').test('src/xa.mjs'), false);
+    assert.equal(globRe('src/**/a.mjs').test('src/a.mjs'), true);
+  });
+
+  // Allow / happy
+  it('should pick an ADR when its front-matter touches match a changed file', () => {
+    const r = repo({
+      'docs/adr/0001-a.md': '---\ntouches:\n  - "src/**"\ndod: a\n---\n# A\n', 'docs/adr/0002-b.md': "---\ntouches:\n  - 'lib/*'\n---\n# B\n", 'docs/adr/0003-c.md': '# no front matter\n',
+    });
+    assert.deepEqual(adrsFor(r.dir, ['src/x/y.mjs', 'test/a.test.mjs']).map(a => a.path), ['docs/adr/0001-a.md']);
+    assert.deepEqual(adrsFor(r.dir, ['lib/a.py']).map(a => a.path), ['docs/adr/0002-b.md']);
+  });
+
+  // Allow / edge
+  it('should give no ADR when the repo has no docs/adr folder', () => {
+    assert.deepEqual(adrsFor(repo({ 'a.txt': 'x\n' }).dir, ['a.txt']), []);
+  });
+});
+
+describe('the constants of imported sources', () => {
+  // Scope / happy
+  it('should read the literal constants when a test imports relative JS modules or Python modules', () => {
+    const r = repo({ 'src/retry.mjs': 'export const MAX = 3;\n', 'src/index.js': 'export const NAME = "x";\n', 'app/cfg.py': 'LIMIT = 5\n', 'app/__init__.py': 'TOP = 1\n' });
+    const js = parseTests("import { MAX } from '../src/retry.mjs';\nimport { NAME } from '../src';\nimport x from 'pkg';\n", 'mjs');
+    assert.deepEqual(sourceConstsOf(r.dir, 'test/a.test.mjs', js), { '../src/retry.mjs': { MAX: 3 }, '../src': { NAME: 'x' } });
+    const py = parseTests('from app.cfg import LIMIT\nimport app\nfrom os import path\n', 'py');
+    assert.deepEqual(sourceConstsOf(r.dir, 'tests/test_a.py', py), { 'app.cfg': { LIMIT: 5 }, app: { TOP: 1 } });
+    assert.deepEqual(sourceConstsOf(r.dir, 'app/test_b.py', parseTests('from .cfg import LIMIT\n', 'py')), { '.cfg': { LIMIT: 5 } });
+    assert.deepEqual(sourceConstsOf(r.dir, 'app/sub/test_c.py', parseTests('from ..cfg import LIMIT\n', 'py')), { '..cfg': { LIMIT: 5 } });
+  });
+
+  // Scope / edge
+  it('should skip an import when it leaves the repo or names a test file', () => {
+    const r = repo({ 'test/h.mjs': 'export const H = 1;\n' });
+    const js = parseTests("import { H } from './h.mjs';\nimport { Z } from '../../../z.mjs';\n", 'mjs');
+    assert.deepEqual(sourceConstsOf(r.dir, 'test/a.test.mjs', js), {});
+  });
+});
+
+describe('the import graph of the kill stage', () => {
+  // Kill / fail
+  it('should say a test reaches a source only when the mutation skill import graph lists the test', () => {
+    const select = { testsFor: (src, tests) => (src === 'src/a.mjs' ? tests : []) };
+    const reaches = reachesWith(select, '/r');
+    assert.deepEqual([reaches('t/a.test.mjs', 'src/a.mjs'), reaches('t/a.test.mjs', 'src/b.mjs')], [true, false]);
+  });
+});
+
+describe('main in this process', () => {
+  const TAUT = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('should be three when read', () => { const x = 3; assert.equal(x, 3); });\n";
+
+  // Fail / happy
+  it('should exit 1 and list each finding with file, line, check and fix when an added test is a tautology', async () => {
+    const r = repo({ 'README.md': 'x\n' });
+    r.branch('feat');
+    r.write({ 'test/a.test.mjs': TAUT });
+    const out = await main([...base, '--stage', 'static', '--repo', r.dir], { cwd: r.dir });
+    assert.equal(out.code, 1);
+    assert.deepEqual(out.out.findings.map(f => `${f.check} ${f.file}:${f.line}`), ['Taut test/a.test.mjs:3']);
+    assert.match(out.lines[0], /^TQ Taut test\/a\.test\.mjs:3 .+; fix: .+/);
+    assert.equal(out.out.ok, false);
+  });
+
+  // Scope / fail
+  it('should exit 0 when the tautology is in a test the branch did not touch', async () => {
+    const r = repo({ 'test/a.test.mjs': TAUT });
+    r.branch('feat');
+    r.write({ 'README.md': 'y\n' });
+    const out = await main([...base, '--stage', 'static', '--repo', '.'], { cwd: r.dir });
+    assert.deepEqual([out.code, out.out], [0, { ok: true, findings: [], skipped: [], notChecked: [], notes: [], branch: { pct: null, min: 100 } }]);
+  });
+
+  // Fail / edge
+  it('should exit 2 with the error when the base is not a ref', async () => {
+    const r = repo({ 'a.txt': 'x\n' });
+    const out = await main(['check', '--base', 'nope', '--stage', 'static'], { cwd: r.dir });
+    assert.equal(out.code, 2);
+    assert.equal(out.out.ok, false);
+    assert.match(out.out.error, /nope/);
+  });
+
+  // Fail / edge
+  it('should exit 2 with a usage line when cli.mjs is started with no command', () => {
+    const p = spawnSync(process.execPath, [fileURLToPath(new URL('./cli.mjs', import.meta.url))], { encoding: 'utf8' });
+    assert.equal(p.status, 2);
+    assert.match(JSON.parse(p.stdout).error, /must be check/);
+  });
+
+  // Branch / edge
+  it('should give 100 percent without running the cover command when no source line changed', async () => {
+    const r = repo({ 'README.md': 'x\n' });
+    r.branch('feat');
+    r.write({ 'README.md': 'y\n' });
+    const out = await main([...base, '--stage', 'branch', '--cover-cmd', 'exit 1 {out}'], { cwd: r.dir });
+    assert.deepEqual([out.code, out.out.branch], [0, { pct: 100, min: 100 }]);
+  });
+
+  // Allow / happy
+  it('should pass an allow tag only when its id is in the ADR that covers the file', async () => {
+    const tagged = TAUT.replace("test('should", "// allow: Taut Taut\ntest('should");
+    const r = repo({ 'docs/adr/0001-a.md': '---\ntouches:\n  - "test/**"\n---\n# A\n## Definition of done\n\n- [ ] Taut (happy): x\n' });
+    r.branch('feat');
+    r.write({ 'test/a.test.mjs': tagged, 'test/b.test.mjs': tagged.replace('allow: Taut Taut', 'allow: Taut Nope') });
+    const out = await main([...base, '--stage', 'static'], { cwd: r.dir });
+    assert.deepEqual(out.out.findings.map(f => `${f.check} ${f.file}`), ['AllowId test/b.test.mjs', 'Taut test/b.test.mjs']);
+    const given = await main([...base, '--stage', 'static', '--adr', join(r.dir, 'docs/adr/0001-a.md')], { cwd: r.dir });
+    assert.equal(given.out.findings.length, 2);
+    const missing = await main([...base, '--stage', 'static', '--adr', 'nope.md'], { cwd: r.dir });
+    assert.equal(missing.code, 2);
+  });
+
+  // Fail / edge
+  it('should resolve a linked cwd to its real path when main runs in this process', async () => {
+    const r = repo({ 'README.md': 'x\n' });
+    r.branch('feat');
+    r.write({ 'test/a.test.mjs': TAUT });
+    const link = join(realpathSync(mkdtempSync(join(tmpdir(), 'tq-link-'))), 'repo');
+    symlinkSync(r.dir, link);
+    try {
+      const out = await main([...base, '--stage', 'static'], { cwd: link });
+      assert.deepEqual(out.out.findings.map(f => f.file), ['test/a.test.mjs']);
+    } finally { rmSync(join(link, '..'), { recursive: true, force: true }); }
+  });
+
+  // Lang / happy
+  it('should name a test file in another language as not checked when the branch adds it', async () => {
+    const r = repo({ 'README.md': 'x\n' });
+    r.branch('feat');
+    writeFileSync(join(r.dir, 'a_test.go'), 'package a\n');
+    const out = await main([...base, '--stage', 'static'], { cwd: r.dir });
+    assert.deepEqual([out.code, out.out.notChecked], [0, ['a_test.go']]);
+  });
+});
