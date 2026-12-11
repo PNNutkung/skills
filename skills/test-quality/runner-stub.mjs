@@ -62,7 +62,7 @@ const repoFiles = repo => execFileSync('git', ['-C', repo, 'ls-files', '-z', '--
 /** Writes one stub per repo source file (tracked or untracked, not ignored) under dir/stubs; kind 'cjs' (jest) or 'esm' (vitest). -> {abs source: abs stub} */
 export function stubMap({ repo, dir, kind }) {
   const out = {};
-  mkdirSync(join(dir, 'stubs'), { recursive: true });
+  mkdirSync(join(dir, 'stubs')); // dir: a fresh temp folder of this run
   for (const rel of repoFiles(repo)) {
     const file = join(repo, rel);
     if (!shouldStub(file, { root: repo }) || !existsSync(file)) continue;

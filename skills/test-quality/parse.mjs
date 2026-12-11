@@ -158,7 +158,6 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
     i += p.length;
   }
   if (stopAtBrace) { fail(start, 'unterminated JSX expression'); return n; }
-  return n;
 }
 
 // A JSX element from its '<' to just past its end; {expressions} inside are read by lexJs and dropped.

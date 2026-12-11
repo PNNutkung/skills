@@ -178,8 +178,9 @@ describe('a node process started with the loader', () => {
   // Blank / fail
   // it tests the stub mechanism itself: its own node process with the loader, on its own tree, with its own TQ_STUB_ROOT
   // allow: Blank Blank
-  it('should load the real modules when TQ_STUB_ROOT is not set', () => {
-    const root = tree({ 'src/a.mjs': 'export const twice = x => 2 * x;\n', 'test/run.mjs': "import { twice } from '../src/a.mjs';\nconsole.log(twice(2));\n" });
+  it('should load the real modules when TQ_STUB_ROOT is not set at startup, even when the process sets it later', () => {
+    const run = "process.env.TQ_STUB_ROOT = process.cwd();\nconst { twice } = await import('../src/a.mjs');\nconsole.log(twice(2));\n";
+    const root = tree({ 'src/a.mjs': 'export const twice = x => 2 * x;\n', 'test/run.mjs': run });
     const env = { ...process.env };
     delete env.TQ_STUB_ROOT;
     const r = spawnSync(process.execPath, ['--import', pathToFileURL(LOADER).href, 'test/run.mjs'], { cwd: root, encoding: 'utf8', env });

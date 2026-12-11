@@ -66,6 +66,15 @@ describe('the user config a runner reads', () => {
     assert.equal(userConfigOf({ repo: d, cmd: 'jest {file}', runner: 'jest' }).config, join(d, 'jest.config.cjs'));
   });
 
+  // Blank / edge
+  it('should read no package.json jest key when the runner is vitest or a jest config file is found', () => {
+    const d = tmp();
+    writeFileSync(join(d, 'package.json'), JSON.stringify({ jest: { testEnvironment: 'node' } }));
+    assert.deepEqual(userConfigOf({ repo: d, cmd: 'vitest run {file}', runner: 'vitest' }), { cmd: 'vitest run {file}', config: null, pkg: null });
+    writeFileSync(join(d, 'jest.config.cjs'), 'module.exports = {};\n');
+    assert.deepEqual(userConfigOf({ repo: d, cmd: 'jest {file}', runner: 'jest' }), { cmd: 'jest {file}', config: join(d, 'jest.config.cjs'), pkg: null });
+  });
+
   // Blank / fail
   it('should give the reason when the jest config is TypeScript', () => {
     const d = tmp();

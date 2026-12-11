@@ -80,6 +80,18 @@ describe('the python stub finder', { skip }, () => {
   // Blank / edge
   // it tests the stub mechanism itself: its own python process with the stub finder, on its own tree, with its own TQ_STUB_ROOT
   // allow: Blank Blank
+  it('should load the builtin module when a repo file has the name of a builtin module', () => {
+    const probe = 'import sys\nprint(next(m for m in sorted(sys.builtin_module_names) if m not in sys.modules))';
+    const name = spawnSync('python3', ['-c', probe], { encoding: 'utf8', env: { ...process.env, PYTHONPATH: STUB_DIR } }).stdout.trim();
+    const root = tree({ [`${name}.py`]: 'X = 1\n', 'run.py': `import json\nimport ${name}\nprint(json.dumps(getattr(${name}, "__file__", None)))\n` });
+    const r = run(root, { PYTHONPATH: [STUB_DIR, root].join(delimiter), TQ_STUB_ROOT: root });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout), null, `${name} came from the repo file`);
+  });
+
+  // Blank / edge
+  // it tests the stub mechanism itself: its own python process with the stub finder, on its own tree, with its own TQ_STUB_ROOT
+  // allow: Blank Blank
   it('should stub only the listed files when TQ_STUB_FILES names some', () => {
     const root = tree(FILES);
     const r = run(root, { PYTHONPATH: [STUB_DIR, root].join(delimiter), TQ_STUB_ROOT: root, TQ_STUB_FILES: join(root, 'pkg', 'core.py') });

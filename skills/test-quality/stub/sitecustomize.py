@@ -85,7 +85,8 @@ def install(env=os.environ):
         return
     files = env.get("TQ_STUB_FILES")
     finder = StubFinder(os.path.realpath(root), {os.path.realpath(f) for f in files.split(os.pathsep) if f} if files else None)
-    sys.meta_path.insert(0, finder)
+    # just before the path finder: a builtin or frozen module wins over a repo file of the same name, as it does without the stub
+    sys.meta_path.insert(sys.meta_path.index(importlib.machinery.PathFinder), finder)
 
 
 install()
