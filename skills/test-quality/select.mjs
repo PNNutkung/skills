@@ -50,7 +50,8 @@ export function selectChanges({ repo, base }) {
   try { mergeBase = git(repo, ['merge-base', String(base), 'HEAD']).trim(); } catch { throw new Error(`base ${base} is not a ref with a merge base with HEAD in ${repo}`); }
   // the merge base against the work tree: the branch's commits plus the uncommitted edits, in the work tree's line numbers
   const touched = changedLines(git(repo, ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', mergeBase, '--']));
-  for (const f of git(repo, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean)) {
+  // git lists an untracked nested repo (a worktree or clone inside the repo) as one "dir/" entry: it is not this repo's change, so it is left out
+  for (const f of git(repo, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(f => f && !f.endsWith('/'))) {
     const count = readFileSync(join(repo, f), 'utf8').replace(/\n$/, '').split('\n').length; // a final newline ends the last line
     touched.set(f, new Set(Array.from({ length: count }, (_, i) => i + 1)));
   }

@@ -4,6 +4,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { changedLines, isSourceFile, isTestFile, langOf, selectChanges } from './select.mjs';
+import { join } from 'node:path';
 import { makeRepo } from './fixtures/gitrepo.mjs';
 
 const repos = [];
@@ -90,6 +91,16 @@ describe('the change set of a branch', () => {
     r.commit('rm');
     const got = selectChanges({ repo: r.dir, base: 'main' });
     assert.deepEqual([got.tests, [...got.sources.keys()], got.notChecked], [[], [], []]);
+  });
+
+  // Scope / edge
+  it('should leave out an untracked nested repo when the work tree holds one (a git worktree or clone inside the repo)', () => {
+    const r = repo({ 'src/a.mjs': 'x\n' });
+    r.branch('feat');
+    r.write({ 'nested/src/b.mjs': 'y\n', 'test/c.test.mjs': 'z\n' });
+    r.git('-C', join(r.dir, 'nested'), 'init', '-q');
+    const got = selectChanges({ repo: r.dir, base: 'main' });
+    assert.deepEqual([got.tests.map(t => t.file), [...got.sources.keys()], got.notChecked], [['test/c.test.mjs'], [], []]);
   });
 
   // Scope / fail
