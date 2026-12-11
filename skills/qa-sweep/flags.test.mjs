@@ -38,6 +38,7 @@ test('should read one of the listed modes, the default when unset, and stop on a
 
 describe('the test-quality flags (ADR 0028)', () => {
   // Flags / happy
+  // allow: Pin Flags
   test('should turn the check on with a 100 % branch target when neither flag is set', () => {
     assert.deepEqual(testQualityFlags({}), { enabled: true, branchMin: 100 });
     assert.deepEqual(TQ_FLAGS, { enabled: 'QA_TEST_QUALITY_CHECK_ENABLED', branchMin: 'QA_BRANCH_COVERAGE_MIN' });

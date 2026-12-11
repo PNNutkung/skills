@@ -65,6 +65,7 @@ test('should keep the code-made board page on when WORKFLOW_BOARD_HTML_ENABLED i
 // ---------------------------------------------------------------- ADR 0028: the test-quality check of next from tdd
 describe('the test-quality flags', () => {
   // Flags / happy
+  // allow: Pin Flags
   it('should keep the test-quality check on at a branch target of 100 when the flags are unset or empty', () => {
     assert.equal(FLAG.testQuality, 'WORKFLOW_TEST_QUALITY_CHECK_ENABLED');
     assert.equal(FLAG.branchMin, 'WORKFLOW_BRANCH_COVERAGE_MIN');

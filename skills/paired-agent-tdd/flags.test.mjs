@@ -64,6 +64,7 @@ test('should stop with an error naming the flag and the value when PTDD_DOD_TAG_
 // ---------------------------------------------------------------- ADR 0028: the test-quality check of the GREEN and final gates
 describe('the test-quality flags', () => {
   // Flags / happy
+  // allow: Pin Flags
   it('should keep the check on at a branch target of 100 when the flags are unset or empty', () => {
     assert.deepEqual(flags.TQ_FLAGS, { enabled: 'PTDD_TEST_QUALITY_CHECK_ENABLED', branchMin: 'PTDD_BRANCH_COVERAGE_MIN' });
     assert.deepEqual(flags.testQualityFlags({}), { enabled: true, branchMin: 100 });

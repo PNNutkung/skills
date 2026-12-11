@@ -179,6 +179,7 @@ const TAUT = [
 
 describe('a real run of the runner', () => {
   // Blank / happy
+  // allow: Skip Lang
   it('should flag only the tautology when jest runs the file with the sources stubbed', { skip: !has('jest') && 'jest is not installed here: the generated config is checked above' }, async () => {
     const r = repo({ ...SRC, 'package.json': JSON.stringify({ type: 'commonjs' }), 'test/cart.test.js': TAUT });
     const out = await blankRun({ repo: r.dir, file: 'test/cart.test.js', lang: 'js', testCmd: 'jest {file}' });
@@ -186,6 +187,7 @@ describe('a real run of the runner', () => {
   });
 
   // Blank / happy
+  // allow: Skip Lang
   it('should flag only the tautology when vitest runs the file with the sources stubbed', { skip: !has('vitest') && 'vitest is not installed here: the generated config is checked above' }, async () => {
     const r = repo({ ...SRC, 'test/cart.test.js': `import { test, expect } from 'vitest';\n${TAUT}` });
     const out = await blankRun({ repo: r.dir, file: 'test/cart.test.js', lang: 'js', testCmd: 'vitest run {file}' });

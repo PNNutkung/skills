@@ -26,6 +26,7 @@ describe('an assert on the order of sections', () => {
   });
 
   // Order / fail
+  // allow: Order Order
   it('should report Order when a test uses toHaveText of a list, a section by position, an nth-child selector or a whole-page snapshot', () => {
     const f = run(ui(
       "  await expect(page.locator('h2')).toHaveText(['Intro', 'Pricing']);",
@@ -54,6 +55,7 @@ describe('an assert on the order of sections', () => {
   });
 
   // Order / fail
+  // allow: Order Order
   it('should report Order when a section locator in a const is picked by position or a mapped list of texts is compared', () => {
     const f = run(ui(
       "  const sections = page.locator('section');",
@@ -67,6 +69,7 @@ describe('an assert on the order of sections', () => {
   });
 
   // Order / edge
+  // allow: Order Order
   it('should follow the whole chain when calls and properties link the section, and stop at an index, a paren or the end of the test', () => {
     const f = run(ui(
       "  await expect(page.locator('section').locator('li').first()).toBeVisible();",

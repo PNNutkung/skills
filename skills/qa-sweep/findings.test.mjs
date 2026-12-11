@@ -328,6 +328,7 @@ describe('the CLI with the test-quality check', () => {
     assert.match(r.stderr, /TQ Taut tests\/unit\/test_a\.py:10 /);
   });
   // Flags / fail
+  // allow: Copy Flags
   test('should exit 2 with the fix and write no report when a test-quality flag is not valid', () => {
     const fx = fixture();
     const r = cli(fx, { QA_TEST_QUALITY_CHECK_ENABLED: 'yes' });
