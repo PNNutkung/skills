@@ -91,10 +91,10 @@ describe('the GREEN gate', () => {
 describe('the GREEN gate details', () => {
   // Fail / edge
   it('should print the first 8 findings and keep all of them in the gate file when there are 9', async t => {
-    const many = Array.from({ length: 9 }, (_, i) => `test('should hold limit ${i} when it is read', () => { const limit = ${i + 2}; assert.equal(limit, ${i + 2}); });\n`).join('');
+    const many = Array.from({ length: 9 }, (_, i) => `test('t${i}', () => { const x = ${i + 2}; assert.equal(x, ${i + 2}); });\n`).join('');
     const fx = await greenReady(t, CLEAN + many);
     const r = await fx.tdd('green', ['--group', 'a'], ON);
-    assert.equal(fx.gate('a.green.json').testQuality.findings.length, 9);
+    assert.deepEqual(fx.gate('a.green.json').testQuality.findings.map(f => f.check), Array(9).fill('Taut'));
     assert.equal(r.out.split('\n').filter(l => /^ {4}TQ Taut /.test(l)).length, 8, r.out);
   });
 
