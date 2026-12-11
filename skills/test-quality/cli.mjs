@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { validIds } from './allow.mjs';
 import { branchFindings, ignoreComments, noDataTags } from './branch.mjs';
 import { blankRun, inScope, isE2e, runShell, shq } from './blank.mjs';
-import { killCheck, loadMutation, makeRunOne } from './kill.mjs';
+import { killCheck, loadMutation, makeRunner } from './kill.mjs';
 import { parseTests } from './parse.mjs';
 import { isSourceFile, langOf, selectChanges } from './select.mjs';
 import { checkStatic } from './static.mjs';
@@ -149,8 +149,8 @@ async function killStage({ repo, o, files, env, mutationDir }) {
   const added = files.flatMap(f => f.parsed.tests.filter(t => inScope(t, f.lines)).map(t => ({ file: f.file, name: t.name, line: t.line })));
   const cache = new Map();
   const reaches = reachesWith(mutation.select, repo, cache);
-  const runOne = makeRunOne({ repo, testCmd: o.testCmd, mutation, env });
-  try { return await killCheck({ added, mutation: result, runOne, reaches }); } finally { await runOne.close(); }
+  const { runFile, runOne, close } = makeRunner({ repo, testCmd: o.testCmd, mutation, env });
+  try { return await killCheck({ added, mutation: result, runFile, runOne, reaches }); } finally { await close(); }
 }
 
 /** The CLI as a function: -> {code, out (the JSON object), lines (stderr lines)}. deps: cwd, env (MUTATION_DIR: the mutation skill folder). */

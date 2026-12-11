@@ -52,7 +52,7 @@ Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<r
 | `select.mjs` | `selectChanges({repo, base})` | `{tests: [{file, lang, lines}], sources: Map(file -> lines), notChecked}` |
 | `blank.mjs` | `blankRun({repo, file, lang, testCmd, changed})` | `{findings, passed, exit, note?}` or `{skipped: 'e2e'}`, `{skipped: 'runner', reason}` |
 | `runner-stub.mjs` | `runnerSetup({repo, cmd, dir})` | the jest or vitest command with `--config <temp config>`, or `{error}` |
-| `kill.mjs` | `killCheck({added, mutation, runOne, reaches})`, `makeRunOne({repo, testCmd, mutation})` | `{findings, notes}` |
+| `kill.mjs` | `killCheck({added, mutation, runFile, runOne, reaches})`, `makeRunner({repo, testCmd, mutation})` | `{findings, notes}` |
 | `cli.mjs` / `tq.mjs` | `main(argv, {cwd, env})` | `{code, out, lines}` |
 
 `changed` is the set of added or edited lines (`null` = every line); only tests that touch it are checked. `sourceConsts` is `{spec: {NAME: value}}` of the imported source modules (from `parseTests(source).consts`). `allow` is the set from `validIds` of the ADRs whose `touches` cover the file.

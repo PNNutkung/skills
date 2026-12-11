@@ -3,7 +3,7 @@
 //   node --test skills/test-quality/kill.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterCmd, killCheck } from './kill.mjs';
+import { capHeap, filterCmd, killCheck } from './kill.mjs';
 
 const M = (id, file, by, result = 'killed') => ({ id, file, line: 1, op: 'eq-ne', result, by });
 const mutation = { mutants: [M('X-1', 'src/a.mjs', 'test/a.test.mjs'), M('X-2', 'src/a.mjs', 'test/a.test.mjs'), M('X-3', 'src/b.mjs', 'test/b.test.mjs'), M('X-4', 'src/a.mjs', null, 'survived')] };
@@ -11,6 +11,109 @@ const T = (name, file = 'test/a.test.mjs', line = 3) => ({ file, name, line });
 
 // a runner that fails only for the given [mutant id, test name] pairs (and passes with no mutant); it records each call
 const fakeRun = (kills, calls = []) => async (m, file, name) => { calls.push([m?.id ?? null, file, name]); return m && kills.some(([id, n]) => id === m.id && n === name) ? 'fail' : 'pass'; };
+
+// a whole-file runner: the file holds `names`; a test fails when [mutant id, test name] is in kills (with no mutant: the names in broken); it records each call
+const fakeFile = (names, kills, calls = [], broken = []) => async (m, file, slot) => {
+  calls.push([m?.id ?? null, file, slot]);
+  return { results: names.map(name => ({ name, file, status: (m ? kills.some(([id, n]) => id === m.id && n === name) : broken.includes(name)) ? 'failed' : 'passed' })) };
+};
+
+describe('the whole-file run of a test file', () => {
+  // Kill / happy
+  it('should run the file once per mutant and stop when every added test of the file has failed on one', async () => {
+    const calls = [], one = [];
+    const names = ['should a when b', 'should c when d', 'should e when f'];
+    const r = await killCheck({ added: [T(names[0]), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: fakeFile(names, [['X-1', names[0]], ['X-2', names[1]]], calls), runOne: fakeRun([], one), jobs: 1 });
+    assert.deepEqual(r, { findings: [], notes: [] });
+    assert.deepEqual(calls.map(c => c[0]), [null, 'X-1', 'X-2']);
+    assert.deepEqual(one, []);
+  });
+
+  // Kill / happy
+  it('should count every test that failed in one run when one mutant fails two added tests', async () => {
+    const calls = [];
+    const names = ['should a when b', 'should c when d'];
+    const r = await killCheck({ added: names.map(n => T(n)), mutation, runFile: fakeFile(names, [['X-1', names[0]], ['X-1', names[1]]], calls), runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual([r.findings, calls.map(c => c[0])], [[], [null, 'X-1']]);
+  });
+
+  // Kill / fail
+  it('should give a Kill finding for each added test that passes in every whole-file run', async () => {
+    const calls = [];
+    const names = ['should a when b', 'should c when d'];
+    const r = await killCheck({ added: [T(names[0], 'test/a.test.mjs', 3), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: fakeFile(names, [['X-2', names[0]]], calls), runOne: fakeRun([]), reaches: (t, src) => src === 'src/a.mjs', jobs: 1 });
+    assert.deepEqual(r.findings.map(f => [f.check, f.line]), [['Kill', 9]]);
+    assert.match(r.findings[0].message, /should c when d kills none of the 2 killed mutants/);
+    assert.deepEqual(calls.map(c => c[0]), [null, 'X-1', 'X-2']);
+  });
+
+  // Kill / fail
+  it('should give a Kill finding when the test fails in the whole-file run with no mutant', async () => {
+    const names = ['should a when b', 'should c when d'];
+    const r = await killCheck({ added: names.map((n, i) => T(n, 'test/a.test.mjs', 3 + i)), mutation, runFile: fakeFile(names, [['X-1', names[1]]], [], [names[0]]), runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual(r.findings.map(f => f.line), [3]);
+    assert.match(r.findings[0].message, /should a when b fails with no mutant/);
+  });
+
+  // Kill / edge
+  it('should run a test alone by name when the whole-file results do not name it', async () => {
+    const calls = [], one = [];
+    const r = await killCheck({ added: [T('should a when b'), T('should z when y', 'test/a.test.mjs', 9)], mutation, runFile: fakeFile(['should a when b'], [['X-1', 'should a when b']], calls), runOne: fakeRun([['X-2', 'should z when y']], one), jobs: 1 });
+    assert.deepEqual(r.findings, []);
+    assert.deepEqual(calls.map(c => c[0]), [null, 'X-1']);
+    assert.deepEqual(one.map(c => [c[0], c[2]]), [[null, 'should z when y'], ['X-1', 'should z when y'], ['X-2', 'should z when y']]);
+  });
+
+  // Kill / edge
+  it('should match a pytest result whose name carries parameters when the test is parametrized', async () => {
+    const run = async (m, file) => ({ results: [{ name: 'test_total[1-2]', file, status: m ? 'failed' : 'passed' }] });
+    const r = await killCheck({ added: [T('test_total', 'test/test_a.py')], mutation: { mutants: [M('X-1', 'src/a.py', 'test/test_a.py')] }, runFile: run, runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual(r.findings, []);
+  });
+
+  // Kill / edge
+  it('should run each test alone by name and say so when the runner gives no per-test results', async () => {
+    const one = [];
+    const r = await killCheck({ added: [T('should a when b')], mutation, runFile: async () => ({ results: null }), runOne: fakeRun([['X-1', 'should a when b']], one), jobs: 1 });
+    assert.deepEqual(r.findings, []);
+    assert.deepEqual(one.map(c => c[0]), [null, 'X-1']);
+    assert.match(r.notes[0], /test\/a\.test\.mjs: no per-test results.*by name/);
+  });
+
+  // Kill / fail
+  it('should give each added test of the file the error when a whole-file run throws', async () => {
+    const run = async m => { if (m) throw new Error('mutant X-1 is gone'); return { results: [{ name: 'should a when b', status: 'passed' }, { name: 'should c when d', status: 'passed' }] }; };
+    const r = await killCheck({ added: [T('should a when b'), T('should c when d', 'test/a.test.mjs', 9)], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual(r.findings.map(f => f.line), [3, 9]);
+    assert.ok(r.findings.every(f => /could not run for the kill check: mutant X-1 is gone/.test(f.message)));
+  });
+
+  // Kill / happy
+  it('should hand the mutants of one file to all workers, each with its own slot, when jobs is above one', async () => {
+    const calls = [];
+    const names = ['should a when b'];
+    let open = 0, most = 0;
+    const run = async (m, file, slot) => { open++; most = Math.max(most, open); await new Promise(res => setTimeout(res, 5)); open--; return fakeFile(names, [['X-2', names[0]]], calls)(m, file, slot); };
+    const r = await killCheck({ added: [T(names[0])], mutation, runFile: run, runOne: fakeRun([]), jobs: 2 });
+    assert.deepEqual(r.findings, []);
+    assert.equal(most, 2);
+    assert.deepEqual(new Set(calls.filter(c => c[0]).map(c => c[2])), new Set([0, 1]));
+  });
+});
+
+describe('the heap cap of a mutant run', () => {
+  // Kill / happy
+  it('should add the heap cap to NODE_OPTIONS when the environment sets none', () => {
+    assert.equal(capHeap({ A: '1' }).NODE_OPTIONS, '--max-old-space-size=4096');
+    assert.equal(capHeap({ NODE_OPTIONS: '--enable-source-maps' }).NODE_OPTIONS, '--enable-source-maps --max-old-space-size=4096');
+    assert.equal(capHeap({ A: '1' }).A, '1');
+  });
+
+  // Kill / edge
+  it('should keep the caller heap size when NODE_OPTIONS already sets one', () => {
+    assert.equal(capHeap({ NODE_OPTIONS: '--max-old-space-size=2048' }).NODE_OPTIONS, '--max-old-space-size=2048');
+  });
+});
 
 describe('a test that kills a mutant', () => {
   // Kill / happy

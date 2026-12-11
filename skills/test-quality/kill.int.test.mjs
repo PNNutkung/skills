@@ -1,10 +1,10 @@
-// Integration tests for kill.mjs with its default runner (ADR 0028 A24, DoD Kill): a real `node --test` per test name against mutants applied in a HEAD
-// tree extracted under os.tmpdir(). The mutants come from the mutation skill (a sibling folder, loaded the way kill.mjs loads it).
+// Integration tests for kill.mjs with its default runners (ADR 0028 A24, DoD Kill): a real `node --test` of the whole file with a JUnit report, or of one
+// test by name, against mutants applied in a HEAD tree extracted under os.tmpdir(). The mutants come from the mutation skill (a sibling folder, loaded the way kill.mjs loads it).
 //   node --test skills/test-quality/kill.int.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { killCheck, loadMutation, makeRunOne } from './kill.mjs';
+import { HEAP_MB, killCheck, loadMutation, makeRunner } from './kill.mjs';
 import { makeRepo } from './fixtures/gitrepo.mjs';
 
 const MUTATION_DIR = fileURLToPath(new URL('../mutation', import.meta.url));
@@ -28,27 +28,58 @@ function setup() {
   return { r, result: { mutants } };
 }
 const added = [{ file: 'test/cart.test.mjs', name: 'should sum the prices when the cart has items', line: 4 }, { file: 'test/cart.test.mjs', name: 'should be a function when imported', line: 5 }];
+const runner = (r, testCmd = 'node --test {file}', more = {}) => {
+  const out = makeRunner({ repo: r.dir, testCmd, mutation, ...more });
+  cleanups.push(out.close);
+  return out;
+};
 
-describe('the default runner', () => {
+describe('the default runners', () => {
   // Kill / happy
-  it('should flag only the test that kills no mutant when each test runs alone by name', async () => {
+  it('should flag only the test that kills no mutant when the file runs whole with a per-test report', async () => {
     const { r, result } = setup();
-    const runOne = makeRunOne({ repo: r.dir, testCmd: 'node --test {file}', mutation });
-    cleanups.push(runOne.close);
-    const out = await killCheck({ added, mutation: result, runOne });
+    const out = await killCheck({ added, mutation: result, ...runner(r), jobs: 2 });
     assert.deepEqual(out.findings.map(f => [f.check, f.line]), [['Kill', 5]]);
     assert.deepEqual(out.notes, []);
     assert.equal(r.git('status', '--porcelain'), '');
   });
 
-  // Kill / edge
-  it('should run the whole file and note it when the command has no name filter', async () => {
+  // Kill / happy
+  it('should flag only the test that kills no mutant when each test runs alone by name', async () => {
     const { r, result } = setup();
-    const runOne = makeRunOne({ repo: r.dir, testCmd: 'node {file}', mutation });
-    cleanups.push(runOne.close);
-    const out = await killCheck({ added: added.slice(1), mutation: result, runOne });
+    const { runOne } = runner(r);
+    const out = await killCheck({ added, mutation: result, runOne });
+    assert.deepEqual(out.findings.map(f => [f.check, f.line]), [['Kill', 5]]);
+  });
+
+  // Kill / edge
+  it('should put the source back after a mutant run when the same tree runs again', async () => {
+    const { r, result } = setup();
+    const { runFile } = runner(r);
+    const sum = 'should sum the prices when the cart has items';
+    const status = async m => (await runFile(m, 'test/cart.test.mjs', 0)).results.find(x => x.name === sum).status;
+    assert.deepEqual([await status(result.mutants[0]), await status(null)], ['failed', 'passed']);
+  });
+
+  // Kill / edge
+  it('should cap the heap of a mutant run and leave the run with no mutant as it is', async () => {
+    const test = `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { total } from '../src/cart.mjs';\ntest('should see the cap when it runs', () => { assert.equal(typeof total, 'function'); assert.match(process.env.NODE_OPTIONS ?? '', /--max-old-space-size=${HEAP_MB}/); });\n`;
+    const r = makeRepo({ 'src/cart.mjs': SRC, 'test/cap.test.mjs': test });
+    cleanups.push(() => r.cleanup());
+    const env = { ...process.env };
+    delete env.NODE_OPTIONS;
+    const { runFile } = runner(r, 'node --test {file}', { env });
+    const m = { ...mutation.mutants.generateMutants('src/cart.mjs', SRC, [2])[0] };
+    assert.deepEqual([(await runFile(null, 'test/cap.test.mjs', 0)).results[0].status, (await runFile(m, 'test/cap.test.mjs', 0)).results[0].status], ['failed', 'passed']);
+  });
+
+  // Kill / edge
+  it('should run each test alone and note it when the command has no per-test report and no name filter', async () => {
+    const { r, result } = setup();
+    const out = await killCheck({ added: added.slice(1), mutation: result, ...runner(r, 'node {file}') });
     assert.deepEqual(out.findings, []);
-    assert.match(out.notes[0], /whole file/);
+    assert.deepEqual(out.notes.map(n => n.replace(/:.*/, '')), ['test/cart.test.mjs', 'test/cart.test.mjs']);
+    assert.match(out.notes.join('\n'), /no per-test results[\s\S]*whole file/);
   });
 
   // Kill / edge
@@ -57,27 +88,23 @@ describe('the default runner', () => {
     const r = makeRepo({ '.gitignore': 'node_modules/\n', 'test/dep.test.mjs': test });
     cleanups.push(() => r.cleanup());
     r.write({ 'node_modules/dep/package.json': '{"name":"dep","type":"module","main":"index.mjs"}', 'node_modules/dep/index.mjs': 'export const three = 3;\n' });
-    const runOne = makeRunOne({ repo: r.dir, testCmd: 'node --test {file}', mutation });
-    cleanups.push(runOne.close);
-    assert.deepEqual(await runOne(null, 'test/dep.test.mjs', 'should be three when dep is read'), { result: 'pass' });
+    const { runOne, runFile } = runner(r);
+    assert.deepEqual(await runOne(null, 'test/dep.test.mjs', 'should be three when dep is read', 0), { result: 'pass' });
+    assert.deepEqual((await runFile(null, 'test/dep.test.mjs', 1)).results.map(x => x.status), ['passed']);
   });
 
   // Kill / fail
   it('should flag the test when its file is not committed at HEAD', async () => {
     const { r, result } = setup();
-    const runOne = makeRunOne({ repo: r.dir, testCmd: 'node --test {file}', mutation });
-    cleanups.push(runOne.close);
-    const out = await killCheck({ added: [{ file: 'test/new.test.mjs', name: 'x', line: 1 }], mutation: result, runOne });
+    const out = await killCheck({ added: [{ file: 'test/new.test.mjs', name: 'x', line: 1 }], mutation: result, ...runner(r) });
     assert.match(out.findings[0].message, /not in HEAD/);
   });
 
   // Kill / fail
   it('should flag the test when the mutant is no longer on its line at HEAD', async () => {
     const { r, result } = setup();
-    const runOne = makeRunOne({ repo: r.dir, testCmd: 'node --test {file}', mutation });
-    cleanups.push(runOne.close);
     const moved = { mutants: [{ ...result.mutants[0], line: 1 }] };
-    const out = await killCheck({ added: added.slice(0, 1), mutation: moved, runOne });
+    const out = await killCheck({ added: added.slice(0, 1), mutation: moved, ...runner(r) });
     assert.match(out.findings[0].message, /is not on src\/cart\.mjs:1/);
   });
 });
