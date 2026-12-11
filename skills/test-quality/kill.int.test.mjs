@@ -72,6 +72,15 @@ describe('the default runners', () => {
   });
 
   // Kill / edge
+  it('should give the lines of the sources when the test deletes a module it ran', async () => {
+    const test = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { writeFileSync, rmSync } from 'node:fs';\nimport { total } from '../src/cart.mjs';\ntest('should sum when a temp module ran', async () => { writeFileSync('tmp.mjs', 'export const x = 1;\\n'); const { x } = await import('../tmp.mjs'); rmSync('tmp.mjs'); assert.equal(total([{ price: x }]), 1); });\n";
+    const r = makeRepo({ 'src/cart.mjs': SRC, 'test/tmp.test.mjs': test });
+    cleanups.push(() => r.cleanup());
+    const out = await runner(r).runFile(null, 'test/tmp.test.mjs', 0, ['should sum when a temp module ran']);
+    assert.deepEqual([out.results[0].status, out.ran('src/cart.mjs', 3), out.ran('tmp.mjs', 1)], ['passed', true, false]);
+  });
+
+  // Kill / edge
   it('should give no lines when the command is not node --test', async () => {
     const { r } = setup();
     const { runFile } = runner(r, 'npx --no-install vitest run {file}');

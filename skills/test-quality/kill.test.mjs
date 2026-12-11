@@ -183,6 +183,12 @@ describe('the lines a run ran, from V8 coverage', () => {
     assert.deepEqual([out.lines.size, out.all.size], [0, 0]);
   });
 
+  // Kill / edge
+  it('should leave out a file when its text cannot be read', () => {
+    const out = ranLines([doc('file:///r/gone.mjs', [fn(0, 5, 1)])], root, () => null);
+    assert.deepEqual([out.lines.size, out.all.size], [0, 0]);
+  });
+
   // Kill / fail
   it('should count every line of a file as run when its ranges do not fit its text', () => {
     const out = ranLines([doc('file:///r/src/f.mjs', [fn(0, TEXT.length + 40, 1)])], root, () => TEXT);

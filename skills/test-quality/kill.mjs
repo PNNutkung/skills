@@ -37,7 +37,7 @@ export const capHeap = env => {
  */
 export function ranLines(docs, root, textOf) {
   const lines = new Map(), all = new Set();
-  for (const s of docs.flatMap(d => d.result ?? [])) {
+  for (const s of docs.flatMap(d => d.result)) {
     if (!s.url?.startsWith('file:')) continue;
     const abs = fileURLToPath(s.url);
     if (!abs.startsWith(root + sep)) continue;
@@ -73,7 +73,7 @@ const named = (r, name) => r.name.replace(/\[.*\]$/s, '') === name || new RegExp
 
 /**
  * added: [{file, name, line}]; mutation: a mutation Result ({mutants: [{id, file, line, result, by, byTest?}]}); runFile(mutant | null, testFile, slot, names) ->
- * {results: [{name, status}] | null, note?} runs the file with a per-test report, narrowed to the added tests that still need a kill when the runner
+ * {results: [{name, status}] | null, ran?(file, line)} runs the file with a per-test report, narrowed to the added tests that still need a kill when the runner
  * can filter by name (null results: the runner has no report this check reads); runOne(mutant | null, testFile,
  * testName, slot) -> 'fail' | 'pass' | {result, note} runs one test by name. A null mutant is the run with no mutant (the test must pass). slot: the
  * worker, 0 to jobs-1. reaches(testFile, sourceFile): whether the test file's imports reach the source (default: every source). jobs: workers (default:
@@ -112,7 +112,6 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
   const baseline = f => async slot => {
     let r;
     try { r = await runFile(null, f.file, slot, f.tests.map(t => t.name)); } catch (e) { for (const t of f.tests) ran(t, e); return; }
-    if (r.note) notes.add(r.note);
     if (!r.results) { notes.add(`${f.file}: no per-test results from this runner, so each added test ran alone by name`); lone.push(...f.tests); return; }
     const pending = new Set();
     for (const t of f.tests) {
@@ -127,10 +126,9 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
   };
   // one mutant against a whole file: each pending test that failed has a kill
   const mutantRun = (w, m) => async slot => {
-    if (!w.pending.size) return;
     let r;
     try { r = await runFile(m, w.file, slot, [...w.pending].map(t => t.name)); } catch (e) { for (const t of w.pending) ran(t, e); w.pending.clear(); return; }
-    for (const t of [...w.pending]) if ((r.results || []).some(x => named(x, t.name) && x.status === 'failed')) w.pending.delete(t);
+    for (const t of [...w.pending]) if (r.results.some(x => named(x, t.name) && x.status === 'failed')) w.pending.delete(t);
   };
 
   for (const f of files.values()) if (!f.list.length) for (const t of f.tests) finding(t, `${t.name} has no killed mutant of a source its file imports to kill`);
