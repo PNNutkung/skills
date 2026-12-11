@@ -66,9 +66,13 @@ const put = (repo, files) => {
   }
 };
 
+const STUB_VARS = ['NODE_OPTIONS', 'TQ_STUB_ROOT', 'TQ_STUB_FILES'];
+const stubVars = () => (process.env.TQ_STUB_ROOT ? Object.fromEntries(STUB_VARS.filter(k => k in process.env).map(k => [k, process.env[k]])) : {});
+
 /**
  * A repo whose main holds `base` and whose branch feat/x adds `branch` on top (one commit each). -> { base, repo, env, git, commit, done }.
- * env: PATH and a temp HOME and cache only: no WORKFLOW_ flag, so each test sets the flags it is about.
+ * env: PATH and a temp HOME and cache only: no WORKFLOW_ flag, so each test sets the flags it is about. In the blank-source run of the test-quality check
+ * (ADR 0028 A24: TQ_STUB_ROOT set) it also keeps that run's stub variables, so the workflow.mjs child loads stubs as an import would.
  */
 export function mrepo({ base = { 'README.md': 'x\n' }, branch = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dw-mut-'));
@@ -84,7 +88,7 @@ export function mrepo({ base = { 'README.md': 'x\n' }, branch = {} } = {}) {
   if (Object.keys(branch).length) commit(branch);
   const body = join(dir, 'pr.md');
   writeFileSync(body, PR_BODY);
-  const env = { PATH: process.env.PATH, HOME: dir, XDG_CACHE_HOME: join(dir, 'cache'), DOD_MARKER_DIR: join(dir, 'dodm'), DOD_RUN_BASE: join(dir, 'dodr'), CLAUDE_CODE_SESSION_ID: 'sess-mut' };
+  const env = { PATH: process.env.PATH, HOME: dir, XDG_CACHE_HOME: join(dir, 'cache'), DOD_MARKER_DIR: join(dir, 'dodm'), DOD_RUN_BASE: join(dir, 'dodr'), CLAUDE_CODE_SESSION_ID: 'sess-mut', ...stubVars() };
   return { dir, repo, env, body, git: (...a) => git(repo, ...a), commit, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

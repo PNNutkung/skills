@@ -137,10 +137,12 @@ describe('main in this process', () => {
   });
 
   // Fail / edge
-  it('should exit 2 with a usage line when cli.mjs is started with no command', () => {
-    const p = spawnSync(process.execPath, [fileURLToPath(new URL('./cli.mjs', import.meta.url))], { encoding: 'utf8' });
-    assert.equal(p.status, 2);
-    assert.match(JSON.parse(p.stdout).error, /must be check/);
+  it('should exit 2 with a usage line when cli.mjs or tq.mjs is started with no command', () => {
+    for (const entry of ['./cli.mjs', './tq.mjs']) {
+      const p = spawnSync(process.execPath, [fileURLToPath(new URL(entry, import.meta.url))], { encoding: 'utf8' });
+      assert.equal(p.status, 2, `${entry}: ${p.stderr}`);
+      assert.match(JSON.parse(p.stdout).error, /must be check/);
+    }
   });
 
   // Branch / edge

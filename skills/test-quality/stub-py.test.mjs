@@ -57,6 +57,8 @@ const run = (root, env) => spawnSync('python3', ['run.py'], { cwd: root, encodin
 
 describe('the python stub finder', { skip }, () => {
   // Blank / happy
+  // it tests the stub mechanism itself: its own python process with the stub finder, on its own tree, with its own TQ_STUB_ROOT
+  // allow: Blank Blank
   it('should give stubs that raise TQ_STUB for repo sources and real modules for tests and the standard library when TQ_STUB_ROOT is set', () => {
     const root = tree(FILES);
     const r = run(root, { PYTHONPATH: [STUB_DIR, root].join(delimiter), TQ_STUB_ROOT: root });
@@ -65,6 +67,8 @@ describe('the python stub finder', { skip }, () => {
   });
 
   // Blank / fail
+  // it tests the stub mechanism itself: its own python process with the stub finder, on its own tree, with its own TQ_STUB_ROOT
+  // allow: Blank Blank
   it('should load the real modules when TQ_STUB_ROOT is not set', () => {
     const root = tree(FILES);
     const env = { PYTHONPATH: [STUB_DIR, root].join(delimiter) };
@@ -74,6 +78,8 @@ describe('the python stub finder', { skip }, () => {
   });
 
   // Blank / edge
+  // it tests the stub mechanism itself: its own python process with the stub finder, on its own tree, with its own TQ_STUB_ROOT
+  // allow: Blank Blank
   it('should stub only the listed files when TQ_STUB_FILES names some', () => {
     const root = tree(FILES);
     const r = run(root, { PYTHONPATH: [STUB_DIR, root].join(delimiter), TQ_STUB_ROOT: root, TQ_STUB_FILES: join(root, 'pkg', 'core.py') });

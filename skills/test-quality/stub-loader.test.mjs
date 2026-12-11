@@ -134,6 +134,8 @@ describe('the resolve and load hooks', () => {
 
 describe('a node process started with the loader', () => {
   // Blank / happy
+  // it tests the stub mechanism itself: its own node process with the loader, on its own tree, with its own TQ_STUB_ROOT
+  // allow: Blank Blank
   it('should give stubs for imported and required sources and real modules for helpers when TQ_STUB_ROOT is set', () => {
     const root = tree({
       'src/a.mjs': 'export const twice = x => 2 * x;\n', 'src/c.cjs': 'module.exports = { inc: x => x + 1 };\n', 'test/h.mjs': 'export const H = 7;\n',
@@ -150,6 +152,8 @@ describe('a node process started with the loader', () => {
   });
 
   // Blank / fail
+  // it tests the stub mechanism itself: its own node process with the loader, on its own tree, with its own TQ_STUB_ROOT
+  // allow: Blank Blank
   it('should load the real modules when TQ_STUB_ROOT is not set', () => {
     const root = tree({ 'src/a.mjs': 'export const twice = x => 2 * x;\n', 'test/run.mjs': "import { twice } from '../src/a.mjs';\nconsole.log(twice(2));\n" });
     const env = { ...process.env };
