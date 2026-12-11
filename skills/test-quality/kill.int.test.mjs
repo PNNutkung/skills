@@ -53,6 +53,14 @@ describe('the default runners', () => {
   });
 
   // Kill / edge
+  it('should report only the named tests when the whole-file run is given names', async () => {
+    const { r } = setup();
+    const { runFile } = runner(r);
+    const out = await runFile(null, 'test/cart.test.mjs', 0, ['should be a function when imported']);
+    assert.deepEqual(out.results.filter(x => x.status !== 'skipped').map(x => [x.name, x.status]), [['should be a function when imported', 'passed']]);
+  });
+
+  // Kill / edge
   it('should put the source back after a mutant run when the same tree runs again', async () => {
     const { r, result } = setup();
     const { runFile } = runner(r);

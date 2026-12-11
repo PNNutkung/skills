@@ -13,8 +13,8 @@ const T = (name, file = 'test/a.test.mjs', line = 3) => ({ file, name, line });
 const fakeRun = (kills, calls = []) => async (m, file, name) => { calls.push([m?.id ?? null, file, name]); return m && kills.some(([id, n]) => id === m.id && n === name) ? 'fail' : 'pass'; };
 
 // a whole-file runner: the file holds `names`; a test fails when [mutant id, test name] is in kills (with no mutant: the names in broken); it records each call
-const fakeFile = (names, kills, calls = [], broken = []) => async (m, file, slot) => {
-  calls.push([m?.id ?? null, file, slot]);
+const fakeFile = (names, kills, calls = [], broken = []) => async (m, file, slot, only) => {
+  calls.push([m?.id ?? null, file, slot, only]);
   return { results: names.map(name => ({ name, file, status: (m ? kills.some(([id, n]) => id === m.id && n === name) : broken.includes(name)) ? 'failed' : 'passed' })) };
 };
 
@@ -27,6 +27,14 @@ describe('the whole-file run of a test file', () => {
     assert.deepEqual(r, { findings: [], notes: [] });
     assert.deepEqual(calls.map(c => c[0]), [null, 'X-1', 'X-2']);
     assert.deepEqual(one, []);
+  });
+
+  // Kill / happy
+  it('should run only the added tests that have no kill yet when the next mutant runs', async () => {
+    const calls = [];
+    const names = ['should a when b', 'should c when d', 'should e when f'];
+    await killCheck({ added: [T(names[0]), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: fakeFile(names, [['X-1', names[0]], ['X-2', names[1]]], calls), runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual(calls.map(c => [c[0], c[3]]), [[null, [names[0], names[1]]], ['X-1', [names[0], names[1]]], ['X-2', [names[1]]]]);
   });
 
   // Kill / happy
@@ -114,14 +122,20 @@ describe('the whole-file run of a test file', () => {
 describe('the heap cap of a mutant run', () => {
   // Kill / happy
   it('should add the heap cap to NODE_OPTIONS when the environment sets none', () => {
-    assert.equal(capHeap({ A: '1' }).NODE_OPTIONS, '--max-old-space-size=4096');
-    assert.equal(capHeap({ NODE_OPTIONS: '--enable-source-maps' }).NODE_OPTIONS, '--enable-source-maps --max-old-space-size=4096');
+    assert.equal(capHeap({ A: '1' }).NODE_OPTIONS, '--max-old-space-size=2048');
+    assert.equal(capHeap({ NODE_OPTIONS: '--enable-source-maps' }).NODE_OPTIONS, '--enable-source-maps --max-old-space-size=2048');
     assert.equal(capHeap({ A: '1' }).A, '1');
   });
 
   // Kill / edge
-  it('should keep the caller heap size when NODE_OPTIONS already sets one', () => {
+  it('should keep the caller heap size when NODE_OPTIONS sets one at or under the cap', () => {
+    assert.equal(capHeap({ NODE_OPTIONS: '--max-old-space-size=1024' }).NODE_OPTIONS, '--max-old-space-size=1024');
     assert.equal(capHeap({ NODE_OPTIONS: '--max-old-space-size=2048' }).NODE_OPTIONS, '--max-old-space-size=2048');
+  });
+
+  // Kill / fail
+  it('should lower the heap size to the cap when NODE_OPTIONS sets a larger one', () => {
+    assert.equal(capHeap({ NODE_OPTIONS: '--use-openssl-ca --max-old-space-size=8192 --trace-warnings' }).NODE_OPTIONS, '--use-openssl-ca --max-old-space-size=2048 --trace-warnings');
   });
 });
 
@@ -211,6 +225,14 @@ describe('the name filter of a runner', () => {
     assert.deepEqual(filterCmd('npx vitest run {file}', 'x.y'), { cmd: "npx vitest run {file} -t 'x\\.y$'", whole: false });
     assert.deepEqual(filterCmd('npx jest {file}', 'x'), { cmd: "npx jest {file} -t 'x$'", whole: false });
     assert.deepEqual(filterCmd('python3 -m pytest {file}', 'test_x'), { cmd: 'python3 -m pytest {file} -k test_x', whole: false });
+  });
+
+  // Kill / happy
+  it('should run each named test when the runner is given several names', () => {
+    assert.deepEqual(filterCmd('node --test {file}', ['a', 'b.c']), { cmd: "node --test '--test-name-pattern=a$' '--test-name-pattern=b\\.c$' {file}", whole: false });
+    assert.deepEqual(filterCmd('npx vitest run {file}', ['a', 'b']), { cmd: "npx vitest run {file} -t 'a$|b$'", whole: false });
+    assert.deepEqual(filterCmd('npx jest {file}', ['a', 'b']), { cmd: "npx jest {file} -t 'a$|b$'", whole: false });
+    assert.deepEqual(filterCmd('pytest {file}', ['test_a', 'test_b']), { cmd: "pytest {file} -k 'test_a or test_b'", whole: false });
   });
 
   // Kill / fail

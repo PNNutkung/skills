@@ -1,7 +1,8 @@
 // The per-test kill check of the test-quality guard (ADR 0028 A24, DoD Kill): killCheck({added, mutation, runFile, runOne}) gives a Kill finding for each
 // added test that kills none of the killed mutants of the sources its file imports. The mutation engine records only the test FILE that killed a mutant
-// (`by`), so each test file with added tests runs whole, with a per-test report (JUnit or jest JSON), once with no mutant and then once per mutant, the
-// mutants its own file killed first: every added test that fails in a run has a kill, and the file stops once each one has. The mutants of all files go to
+// (`by`), so each test file with added tests runs with a per-test report (JUnit or jest JSON), narrowed by name to its added tests that have no kill yet,
+// once with no mutant and then once per mutant, the mutants its own file killed first: every added test that fails in a run has a kill, and the file
+// stops once each one has. The mutants of all files go to
 // `jobs` workers at once, each with its own HEAD tree (the mutation skill's proc.extract, once per worker) where a mutant is written and undone around the
 // run. A test the report does not name, or a runner with no report this check reads, falls back to the test run alone by name (runOne). makeRunner builds
 // both runners; a mutant run gets a heap cap in NODE_OPTIONS, so a mutant that allocates without end dies (and fails) instead of filling the machine.
@@ -14,19 +15,23 @@ import { testResults } from './results.mjs';
 
 const FIX = 'assert on the result the code under test gives, so that a change to that code makes the test fail; or remove the test';
 const LINKS = ['node_modules', '.venv', 'venv'];
-export const HEAP_MB = 4096;
+export const HEAP_MB = 2048;
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** env with a V8 heap cap of HEAP_MB in NODE_OPTIONS, unless NODE_OPTIONS already sets one. */
-export const capHeap = env => (/--max-old-space-size/.test(env.NODE_OPTIONS ?? '') ? env
-  : { ...env, NODE_OPTIONS: [env.NODE_OPTIONS, `--max-old-space-size=${HEAP_MB}`].filter(Boolean).join(' ') });
+/** env with NODE_OPTIONS --max-old-space-size at most HEAP_MB: added when missing, lowered when larger (a shell profile may set 8192 for every node). */
+export const capHeap = env => {
+  const opts = env.NODE_OPTIONS ?? '', cap = `--max-old-space-size=${HEAP_MB}`;
+  const m = /--max-old-space-size=(\d+)/.exec(opts);
+  if (!m) return { ...env, NODE_OPTIONS: opts ? `${opts} ${cap}` : cap };
+  return Number(m[1]) > HEAP_MB ? { ...env, NODE_OPTIONS: opts.replace(m[0], cap) } : env;
+};
 
-/** The test command narrowed to one test by name: {cmd, whole} (whole: the runner cannot filter, so the whole file runs). */
+/** The test command narrowed to the tests of one name or a list of names: {cmd, whole} (whole: the runner cannot filter, so the whole file runs). */
 export function filterCmd(cmd, name) {
-  const re = `${escapeRe(name)}$`;
-  if (/\bnode\b[^|;&]*\s--test(\s|$)/.test(cmd)) return { cmd: cmd.replace(/(\s--test)(?=\s|$)/, t => `${t} ${shq(`--test-name-pattern=${re}`)}`), whole: false };
-  if (/\b(vitest|jest)\b/.test(cmd)) return { cmd: `${cmd} -t ${shq(re)}`, whole: false };
-  if (/\bpytest\b/.test(cmd)) return { cmd: `${cmd} -k ${shq(name)}`, whole: false };
+  const names = [name].flat(), res = names.map(n => `${escapeRe(n)}$`);
+  if (/\bnode\b[^|;&]*\s--test(\s|$)/.test(cmd)) return { cmd: cmd.replace(/(\s--test)(?=\s|$)/, t => `${t} ${res.map(re => shq(`--test-name-pattern=${re}`)).join(' ')}`), whole: false };
+  if (/\b(vitest|jest)\b/.test(cmd)) return { cmd: `${cmd} -t ${shq(res.join('|'))}`, whole: false };
+  if (/\bpytest\b/.test(cmd)) return { cmd: `${cmd} -k ${shq(names.join(' or '))}`, whole: false };
   return { cmd, whole: true };
 }
 
@@ -35,8 +40,9 @@ const outcome = r => (typeof r === 'string' ? { result: r } : r);
 const named = (r, name) => r.name === name || r.name.replace(/\[.*\]$/s, '') === name;
 
 /**
- * added: [{file, name, line}]; mutation: a mutation Result ({mutants: [{id, file, line, result, by, byTest?}]}); runFile(mutant | null, testFile, slot) ->
- * {results: [{name, status}] | null, note?} runs the whole file (null results: the runner has no report this check reads); runOne(mutant | null, testFile,
+ * added: [{file, name, line}]; mutation: a mutation Result ({mutants: [{id, file, line, result, by, byTest?}]}); runFile(mutant | null, testFile, slot, names) ->
+ * {results: [{name, status}] | null, note?} runs the file with a per-test report, narrowed to the added tests that still need a kill when the runner
+ * can filter by name (null results: the runner has no report this check reads); runOne(mutant | null, testFile,
  * testName, slot) -> 'fail' | 'pass' | {result, note} runs one test by name. A null mutant is the run with no mutant (the test must pass). slot: the
  * worker, 0 to jobs-1. reaches(testFile, sourceFile): whether the test file's imports reach the source (default: every source). jobs: workers (default:
  * all cores). Without runFile every test runs alone by name. -> {findings, notes}
@@ -73,7 +79,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
   // the run of a whole file with no mutant: tests it names and passes go on as whole-file tests, the rest run alone
   const baseline = f => async slot => {
     let r;
-    try { r = await runFile(null, f.file, slot); } catch (e) { for (const t of f.tests) ran(t, e); return; }
+    try { r = await runFile(null, f.file, slot, f.tests.map(t => t.name)); } catch (e) { for (const t of f.tests) ran(t, e); return; }
     if (r.note) notes.add(r.note);
     if (!r.results) { notes.add(`${f.file}: no per-test results from this runner, so each added test ran alone by name`); lone.push(...f.tests); return; }
     const pending = new Set();
@@ -89,7 +95,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
   const mutantRun = (w, m) => async slot => {
     if (!w.pending.size) return;
     let r;
-    try { r = await runFile(m, w.file, slot); } catch (e) { for (const t of w.pending) ran(t, e); w.pending.clear(); return; }
+    try { r = await runFile(m, w.file, slot, [...w.pending].map(t => t.name)); } catch (e) { for (const t of w.pending) ran(t, e); w.pending.clear(); return; }
     for (const t of [...w.pending]) if ((r.results || []).some(x => named(x, t.name) && x.status === 'failed')) w.pending.delete(t);
   };
 
@@ -166,9 +172,9 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
       writeFileSync(path, text);
     }
   };
-  const runFile = async (mutant, file, slot) => {
+  const runFile = async (mutant, file, slot, names) => {
     const out = join(scratch, `report-${slot}`);
-    const { cmd, format } = reporterFor(testCmd, out);
+    const { cmd, format } = reporterFor(names ? filterCmd(testCmd, names).cmd : testCmd, out);
     if (!format) return { results: null };
     rmSync(out, { force: true });
     await inTree(mutant, file, slot, cmd);
