@@ -25,7 +25,7 @@ export const isE2e = parsed => parsed.tests.some(t => (t.fixtures || []).some(f 
 /** The test command with a per-test report written to `out`: {cmd, format} (format null when the runner has no report this check knows). */
 export function reporterFor(cmd, out) {
   if (/\bnode\b[^|;&]*\s--test(\s|$)/.test(cmd)) {
-    return { cmd: cmd.replace(/(\s--test)(?=\s|$)/, `$1 --test-reporter=junit ${shq(`--test-reporter-destination=${out}`)}`), format: 'junit' };
+    return { cmd: cmd.replace(/(\s--test)(?=\s|$)/, t => `${t} --test-reporter=junit ${shq(`--test-reporter-destination=${out}`)}`), format: 'junit' };
   }
   if (/\bvitest\b/.test(cmd)) return { cmd: `${cmd} --reporter=junit ${shq(`--outputFile=${out}`)}`, format: 'junit' };
   if (/\bjest\b/.test(cmd)) return { cmd: `${cmd} --json ${shq(`--outputFile=${out}`)}`, format: 'jest-json' };
@@ -61,7 +61,8 @@ export function blankFindings({ file, parsed, results, changed }) {
   return out;
 }
 
-function run(cmd, { cwd, env, timeout }) {
+/** Runs a shell line in its own process group; after `timeout` seconds the group is stopped. -> Promise<{exit (null when killed or not started), tail}> */
+export function runShell(cmd, { cwd, env, timeout }) {
   return new Promise(done => {
     const p = spawn('sh', ['-c', cmd], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     let tail = '';
@@ -86,7 +87,7 @@ export async function blankRun({ repo, file, lang, testCmd, changed = null, text
   try {
     const out = join(tmp, 'report');
     const { cmd, format } = reporterFor(testCmd, out);
-    const r = await run(cmd.replaceAll('{file}', () => shq(file)), { cwd: root, env: stubEnv({ lang, root, env }), timeout });
+    const r = await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: root, env: stubEnv({ lang, root, env }), timeout });
     let results;
     let note;
     if (format) {

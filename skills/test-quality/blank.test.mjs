@@ -40,7 +40,8 @@ describe('the per-test reporter of a runner', () => {
   });
 
   // Blank / edge
-  it('should quote the report path when it holds a space', () => {
+  it('should quote the report path when it holds a space or a dollar sign', () => {
+    assert.equal(reporterFor('node --test {file}', '/t/a$1.xml').cmd, "node --test --test-reporter=junit '--test-reporter-destination=/t/a$1.xml' {file}");
     assert.equal(reporterFor('node --test {file}', '/t m/r.xml').cmd, "node --test --test-reporter=junit '--test-reporter-destination=/t m/r.xml' {file}");
   });
 
