@@ -64,11 +64,11 @@ export async function killCheck({ added, mutation, runOne, reaches = () => true,
 /** The mutation skill's modules (MUTATION_DIR, else the sibling folder); throws with the install command when they are missing. */
 export async function loadMutation(dir) {
   const at = resolve(dir);
-  if (!existsSync(join(at, 'proc.mjs')) || !existsSync(join(at, 'mutants.mjs'))) {
+  if (!['proc.mjs', 'mutants.mjs', 'select.mjs'].every(f => existsSync(join(at, f)))) {
     throw new Error(`the mutation skill is not at ${at}: install it next to test-quality (npx skills add PNNutkung/skills --skill mutation) or set MUTATION_DIR`);
   }
-  const [proc, mutants] = await Promise.all(['proc.mjs', 'mutants.mjs'].map(f => import(pathToFileURL(join(at, f)).href)));
-  return { proc, mutants };
+  const [proc, mutants, select] = await Promise.all(['proc.mjs', 'mutants.mjs', 'select.mjs'].map(f => import(pathToFileURL(join(at, f)).href)));
+  return { proc, mutants, select };
 }
 
 /**

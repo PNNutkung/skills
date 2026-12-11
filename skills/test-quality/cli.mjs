@@ -1,0 +1,213 @@
+#!/usr/bin/env node
+// The test-quality CLI (ADR 0028 Interface): `check` runs the stages on the tests a branch adds or edits and on its changed source lines, and prints one
+// JSON line {ok, findings, skipped, notChecked, notes, branch: {pct, min}}. stderr lists each finding as `TQ <check> <file>:<line> <message>; fix: <fix>`.
+// Exit 0 pass, 1 findings, 2 usage error.
+//   node skills/test-quality/tq.mjs check --repo <dir> --base <ref> --test-cmd '<cmd with {file}>' --cover-cmd '<cmd writing {out}>'
+//     [--stage static,branch,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...
+// The cover command runs once in the repo with {out} = a temp lcov path and {files} = the changed test files. The ADRs are the --adr files, else every
+// docs/adr/*.md whose front-matter `touches` globs match a changed file; their DoD item ids and answer ids are the valid allow ids.
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { validIds } from './allow.mjs';
+import { branchFindings, ignoreComments } from './branch.mjs';
+import { blankRun, isE2e, runShell, shq } from './blank.mjs';
+import { killCheck, loadMutation, makeRunOne } from './kill.mjs';
+import { parseTests } from './parse.mjs';
+import { isSourceFile, langOf, selectChanges } from './select.mjs';
+import { checkStatic } from './static.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const STAGES = ['static', 'branch', 'blank', 'kill'];
+const VALUE_FLAGS = { '--repo': 'repo', '--base': 'base', '--test-cmd': 'testCmd', '--cover-cmd': 'coverCmd', '--stage': 'stage', '--mutation': 'mutation', '--branch-min': 'branchMin' };
+const USAGE = "usage: tq.mjs check --repo <dir> --base <ref> --test-cmd '<cmd {file}>' --cover-cmd '<cmd {out}>' [--stage static,branch,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...";
+const SKIP_REASON = { e2e: 'e2e: dynamic checks skipped', runner: 'blank: jest and vitest load modules through their own module system, which the stub does not reach yet' };
+const JS_TRY = ['', '.mjs', '.js', '.cjs', '.ts', '.tsx', '.jsx', '.mts', '.cts', '/index.mjs', '/index.js', '/index.ts'];
+
+export class UsageError extends Error {
+  constructor(message) { super(message); this.name = 'UsageError'; }
+}
+const usage = msg => { throw new UsageError(`${msg}; ${USAGE}`); };
+
+/** argv (after the script) -> the options; throws UsageError naming the flag. */
+export function parseArgs(argv) {
+  if (argv[0] !== 'check') usage(`the command must be check, got ${argv[0] ?? 'nothing'}`);
+  const o = { repo: '.', adr: [] };
+  for (let i = 1; i < argv.length; i++) {
+    const flag = argv[i];
+    if (flag !== '--adr' && !VALUE_FLAGS[flag]) usage(`unknown flag ${flag}`);
+    if (i + 1 >= argv.length) usage(`${flag} needs a value`);
+    const v = argv[++i];
+    if (flag === '--adr') o.adr.push(v); else o[VALUE_FLAGS[flag]] = v;
+  }
+  if (!o.base) usage('--base <ref> is required');
+  const stages = o.stage === undefined ? ['static', 'branch', 'blank', ...(o.mutation ? ['kill'] : [])] : o.stage.split(',').filter(Boolean);
+  delete o.stage;
+  for (const s of stages) if (!STAGES.includes(s)) usage(`unknown stage ${s} (stages: ${STAGES.join(', ')})`);
+  o.stages = new Set(stages);
+  if (o.stages.has('branch') && !o.coverCmd?.includes('{out}')) usage(o.coverCmd ? 'the --cover-cmd command must write lcov to {out}' : 'the branch stage needs --cover-cmd \'<cmd writing {out}>\'');
+  if ((o.stages.has('blank') || o.stages.has('kill')) && !o.testCmd?.includes('{file}')) usage(o.testCmd ? 'the --test-cmd command must contain {file}' : 'the blank and kill stages need --test-cmd \'<cmd with {file}>\'');
+  if (o.stages.has('kill') && !o.mutation) usage('the kill stage needs --mutation <mutation.json> (the mutation gate result)');
+  if (o.branchMin === undefined) o.branchMin = 100;
+  else if (/^\d+$/.test(o.branchMin) && Number(o.branchMin) <= 100) o.branchMin = Number(o.branchMin);
+  else usage(`--branch-min must be a whole number 0-100, got ${o.branchMin}`);
+  return o;
+}
+
+/** A touches glob -> RegExp over repo paths: ** crosses folders, * and ? stay inside one. */
+export function globRe(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') { i++; if (glob[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*'; } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
+
+const touchesOf = text => {
+  const fm = /^---\n([\s\S]*?)\n---/.exec(text);
+  if (!fm) return [];
+  const block = /^touches:\s*\n((?:\s+-\s.*\n?)*)/m.exec(fm[1]);
+  return block ? [...block[1].matchAll(/-\s*(['"]?)(.+?)\1\s*$/gm)].map(m => m[2]) : [];
+};
+
+/** The ADRs in <repo>/docs/adr whose front-matter touches match one of the files: [{path, text}]. */
+export function adrsFor(repo, files) {
+  const dir = join(repo, 'docs', 'adr');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter(n => n.endsWith('.md')).sort().map(n => ({ path: `docs/adr/${n}`, text: readFileSync(join(dir, n), 'utf8') }))
+    .filter(a => { const globs = touchesOf(a.text).map(globRe); return files.some(f => globs.some(g => g.test(f))); });
+}
+
+const insideRepo = (repo, p) => p.startsWith(repo + sep);
+const readSource = (repo, rel) => (isSourceFile(rel) && langOf(rel) ? readFileSync(join(repo, rel), 'utf8') : null);
+
+function resolveImport(repo, file, spec, lang) {
+  const tries = lang === 'py'
+    ? (() => {
+      const dots = /^\.*/.exec(spec)[0].length;
+      const parts = spec.slice(dots).split('.').filter(Boolean);
+      const from = dots ? resolve(repo, dirname(file), ...Array(dots - 1).fill('..')) : repo;
+      return [join(from, ...parts) + '.py', join(from, ...parts, '__init__.py')];
+    })()
+    : spec.startsWith('.') ? JS_TRY.map(s => resolve(repo, dirname(file), spec) + s) : [];
+  for (const p of tries) {
+    if (!insideRepo(repo, p) || !existsSync(p)) continue;
+    try { if (readdirSync(p)) continue; } catch { /* a file */ }
+    return p.slice(repo.length + 1).split(sep).join('/');
+  }
+  return null;
+}
+
+/** {spec: {NAME: value}} of the literal constants of the source modules the parsed test file imports (relative JS imports, Python module imports). */
+export function sourceConstsOf(repo, file, parsed) {
+  const out = {};
+  const lang = parsed.lang === 'py' ? 'py' : 'js';
+  for (const im of parsed.imports || []) {
+    const rel = resolveImport(repo, file, im.spec, lang);
+    const text = rel && readSource(repo, rel);
+    if (text === null || text === undefined) continue;
+    out[im.spec] = Object.fromEntries(parseTests(text, langOf(rel)).consts.map(c => [c.name, c.value]));
+  }
+  return out;
+}
+
+async function pool(items, n, fn) {
+  const out = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
+  return out;
+}
+const inScope = (t, lines) => { for (let l = t.start ?? t.line; l <= t.end; l++) if (lines.has(l)) return true; return false; };
+
+async function branchStage({ repo, o, sel, allow, env }) {
+  if (!sel.sources.size) return { pct: 100, findings: [] };
+  const tmp = mkdtempSync(join(tmpdir(), 'tq-cover-'));
+  try {
+    const out = join(tmp, 'lcov.info');
+    const cmd = o.coverCmd.replaceAll('{out}', () => shq(out)).replaceAll('{files}', () => sel.tests.map(t => shq(t.file)).join(' '));
+    await runShell(cmd, { cwd: repo, env, timeout: 600 });
+    const lcov = existsSync(out) ? readFileSync(out, 'utf8') : '';
+    const ignores = [...sel.sources.keys()].flatMap(f => ignoreComments(readFileSync(join(repo, f), 'utf8'), langOf(f)).map(ig => ({ ...ig, file: f })));
+    return branchFindings({ lcov, changed: sel.sources, min: o.branchMin, ignores, allow });
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function killStage({ repo, o, files, env, mutationDir }) {
+  const mutation = await loadMutation(mutationDir);
+  let result;
+  try { result = JSON.parse(readFileSync(o.mutation, 'utf8')); } catch (e) { throw new UsageError(`--mutation ${o.mutation}: ${e.message}`); }
+  const added = files.flatMap(f => f.parsed.tests.filter(t => inScope(t, f.lines)).map(t => ({ file: f.file, name: t.name, line: t.line })));
+  const cache = new Map();
+  const reaches = (test, src) => mutation.select.testsFor(src, [test], repo, cache).length > 0;
+  const runOne = makeRunOne({ repo, testCmd: o.testCmd, mutation, env });
+  try { return await killCheck({ added, mutation: result, runOne, reaches }); } finally { await runOne.close(); }
+}
+
+/** The CLI as a function: -> {code, out (the JSON object), lines (stderr lines)}. deps: cwd, env (MUTATION_DIR: the mutation skill folder). */
+export async function main(argv, { cwd = process.cwd(), env = process.env } = {}) {
+  try {
+    cwd = realpathSync(cwd);
+    const o = parseArgs(argv);
+    let repo;
+    try { repo = realpathSync(resolve(cwd, o.repo)); } catch { throw new UsageError(`--repo ${o.repo} does not exist`); }
+    let sel;
+    try { sel = selectChanges({ repo, base: o.base }); } catch (e) { throw new UsageError(e.message); }
+    if (o.mutation) o.mutation = resolve(cwd, o.mutation);
+    const changedFiles = [...sel.tests.map(t => t.file), ...sel.sources.keys()];
+    const adrTexts = o.adr.length
+      ? o.adr.map(p => { try { return readFileSync(resolve(cwd, p), 'utf8'); } catch { throw new UsageError(`--adr ${p} cannot be read`); } })
+      : adrsFor(repo, changedFiles).map(a => a.text);
+    const allow = validIds(adrTexts);
+    const { NODE_TEST_CONTEXT, ...runEnv } = env;
+    void NODE_TEST_CONTEXT;
+
+    const findings = [], skipped = [], notes = [];
+    const files = sel.tests.map(t => ({ ...t, parsed: parseTests(readFileSync(join(repo, t.file), 'utf8'), t.lang) }));
+    if (o.stages.has('static')) {
+      for (const f of files) findings.push(...checkStatic({ file: f.file, parsed: f.parsed, changed: f.lines, sourceConsts: sourceConstsOf(repo, f.file, f.parsed), allow }));
+    }
+    let branch = { pct: null, min: o.branchMin };
+    if (o.stages.has('branch')) {
+      const b = await branchStage({ repo, o, sel, allow, env: runEnv });
+      branch = { pct: b.pct, min: o.branchMin };
+      findings.push(...b.findings);
+    }
+    const dynamic = o.stages.has('blank') || o.stages.has('kill');
+    const runnable = files.filter(f => !(dynamic && isE2e(f.parsed) && skipped.push({ file: f.file, reason: SKIP_REASON.e2e })));
+    if (o.stages.has('blank')) {
+      const runs = await pool(runnable, availableParallelism(), f => blankRun({ repo, file: f.file, lang: f.lang, testCmd: o.testCmd, changed: f.lines, env: runEnv }));
+      runs.forEach((r, i) => {
+        if (r.skipped) skipped.push({ file: runnable[i].file, reason: SKIP_REASON[r.skipped] });
+        else { findings.push(...r.findings); if (r.note) notes.push(`${runnable[i].file}: ${r.note}`); }
+      });
+    }
+    if (o.stages.has('kill')) {
+      const k = await killStage({ repo, o, files: runnable, env: runEnv, mutationDir: env.MUTATION_DIR || join(HERE, '..', 'mutation') });
+      findings.push(...k.findings);
+      notes.push(...k.notes);
+    }
+    findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.check.localeCompare(b.check));
+    const out = { ok: !findings.length, findings, skipped, notChecked: sel.notChecked, notes, branch };
+    const lines = findings.map(f => `TQ ${f.check} ${f.file}:${f.line} ${f.message}; fix: ${f.fix}`);
+    return { code: findings.length ? 1 : 0, out, lines };
+  } catch (e) {
+    if (e instanceof UsageError || /mutation skill is not at/.test(e.message)) return { code: 2, out: { ok: false, error: e.message }, lines: [`TQ usage: ${e.message}`] };
+    throw e;
+  }
+}
+
+/** Runs main on argv, prints the JSON line and the finding lines; -> the exit code. */
+export async function cli(argv) {
+  const r = await main(argv);
+  for (const l of r.lines) process.stderr.write(`${l}\n`);
+  process.stdout.write(`${JSON.stringify(r.out)}\n`);
+  return r.code;
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = await cli(process.argv.slice(2));

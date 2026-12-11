@@ -30,6 +30,16 @@ describe('e2e files', () => {
   });
 });
 
+describe('runners the stub does not reach', () => {
+  // Blank / edge
+  it('should skip the run with the reason when the command runs jest or vitest', async () => {
+    for (const cmd of ['npx jest {file}', 'npx vitest run {file}']) {
+      const r = await blankRun({ repo: '/nonexistent', file: 'test/a.test.js', lang: 'js', testCmd: cmd, text: "test('a', () => {});" });
+      assert.deepEqual(r, { skipped: 'runner' }, cmd);
+    }
+  });
+});
+
 describe('the per-test reporter of a runner', () => {
   // Blank / happy
   it('should add a junit or json report to node --test, vitest, jest and pytest commands when the runner supports one', () => {

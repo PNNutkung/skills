@@ -16,6 +16,8 @@ export const STUB_DIR = fileURLToPath(new URL('./stub', import.meta.url));
 const FIX = 'assert on what the code under test returns or changes; a test that passes with every imported source module stubbed checks no code';
 const NO_REPORT = 'no per-test report for this runner: the exit code decided for the whole file';
 const KILL_GRACE_MS = 5000;
+// jest and vitest load modules through their own module system, which the Node hook does not reach: a run there would pass every test (a false Blank)
+const OWN_LOADER = /\b(jest|vitest)\b/;
 
 export const shq = s => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
 
@@ -77,11 +79,12 @@ export function runShell(cmd, { cwd, env, timeout }) {
 /**
  * repo: the work tree; file: the test file (repo path); lang: its parseTests lang; testCmd: the run's test command with {file}; changed: the changed lines
  * of the file (null = all); text: the file's text (default: read it); env: the base environment; timeout: seconds (default 120).
- * -> {skipped: 'e2e'} or {findings, passed: [name], exit, note?}
+ * -> {skipped: 'e2e'}, {skipped: 'runner'} (jest or vitest: not stubbed yet) or {findings, passed: [name], exit, note?}
  */
 export async function blankRun({ repo, file, lang, testCmd, changed = null, text, env = process.env, timeout = 120 }) {
   const parsed = parseTests(text ?? readFileSync(join(repo, file), 'utf8'), lang);
   if (isE2e(parsed)) return { skipped: 'e2e' };
+  if (OWN_LOADER.test(testCmd)) return { skipped: 'runner' };
   const root = realpathSync(repo);
   const tmp = mkdtempSync(join(tmpdir(), 'tq-blank-'));
   try {
