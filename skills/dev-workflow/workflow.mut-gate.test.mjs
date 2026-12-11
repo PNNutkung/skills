@@ -10,6 +10,9 @@ import { main } from './workflow.mjs';
 import { BROKEN, CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, calcTest, mrepo, mutationJson, survivorsOf, toTdd } from './fixtures/mutation.mjs';
 
 const noGh = () => { throw new Error('no gh'); };
+// ADR 0028: the test-quality check is off only in the tests below that say why: they are about the mutation verdict, and their fixture holds no test or a
+// test that is weak on purpose, which the check would flag before the mutation gate speaks
+const TQ_OFF = { WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false' };
 const errs = r => (r.out.errors ?? []).join('\n');
 const TRIVIAL_TEST = "import { test } from 'node:test';\ntest('trivial', () => {});\n";
 
@@ -41,7 +44,7 @@ test('should run a changed test that imports nothing and leave out a deleted tes
   try {
     fx.git('rm', '-q', 'test/old.test.mjs');
     fx.git('commit', '-qm', 'drop the old test');
-    const r = await fx.next(['--test-cmd', TEST_CMD]);
+    const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF); // the unrelated test has no assert on purpose: this test is about which tests mutation runs
     assert.equal(r.code, 0, errs(r));
     const m = mutationJson(fx.run);
     assert.deepEqual([...m.tests.run, ...m.tests.notUsable].sort(), [CALC_TEST, 'test/unrelated.test.mjs']);
@@ -86,7 +89,7 @@ test('should run an existing .mjs test on a changed .js source when both are Jav
 test('should count every mutant of every changed source in the error and in RUN/mutation.json when no test reaches them', async () => {
   const fx = await atTdd({ branch: { 'src/a.mjs': 'export const a = n => n >= 10;\n', 'src/b.mjs': 'export const b = n => n >= 20;\n' } });
   try {
-    const r = await fx.next(['--test-cmd', TEST_CMD]);
+    const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF); // no test at all: the error is the mutation gate's
     assert.equal(r.code, 1, JSON.stringify(r.out));
     assert.equal(r.out.ok, false);
     assert.deepEqual(r.out.errors, ['mutation check: 4 mutant(s) on src/a.mjs, src/b.mjs and no test file reaches them: add tests']);
@@ -97,7 +100,7 @@ test('should count every mutant of every changed source in the error and in RUN/
 test('should open the gate and write a passing result when no test reaches a source with no mutable line', async () => {
   const fx = await atTdd({ branch: { 'src/z.mjs': 'export default function z() {}\n' } });
   try {
-    const r = await fx.next(['--test-cmd', TEST_CMD]);
+    const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF); // no test at all: this test is about the mutation result only
     assert.equal(r.code, 0, errs(r));
     assert.equal(r.out.step, 'verify');
     assert.deepEqual(mutationJson(fx.run), { available: 0, mutants: [], score: null, pass: true, reason: 'no mutable changed lines', tests: { run: [], notUsable: [] }, base: 'origin/HEAD' });
@@ -108,7 +111,7 @@ test('should open the gate and write a passing result when no test reaches a sou
 test('should write pass false and refuse when a mutant survives although the score is not under the minimum', async () => {
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
   try {
-    const r = await fx.next(['--test-cmd', TEST_CMD], { WORKFLOW_MUTATION_SCORE_MIN: '0' });
+    const r = await fx.next(['--test-cmd', TEST_CMD], { WORKFLOW_MUTATION_SCORE_MIN: '0', ...TQ_OFF }); // weak test on purpose; the errors counted are the survivors
     assert.equal(r.code, 1, JSON.stringify(r.out));
     const m = mutationJson(fx.run);
     assert.ok(survivorsOf(m).length >= 2);
@@ -121,7 +124,7 @@ test('should write pass false and refuse when a mutant survives although the sco
 test('should write pass false and name the unverifiable count when no mutant survives but the score is under the minimum', async () => {
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: BROKEN } });
   try {
-    const r = await fx.next(['--test-cmd', TEST_CMD]);
+    const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF); // a broken test on purpose; the one error expected is the mutation score's
     assert.equal(r.code, 1, JSON.stringify(r.out));
     const m = mutationJson(fx.run);
     assert.equal(m.pass, false);
@@ -160,7 +163,7 @@ test('should exit 2 with the mutation error first and the step errors after when
   try {
     const f = join(fx.run, 'state.json');
     writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), testCmd: 'node' }));
-    const r = await fx.call(['next']);
+    const r = await fx.call(['next'], TQ_OFF); // about the order of the mutation usage error; the check would refuse the same command first
     assert.equal(r.code, 2, JSON.stringify(r.out));
     assert.equal(r.out.ok, false);
     assert.equal(r.out.step, 'tdd');

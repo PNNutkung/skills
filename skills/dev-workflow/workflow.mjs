@@ -2,12 +2,15 @@
 // dev-workflow CLI: one run per piece of work, its step and the gate out of it. Prints one JSON line.
 //   open --slug S [--measure]       start at step intake (run folder under ~/.cache/dev-workflow)
 //   status [--slug S]               the step and what its gate still needs; with no run folder, resume from repo evidence
-//   next [--slug S] [--dod F] [--pr URL] [--pr-body F] [--test-cmd CMD] [--ptdd-run DIR]
+//   next [--slug S] [--dod F] [--pr URL] [--pr-body F] [--test-cmd CMD] [--cover-cmd COVER] [--ptdd-run DIR]
 //                                   record evidence, then move on only if the gate is open; the PR body must start with
 //                                   Why, Expected outcome, If we do nothing, How we know (read through gh, or from F; WORKFLOW_PR_WHY_CHECK_ENABLED).
 //                                   Out of tdd it runs the mutation engine itself (ADR 0011; WORKFLOW_MUTATION_CHECK_ENABLED, WORKFLOW_MUTATION_SCORE_MIN) on the
 //                                   branch's committed source changes since the merge base, with CMD (one test file per run, `{file}`; kept in the run) and the
-//                                   equivalent marks of the ptdd run DIR (kept in the run) or RUN/mutation-equivalent.json; the result is RUN/mutation.json
+//                                   equivalent marks of the ptdd run DIR (kept in the run) or RUN/mutation-equivalent.json; the result is RUN/mutation.json.
+//                                   Out of tdd it also runs the test-quality check (ADR 0028; WORKFLOW_TEST_QUALITY_CHECK_ENABLED, WORKFLOW_BRANCH_COVERAGE_MIN) through the
+//                                   sibling skill (TEST_QUALITY_DIR overrides): static, branch, blank before the mutation gate, kill after it; COVER writes lcov to {out}
+//                                   (kept in the run); every finding keeps the run at tdd; the result is RUN/test-quality.json
 //   skip [--slug S] --answer A<n>   skip the current step on the user's saved answer (never dod, verify, retro)
 //   tick [--slug S]                 DoD items whose real run passed in verify.md: tick these on the ticket without asking
 //   board [--slug S]                render RUN/board.json into RUN/board.md and RUN/board.html (a picker over the variants; ADR 0025);
@@ -18,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { FlagError, readFlags } from './flags.mjs';
+import { FLAG, FlagError, readFlags } from './flags.mjs';
 import { SLUG_RE, currentBranch, evidence, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
 import { STEPS, advance, gate, inferStep, skip } from './steps.mjs';
 import { checkBoard } from './check.mjs';
@@ -57,7 +60,7 @@ function boardPage(run, flags) {
   if (r.translate) return { code: 0, out: { ok: true, ...r } }; // the page waits for its copy in REVIEW_PAGE_LANGUAGE: write it, run board again (ADR 0026)
   return { code: 0, out: { ok: Boolean(r.page), ...r, ...(r.page ? {} : { page: null, subagent: true }) } }; // no lang asked for: a stale translation still gives a page
 }
-const VALUE_OPTS = new Set(['--slug', '--dod', '--pr', '--pr-body', '--answer', '--test-cmd', '--ptdd-run']);
+const VALUE_OPTS = new Set(['--slug', '--dod', '--pr', '--pr-body', '--answer', '--test-cmd', '--cover-cmd', '--ptdd-run']);
 const BOOL_OPTS = new Set(['--measure']);
 
 function parse(argv) {
@@ -145,7 +148,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   const sources = changed.filter(c => proc.isSource(c.path) && (c.status === 'A' || c.status === 'M') && c.mode !== '120000' && c.mode !== '160000').map(c => c.path);
   if (!sources.length) {
     writeJson(run, MUTATION_FILE, { available: 0, mutants: [], score: null, pass: true, reason: 'no changed source files', base, tests: { run: [], notUsable: [] } });
-    return { errors: [] };
+    return { errors: [], written: true };
   }
   const isTest = f => proc.TEST.test(f) && !proc.DOC.test(f) && !NOT_A_TEST.test(f);
   // the A21 test set: the changed tests plus every existing test whose import graph reaches a changed source (select.mjs)
@@ -167,7 +170,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
     const count = [...touched.keys()].reduce((n, p) => n + generateMutants(p, gitText(root, ['show', `HEAD:${p}`]), touched.get(p)).length, 0);
     r = { available: count, mutants: [], score: null, pass: !count, reason: count ? 'no test file reaches the changed sources' : 'no mutable changed lines', tests: { run: [], notUsable: [] } };
     writeJson(run, MUTATION_FILE, { ...r, base });
-    return { errors: count ? [`mutation check: ${count} mutant(s) on ${sources.join(', ')} and no test file reaches them: add tests`] : [] };
+    return { written: true, errors: count ? [`mutation check: ${count} mutant(s) on ${sources.join(', ')} and no test file reaches them: add tests`] : [] };
   }
   try {
     r = await runMutation({ repo: root, base, head: 'HEAD', tests, cmd: state.testCmd, runner, ...await inprocOf(runner), max: 'unlimited', budget: 'none', scoreMin, equivalent, procEnv: env, procCwd: root });
@@ -186,7 +189,51 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
     const notKilled = Object.entries(r.mutants.filter(m => ['skipped', 'inconclusive', 'unverifiable'].includes(m.result)).reduce((o, m) => ({ ...o, [m.result]: (o[m.result] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(', ');
     errors.push(`mutation score ${r.score.value === null ? 'none' : `${Math.round(r.score.value * 10) / 10}%`} is under WORKFLOW_MUTATION_SCORE_MIN=${scoreMin}${notKilled ? ` (${notKilled})` : ''}${r.reason ? `: ${r.reason}` : ''}`);
   }
-  return { errors };
+  return { errors, written: true };
+}
+
+// ---------------------------------------------------------------- the test-quality check out of tdd (ADR 0028)
+const TQ_FILE = 'test-quality.json';
+const COVER_EXAMPLE = 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}';
+const TQ_OFF = `test-quality: off (${FLAG.testQuality}=false)`;
+
+/** the test-quality skill (TEST_QUALITY_DIR, else the sibling folder): -> { main } or { error } naming how to install it; a missing skill never skips the check */
+async function testQualitySkill(env) {
+  const dir = resolve(env.TEST_QUALITY_DIR || join(HERE, '..', 'test-quality'));
+  if (!existsSync(join(dir, 'cli.mjs'))) return { error: `the test-quality skill is not at ${dir}: install it next to dev-workflow (npx skills add PNNutkung/skills --skill test-quality) or set TEST_QUALITY_DIR` };
+  return { main: (await import(pathToFileURL(join(dir, 'cli.mjs')).href)).main };
+}
+
+/** one call of the check: -> { errors (the TQ lines), result } or { errors, usage: true } */
+async function tqStages(tq, { env, root, base, state, stages, branchMin, mutation }) {
+  const argv = ['check', '--repo', root, '--base', base, '--stage', stages.join(','), '--test-cmd', state.testCmd, '--branch-min', String(branchMin),
+    ...(stages.includes('branch') ? ['--cover-cmd', state.coverCmd] : []), ...(mutation ? ['--mutation', mutation] : [])];
+  const r = await tq.main(argv, { cwd: root, env });
+  if (r.code === 2) return { errors: [`test-quality: ${r.out.error}`], usage: true };
+  return { errors: r.lines, result: { ...r.out, stages } };
+}
+
+/** static, branch and blank, before the mutation gate: -> { errors, usage?, report (null when nothing ran) } */
+async function testQualityBefore({ env, root, state, branchMin }) {
+  const tq = await testQualitySkill(env);
+  if (tq.error) return { errors: [tq.error], report: null };
+  if (!state.testCmd) return { errors: ['the test-quality check needs the test command once: next --test-cmd \'<command with {file}>\' (kept in the run)'], report: null };
+  const base = baseRef(root);
+  if (!base) return { errors: [`test-quality: no default branch to take the merge base against: none of ${BASE_REFS.join(', ')} exists`], report: null };
+  const s = await tqStages(tq, { env, root, base, state, stages: ['static', 'branch', 'blank'], branchMin });
+  return { ...s, report: s.result ? { ...s.result, base } : null, tq, base };
+}
+
+/** kill, after the mutation gate wrote RUN/mutation.json: its findings and notes join the report -> { errors, usage? } */
+async function testQualityKill(before, { env, root, run, state, branchMin }) {
+  const s = await tqStages(before.tq, { env, root, base: before.base, state, stages: ['kill'], branchMin, mutation: join(run, MUTATION_FILE) });
+  if (s.usage) return s;
+  const r = before.report;
+  r.findings.push(...s.result.findings);
+  r.notes.push(...s.result.notes);
+  r.stages = [...r.stages, 'kill'];
+  r.ok = !r.findings.length;
+  return { errors: s.errors };
 }
 
 /** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, dodMjs, mutationRunner } (mutationRunner: tests only, another runner file). */
@@ -234,6 +281,10 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         if (!v.testCmd.includes('{file}')) throw new Usage('--test-cmd needs {file} where the test file goes (one test file per run), e.g. --test-cmd \'node --test {file}\'');
         state = { ...state, testCmd: v.testCmd };
       }
+      if (v.coverCmd !== undefined) {
+        if (!v.coverCmd.includes('{out}')) throw new Usage(`--cover-cmd needs {out} where the lcov file goes ({files}: the changed test files), e.g. --cover-cmd '${COVER_EXAMPLE}'`);
+        state = { ...state, coverCmd: v.coverCmd };
+      }
       if (v.ptddRun) state = { ...state, ptddRun: resolve(cwd, v.ptddRun) };
       writeState(run, state);
     }
@@ -248,15 +299,33 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
       return { code: 0, out: { ok: true, tick: ev.verify.tickable, warnings: ev.verify.warnings ?? [] } };
     }
     const r = cmd === 'skip' ? (v.answer ? skip(state, ev.answers, v.answer) : (() => { throw new Usage('skip needs --answer A<n>'); })()) : advance(state, ev);
-    // out of tdd the mutation gate runs too (ADR 0011): its errors join the step's own, so the agent sees both at once
-    if (cmd === 'next' && state.step === 'tdd' && flags.mutationCheck) {
-      const m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, ...mutationRunner ? { runner: mutationRunner } : {} });
-      if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...m.errors, ...r.errors] } };
-      if (m.errors.length) return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...m.errors] } };
+    // out of tdd the test-quality check (ADR 0028) and the mutation gate (ADR 0011) run too: their errors join the step's own, so the agent sees all at once
+    const gateErrors = [], notes = [];
+    if (cmd === 'next' && state.step === 'tdd') {
+      let tq = null;
+      if (flags.testQuality) {
+        if (!state.coverCmd) throw new Usage(`the test-quality check needs the cover command once: next --cover-cmd '<command writing lcov to {out}>' (kept in the run), e.g. --cover-cmd '${COVER_EXAMPLE}'; ${FLAG.testQuality}=false turns the check off`);
+        tq = await testQualityBefore({ env, root, state, branchMin: flags.branchMin });
+        if (tq.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...tq.errors, ...r.errors] } };
+        gateErrors.push(...tq.errors);
+      } else notes.push(TQ_OFF);
+      if (flags.mutationCheck) {
+        const m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, ...mutationRunner ? { runner: mutationRunner } : {} });
+        if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...m.errors, ...r.errors] } };
+        gateErrors.push(...m.errors);
+        if (tq?.report && m.written) {
+          const k = await testQualityKill(tq, { env, root, run, state, branchMin: flags.branchMin });
+          if (k.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...k.errors, ...r.errors] } };
+          gateErrors.push(...k.errors);
+        }
+      } else if (tq?.report) tq.report.notes.push(`kill: not run (${FLAG.mutationCheck}=false: no mutation result to check against)`);
+      if (tq?.report) writeJson(run, TQ_FILE, tq.report);
     }
-    if (!r.ok) return { code: 1, out: { ok: false, step: state.step, errors: r.errors } };
+    const noted = notes.length ? { notes } : {};
+    if (gateErrors.length) return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors], ...noted } };
+    if (!r.ok) return { code: 1, out: { ok: false, step: state.step, errors: r.errors, ...noted } };
     writeState(run, r.state);
-    return { code: 0, out: { ok: true, from: state.step, step: r.state.step } };
+    return { code: 0, out: { ok: true, from: state.step, step: r.state.step, ...noted } };
   } catch (e) {
     if (e instanceof Usage || e instanceof FlagError) return { code: 2, out: { ok: false, errors: [e.message] } };
     throw e;
@@ -265,6 +334,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { code, out } = await main(process.argv.slice(2));
+  for (const n of out.notes ?? []) process.stderr.write(`${n}\n`); // test-quality: off (...)
   process.stdout.write(`${JSON.stringify(out)}\n`);
   process.exitCode = code === 0 && out.translate ? 3 : code; // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
 }

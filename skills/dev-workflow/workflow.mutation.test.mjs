@@ -25,6 +25,9 @@ async function atTdd(opts) {
   fx.step = async () => (await fx.call(['status'])).out.step;
   return fx;
 }
+// ADR 0028: the test-quality check is off only in the tests below that say why: they are about the mutation verdict, and their fixture tests are weak or
+// broken on purpose, which the check would flag before the mutation gate speaks
+const TQ_OFF = { WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false' };
 const errs = r => (r.out.errors ?? []).join('\n');
 
 // ---------------------------------------------------------------- WorkflowGate / WorkflowRuns
@@ -117,12 +120,13 @@ test('should let WORKFLOW_MUTATION_SCORE_MIN decide when no mutant survives but 
   // the changed test fails on the unmutated code: every mutant is unverifiable, so the score is 0 with no survivor
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: BROKEN } });
   try {
-    const shut = await fx.next(['--test-cmd', TEST_CMD]);
+    // the test is broken on purpose: this test is about the score min, so the test-quality check is off in each call
+    const shut = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF);
     assert.equal(shut.code, 1, 'default min 100: score 0 fails');
     assert.equal(survivorsOf(mutationJson(fx.run)).length, 0);
     assert.match(errs(shut), /score/i);
-    assert.equal((await fx.next([], { WORKFLOW_MUTATION_SCORE_MIN: '1' })).code, 1, 'score 0 < 1');
-    const open = await fx.next([], { WORKFLOW_MUTATION_SCORE_MIN: '0' });
+    assert.equal((await fx.next([], { WORKFLOW_MUTATION_SCORE_MIN: '1', ...TQ_OFF })).code, 1, 'score 0 < 1');
+    const open = await fx.next([], { WORKFLOW_MUTATION_SCORE_MIN: '0', ...TQ_OFF });
     assert.equal(open.code, 0, errs(open));
     assert.equal(open.out.step, 'verify', 'score 0 >= min 0 and no survivor');
   } finally { fx.done(); }
@@ -131,7 +135,7 @@ test('should let WORKFLOW_MUTATION_SCORE_MIN decide when no mutant survives but 
 test('should move tdd to verify with no mutation run and no --test-cmd when WORKFLOW_MUTATION_CHECK_ENABLED is false (WorkflowGate edge, Flags)', async () => {
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: WEAK } });
   try {
-    const r = await fx.next([], { WORKFLOW_MUTATION_CHECK_ENABLED: 'false' });
+    const r = await fx.next([], { WORKFLOW_MUTATION_CHECK_ENABLED: 'false', ...TQ_OFF }); // about running with no --test-cmd, which the check needs
     assert.equal(r.code, 0, errs(r));
     assert.equal(r.out.step, 'verify');
     assert.equal(existsSync(join(fx.run, 'mutation.json')), false, 'as on main: no mutation run');
@@ -175,10 +179,11 @@ test('should mutate only the changed lines since the merge base when main moved 
 test('should pass when the run folder marks every survivor equivalent in RUN/mutation-equivalent.json (WorkflowGate happy)', async () => {
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: WEAK } });
   try {
-    assert.equal((await fx.next(['--test-cmd', TEST_CMD])).code, 1);
+    // the weak test kills no mutant once every survivor is marked equivalent (a Kill finding): this test is about the marks, so the check is off
+    assert.equal((await fx.next(['--test-cmd', TEST_CMD], TQ_OFF)).code, 1);
     const surv = survivorsOf(mutationJson(fx.run));
     writeFileSync(join(fx.run, 'mutation-equivalent.json'), equivalentDoc(surv));
-    const r = await fx.next();
+    const r = await fx.next([], TQ_OFF);
     assert.equal(r.code, 0, errs(r));
     assert.equal(r.out.step, 'verify');
     const ids = new Set(surv.map(s => s.id));
@@ -189,13 +194,14 @@ test('should pass when the run folder marks every survivor equivalent in RUN/mut
 test('should read the paired-agent-tdd run equivalent file when next names that run with --ptdd-run (WorkflowGate happy)', async () => {
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: WEAK } });
   try {
-    assert.equal((await fx.next(['--test-cmd', TEST_CMD])).code, 1);
+    // the weak test kills no mutant once every survivor is marked equivalent (a Kill finding): this test is about the marks, so the check is off
+    assert.equal((await fx.next(['--test-cmd', TEST_CMD], TQ_OFF)).code, 1);
     const surv = survivorsOf(mutationJson(fx.run));
     const ptdd = join(fx.dir, 'ptdd-run');
     mkdirSync(ptdd);
     writeFileSync(join(ptdd, 'mutation-equivalent.json'), equivalentDoc(surv));
     writeFileSync(join(fx.run, 'mutation-equivalent.json'), equivalentDoc([]));
-    const r = await fx.next(['--ptdd-run', ptdd]);
+    const r = await fx.next(['--ptdd-run', ptdd], TQ_OFF);
     assert.equal(r.code, 0, errs(r));
     assert.equal(r.out.step, 'verify', 'the ptdd file is read when present, not the run folder one');
   } finally { fx.done(); }
@@ -204,12 +210,13 @@ test('should read the paired-agent-tdd run equivalent file when next names that 
 test('should fall back to RUN/mutation-equivalent.json when the named paired-agent-tdd run has no equivalent file (WorkflowGate edge)', async () => {
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: WEAK } });
   try {
-    assert.equal((await fx.next(['--test-cmd', TEST_CMD])).code, 1);
+    // the weak test kills no mutant once every survivor is marked equivalent (a Kill finding): this test is about the marks, so the check is off
+    assert.equal((await fx.next(['--test-cmd', TEST_CMD], TQ_OFF)).code, 1);
     const surv = survivorsOf(mutationJson(fx.run));
     const ptdd = join(fx.dir, 'ptdd-run');
     mkdirSync(ptdd);
     writeFileSync(join(fx.run, 'mutation-equivalent.json'), equivalentDoc(surv));
-    const r = await fx.next(['--ptdd-run', ptdd]);
+    const r = await fx.next(['--ptdd-run', ptdd], TQ_OFF);
     assert.equal(r.code, 0, errs(r));
     assert.equal(r.out.step, 'verify');
   } finally { fx.done(); }

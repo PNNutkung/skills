@@ -13,6 +13,8 @@ export const CLI = join(HERE, 'workflow.mjs');
 export const shq = s => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
 /** the test command given once by next --test-cmd: one node process per test file */
 export const TEST_CMD = `${shq(process.execPath)} {file}`;
+/** the cover command given once by next --cover-cmd (ADR 0028): node's own coverage writes lcov with branch records to {out} */
+export const COVER_CMD = `${shq(process.execPath)} --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}`;
 export const PR = 'https://github.com/o/r/pull/11';
 export const PR_BODY = '## Why\n\nx\n\n## Expected outcome\n\nnot measurable: demo\n\n## If we do nothing\n\ny\n\n## How we know\n\nz\n';
 
@@ -86,10 +88,17 @@ export function mrepo({ base = { 'README.md': 'x\n' }, branch = {} } = {}) {
   return { dir, repo, env, body, git: (...a) => git(repo, ...a), commit, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-/** the run's state file, moved to the tdd step (the earlier gates have their own tests) */
+/** the run's state file, moved to the tdd step (the earlier gates have their own tests), with the cover command kept as next --cover-cmd keeps it */
 export function toTdd(run) {
   const f = join(run, 'state.json');
-  writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), step: 'tdd' }, null, 2));
+  writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), step: 'tdd', coverCmd: COVER_CMD }, null, 2));
+}
+
+/** STRONG plus a test that asserts a test-local constant: a Taut finding of the test-quality check (ADR 0028) */
+export const TAUT = STRONG.replace(/\n$/, "\ntest('should hold three when the limit is read', () => {\n  const limit = 3;\n  assert.equal(limit, 3);\n});\n");
+/** the test-quality result next wrote in the run folder, or null */
+export function testQualityJson(run) {
+  try { return JSON.parse(readFileSync(join(run, 'test-quality.json'), 'utf8')); } catch { return null; }
 }
 
 /** the mutation Result next wrote in the run folder, or null */
