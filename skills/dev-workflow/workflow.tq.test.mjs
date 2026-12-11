@@ -3,7 +3,7 @@
 // Run: node --test skills/dev-workflow/workflow.tq.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from './workflow.mjs';
 import { CALC, CALC_SRC, CALC_TEST, COVER_CMD, PR, STRONG, TAUT, TEST_CMD, calcTest, mrepo, testQualityJson, toTdd } from './fixtures/mutation.mjs';
@@ -208,6 +208,39 @@ describe('a usage error from the check', () => {
       const r = await fx.next();
       assert.deepEqual([r.code, r.out.ok], [2, false], JSON.stringify(r.out));
       assert.match(errs(r), /^test-quality: .*--test-cmd command must contain \{file\}/m);
+    } finally { fx.done(); }
+  });
+
+  // Fail / edge
+  it('should keep the run at tdd with the check error and leave kill out of the result when only the kill stage gives a usage error', async () => {
+    const fx = await atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: STRONG });
+    try {
+      const tq = join(fx.dir, 'tq');
+      mkdirSync(tq);
+      writeFileSync(join(tq, 'cli.mjs'), [
+        "const done = { ok: true, findings: [], skipped: [], notChecked: [], notes: [], branch: { pct: 100, min: 100 } };",
+        "export const main = async argv => (argv.includes('kill') ? { code: 2, out: { ok: false, error: 'mutation.json cannot be read' }, lines: [] } : { code: 0, out: done, lines: [] });",
+      ].join('\n'));
+      const r = await fx.next(['--test-cmd', TEST_CMD], { TEST_QUALITY_DIR: tq });
+      assert.equal(r.code, 1, JSON.stringify(r.out));
+      assert.match(errs(r), /^test-quality: mutation\.json cannot be read$/m);
+      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'blank']);
+    } finally { fx.done(); }
+  });
+});
+
+describe('a repo with no default branch', () => {
+  // Fail / edge
+  it('should keep the run at tdd and name the refs it tried when no default branch exists to take the merge base against', async () => {
+    const fx = await atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: STRONG });
+    try {
+      fx.git('update-ref', '-d', 'refs/remotes/origin/HEAD');
+      fx.git('update-ref', '-d', 'refs/remotes/origin/main');
+      fx.git('branch', '-D', 'main');
+      const r = await fx.next(['--test-cmd', TEST_CMD]);
+      assert.equal(r.code, 1, JSON.stringify(r.out));
+      assert.match(errs(r), /^test-quality: no default branch to take the merge base against: none of origin\/HEAD, origin\/main, main, master exists$/m);
+      assert.equal(testQualityJson(fx.run), null);
     } finally { fx.done(); }
   });
 });

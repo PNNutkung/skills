@@ -120,6 +120,38 @@ describe('the GREEN gate details', () => {
     const g = fx.gate('a.green.json');
     assert.deepEqual([g.reused, g.testQuality.findings.map(f => f.check)], [true, ['Taut']]);
   });
+
+  // Where / edge
+  it('should run the check after the probes, one part at a time, when ZT_TEST_PROCESS_MAX is too small to run them together', async t => {
+    const fx = await greenReady(t, TAUT);
+    await fx.tdd('green', ['--group', 'a'], { ...ON, ZT_TEST_PROCESS_MAX: '1' });
+    assert.deepEqual(fx.gate('a.green.json').testQuality.findings.map(f => `${f.check} ${f.file}:${f.line}`), [`Taut ${TEST}:6`]);
+  });
+
+  // Lcov / edge
+  it('should read the same lcov for the changed-line coverage and the branch check when plan.cover writes both kinds of record', async t => {
+    const plan = { ...PLAN, cover: "printf 'SF:src/sign.mjs\\nDA:1,0\\nBRDA:1,0,0,1\\nend_of_record\\n' > {out}" };
+    const fx = await planned(t, { ...OPTS, plan });
+    put(fx.repo, { [TEST]: CLEAN });
+    await fx.tdd('red', ['--group', 'a'], ON);
+    put(fx.repo, { [SRC]: SIGN });
+    const r = await fx.tdd('green', ['--group', 'a'], ON);
+    const g = fx.gate('a.green.json');
+    assert.deepEqual([g.coverage.uncovered, g.testQuality.findings, g.testQuality.branch.pct], [{ [SRC]: [1] }, [], 100]);
+    assert.match(r.out, /; uncovered src\/sign\.mjs:1$/m);
+  });
+
+  // Where / edge
+  it('should check the JavaScript of the group and leave a changed shell file to the mutation gate when the group has both', async t => {
+    const plan = { ...PLAN, groups: [{ ...PLAN.groups[0], src: [SRC, 'src/run.sh'] }] };
+    const fx = await planned(t, { ...OPTS, plan });
+    put(fx.repo, { [TEST]: CLEAN });
+    await fx.tdd('red', ['--group', 'a'], ON);
+    put(fx.repo, { [SRC]: SIGN, 'src/run.sh': 'echo run\n' });
+    await fx.tdd('green', ['--group', 'a'], ON);
+    const g = fx.gate('a.green.json');
+    assert.deepEqual([g.mutation.noMutants, g.testQuality.findings], [['src/run.sh'], []]);
+  });
 });
 
 describe('plan.cover', () => {
@@ -138,6 +170,15 @@ describe('plan.cover', () => {
     const r = await fx.tdd('plan', ['--plan', `${fx.dir}/plan.json`, '--skip-preflight'], ON);
     assert.equal(r.status, 0, r.err);
     assert.equal(JSON.parse(r.out).testQuality, true);
+  });
+
+  // Rule / edge
+  it('should pass testQuality next to the agent cap and the speed flags when the plan sets them too', async t => {
+    const fx = fixture(t, OPTS);
+    const r = await fx.tdd('plan', ['--plan', `${fx.dir}/plan.json`, '--skip-preflight'], { ...ON, PTDD_AGENT_MAX: '3', PTDD_GATE_REUSE_ENABLED: 'true' });
+    assert.equal(r.status, 0, r.err);
+    const args = JSON.parse(r.out);
+    assert.deepEqual([args.testQuality, args.agentCap, args.speed?.gateReuse], [true, 3, true]);
   });
 
   // Rule / fail
