@@ -53,6 +53,19 @@ describe('an assert on the order of sections', () => {
     assert.deepEqual(ids(py), [['Order', 4], ['Order', 5], ['Order', 6]]);
   });
 
+  // Order / fail
+  it('should report Order when a section locator in a const is picked by position or a mapped list of texts is compared', () => {
+    const f = run(ui(
+      "  const sections = page.locator('section');",
+      '  await expect(sections.nth(1)).toBeVisible();',
+      "  await expect(page.locator('h1').last()).toBeVisible();",
+      "  const titles = await page.locator('h2').allTextContents();",
+      "  expect(titles.map(t => t.trim())).toEqual(['A', 'B']);",
+    ));
+    assert.deepEqual(ids(f), [['Order', 4], ['Order', 5], ['Order', 7]]);
+    assert.deepEqual(ids(run(src('def test_should_a_when_b(page):', '    page.goto("/")', '    expect(page.locator("#x")).to_be_visible()', '    sel = "main section:nth-of-type(2)"'), PY)), [['Order', 4]]);
+  });
+
   // Order / happy
   it('should report nothing when sections are found by role and name, or a list of items is picked by position', () => {
     assert.deepEqual(run(ui(
@@ -87,6 +100,15 @@ describe('a UI test that checks state after an action', () => {
     assert.deepEqual(ids(f), [['UiState', 1]]);
     assert.match(f[0].message, /after the last action/);
     assert.deepEqual(ids(run(src("it('should a when b', () => {", "  cy.visit('/');", "  cy.get('h1').should('be.visible');", "  cy.get('button').click();", '});'), { lang: 'js', file: 'a.cy.js' })), [['UiState', 1]]);
+  });
+
+  // UiState / fail
+  it('should keep the order inside a helper when the helper asserts before or after its own action', () => {
+    const helper = body => src(`async function step(page) { ${body} }`, "test('should a when b', async ({ page }) => {", "  await page.goto('/');", '  await step(page);', '});');
+    assert.deepEqual(run(helper("await page.click('#a'); await expect(page.locator('#c')).toHaveText('1');")), []);
+    assert.deepEqual(ids(run(helper("await expect(page.locator('#c')).toHaveText('1'); await page.click('#a');"))), [['UiState', 2]]);
+    const later = src("async function check(page) { await expect(page.locator('#c')).toHaveText('1'); }", "test('should a when b', async ({ page }) => {", "  await page.goto('/');", '  await check(page);', "  await page.click('#a');", '});');
+    assert.deepEqual(ids(run(later)), [['UiState', 2]]);
   });
 
   // UiState / happy
@@ -137,6 +159,19 @@ describe('a smoke test over HTTP', () => {
     ), { lang: 'js', file: 'smoke.test.js' });
     assert.deepEqual(ids(f), [['Smoke', 1]]);
     assert.doesNotMatch(f[0].message, /status/);
+  });
+
+  // Smoke / fail
+  it('should name the missing status and type when the status is not 200 and the html shows only in the body', () => {
+    const f = run(src(
+      "test('should serve the page when asked', async ({ request }) => {",
+      "  const res = await request.get('/');",
+      '  expect(res.status()).toBe(404);',
+      "  expect(await res.text()).toContain('<html');",
+      '});',
+    ));
+    assert.deepEqual(ids(f), [['Smoke', 1]]);
+    assert.match(f[0].message, /status 200 \(or ok\), an html content-type$/);
   });
 
   // Smoke / happy

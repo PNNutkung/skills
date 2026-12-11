@@ -46,6 +46,14 @@ describe('a tautology on test-local values', () => {
     assert.deepEqual(run(src("test('should a when b', () => {", '  const calls = [];', '  run(c => calls.push(c));', '  expect(calls).toEqual([1]);', '});')), []);
     assert.deepEqual(run(src('def test_should_a_when_b():', '    x = 1', '    x += f()', '    assert x == 3'), { lang: 'py', file: 'test_a.py' }), []);
   });
+  // Taut / edge
+  it('should follow a property of a local constant and stop at any call when the value goes through a member', () => {
+    const f = run(src("const S = 'ab';", "test('should a when b', () => {", '  expect(S.length).toBe(2);', '  expect(S?.length).toBe(2);', "  expect(S.toUpperCase()).toBe('AB');", '});'));
+    assert.deepEqual(ids(f), [['Taut', 3], ['Taut', 4]]);
+    assert.match(f[0].message, /test-local/);
+    assert.deepEqual(run(src("test('should a when b', () => {", '  const o = {};', '  fill(o);', '  expect(o.a).toBe(2);', '});')), []);
+  });
+
 });
 
 describe('an assert on literals only', () => {
@@ -72,6 +80,13 @@ describe('an assert on literals only', () => {
   // Trivial / edge
   it('should report nothing when a literal actual meets an expected value from the code', () => {
     assert.deepEqual(run(src("test('should a when b', () => { expect(5).toBe(add(2, 3)); assert.equal(1, count()); });")), []);
+  });
+
+  // Trivial / fail
+  it('should report Trivial with the assert text when both sides are object literals', () => {
+    const f = run(src("test('should a when b', () => { expect({ a: 1, b: 2 }).toEqual({ a: 1, b: 2 }); });"));
+    assert.deepEqual(ids(f), [['Trivial', 1]]);
+    assert.match(f[0].message, /literals only: expect\(\{ a: 1/);
   });
 });
 
@@ -135,6 +150,13 @@ describe('a literal that copies an imported constant', () => {
       '});',
     ), { sourceConsts: consts });
     assert.deepEqual(f, []);
+  });
+
+  // Copy / edge
+  it('should report Copy when a local constant holds the copied value', () => {
+    const f = run(src("test('should a when b', () => {", '  const N = 3;', '  expect(retry()).toBe(N);', '});'), { sourceConsts: consts });
+    assert.deepEqual(ids(f), [['Copy', 3]]);
+    assert.match(f[0].message, /expects 3, the value of MAX_RETRIES/);
   });
 });
 
@@ -216,6 +238,18 @@ describe('only added or edited tests', () => {
     assert.deepEqual(run(text, { changed: new Set() }), []);
     assert.deepEqual(ids(run(text, { changed: new Set([5]) })), [['Skip', 5]]);
   });
+
+  // Scope / edge
+  it('should check a test when only its first or its last line changed', () => {
+    assert.deepEqual(ids(run(text, { changed: new Set([2]) })), [['NoAssert', 2]]);
+    assert.deepEqual(ids(run(text, { changed: new Set([4]) })), [['NoAssert', 2]]);
+  });
+
+  // Scope / fail
+  it('should give no findings when there is no parsed file', () => {
+    assert.deepEqual(checkStatic(), []);
+    assert.deepEqual(checkStatic({ file: 'a.test.js', parsed: null }), []);
+  });
 });
 
 describe('the allow tag on a check', () => {
@@ -236,5 +270,11 @@ describe('the allow tag on a check', () => {
   // Allow / edge
   it('should check the changed test and skip the bad tag when the tag line did not change', () => {
     assert.deepEqual(ids(run(text, { changed: new Set([4]) })), [['Pin', 4]]);
+  });
+
+  // Allow / edge
+  it('should sort a bad tag before the finding when both sit on one line', () => {
+    const f = run(src("import { MAX } from './m.js';", "test('should a when b', () => {", '  expect(MAX).toBe(5); // allow: Pin A9', '});'));
+    assert.deepEqual(ids(f), [['AllowId', 3], ['Pin', 3]]);
   });
 });

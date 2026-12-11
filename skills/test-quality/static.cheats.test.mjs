@@ -69,13 +69,16 @@ describe('an assert that a catch swallows', () => {
       '});',
     ));
     assert.deepEqual(ids(f), [['Swallow', 2]]);
+    assert.match(f[0].message, /only inside a catch/);
     assert.match(f[0].fix, /throws|toThrow|raises/);
     assert.deepEqual(ids(run(src('def test_should_a_when_b():', '    try:', '        parse(None)', '    except ValueError as e:', '        assert "bad" in str(e)'), PY)), [['Swallow', 2]]);
   });
 
   // Swallow / fail
   it('should report Swallow when a try holds the assert and the catch does not rethrow', () => {
-    assert.deepEqual(ids(run(src("test('should a when b', () => {", '  try { expect(f()).toBe(2); } catch (e) { console.log(e); }', '});'))), [['Swallow', 2]]);
+    const f = run(src("test('should a when b', () => {", '  try { expect(f()).toBe(2); } catch (e) { console.log(e); }', '});'));
+    assert.deepEqual(ids(f), [['Swallow', 2]]);
+    assert.match(f[0].message, /does not rethrow/);
     assert.deepEqual(ids(run(src('def test_should_a_when_b():', '    try:', '        assert f() == 2', '    except Exception:', '        pass'), PY)), [['Swallow', 2]]);
   });
 
@@ -126,6 +129,7 @@ describe('a mock of the module under test', () => {
       "test('should a when b', () => { jest.spyOn(console, 'log'); mock.module('node:fs', {}); expect(total()).toBe(2); });",
     ), { file: 'cart.test.js' }), []);
     assert.deepEqual(run(src('from app.cart import total', "@patch('app.db.save')", 'def test_should_a_when_b():', '    assert total() == 2'), { lang: 'py', file: 'tests/test_cart.py' }), []);
+    assert.deepEqual(run(src('from app import cart, db', "@patch('app.db.save')", 'def test_should_a_when_b():', '    assert cart.total() == 2'), { lang: 'py', file: 'tests/test_cart.py' }), []);
   });
 
   // SelfMock / edge

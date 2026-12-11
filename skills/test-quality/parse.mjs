@@ -363,17 +363,7 @@ function reader(source, toks) {
   const isDot = i => isP(i, '.') || isP(i, '?.');
   const text = (lo, hi) => (lo > hi || !T[lo] || !T[hi] ? '' : source.slice(T[lo].pos, T[hi].endPos));
   const close = i => (M[i] >= 0 ? M[i] : T.length - 1);
-  // The args of the call whose '(' is at i: [[lo, hi], ...] split on top-level commas.
-  const args = i => {
-    const end = close(i), out = [];
-    let lo = i + 1;
-    for (let k = i + 1; k < end; k++) {
-      if ((T[k].t === 'p' && OPEN[T[k].v]) || T[k].t === 'tplh') { k = Math.max(k, M[k] >= 0 ? M[k] : end); continue; }
-      if (isP(k, ',')) { if (k > lo) out.push([lo, k - 1]); lo = k + 1; }
-    }
-    if (end > lo) out.push([lo, end - 1]);
-    return out;
-  };
+  const args = i => argsOf(T, M, i);
   // Names of the member chain that ends at token i (an id): ['t', 'mock', 'module'].
   const chainBack = i => {
     const names = [T[i].v];
@@ -392,6 +382,19 @@ function reader(source, toks) {
     }
   };
   return { T, M, at, isP, isId, isDot, text, close, args, chainBack, receiverStart };
+}
+
+/** The items inside the bracket at token `open` ('(' or '['): [[lo, hi], ...] token ranges split on top-level commas (an empty item is dropped). */
+export function argsOf(T, M, open) {
+  const end = M[open] >= 0 ? M[open] : T.length;
+  const out = [];
+  let lo = open + 1;
+  for (let k = open + 1; k < end; k++) {
+    if ((T[k].t === 'p' && OPEN[T[k].v]) || T[k].t === 'tplh') { k = Math.max(k, M[k] >= 0 ? M[k] : end); continue; }
+    if (T[k].t === 'p' && T[k].v === ',') { if (k > lo) out.push([lo, k - 1]); lo = k + 1; }
+  }
+  if (end > lo) out.push([lo, end - 1]);
+  return out;
 }
 
 const strValue = t => (t.t === 'str' && !t.sub ? (t.raw ? t.v : decodeEscapes(t.v)) : t.t === 'tpl' ? decodeEscapes(t.v) : undefined);
@@ -498,14 +501,14 @@ function readJs(source, toks) {
     for (let guard = 0; guard < 10000 && k <= limit; guard++) {
       if (isId(k) && isP(k + 1, '=')) {
         const hi = exprEnd(k + 2, limit);
-        out.push({ name: T[k].v, lo: k + 2, hi, line: T[k].line });
+        if (hi >= k + 2) out.push({ name: T[k].v, lo: k + 2, hi, line: T[k].line });
         k = hi + 1;
       } else if (isId(k) && isP(k + 1, ':')) { // TS type annotation
         let j = k + 2;
         while (j <= limit && !isP(j, '=') && !isP(j, ';') && !isP(j, ',')) j = (T[j].t === 'p' && OPEN[T[j].v] && R.M[j] > 0) ? R.M[j] + 1 : j + 1;
         if (!isP(j, '=')) break;
         const hi = exprEnd(j + 1, limit);
-        out.push({ name: T[k].v, lo: j + 1, hi, line: T[k].line });
+        if (hi > j) out.push({ name: T[k].v, lo: j + 1, hi, line: T[k].line });
         k = hi + 1;
       } else if (T[k]?.t === 'p' && OPEN[T[k].v] && R.M[k] > 0) {
         k = R.M[k] + 1;
@@ -824,7 +827,7 @@ function readPy(source, toks) {
       const f = first(l);
       if (f.t === 'id' && T[l.first + 1]?.t === 'p' && /^([-+*/%&|^@]|\*\*|\/\/|>>|<<)?=$/.test(T[l.first + 1].v) && !KEYWORDS.has(f.v)) {
         count.set(f.v, (count.get(f.v) || 0) + 1);
-        if (T[l.first + 1].v === '=') init.set(f.v, { lo: l.first + 2, hi: l.last, line: l.line });
+        if (T[l.first + 1].v === '=' && l.last >= l.first + 2) init.set(f.v, { lo: l.first + 2, hi: l.last, line: l.line });
       }
       for (let k = l.first; k <= l.last; k++) {
         if ((isId(k, 'for') || isId(k, 'as')) && isId(k + 1)) count.set(T[k + 1].v, (count.get(T[k + 1].v) || 0) + 2);
@@ -892,7 +895,7 @@ function readPy(source, toks) {
           if (isP(j, ',')) { parts.push([s, j - 1]); s = j + 1; break; }
         }
         const expr = parts.length ? parts[0] : [s, end];
-        let actual = expr, expected = null, negated = false;
+        let actual = expr, expected = null, negated = false, op = null;
         for (let j = expr[0]; j <= expr[1]; j++) {
           if (T[j].t === 'p' && OPEN[T[j].v] && R.M[j] >= 0) { j = R.M[j]; continue; }
           const cmp = (T[j].t === 'p' && PY_CMP.has(T[j].v)) || isId(j, 'in') || isId(j, 'is') || (isId(j, 'not') && isId(j + 1, 'in'));
@@ -900,11 +903,13 @@ function readPy(source, toks) {
           let e = j + 1;
           if (isId(j, 'not') || (isId(j, 'is') && isId(j + 1, 'not'))) { e = j + 2; negated = true; }
           if (T[j].v === '!=') negated = true;
+          op = T[j].v;
           actual = [expr[0], j - 1];
           expected = e <= expr[1] ? [e, expr[1]] : null;
           break;
         }
         pushAssert(k, 'assert', 'assert', actual, expected, negated, end);
+        rec.asserts[rec.asserts.length - 1].op = op;
         k = end;
         continue;
       }

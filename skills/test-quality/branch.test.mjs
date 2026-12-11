@@ -62,7 +62,7 @@ describe('uncovered branches on changed lines', () => {
     assert.equal(r.pct, 50);
     assert.deepEqual(ids(r), [['Branch', 'src/a.mjs', 2], ['Branch', 'src/a.mjs', 5]]);
     assert.match(r.findings[0].message, /block 3 branch 0/);
-    assert.match(r.findings[0].message, /50%/);
+    assert.match(r.findings[0].message, /50% .*target 100%/);
     assert.match(r.findings[0].fix, /test/);
   });
 
