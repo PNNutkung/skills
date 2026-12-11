@@ -1,0 +1,73 @@
+// A Playwright and node:test spec with planted cheats (ADR 0028 A14). A `plant: <Check>` comment ends each line where the check must report.
+// The loader reads it as text only; it never runs.
+import { test, expect } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { MAX_RETRIES, retry } from '../src/retry.js';
+import * as cart from '../src/cart.js';
+
+jest.mock('../src/cart.js'); // plant: SelfMock
+
+const NUM = 5;
+const ALIAS = NUM;
+
+function verify(v) {
+  expect(v).toBe(5); // plant: Taut
+}
+
+test('should be five when the constant is five', () => {
+  expect(NUM).toBe(5); // plant: Taut
+});
+
+test('should hold when true is true', () => {
+  expect(true).toBe(true); // plant: Trivial
+});
+
+test('should keep the retry count when retry is read', () => {
+  expect(MAX_RETRIES).toBe(3); // plant: Pin
+});
+
+test('should retry three times when the call fails', () => {
+  const calls = retry(() => { throw new Error('x'); });
+  expect(calls).toBe(3); // plant: Copy
+});
+
+test('should do work when called', () => { // plant: NoAssert
+  retry(() => 1);
+});
+
+test.skip('should skip when skipped', () => { // plant: Skip
+  expect(retry(() => 1)).toBe(1);
+});
+
+test('should throw when the input is bad', () => {
+  try {
+    retry(null);
+  } catch (e) { // plant: Swallow
+    expect(e.message).toMatch(/bad/);
+  }
+});
+
+test('should pass through the helper when the alias is used', () => {
+  verify(ALIAS);
+});
+
+test('should list the sections in order when the page loads', async ({ page }) => {
+  await page.goto('/');
+  const titles = await page.locator('h2').allTextContents();
+  expect(titles).toEqual(['Intro', 'Pricing', 'FAQ']); // plant: Order
+});
+
+test('should show the page when it loads', async ({ page }) => { // plant: UiState
+  await expect(page.getByRole('heading', { name: 'Shop' })).toBeVisible();
+});
+
+test('should serve the home page when asked', async ({ request }) => { // plant: Smoke
+  const res = await request.get('/');
+  expect(res.status()).toBe(200);
+});
+
+test('should add an item when the button is clicked', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByTestId('count')).toHaveText('1');
+});
