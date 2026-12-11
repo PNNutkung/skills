@@ -224,7 +224,7 @@ function inventoryTable(inv) {
 // the test-quality section: off, or the stages, the count and one line per finding, skipped file and note
 const qualityLines = tq => (tq.off ? [TQ_OFF] : [`stages: ${tq.stages.join(', ')}; ${tq.findings.length} finding(s)`,
   ...tq.findings.map(f => `- TQ ${esc(f.check)} ${esc(f.file)}:${esc(f.line)} ${esc(f.message)}; fix: ${esc(f.fix)}`),
-  ...(tq.skipped ?? []).map(x => `- skipped: ${esc(x.file)} (${esc(x.reason)})`), ...(tq.notes ?? []).map(n => `- note: ${esc(n)}`)]);
+  ...tq.skipped.map(x => `- skipped: ${esc(x.file)} (${esc(x.reason)})`), ...tq.notes.map(n => `- note: ${esc(n)}`)]);
 
 export function renderReport(data, verdicts, inventory, tq) {
   const sections = new Map(['Inventory', 'Requirements', 'Defects', 'Weak tests', 'Test gaps', 'Tests written', 'Test quality', 'Unverified', 'Unconfirmed'].map(n => [n, []]));

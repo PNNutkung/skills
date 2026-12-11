@@ -173,12 +173,12 @@ describe('plan.cover', () => {
   });
 
   // Rule / edge
-  it('should pass testQuality next to the agent cap and the speed flags when the plan sets them too', async t => {
+  it('should pass testQuality next to the agent cap and the speed flags, and no dodTag, when the flags set them and turn the DoD tag off', async t => {
     const fx = fixture(t, OPTS);
-    const r = await fx.tdd('plan', ['--plan', `${fx.dir}/plan.json`, '--skip-preflight'], { ...ON, PTDD_AGENT_MAX: '3', PTDD_GATE_REUSE_ENABLED: 'true' });
+    const r = await fx.tdd('plan', ['--plan', `${fx.dir}/plan.json`, '--skip-preflight'], { ...ON, PTDD_AGENT_MAX: '3', PTDD_GATE_REUSE_ENABLED: 'true', PTDD_DOD_TAG_ENABLED: 'false' });
     assert.equal(r.status, 0, r.err);
     const args = JSON.parse(r.out);
-    assert.deepEqual([args.testQuality, args.agentCap, args.speed?.gateReuse], [true, 3, true]);
+    assert.deepEqual([args.testQuality, args.agentCap, args.speed?.gateReuse, 'dodTag' in args], [true, 3, true, false]);
   });
 
   // Rule / fail

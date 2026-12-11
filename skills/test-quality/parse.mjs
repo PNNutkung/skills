@@ -937,8 +937,7 @@ function readPy(source, toks) {
 
   const handleDef = (idx, decos, cls, inheritedMarks) => {
     const l = L[idx];
-    const h = defHeader(l);
-    if (!h) return;
+    const h = defHeader(l); // the callers read a def header on this line first
     const e = blockEnd(idx);
     const startTok = decos.length ? L[decos[0]].first : l.first;
     const bodyHi = L[e].last;

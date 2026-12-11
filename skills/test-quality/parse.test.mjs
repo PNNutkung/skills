@@ -368,7 +368,7 @@ describe('reading imports, constants and helpers', () => {
 
   // Alias / edge
   it('should read no helper and no error when a function header has no parameter list', () => {
-    const p = parse(src('function broken { expect(1).toBe(1) }', "test('should a when b', () => { broken(); });"));
+    const p = parse(src('const broken = function named { expect(1).toBe(1) };', "test('should a when b', () => { broken(); });"));
     assert.deepEqual([p.helpers, p.error], [[], undefined]);
   });
 
