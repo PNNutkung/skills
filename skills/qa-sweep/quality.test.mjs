@@ -53,6 +53,10 @@ describe('a sweep with cover in findings.json', () => {
   it('should stop with the missing field named when cover is set and testCmd or mutation is not', async t => {
     const r = await check(sweep(t, CLEAN, { cover: COVER }));
     assert.match(r.error, /findings\.json has cover, so it needs testCmd \(a test command with \{file\}\) and mutation/);
+    for (const drop of ['testCmd', 'mutation']) {
+      const { [drop]: _gone, ...rest } = FULL;
+      assert.match((await check(sweep(t, CLEAN, rest))).error, /so it needs testCmd/, drop);
+    }
     const bad = await check(sweep(t, CLEAN, { ...FULL, cover: 'node --test {files}' }));
     assert.match(bad.error, /findings\.json cover must write lcov to \{out\}/);
   });
@@ -101,3 +105,19 @@ describe('a missing test-quality skill', () => {
     assert.match(r.error, /the test-quality skill is not at \/nonexistent-tq: install it .*--skill test-quality.* or set TEST_QUALITY_DIR/);
   });
 });
+
+describe('the tests_written entries', () => {
+  // Where / edge
+  it('should skip an entry with no path and check the others when one entry has an empty path', async t => {
+    const s = sweep(t, TAUT);
+    s.data.tests_written.push({ path: '', finding: 'G1' }, { finding: 'G1' });
+    assert.deepEqual((await check(s)).findings.map(f => f.check), ['Taut']);
+  });
+  // Fail / edge
+  it('should give the error when a written path is outside the repo', async t => {
+    const s = sweep(t, CLEAN);
+    s.data.tests_written.push({ path: '../outside.test.mjs', finding: 'G1' });
+    assert.match((await check(s)).error, /^test-quality: refusing to snapshot \.\.\/outside\.test\.mjs: not a regular file inside the repo/);
+  });
+});
+
