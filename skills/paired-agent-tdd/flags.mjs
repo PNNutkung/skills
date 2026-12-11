@@ -56,3 +56,7 @@ export const mutationFlags = env => ({ scoreMin: percent(env, MUTATION_FLAGS.sco
 /** ADR 0019: the DoD gate also reads the `<Id> / <kind>` tag comment above a test (false: the id must be in the test name, as before). */
 export const DOD_TAG_FLAG = 'PTDD_DOD_TAG_ENABLED';
 export const dodTag = env => enabled(env, DOD_TAG_FLAG, true);
+
+/** ADR 0028: the test-quality check of the GREEN gate (static, branch, blank) and the final gate (kill); BRANCH_COVERAGE_MIN: the branch target on changed lines */
+export const TQ_FLAGS = { enabled: 'PTDD_TEST_QUALITY_CHECK_ENABLED', branchMin: 'PTDD_BRANCH_COVERAGE_MIN' };
+export const testQualityFlags = env => ({ enabled: enabled(env, TQ_FLAGS.enabled, true), branchMin: percent(env, TQ_FLAGS.branchMin, 100) });

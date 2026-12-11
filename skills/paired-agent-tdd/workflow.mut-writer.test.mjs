@@ -1,6 +1,6 @@
 // Mutation-gate tests for the test-writer and code-driver parts of workflow.js (fast mode with the test writer): the prompts of both roles, how a failing check is split between
 // them, the matrix rework before any code, and the testWrong round trip. Canned agents, no git, no gate. Run: node --test workflow.mut-writer.test.mjs
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -312,4 +312,25 @@ test('should cut the uncovered-pairs reason at 200 characters when the test writ
   assert.ok(full.length > 201);
   const r = await play(ARGS([grp('a')], { maxRepairs: 0 }), { 'test-writer:a': { done: true, rejected: [], matrix: [...rows(grp('a')), ...bad], files: ['tests/test_a.py'], gateOk: true } });
   assert.equal(r.out.groups.a.reason, 'the test writer left DoD pairs uncovered: ' + clipTo(full, 200));
+});
+
+describe('the test design rule in the prompts', () => {
+  const LINK = 'TEST DESIGN: every test you write or judge follows /skill/../../rules/test-design.md (the test-quality check fails the gate on each finding).';
+  // Rule / happy
+  test('should link rules/test-design.md once when the test writer writes the tests of a group', async () => {
+    const p = (await play(ARGS([grp('a')], { testQuality: true }))).first('test-writer:a');
+    assert.equal(p.split(LINK).length, 2, p.slice(0, 1500));
+  });
+  // Rule / edge
+  test('should link rules/test-design.md once when the RED navigator judges the tests of a group', async () => {
+    const p = (await play(ARGS([grp('a')], { mode: undefined, testWriter: false, testQuality: true }), { 'red-driver': { matrix: rows(grp('a')), files: ['tests/test_a.py'], reuse: 'none' }, 'green-driver': { files: ['src/a.py'], reuse: 'none', cleanup: 'none' } })).first('red-navigator:a');
+    assert.equal(p.split(LINK).length, 2, String(p).slice(0, 1500));
+  });
+  // Rule / fail
+  test('should leave the link out of both prompts when the args carry no testQuality', async () => {
+    const r = await play(ARGS());
+    assert.equal(r.first('test-writer:a').includes('test-design.md'), false);
+    const nav = (await play(ARGS([grp('a')], { mode: undefined, testWriter: false }), { 'red-driver': { matrix: rows(grp('a')), files: ['tests/test_a.py'], reuse: 'none' }, 'green-driver': { files: ['src/a.py'], reuse: 'none', cleanup: 'none' } })).first('red-navigator:a');
+    assert.equal(nav.includes('test-design.md'), false);
+  });
 });

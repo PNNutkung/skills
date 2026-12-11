@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SPEED_OFF_ENV } from './speed.mjs';
+import { SH_COVER } from './fixtures/test-e2e-run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TDD = join(HERE, 'tdd.mjs');
@@ -32,7 +33,7 @@ put('tests/test_base.sh', "true # the base still passes\n"); // plan's preflight
 git('add', '-A'); git('commit', '-qm', 'base');
 
 writeFileSync(join(dir, 'plan.json'), JSON.stringify({
-  repo, cmd: 'sh {file}', mutation: { off: 'A9' }, maxRepairs: 0, // ADR 0011 A3: off needs a user answer id
+  repo, cmd: 'sh {file}', cover: SH_COVER, mutation: { off: 'A9' }, maxRepairs: 0, // ADR 0011 A3: off needs a user answer id
   dod: [{ id: 'AC1', text: 'double(n) returns n * 2 and throws TypeError for a non-number', source: 'assumed' }],
   groups: [{ id: 'a', goal: 'double', tests: ['tests/test_double.sh'], src: ['src/double.sh'], dod: ['AC1'], after: [] }],
 }));

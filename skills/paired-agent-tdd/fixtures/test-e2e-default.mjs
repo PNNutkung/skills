@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { DIRECT_RUNNER, HERE, runE2E } from './test-e2e-run.mjs';
+import { DIRECT_RUNNER, HERE, coverOf, runE2E } from './test-e2e-run.mjs';
 
 // the definition-of-done skill renders the ADR exactly as `dod.mjs adr` does (a dynamic import: no static import across skills)
 const { renderAdr } = await import(pathToFileURL(join(HERE, '..', 'definition-of-done', 'adr.mjs')).href);
@@ -92,7 +92,7 @@ const withSurvivor = () => ({ ...GROUPS, c: { ...GROUPS.c, versions: [...GROUPS.
 export function runDefault(spawn, { strays = {}, survivor = false } = {}) {
   const groups = survivor ? withSurvivor() : GROUPS;
   const plan = {
-    cmd: 'node {file}', mutation: { max: survivor ? 2 : 10, budget: 60 }, dodFile: ADR_FILE,
+    cmd: 'node {file}', cover: coverOf('node'), mutation: { max: survivor ? 2 : 10, budget: 60 }, dodFile: ADR_FILE,
     groups: Object.entries(groups).map(([id, G]) => ({ id, goal: G.goal, tests: [G.tests], src: [G.src], dod: G.dod, after: [] })),
   };
   return runE2E({ spawn, runner: DIRECT_RUNNER, plan, groups, prefix: 'pat-e2e-default-', strays, base: { [ADR_FILE]: adrText() } });

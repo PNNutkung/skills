@@ -67,6 +67,8 @@ It prints `{dod{covered,total,gaps,badTags}, final, overridden, unfixed, notDone
 
 **Mutation gate** (ADR 0011, read by every gate): `PTDD_MUTATION_SCORE_MIN` (0-100, default 100; a survivor always fails), `PTDD_MUTATION_MAX` (final gate count, default `unlimited`: every changed line, no time limit). **`PTDD_TEST_WRITER_ENABLED`** (default `true`): in fast mode a `test-writer` writes the tests from the DoD and the ADR `## Interface` (plan needs that `dodFile`), a `code-driver` the code (a wrong test: a `testWrong` note, never an edit), a `judge` marks final survivors equivalent; `false`: one `tdd-driver`. [`probes.md`](./probes.md) "Mutation gate".
 
+**Test-quality gate** (ADR 0028, read by every gate): `PTDD_TEST_QUALITY_CHECK_ENABLED` (default `true`; `plan` then needs `plan.cover`) runs the test-quality skill (next to this one, or `$TEST_QUALITY_DIR`) at each full GREEN gate (static, branch, blank) and at final (kill); each finding is a gap. `PTDD_BRANCH_COVERAGE_MIN` (0-100, default 100). Rule: [rules/test-design.md](../../rules/test-design.md). [`probes.md`](./probes.md) "Test-quality gate".
+
 ## The graph
 
 <!-- GENERATED:graph -->
@@ -124,9 +126,9 @@ graph TD
 | Gate | Run by | Facts |
 |---|---|---|
 | `red` | red-driver (its loop), red-navigator | each new test file **fails now**, and how: assertion, load error, passes already, missing |
-| `green` | makers (their loop), green-navigator | tests pass and **fail once the group's code is reverted**, no flake, **tests unchanged since RED** (`red --rewrite` re-baselines), **mutants of the new lines** at the score min (a survivor is a test gap), code files no mutator covers, coverage |
+| `green` | makers (their loop), green-navigator | tests pass and **fail once the group's code is reverted**, no flake, **tests unchanged since RED** (`red --rewrite` re-baselines), **mutants of the new lines** at the score min (a survivor is a test gap), code files no mutator covers, coverage, **test quality** (a finding is a test gap) |
 | `dod` | makers and navigators | DoD pairs: each test **named in its file**, failed at RED, passes at GREEN, gate **not stale**; runs nothing |
-| `final` | reviewer, judge, final courier | all group tests together, existing tests that mention the changed modules, stray files, the whole-diff patch, **every changed line mutated** (judge's marks applied); `--again` = the re-run after fixes |
+| `final` | reviewer, judge, final courier | all group tests together, existing tests that mention the changed modules, stray files, the whole-diff patch, **every changed line mutated** (judge's marks applied), each changed test kills a mutant; `--again` = the re-run after fixes |
 | `verify` | lead | DoD closure from the gate files, fixes present, proofs re-checked |
 
 A group is judged on the base plus **only its own files** (never another group's half-written edit).

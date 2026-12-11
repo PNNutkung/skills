@@ -14,6 +14,9 @@ export const TDD = join(HERE, 'tdd.mjs');
 Object.assign(process.env, SPEED_OFF_ENV); // the tests above the speed section test the v2.0.0 pipeline; the speed section sets its flags per command
 // ADR 0011: these plans hold an inline dod[], which a fast plan with the test writer on refuses; the tdd.mutation*.test.mjs files set the flag per command
 process.env.PTDD_TEST_WRITER_ENABLED = 'false';
+// ADR 0028: these fixtures hold .sh tests over .txt sources (or a node script with no test() call), which the test-quality check does not read, and many
+// tests pin the exact runner calls a gate makes; a cover command would add one to each. The check is off here; tdd.quality.test.mjs and the e2e runs test it.
+process.env.PTDD_TEST_QUALITY_CHECK_ENABLED = 'false';
 export const hasPython = spawnSync('python3', ['--version']).status === 0;
 
 // Honors the runner flags, then runs the command after `--` in --cwd with the --env pairs. Each command line goes to calls.log next to the script; config.json {"exit": N}

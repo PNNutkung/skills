@@ -11,6 +11,10 @@ import { fileURLToPath } from 'node:url';
 export const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'); // the skill folder: this helper lives in fixtures/
 export const TDD = join(HERE, 'tdd.mjs');
 export const DIRECT_RUNNER = join(HERE, 'direct-run.mjs');
+// plan.cover (ADR 0028: required while the test-quality check is on, as it is by default): node's own coverage writes lcov with branch records; a shell
+// fixture has no source the check reads, so its cover command writes an empty lcov
+export const coverOf = node => `${node} --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out} {files}`;
+export const SH_COVER = ': > {out}';
 const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''));
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
 
