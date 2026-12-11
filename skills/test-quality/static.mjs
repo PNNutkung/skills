@@ -16,7 +16,7 @@ const FIX = {
   SelfMock: 'mock the dependencies of the module under test, never the module itself',
   Order: 'find each section by its role and name and assert it on its own; when a DoD item asks for the order, add `// allow: Order <DoD id>`',
   UiState: 'do a user action (click, fill, press, check, select, goto) and then assert the state it changes (text, value, checked, visible, URL, count)',
-  Smoke: 'assert status 200 (or ok), an html content-type, and the page title or a landmark (<title>, <main>, <h1>) in the body',
+  Smoke: 'also assert the body (the page title or a landmark such as <main>, or the JSON fields) or a header',
   Parse: 'fix the syntax at this line; the test-quality check reads only files it can parse',
 };
 const CONST_SKIP = new Set([0, 1, -1, true, false, '', null]);
@@ -32,7 +32,7 @@ const SECTION_SEL = /(^|[\s,>+~(])(section|article|h[1-6])(?![\w-])|\[data-secti
 const SECTION_ROLES = new Set(['heading', 'region', 'article']);
 const NTH_SEL = /:(nth-child|nth-last-child|nth-of-type|nth-last-of-type|first-child|last-child|first-of-type|last-of-type)\b|>>\s*nth=/;
 const WHOLE_PAGE = /^(await\s+)?(page|document\.body|document\.documentElement|document)(\.content\(\))?$|(locator|\$|get)\(\s*['"`](body|main|html)['"`]\s*\)$/;
-const LANDMARK = /<\s*(title|main|h1|header|nav|footer|body|html)\b|<!doctype html|role=["']?(main|banner|navigation)/i;
+const STATUS = /(^|\.)(status|statusCode|status_code|ok)(\(\))?$/;
 const UI = new Set(['page', 'cy', 'browser', 'context']);
 const TEST_PATH = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright|fixtures|helpers?)\/|(^|\/)(test_|conftest)[^/]*$|[_.](test|spec)\.\w+$/i;
 
@@ -229,16 +229,8 @@ export function checkStatic({ file, parsed, changed = null, sourceConsts = {}, a
       if (!acts.length) add('UiState', test.line, `${label} drives a page but does no user action (click, fill, press, check, select, goto)`, test);
       else if (events[events.length - 1][1] !== 'assert') add('UiState', test.line, `${label} has no state assert after the last action`, test);
     }
-    if (test.httpOnly) {
-      const all = items.map(i => i.a);
-      const status = all.some(x => {
-        const sides = `${x.actual} ${x.expected}`;
-        return (/status/i.test(sides) && /\b200\b/.test(sides)) || /\.ok\b|\bok\(\)/.test(x.actual) || /^to_?be_?ok$/i.test(x.matcher);
-      });
-      const html = all.some(x => /content-type/i.test(x.text) && /html/i.test(x.text));
-      const landmark = all.some(x => LANDMARK.test(x.text));
-      const missing = [!status && 'status 200 (or ok)', !html && 'an html content-type', !landmark && 'the page title or landmark in the body'].filter(Boolean);
-      if (missing.length) add('Smoke', test.line, `${label} requests the page over HTTP but does not assert ${missing.join(', ')}`, test);
+    if (test.httpOnly && items.length && items.every(({ a }) => STATUS.test(a.actual) || /^to_?be_?ok$/i.test(a.matcher))) {
+      add('Smoke', test.line, `${label} requests the page over HTTP but asserts only the status`, test);
     }
   }
   // file-level mocks

@@ -153,56 +153,39 @@ describe('a UI test that checks state after an action', () => {
 
 describe('a smoke test over HTTP', () => {
   // Smoke / fail
-  it('should report Smoke and name what is missing when an HTTP-only test checks only the status', () => {
-    const f = run(src("test('should serve the page when asked', async ({ request }) => {", "  const res = await request.get('/');", '  expect(res.status()).toBe(200);', '});'));
+  it('should report Smoke when an HTTP-only test asserts only the status', () => {
+    const f = run(src("test('should serve the page when asked', async ({ request }) => {", "  const res = await request.get('/');", '  expect(res.status()).toBe(200);', '  await expect(res).toBeOK();', '});'));
     assert.deepEqual(ids(f), [['Smoke', 1]]);
-    assert.match(f[0].message, /content-type/);
-    assert.match(f[0].message, /title or landmark/);
+    assert.match(f[0].message, /asserts only the status/);
+    assert.match(f[0].fix, /body/);
   });
 
   // Smoke / fail
-  it('should report Smoke when a fetch test checks the html type but no title or landmark', () => {
+  it('should report Smoke when every assert of a fetch test reads the status, ok or statusCode', () => {
     const f = run(src(
       "test('should serve the page when fetched', async () => {",
       '  const res = await fetch(URL);',
       '  assert.ok(res.ok);',
-      "  assert.match(res.headers.get('content-type'), /text\\/html/);",
-      "  assert.match(await res.text(), /Shop/);",
+      '  assert.equal(res.status, 404);',
+      '  assert.equal(res.statusCode, 404);',
       '});',
     ), { lang: 'js', file: 'smoke.test.js' });
     assert.deepEqual(ids(f), [['Smoke', 1]]);
-    assert.doesNotMatch(f[0].message, /status/);
-  });
-
-  // Smoke / fail
-  it('should name the missing status and type when the status is not 200 and the html shows only in the body', () => {
-    const f = run(src(
-      "test('should serve the page when asked', async ({ request }) => {",
-      "  const res = await request.get('/');",
-      '  expect(res.status()).toBe(404);',
-      "  expect(await res.text()).toContain('<html');",
-      '});',
-    ));
-    assert.deepEqual(ids(f), [['Smoke', 1]]);
-    assert.match(f[0].message, /status 200 \(or ok\), an html content-type$/);
   });
 
   // Smoke / happy
-  it('should report nothing when an HTTP-only test checks the status, the html type and a landmark', () => {
-    assert.deepEqual(run(src(
-      "test('should serve the page when fetched', async () => {",
-      '  const res = await fetch(URL);',
-      '  assert.equal(res.status, 200);',
-      "  assert.match(res.headers.get('content-type'), /text\\/html/);",
-      "  assert.match(await res.text(), /<main[ >]/);",
-      '});',
-    ), { lang: 'js', file: 'smoke.test.js' }), []);
+  it('should report nothing when an HTTP-only test also asserts the body, a header or the html', () => {
+    const head = ["test('should serve the item when fetched', async () => {", '  const res = await fetch(URL);', '  assert.equal(res.status, 200);'];
+    const opts = { lang: 'js', file: 'api.test.js' };
+    assert.deepEqual(run(src(...head, '  assert.deepEqual(await res.json(), { id: 1 });', '});'), opts), []);
+    assert.deepEqual(run(src(...head, "  assert.equal(res.headers.get('x-id'), '1');", '});'), opts), []);
+    assert.deepEqual(run(src(...head, '  assert.match(await res.text(), /Shop/);', '});'), opts), []);
   });
 
   // Smoke / edge
-  it('should read the smoke checks the same way when the test uses Python requests', () => {
-    const ok = src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.status_code == 200', '    assert "text/html" in r.headers["content-type"]', '    assert "<title>Shop</title>" in r.text');
-    assert.deepEqual(run(ok, PY), []);
-    assert.deepEqual(ids(run(src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.ok'), PY)), [['Smoke', 1]]);
+  it('should report only NoAssert when an HTTP test has no assert, and read Python requests the same way', () => {
+    assert.deepEqual(ids(run(src("test('should serve the page when asked', async ({ request }) => {", "  await request.get('/');", '});'))), [['NoAssert', 1]]);
+    assert.deepEqual(ids(run(src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.ok', '    assert r.status_code == 200'), PY)), [['Smoke', 1]]);
+    assert.deepEqual(run(src('def test_should_serve_when_asked():', '    r = requests.get(URL)', '    assert r.status_code == 200', '    assert r.json() == {"id": 1}'), PY), []);
   });
 });
