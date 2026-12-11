@@ -1,0 +1,100 @@
+// Unit tests for blank.mjs (ADR 0028 Interface, DoD Blank and E2eSkip): the e2e check, the per-test reporter each runner gets, the stub environment and the
+// findings from per-test results. The runs with a real runner are in blank.int.test.mjs.
+//   node --test skills/test-quality/blank.test.mjs
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { delimiter } from 'node:path';
+import { blankFindings, blankRun, isE2e, reporterFor, stubEnv, STUB_DIR, LOADER_URL } from './blank.mjs';
+import { parseTests } from './parse.mjs';
+
+const js = text => parseTests(text, 'js');
+
+describe('e2e files', () => {
+  // E2eSkip / happy
+  it('should call a file e2e when a test takes a page, request, browser or context fixture or uses cy', () => {
+    for (const src of ["test('a', async ({ page }) => { await page.goto('/'); });", "test('a', async ({ request }) => {});", "it('a', () => { cy.visit('/'); });",
+      "test('a', async ({ browser }) => {});", "test('a', async ({ context }) => {});"]) assert.equal(isE2e(js(src)), true, src);
+    assert.equal(isE2e(parseTests('def test_a(page):\n    page.goto("/")\n', 'py')), true);
+  });
+
+  // E2eSkip / fail
+  it('should not call a file e2e when its tests take no browser or app fixture', () => {
+    assert.equal(isE2e(js("import { f } from '../src/f.mjs';\ntest('a', () => { assert.equal(f(), 1); });")), false);
+    assert.equal(isE2e(parseTests('def test_a(tmp_path):\n    assert 1\n', 'py')), false);
+  });
+
+  // E2eSkip / edge
+  it('should skip the run and start nothing when the file is e2e', async () => {
+    const r = await blankRun({ repo: '/nonexistent', file: 'e2e/a.spec.ts', lang: 'ts', testCmd: 'false {file}', text: "test('a', async ({ page }) => { await page.goto('/'); });" });
+    assert.deepEqual(r, { skipped: 'e2e' });
+  });
+});
+
+describe('the per-test reporter of a runner', () => {
+  // Blank / happy
+  it('should add a junit or json report to node --test, vitest, jest and pytest commands when the runner supports one', () => {
+    assert.deepEqual(reporterFor('node --test {file}', '/t/r.xml'), { cmd: 'node --test --test-reporter=junit --test-reporter-destination=/t/r.xml {file}', format: 'junit' });
+    assert.deepEqual(reporterFor('npx vitest run {file}', '/t/r.xml'), { cmd: 'npx vitest run {file} --reporter=junit --outputFile=/t/r.xml', format: 'junit' });
+    assert.deepEqual(reporterFor('npx jest {file}', '/t/r.json'), { cmd: 'npx jest {file} --json --outputFile=/t/r.json', format: 'jest-json' });
+    assert.deepEqual(reporterFor('python3 -m pytest -q {file}', '/t/r.xml'), { cmd: 'python3 -m pytest -q {file} --junitxml=/t/r.xml -p no:cacheprovider', format: 'junit' });
+  });
+
+  // Blank / edge
+  it('should quote the report path when it holds a space', () => {
+    assert.equal(reporterFor('node --test {file}', '/t m/r.xml').cmd, "node --test --test-reporter=junit '--test-reporter-destination=/t m/r.xml' {file}");
+  });
+
+  // Blank / fail
+  it('should give no report when the runner is unknown', () => {
+    assert.deepEqual(reporterFor('make test FILE={file}', '/t/r.xml'), { cmd: 'make test FILE={file}', format: null });
+    assert.deepEqual(reporterFor('node {file}', '/t/r.xml'), { cmd: 'node {file}', format: null });
+  });
+});
+
+describe('the stub environment', () => {
+  // Blank / happy
+  it('should add the stub loader to NODE_OPTIONS and set the root when the file is JS', () => {
+    const env = stubEnv({ lang: 'mjs', root: '/r', env: { NODE_OPTIONS: '--max-old-space-size=99', PATH: '/bin' } });
+    assert.deepEqual(env, { NODE_OPTIONS: `--max-old-space-size=99 --import=${LOADER_URL}`, PATH: '/bin', TQ_STUB_ROOT: '/r' });
+  });
+
+  // Blank / edge
+  it('should put the stub folder first on PYTHONPATH and stop bytecode writes when the file is Python', () => {
+    const env = stubEnv({ lang: 'py', root: '/r', env: { PYTHONPATH: '/x' } });
+    assert.deepEqual(env, { PYTHONPATH: `${STUB_DIR}${delimiter}/x`, PYTHONDONTWRITEBYTECODE: '1', TQ_STUB_ROOT: '/r' });
+    assert.equal(stubEnv({ lang: 'py', root: '/r', env: {} }).PYTHONPATH, STUB_DIR);
+    assert.equal(stubEnv({ lang: 'js', root: '/r', env: {} }).NODE_OPTIONS, `--import=${LOADER_URL}`);
+  });
+
+  // Blank / edge
+  it('should drop NODE_TEST_CONTEXT when the check itself runs inside node --test', () => {
+    assert.equal('NODE_TEST_CONTEXT' in stubEnv({ lang: 'js', root: '/r', env: { NODE_TEST_CONTEXT: 'child-v8' } }), false);
+    assert.equal('NODE_TEST_CONTEXT' in stubEnv({ lang: 'py', root: '/r', env: { NODE_TEST_CONTEXT: 'child-v8' } }), false);
+  });
+});
+
+describe('findings from per-test results', () => {
+  const parsed = js(["test('should a when b', () => { assert.equal(1, 1); });", '', "test('should c when d', () => { assert.ok(f()); });", "test('should e when f', () => {});"].join('\n'));
+  const results = [{ name: 'should a when b', status: 'passed' }, { name: 'should c when d', status: 'failed' }, { name: 'should e when f', status: 'skipped' }, { name: 'gone', status: 'passed' }];
+
+  // Blank / happy
+  it('should give one Blank finding per test that still passes when the stubs are in', () => {
+    const f = blankFindings({ file: 't/a.test.js', parsed, results, changed: null });
+    assert.deepEqual(f.map(x => [x.check, x.file, x.line]), [['Blank', 't/a.test.js', 1], ['Blank', 't/a.test.js', 1]]);
+    assert.match(f[0].message, /should a when b.*still passes/);
+    assert.match(f[0].fix, /code under test/);
+  });
+
+  // Scope / fail
+  it('should leave out a passing test whose lines did not change', () => {
+    assert.deepEqual(blankFindings({ file: 't/a.test.js', parsed, results, changed: new Set([3]) }), []);
+    assert.equal(blankFindings({ file: 't/a.test.js', parsed, results, changed: new Set([1]) }).length, 1);
+  });
+
+  // Blank / edge
+  it('should match a parametrized pytest case to its test when the report adds the parameters', () => {
+    const py = parseTests('import pytest\n\n@pytest.mark.parametrize("x", [1, 2])\ndef test_should_a_when_b(x):\n    assert x\n', 'py');
+    const f = blankFindings({ file: 'tests/test_a.py', parsed: py, results: [{ name: 'test_should_a_when_b[1]', status: 'passed' }], changed: new Set([5]) });
+    assert.deepEqual(f.map(x => x.line), [4]);
+  });
+});
