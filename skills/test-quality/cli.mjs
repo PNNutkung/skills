@@ -11,7 +11,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validIds } from './allow.mjs';
-import { branchFindings, ignoreComments } from './branch.mjs';
+import { branchFindings, ignoreComments, noDataTags } from './branch.mjs';
 import { blankRun, inScope, isE2e, runShell, shq } from './blank.mjs';
 import { killCheck, loadMutation, makeRunOne } from './kill.mjs';
 import { parseTests } from './parse.mjs';
@@ -130,8 +130,10 @@ async function branchStage({ repo, o, sel, allow, env }) {
     const cmd = o.coverCmd.replaceAll('{out}', () => shq(out)).replaceAll('{files}', () => sel.tests.map(t => shq(t.file)).join(' '));
     await runShell(cmd, { cwd: repo, env, timeout: 600 });
     const lcov = existsSync(out) ? readFileSync(out, 'utf8') : '';
-    const ignores = [...sel.sources.keys()].flatMap(f => ignoreComments(readFileSync(join(repo, f), 'utf8'), langOf(f)).map(ig => ({ ...ig, file: f })));
-    return branchFindings({ lcov, changed: sel.sources, min: o.branchMin, ignores, allow });
+    const texts = [...sel.sources.keys()].map(file => ({ file, text: readFileSync(join(repo, file), 'utf8'), lang: langOf(file) }));
+    const ignores = texts.flatMap(({ file, text, lang }) => ignoreComments(text, lang).map(ig => ({ ...ig, file })));
+    const noData = texts.flatMap(({ file, text, lang }) => noDataTags(text, lang).map(t => ({ ...t, file })));
+    return branchFindings({ lcov, changed: sel.sources, min: o.branchMin, ignores, noData, allow });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

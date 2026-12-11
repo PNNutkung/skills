@@ -3,7 +3,7 @@
 //   node --test skills/test-quality/branch.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { branchFindings, ignoreComments, parseLcovBranches } from './branch.mjs';
+import { branchFindings, ignoreComments, noDataTags, parseLcovBranches } from './branch.mjs';
 
 const src = (...lines) => lines.join('\n');
 const LCOV = src(
@@ -124,6 +124,38 @@ describe('no branch data for a changed file', () => {
   // NoData / edge
   it('should report NoData for every changed file when the lcov is empty, whatever the target', () => {
     assert.deepEqual(ids(branchFindings({ lcov: '', changed: changedOf({ 'x.js': [3] }), min: 0 })), [['NoData', 'x.js', 3]]);
+  });
+});
+
+describe('an owner answer that lets a file with no branch data pass', () => {
+  const py = src('import os', '# allow: NoData A3', 'def f(): pass', '# allow: Ignore A3', "s = '# allow: NoData A4'");
+
+  // NoData / happy
+  it('should list the NoData tags of a source file with their line and id when the file carries them', () => {
+    assert.deepEqual(noDataTags(py, 'py'), [{ line: 2, id: 'A3' }]);
+    assert.deepEqual(noDataTags(src('export const x = 1;', '/* allow: NoData A12 */'), 'js'), [{ line: 2, id: 'A12' }]);
+    assert.deepEqual(noDataTags('allow: NoData A1', 'go'), []);
+  });
+
+  // NoData / happy
+  it('should not report NoData when the file carries a tag with a valid answer id anywhere in it', () => {
+    const r = branchFindings({ lcov: '', changed: changedOf({ 'stub/site.py': [1], 'src/b.mjs': [3] }), noData: [{ file: 'stub/site.py', line: 9, id: 'A3' }], allow: new Set(['A3']) });
+    assert.deepEqual(ids(r), [['NoData', 'src/b.mjs', 3]]);
+  });
+
+  // NoData / fail
+  it('should keep NoData and report AllowId on a changed tag line when the id is a DoD item id or not in the ADR', () => {
+    const noData = [{ file: 'a.py', line: 2, id: 'NoData' }, { file: 'a.py', line: 5, id: 'A9' }, { file: 'a.py', line: 8, id: 'A9' }];
+    const r = branchFindings({ lcov: '', changed: changedOf({ 'a.py': [1, 2, 8] }), noData, allow: new Set(['NoData', 'A7']) });
+    assert.deepEqual(ids(r), [['NoData', 'a.py', 1], ['AllowId', 'a.py', 2], ['AllowId', 'a.py', 8]]);
+    assert.match(r.findings[1].message, /answer id/);
+    assert.match(r.findings[1].fix, /A<n>/);
+  });
+
+  // NoData / edge
+  it('should still report the uncovered branches when a file with branch records carries a valid tag', () => {
+    const r = branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [5] }), noData: [{ file: 'src/a.mjs', line: 5, id: 'A3' }], allow: new Set(['A3']) });
+    assert.deepEqual(ids(r), [['Branch', 'src/a.mjs', 5]]);
   });
 });
 

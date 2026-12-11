@@ -47,7 +47,7 @@ Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<r
 | `parse.mjs` | `parseTests(source, lang)`; `lang` is `js`, `ts`, `jsx`, `tsx`, `mjs`, `cjs` or `py` | tests (name, lines, asserts, actions, fixtures, marks, catches, mocks), imports, literal constants, helpers; never throws: bad text gives `error: {line, message}` |
 | `static.mjs` | `checkStatic({file, parsed, changed, sourceConsts, allow})` | findings `{check, file, line, message, fix}` for Taut, Trivial, Pin, Copy, NoAssert, Skip, Swallow, SelfMock, Order, UiState, Smoke (and AllowId, Parse) |
 | `allow.mjs` | `validIds(adrTexts)`, `allowTags(parsed)`, `allowedAt`, `badTags` | the DoD item ids and `A<n>` answer ids an ADR makes valid; the `// allow: <check> <id>` tags |
-| `branch.mjs` | `parseLcovBranches(text)`, `branchFindings({lcov, changed, min, ignores, allow})`, `ignoreComments(text, lang)` | `{pct, findings}`: Branch per uncovered branch on a changed line under the target, NoData, Ignore |
+| `branch.mjs` | `parseLcovBranches(text)`, `branchFindings({lcov, changed, min, ignores, noData, allow})`, `ignoreComments(text, lang)`, `noDataTags(text, lang)` | `{pct, findings}`: Branch per uncovered branch on a changed line under the target, NoData, Ignore |
 | `results.mjs` | `testResults(text, 'junit' \| 'jest-json')` | `[{name, file, status}]` |
 | `select.mjs` | `selectChanges({repo, base})` | `{tests: [{file, lang, lines}], sources: Map(file -> lines), notChecked}` |
 | `blank.mjs` | `blankRun({repo, file, lang, testCmd, changed})` | `{findings, passed, exit, note?}` or `{skipped: 'e2e'}`, `{skipped: 'runner', reason}` |

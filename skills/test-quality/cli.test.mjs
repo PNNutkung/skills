@@ -166,6 +166,15 @@ describe('main in this process', () => {
     assert.equal(missing.code, 2);
   });
 
+  // NoData / happy
+  it('should let a changed source file with no branch data pass only when it carries a NoData tag with an answer id of the ADR', async () => {
+    const r = repo({ 'docs/adr/0001-a.md': '---\ntouches:\n  - "src/**"\n---\n# A\n### A3: why\n## Definition of done\n\n- [ ] NoData (happy): x\n' });
+    r.branch('feat');
+    r.write({ 'src/site.py': '# allow: NoData A3\nx = 1\n', 'src/other.py': 'y = 2\n', 'src/dod.py': '# allow: NoData NoData\nz = 3\n' });
+    const out = await main([...base, '--stage', 'branch', '--cover-cmd', ': > {out}'], { cwd: r.dir });
+    assert.deepEqual(out.out.findings.map(f => `${f.check} ${f.file}:${f.line}`), ['AllowId src/dod.py:1', 'NoData src/dod.py:1', 'NoData src/other.py:1']);
+  });
+
   // Fail / edge
   it('should resolve a linked cwd to its real path when main runs in this process', async () => {
     const r = repo({ 'README.md': 'x\n' });
