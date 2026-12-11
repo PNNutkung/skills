@@ -45,7 +45,7 @@ function matchBrackets(tokens, fail) {
     match[k] = i; match[i] = k;
     t.depth = stack.length;
   }
-  if (stack.length) fail(tokens[stack[0]].line, `unclosed ${tokens[stack[0]].v || 'template'}`);
+  if (stack.length) { const t = tokens[stack[0]]; fail(t.line, `unclosed ${t.t === 'p' ? t.v : 'template'}`); }
   return match;
 }
 
