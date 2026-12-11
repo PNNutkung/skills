@@ -40,6 +40,14 @@ const SCRIPT = [
   'out.append(code(lambda: app.CONST == 3))',
   'out.append(code(lambda: bool(app.CONST)))',
   'out.append(code(lambda: str(app.CONST)))',
+  'out.append(code(lambda: app.CONST + 1))',
+  'out.append(code(lambda: getattr(app, "__x")()))',
+  'def msg(f):',
+  '    try:',
+  '        f()',
+  '    except Exception as e:',
+  '        return "app.py" in str(e)',
+  'out.append(msg(lambda: twice(1)))',
   'out.append(H)',
   'out.append(j2.dumps(1))',
   'print(json.dumps(out))',
@@ -53,7 +61,7 @@ describe('the python stub finder', { skip }, () => {
     const root = tree(FILES);
     const r = run(root, { PYTHONPATH: [STUB_DIR, root].join(delimiter), TQ_STUB_ROOT: root });
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), ['TQ_STUB', 'TQ_STUB', 'TQ_STUB', 'TQ_STUB', 'TQ_STUB', 7, '1']);
+    assert.deepEqual(JSON.parse(r.stdout), ['TQ_STUB', 'TQ_STUB', 'TQ_STUB', 'TQ_STUB', 'TQ_STUB', 'TQ_STUB', 'TQ_STUB', true, 7, '1']);
   });
 
   // Blank / fail
@@ -62,7 +70,7 @@ describe('the python stub finder', { skip }, () => {
     const env = { PYTHONPATH: [STUB_DIR, root].join(delimiter) };
     const r = spawnSync('python3', ['run.py'], { cwd: root, encoding: 'utf8', env: Object.fromEntries(Object.entries({ ...process.env, ...env }).filter(([k]) => k !== 'TQ_STUB_ROOT')) });
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), ['ran', 'ran', 'ran', 'ran', 'ran', 7, '1']);
+    assert.deepEqual(JSON.parse(r.stdout), ['ran', 'ran', 'ran', 'ran', 'ran', 'ran', 'AttributeError', null, 7, '1']);
   });
 
   // Blank / edge
@@ -70,6 +78,6 @@ describe('the python stub finder', { skip }, () => {
     const root = tree(FILES);
     const r = run(root, { PYTHONPATH: [STUB_DIR, root].join(delimiter), TQ_STUB_ROOT: root, TQ_STUB_FILES: join(root, 'pkg', 'core.py') });
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), ['ran', 'TQ_STUB', 'ran', 'ran', 'ran', 7, '1']);
+    assert.deepEqual(JSON.parse(r.stdout), ['ran', 'TQ_STUB', 'ran', 'ran', 'ran', 'ran', 'AttributeError', null, 7, '1']);
   });
 });

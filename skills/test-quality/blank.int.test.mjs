@@ -29,6 +29,7 @@ describe('a node --test file', () => {
     const r = repo({ ...SRC, 'test/cart.test.mjs': JS_TEST });
     const out = await blankRun({ repo: r.dir, file: 'test/cart.test.mjs', lang: 'mjs', testCmd: 'node --test {file}' });
     assert.deepEqual(names(out), ['Blank:6', 'Blank:7']);
+    assert.deepEqual(out.passed, ['should hold three when the limit is read', 'should be a function when imported']);
     assert.equal(r.git('status', '--porcelain'), '');
   });
 

@@ -39,6 +39,14 @@ describe('export names of a real module', () => {
     assert.deepEqual(exportNames(src), { names: ['a', 'b', 'c', 'd', 'e', 'f'], hasDefault: true, starFrom: ['./more.mjs'] });
   });
 
+  // Blank / edge
+  it('should count a default export when it is a renamed list entry, a named default function or a CommonJS object', () => {
+    assert.deepEqual(exportNames('const q = 1;\nexport { q as default, type T, r };'), { names: ['r'], hasDefault: true, starFrom: [] });
+    assert.deepEqual(exportNames('export default function named() {}'), { names: [], hasDefault: true, starFrom: [] });
+    assert.deepEqual(exportNames('module.exports = { a };'), { names: ['a'], hasDefault: true, starFrom: [] });
+    assert.deepEqual(exportNames('exports.b = 1;'), { names: ['b'], hasDefault: true, starFrom: [] });
+  });
+
   // Blank / fail
   it('should give no names and no default when the module exports nothing', () => {
     assert.deepEqual(exportNames('const x = 1;\n// export const y = 2\n'), { names: [], hasDefault: false, starFrom: [] });

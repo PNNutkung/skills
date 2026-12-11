@@ -45,11 +45,8 @@ export function stubEnv({ lang, root, env: given }) {
   return { ...env, NODE_OPTIONS: env.NODE_OPTIONS ? `${env.NODE_OPTIONS} --import=${LOADER_URL}` : `--import=${LOADER_URL}`, TQ_STUB_ROOT: root };
 }
 
-const inScope = (t, changed) => {
-  if (!changed) return true;
-  for (let l = t.start ?? t.line; l <= t.end; l++) if (changed.has(l)) return true;
-  return false;
-};
+/** Whether a parsed test touches a changed line (changed: a Set of lines, or null for every line). */
+export const inScope = (t, changed) => !changed || Array.from({ length: t.end - (t.start ?? t.line) + 1 }, (_, i) => (t.start ?? t.line) + i).some(l => changed.has(l));
 
 /** Blank findings from per-test results: each passed result whose test is in scope (a name the parser cannot place counts only when changed is null). */
 export function blankFindings({ file, parsed, results, changed }) {
@@ -63,16 +60,14 @@ export function blankFindings({ file, parsed, results, changed }) {
   return out;
 }
 
-/** Runs a shell line in its own process group; after `timeout` seconds the group is stopped. -> Promise<{exit (null when killed or not started), tail}> */
+/** Runs a shell line in its own process group; after `timeout` seconds the group is stopped. -> Promise<{exit}> (null when killed or not started) */
 export function runShell(cmd, { cwd, env, timeout }) {
   return new Promise(done => {
-    const p = spawn('sh', ['-c', cmd], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-    let tail = '';
-    for (const s of [p.stdout, p.stderr]) { s.setEncoding('utf8'); s.on('data', d => (tail = (tail + d).slice(-4000))); }
+    const p = spawn('sh', ['-c', cmd], { cwd, env, stdio: 'ignore', detached: true });
     const kill = sig => { try { process.kill(-p.pid, sig); } catch { /* gone */ } };
     const timer = setTimeout(() => { kill('SIGTERM'); setTimeout(() => kill('SIGKILL'), KILL_GRACE_MS).unref(); }, timeout * 1000);
-    p.on('error', e => { clearTimeout(timer); done({ exit: null, tail: e.message }); });
-    p.on('close', code => { clearTimeout(timer); done({ exit: code, tail }); });
+    p.on('error', () => { clearTimeout(timer); done({ exit: null }); });
+    p.on('close', code => { clearTimeout(timer); done({ exit: code }); });
   });
 }
 

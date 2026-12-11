@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { delimiter } from 'node:path';
-import { blankFindings, blankRun, isE2e, reporterFor, stubEnv, STUB_DIR, LOADER_URL } from './blank.mjs';
+import { blankFindings, blankRun, isE2e, reporterFor, runShell, stubEnv, STUB_DIR, LOADER_URL } from './blank.mjs';
 import { parseTests } from './parse.mjs';
 
 const js = text => parseTests(text, 'js');
@@ -81,6 +81,19 @@ describe('the stub environment', () => {
   it('should drop NODE_TEST_CONTEXT when the check itself runs inside node --test', () => {
     assert.equal('NODE_TEST_CONTEXT' in stubEnv({ lang: 'js', root: '/r', env: { NODE_TEST_CONTEXT: 'child-v8' } }), false);
     assert.equal('NODE_TEST_CONTEXT' in stubEnv({ lang: 'py', root: '/r', env: { NODE_TEST_CONTEXT: 'child-v8' } }), false);
+  });
+});
+
+describe('a shell run', () => {
+  // Blank / edge
+  it('should stop the whole process group and give no exit code when the run passes its timeout', async () => {
+    const r = await runShell('sleep 4 & sleep 4; wait', { cwd: '/', env: process.env, timeout: 1 });
+    assert.deepEqual(r, { exit: null });
+  });
+
+  // Blank / happy
+  it('should give the exit code when the command ends in time', async () => {
+    assert.deepEqual(await runShell('exit 3', { cwd: '/', env: process.env, timeout: 30 }), { exit: 3 });
   });
 });
 

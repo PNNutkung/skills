@@ -24,8 +24,6 @@ def _fail(name, file):
 
 
 class Stub:
-    __slots__ = ("_tq_name", "_tq_file")
-
     def __init__(self, name, file):
         object.__setattr__(self, "_tq_name", name)
         object.__setattr__(self, "_tq_file", file)
@@ -61,12 +59,9 @@ class StubLoader(importlib.abc.Loader):
 
 def should_stub(file, root, files):
     real = os.path.realpath(file)
-    if not real.endswith(".py") or not real.startswith(root + os.sep):
-        return False
-    if files is not None and real not in files:
-        return False
-    rel = real[len(root) + 1:].replace(os.sep, "/")
-    return not TEST.search(rel) and not HELPER.search(rel) and "config" not in os.path.basename(rel).lower()
+    rel = os.path.relpath(real, root).replace(os.sep, "/")
+    inside = real.endswith(".py") and real.startswith(root + os.sep) and (files is None or real in files)
+    return inside and not TEST.search(rel) and not HELPER.search(rel) and "config" not in os.path.basename(rel).lower()
 
 
 class StubFinder(importlib.abc.MetaPathFinder):
@@ -87,11 +82,10 @@ class StubFinder(importlib.abc.MetaPathFinder):
 def install(env=os.environ):
     root = env.get("TQ_STUB_ROOT")
     if not root:
-        return None
+        return
     files = env.get("TQ_STUB_FILES")
     finder = StubFinder(os.path.realpath(root), {os.path.realpath(f) for f in files.split(os.pathsep) if f} if files else None)
     sys.meta_path.insert(0, finder)
-    return finder
 
 
 install()

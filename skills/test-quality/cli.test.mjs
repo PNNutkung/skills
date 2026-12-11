@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { adrsFor, globRe, main, parseArgs, sourceConstsOf, UsageError } from './cli.mjs';
+import { adrsFor, globRe, main, parseArgs, reachesWith, sourceConstsOf, UsageError } from './cli.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { parseTests } from './parse.mjs';
 import { makeRepo } from './fixtures/gitrepo.mjs';
 
@@ -29,6 +31,7 @@ describe('the flags', () => {
     assert.deepEqual([...parseArgs([...base, ...cmds]).stages], ['static', 'branch', 'blank']);
     assert.deepEqual([...parseArgs([...base, ...cmds, '--mutation', 'm.json']).stages], ['static', 'branch', 'blank', 'kill']);
     assert.deepEqual(parseArgs([...base, '--stage', 'static']), { repo: '.', base: 'main', stages: new Set(['static']), branchMin: 100, adr: [] });
+    assert.deepEqual([0, 100].map(n => parseArgs([...base, '--stage', 'static', '--branch-min', String(n)]).branchMin), [0, 100]);
   });
 
   // Fail / fail
@@ -52,6 +55,8 @@ describe('the ADRs that cover a change', () => {
     assert.equal(globRe('src/*.mjs').test('src/a/b.mjs'), false);
     assert.equal(globRe('a?.md').test('ab.md'), true);
     assert.equal(globRe('a.md').test('aXmd'), false);
+    assert.equal(globRe('src/**/a.mjs').test('src/xa.mjs'), false);
+    assert.equal(globRe('src/**/a.mjs').test('src/a.mjs'), true);
   });
 
   // Allow / happy
@@ -77,6 +82,8 @@ describe('the constants of imported sources', () => {
     assert.deepEqual(sourceConstsOf(r.dir, 'test/a.test.mjs', js), { '../src/retry.mjs': { MAX: 3 }, '../src': { NAME: 'x' } });
     const py = parseTests('from app.cfg import LIMIT\nimport app\nfrom os import path\n', 'py');
     assert.deepEqual(sourceConstsOf(r.dir, 'tests/test_a.py', py), { 'app.cfg': { LIMIT: 5 }, app: { TOP: 1 } });
+    assert.deepEqual(sourceConstsOf(r.dir, 'app/test_b.py', parseTests('from .cfg import LIMIT\n', 'py')), { '.cfg': { LIMIT: 5 } });
+    assert.deepEqual(sourceConstsOf(r.dir, 'app/sub/test_c.py', parseTests('from ..cfg import LIMIT\n', 'py')), { '..cfg': { LIMIT: 5 } });
   });
 
   // Scope / edge
@@ -84,6 +91,15 @@ describe('the constants of imported sources', () => {
     const r = repo({ 'test/h.mjs': 'export const H = 1;\n' });
     const js = parseTests("import { H } from './h.mjs';\nimport { Z } from '../../../z.mjs';\n", 'mjs');
     assert.deepEqual(sourceConstsOf(r.dir, 'test/a.test.mjs', js), {});
+  });
+});
+
+describe('the import graph of the kill stage', () => {
+  // Kill / fail
+  it('should say a test reaches a source only when the mutation skill import graph lists the test', () => {
+    const select = { testsFor: (src, tests) => (src === 'src/a.mjs' ? tests : []) };
+    const reaches = reachesWith(select, '/r');
+    assert.deepEqual([reaches('t/a.test.mjs', 'src/a.mjs'), reaches('t/a.test.mjs', 'src/b.mjs')], [true, false]);
   });
 });
 
@@ -116,7 +132,24 @@ describe('main in this process', () => {
     const r = repo({ 'a.txt': 'x\n' });
     const out = await main(['check', '--base', 'nope', '--stage', 'static'], { cwd: r.dir });
     assert.equal(out.code, 2);
+    assert.equal(out.out.ok, false);
     assert.match(out.out.error, /nope/);
+  });
+
+  // Fail / edge
+  it('should exit 2 with a usage line when cli.mjs is started with no command', () => {
+    const p = spawnSync(process.execPath, [fileURLToPath(new URL('./cli.mjs', import.meta.url))], { encoding: 'utf8' });
+    assert.equal(p.status, 2);
+    assert.match(JSON.parse(p.stdout).error, /must be check/);
+  });
+
+  // Branch / edge
+  it('should give 100 percent without running the cover command when no source line changed', async () => {
+    const r = repo({ 'README.md': 'x\n' });
+    r.branch('feat');
+    r.write({ 'README.md': 'y\n' });
+    const out = await main([...base, '--stage', 'branch', '--cover-cmd', 'exit 1 {out}'], { cwd: r.dir });
+    assert.deepEqual([out.code, out.out.branch], [0, { pct: 100, min: 100 }]);
   });
 
   // Allow / happy

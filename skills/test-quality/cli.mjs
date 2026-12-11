@@ -12,7 +12,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validIds } from './allow.mjs';
 import { branchFindings, ignoreComments } from './branch.mjs';
-import { blankRun, isE2e, runShell, shq } from './blank.mjs';
+import { blankRun, inScope, isE2e, runShell, shq } from './blank.mjs';
 import { killCheck, loadMutation, makeRunOne } from './kill.mjs';
 import { parseTests } from './parse.mjs';
 import { isSourceFile, langOf, selectChanges } from './select.mjs';
@@ -121,7 +121,6 @@ async function pool(items, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
   return out;
 }
-const inScope = (t, lines) => { for (let l = t.start ?? t.line; l <= t.end; l++) if (lines.has(l)) return true; return false; };
 
 async function branchStage({ repo, o, sel, allow, env }) {
   if (!sel.sources.size) return { pct: 100, findings: [] };
@@ -138,13 +137,16 @@ async function branchStage({ repo, o, sel, allow, env }) {
   }
 }
 
+/** reaches(testFile, sourceFile) from the mutation skill's import graph (select.testsFor): whether the test file's imports reach the source. */
+export const reachesWith = (select, repo, cache = new Map()) => (test, src) => select.testsFor(src, [test], repo, cache).includes(test);
+
 async function killStage({ repo, o, files, env, mutationDir }) {
   const mutation = await loadMutation(mutationDir);
   let result;
   try { result = JSON.parse(readFileSync(o.mutation, 'utf8')); } catch (e) { throw new UsageError(`--mutation ${o.mutation}: ${e.message}`); }
   const added = files.flatMap(f => f.parsed.tests.filter(t => inScope(t, f.lines)).map(t => ({ file: f.file, name: t.name, line: t.line })));
   const cache = new Map();
-  const reaches = (test, src) => mutation.select.testsFor(src, [test], repo, cache).length > 0;
+  const reaches = reachesWith(mutation.select, repo, cache);
   const runOne = makeRunOne({ repo, testCmd: o.testCmd, mutation, env });
   try { return await killCheck({ added, mutation: result, runOne, reaches }); } finally { await runOne.close(); }
 }
@@ -178,8 +180,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env } = {}
       branch = { pct: b.pct, min: o.branchMin };
       findings.push(...b.findings);
     }
-    const dynamic = o.stages.has('blank') || o.stages.has('kill');
-    const runnable = files.filter(f => !(dynamic && isE2e(f.parsed) && skipped.push({ file: f.file, reason: SKIP_REASON.e2e })));
+    const runnable = files.filter(f => !(isE2e(f.parsed) && skipped.push({ file: f.file, reason: SKIP_REASON.e2e }))); // listed with any stage: e2e files never take the dynamic ones
     if (o.stages.has('blank')) {
       const runs = await pool(runnable, availableParallelism(), f => blankRun({ repo, file: f.file, lang: f.lang, testCmd: o.testCmd, changed: f.lines, env: runEnv }));
       runs.forEach((r, i) => {
