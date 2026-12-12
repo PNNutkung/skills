@@ -3,7 +3,7 @@
 //   node --test skills/test-quality/kill.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { capHeap, filterCmd, killCheck, ranLines } from './kill.mjs';
+import { capHeap, filterCmd, killCheck, mutantRan, ranLines } from './kill.mjs';
 
 const M = (id, file, by, result = 'killed') => ({ id, file, line: 1, op: 'eq-ne', result, by });
 const mutation = { mutants: [M('X-1', 'src/a.mjs', 'test/a.test.mjs'), M('X-2', 'src/a.mjs', 'test/a.test.mjs'), M('X-3', 'src/b.mjs', 'test/b.test.mjs'), M('X-4', 'src/a.mjs', null, 'survived')] };
@@ -42,7 +42,7 @@ describe('the whole-file run of a test file', () => {
     const calls = [];
     const names = ['should a when b'];
     const plain = fakeFile(names, [], calls);
-    const run = async (m, file, slot, only) => ({ ...await plain(m, file, slot, only), ...(!m && { ran: f => f === 'src/b.mjs' }) });
+    const run = async (m, file, slot, only) => ({ ...await plain(m, file, slot, only), ...(!m && { ran: m => m.file === 'src/b.mjs' }) });
     const r = await killCheck({ added: [T(names[0])], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
     assert.deepEqual(calls.map(c => [c[0], c[3]]), [[null, names], ['X-3', names], [null, names]]);
     assert.match(r.findings[0].message, /kills none of the 3 killed mutants/);
@@ -54,7 +54,7 @@ describe('the whole-file run of a test file', () => {
     const names = ['should a when b', 'should c when d'];
     const plain = fakeFile(names, [], calls);
     // the run of both tests covers src/b.mjs; alone, the first covers nothing and the second covers src/b.mjs
-    const cover = only => (only.length > 1 || only[0] === names[1] ? f => f === 'src/b.mjs' : () => false);
+    const cover = only => (only.length > 1 || only[0] === names[1] ? m => m.file === 'src/b.mjs' : () => false);
     const run = async (m, file, slot, only) => ({ ...await plain(m, file, slot, only), ...(!m && { ran: cover(only) }) });
     const r = await killCheck({ added: [T(names[0]), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
     assert.deepEqual(r.findings.map(f => [f.line, f.message]), [[9, 'should c when d kills none of the 3 killed mutants of the sources its file imports']]);
@@ -182,6 +182,22 @@ describe('the lines a run ran, from V8 coverage', () => {
     const text = 'a\n  b\n  c\n';
     const out = ranLines([doc('file:///r/x.mjs', [fn(at(text, '  c'), text.length, 0), fn(0, text.length, 1)])], root, () => text);
     assert.deepEqual([...out.lines.get('x.mjs')].sort(), [1, 2]);
+  });
+
+  // Kill / fail
+  it('should count a mutant as not run when only the declaration around its changed text ran', () => {
+    const text = 'export function f(a = true) {\n  return a;\n}\n';
+    const out = ranLines([doc('file:///r/f.mjs', [fn(0, text.length, 1), fn(at(text, 'function'), at(text, '}') + 1, 0)])], root, () => text);
+    assert.deepEqual([...out.lines.get('f.mjs')], [1], 'the line counts: export ran');
+    assert.equal(mutantRan(text, out.chars.get('f.mjs'), 1, 'export function f(a = false) {'), false);
+    assert.equal(mutantRan(text, out.chars.get('f.mjs'), 1, 'xport function f(a = true) {'), true);
+  });
+
+  // Kill / edge
+  it('should look at the char where text is only added when a mutant inserts text', () => {
+    const text = 'x(a);\nif (b) y();\n';
+    const ran = new Uint8Array(text.length).fill(1, 0, 6);
+    assert.deepEqual([mutantRan(text, ran, 1, 'x(!a);'), mutantRan(text, ran, 2, 'if (!b) y();')], [true, false]);
   });
 
   // Kill / edge

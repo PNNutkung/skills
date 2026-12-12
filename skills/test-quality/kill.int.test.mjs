@@ -71,9 +71,10 @@ describe('the default runners', () => {
     const { runFile } = runner(r);
     const fnOnly = await runFile(null, 'test/cart.test.mjs', 0, ['should be a function when imported']);
     const sum = await runFile(null, 'test/cart.test.mjs', 0, ['should sum the prices when the cart has items']);
-    assert.deepEqual([1, 2, 3].map(l => [fnOnly.ran('src/cart.mjs', l), sum.ran('src/cart.mjs', l)]), [[true, true], [false, true], [false, true]]);
-    assert.equal(fnOnly.ran('src/other.mjs', 1), false);
-    assert.equal(fnOnly.ran('src/other.py', 1), true, 'V8 coverage never lists a Python file');
+    const ms = mutation.mutants.generateMutants('src/cart.mjs', SRC, [2, 3]);
+    assert.deepEqual(ms.map(m => [fnOnly.ran(m), sum.ran(m)]), ms.map(() => [false, true]));
+    assert.equal(fnOnly.ran({ id: 'X-0', file: 'src/other.mjs', line: 1 }), false);
+    assert.equal(fnOnly.ran({ id: 'X-0', file: 'src/other.py', line: 1 }), true, 'V8 coverage never lists a Python file');
   });
 
   // Kill / edge
@@ -87,7 +88,7 @@ describe('the default runners', () => {
     let run;
     try { run = runner(r); } finally { if (before === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = before; }
     const out = await run.runFile(null, 'test/cart.test.mjs', 0, ['should sum the prices when the cart has items']);
-    assert.deepEqual([1, 2, 3].map(l => out.ran('src/cart.mjs', l)), [true, true, true]);
+    assert.ok(mutation.mutants.generateMutants('src/cart.mjs', SRC, [2, 3]).every(m => out.ran(m)));
   });
 
   // Kill / edge
@@ -96,7 +97,7 @@ describe('the default runners', () => {
     const r = makeRepo({ 'src/cart.mjs': SRC, 'test/tmp.test.mjs': test });
     cleanups.push(() => r.cleanup());
     const out = await runner(r).runFile(null, 'test/tmp.test.mjs', 0, ['should sum when a temp module ran']);
-    assert.deepEqual([out.results[0].status, out.ran('src/cart.mjs', 3), out.ran('tmp.mjs', 1)], ['passed', true, false]);
+    assert.deepEqual([out.results[0].status, out.ran(mutation.mutants.generateMutants('src/cart.mjs', SRC, [3])[0]), out.ran({ id: 'X-0', file: 'tmp.mjs', line: 1 })], ['passed', true, false]);
   });
 
   // Kill / edge

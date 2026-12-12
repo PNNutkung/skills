@@ -31,12 +31,12 @@ export const capHeap = env => {
 };
 
 /**
- * The lines that ran, from V8 coverage documents (NODE_V8_COVERAGE): {lines: Map(file -> Set of line numbers with code that ran), all: Set of files whose
- * ranges do not fit their text (a loader changed the code: count every line as run)}. root: the tree the urls point into; textOf(file) -> text | null.
+ * The code that ran, from V8 coverage documents (NODE_V8_COVERAGE): {lines: Map(file -> Set of line numbers with code that ran), chars: Map(file ->
+ * Uint8Array, 1 for each char that ran), all: Set of files whose ranges do not fit their text (a loader changed the code: count every line as run)}. root: the tree the urls point into; textOf(file) -> text | null.
  * A char counts with the count of the smallest range around it; the lines of all documents are joined.
  */
 export function ranLines(docs, root, textOf) {
-  const lines = new Map(), all = new Set();
+  const lines = new Map(), chars = new Map(), all = new Set();
   for (const s of docs.flatMap(d => d.result)) {
     if (!s.url?.startsWith('file:')) continue;
     const abs = fileURLToPath(s.url);
@@ -47,15 +47,29 @@ export function ranLines(docs, root, textOf) {
     if (ranges.some(r => r.endOffset > text.length)) { all.add(file); continue; }
     const ran = new Uint8Array(text.length);
     for (const r of ranges) ran.fill(r.count > 0 ? 1 : 0, r.startOffset, r.endOffset);
-    const set = lines.get(file) ?? new Set();
+    const set = lines.get(file) ?? new Set(), joined = chars.get(file) ?? new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) joined[i] |= ran[i];
+    chars.set(file, joined);
     for (let i = 0, line = 1; i < text.length; i++) {
       if (text[i] === '\n') line++;
       else if (ran[i] && text[i].trim()) set.add(line);
     }
     lines.set(file, set);
   }
-  for (const f of all) lines.delete(f);
-  return { lines, all };
+  for (const f of all) { lines.delete(f); chars.delete(f); }
+  return { lines, chars, all };
+}
+
+/** Whether the text a mutant changes on `line` ran (chars from ranLines): the chars between the common start and end of the old and new line, or the
+ * char where text is only added. A function header line runs at load, but a default value in it runs only when the function is called. */
+export function mutantRan(text, chars, line, newLine) {
+  const all = text.split('\n'), old = all[line - 1];
+  const start = all.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
+  let p = 0;
+  while (p < old.length && old[p] === newLine[p]) p++;
+  let e = old.length, n = newLine.length;
+  while (e > p && n > p && old[e - 1] === newLine[n - 1]) { e--; n--; }
+  return chars.subarray(start + p, start + Math.max(e, p + 1)).some(Boolean);
 }
 
 /** The test command narrowed to the tests of one name or a list of names: {cmd, whole} (whole: the runner cannot filter, so the whole file runs). */
@@ -73,7 +87,7 @@ const named = (r, name) => r.name.replace(/\[.*\]$/s, '') === name || new RegExp
 
 /**
  * added: [{file, name, line}]; mutation: a mutation Result ({mutants: [{id, file, line, result, by, byTest?}]}); runFile(mutant | null, testFile, slot, names) ->
- * {results: [{name, status}] | null, ran?(file, line)} runs the file with a per-test report, narrowed to the added tests that still need a kill when the runner
+ * {results: [{name, status}] | null, ran?(mutant)} runs the file with a per-test report, narrowed to the added tests that still need a kill when the runner
  * can filter by name (null results: the runner has no report this check reads); runOne(mutant | null, testFile,
  * testName, slot) -> 'fail' | 'pass' | {result, note} runs one test by name. A null mutant is the run with no mutant (the test must pass). slot: the
  * worker, 0 to jobs-1. reaches(testFile, sourceFile): whether the test file's imports reach the source (default: every source). jobs: workers (default:
@@ -124,7 +138,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
       else pending.add(t);
     }
     // a mutant on a line the tests did not run cannot fail them: with coverage, only the mutants on lines that ran are tried
-    if (pending.size) whole.push({ ...f, all: f.list, covered: !!r.ran, list: r.ran ? f.list.filter(m => r.ran(m.file, m.line)) : f.list, pending, next: 0 });
+    if (pending.size) whole.push({ ...f, all: f.list, covered: !!r.ran, list: r.ran ? f.list.filter(m => r.ran(m)) : f.list, pending, next: 0 });
   };
   // one mutant against a whole file: each pending test that failed has a kill
   const mutantRun = (w, m) => async slot => {
@@ -150,7 +164,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
   const reach = (w, t) => async slot => {
     let r;
     try { r = await runFile(null, w.file, slot, [t.name]); } catch (e) { return ran(t, e); }
-    return r.ran && !w.all.some(m => r.ran(m.file, m.line)) ? noReach(t) : none(w, t);
+    return r.ran && !w.all.some(m => r.ran(m)) ? noReach(t) : none(w, t);
   };
   await work(whole.flatMap(w => [...w.pending].map(t => (w.covered ? reach(w, t) : async () => none(w, t)))), jobs);
   return { findings: added.filter(t => findings.has(t)).map(t => findings.get(t)), notes: [...notes] };
@@ -194,6 +208,11 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     }
     return trees.get(slot);
   };
+  // the mutant's new line at head (null: it is not on its line), from the text of its file
+  const newLineOf = (mutant, text) => {
+    if (!lines.has(mutant.id)) lines.set(mutant.id, mutation.mutants.generateMutants(mutant.file, text, [mutant.line]).find(x => x.id === mutant.id)?.newLine ?? null);
+    return lines.get(mutant.id);
+  };
   // the command run in the slot's tree with the mutant on its line; the original text is back when it returns
   const inTree = async (mutant, file, slot, cmd, more = {}) => {
     const tree = await treeOf(slot);
@@ -201,8 +220,7 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     if (!mutant) return runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: { ...runEnv, ...more }, timeout });
     const path = join(tree, mutant.file);
     const text = readFileSync(path, 'utf8');
-    if (!lines.has(mutant.id)) lines.set(mutant.id, mutation.mutants.generateMutants(mutant.file, text, [mutant.line]).find(x => x.id === mutant.id)?.newLine ?? null);
-    const line = lines.get(mutant.id);
+    const line = newLineOf(mutant, text);
     if (line === null) throw new Error(`mutant ${mutant.id} is not on ${mutant.file}:${mutant.line} at ${head}`);
     const next = text.split('\n');
     next[mutant.line - 1] = line;
@@ -227,8 +245,10 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     const tree = await treeOf(slot);
     const docs = readdirSync(cov).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(cov, f), 'utf8')));
     const text = f => (existsSync(join(tree, f)) ? readFileSync(join(tree, f), 'utf8') : null);
-    const { lines, all } = ranLines(docs, tree, text);
-    return { results, ran: (f, line) => !V8_FILE.test(f) || all.has(f) || lines.get(f)?.has(line) === true };
+    const { chars, all } = ranLines(docs, tree, text);
+    // a mutant not on its line counts as run: its run then says so
+    const point = m => { const t = text(m.file), line = newLineOf(m, t); return line === null || mutantRan(t, chars.get(m.file), m.line, line); };
+    return { results, ran: m => !V8_FILE.test(m.file) || all.has(m.file) || (chars.has(m.file) && point(m)) };
   };
   const runOne = async (mutant, file, name, slot) => {
     const { cmd, whole } = filterCmd(testCmd, name);
