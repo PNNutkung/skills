@@ -1,6 +1,7 @@
 // The real qa-sweep chain on a fixture repo, nothing stubbed: run.mjs start, mutate.mjs --files through direct-run.mjs with ZT_RUN_DIR (a survivor),
 // a new test and its passing run, run.mjs snap, a second mutate.mjs on the snap (the kill), then findings.mjs --tiers-py. Run: node --test e2e.test.mjs
-// flags: defaults. No QA_* flag is set, so QA_ADR_AUTO_FIND_ENABLED runs at its default; see rules/flag-defaults-e2e.md.
+// flags: defaults. No QA_* flag is set, so QA_ADR_AUTO_FIND_ENABLED, QA_TEST_QUALITY_CHECK_ENABLED and QA_BRANCH_COVERAGE_MIN run at their defaults; see rules/flag-defaults-e2e.md.
+// The second test is the test-quality check (ADR 0028) on a JavaScript sweep with cover in findings.json: all four stages, then a tautological test fails the run.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -69,8 +70,47 @@ test('the chain proves a test gap and the test that closes it, and findings.mjs 
   const out = JSON.parse(node([join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', findings, '--tiers-py', TIERS_PY]).stdout);
   const report = readFileSync(out.report, 'utf8');
   assert.deepEqual([out.verified, out.unverified], [3, 0], report);
+  assert.deepEqual(out.testQuality, { ok: true, findings: 0, stages: ['static'] }, 'no cover in findings.json: static only');
   assert.match(report, /## Test gaps\n\n- \*\*G1\*\*/);
   assert.match(report, /## Tests written\n\n- \*\*tests\/unit\/test\\_half\.py\*\*/);
   assert.match(report, /## Inventory\n\n\| module \|/);
+  assert.equal(JSON.parse(node([join(HERE, 'run.mjs'), 'end']).stdout).ended, run);
+});
+
+const SIGN = 'export const sign = n => (n > 0 ? 1 : -1);\n';
+const SIGN_TEST = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { sign } from '../src/sign.mjs';\n// G1 / happy\ntest('should give 1 when n is above 0 and -1 when it is 0', () => { assert.equal(sign(1), 1); assert.equal(sign(0), -1); });\n";
+const TAUT_TEST = "test('should hold the limit when it is read', () => { const limit = 3; assert.equal(limit, 3); });\n";
+
+// Where / happy, Fail / fail, Flags / happy
+test('should run every test-quality stage on a written unit test and fail the run when one test asserts a test-local constant', () => {
+  const repo = mk('qa-e2e-js-');
+  for (const [p, c] of Object.entries({ 'package.json': '{"type":"module"}\n', 'src/sign.mjs': SIGN })) { mkdirSync(dirname(join(repo, p)), { recursive: true }); writeFileSync(join(repo, p), c); }
+  for (const a of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgSign=false', 'commit', '-qm', 'base']]) execFileSync('git', ['-C', repo, ...a]);
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('QA_')));
+  const env = { ...clean, REVIEW_PAGE_LANGUAGE: 'en', TMPDIR: mk('qa-e2e-tmp-'), QA_MARKER_DIR: mk('qa-e2e-mark-'), ZT_MARKER_DIR: mk('qa-e2e-zt-'), CLAUDE_CODE_SESSION_ID: 'qa-e2e-js' };
+  const node = (args, extra = {}) => spawnSync(process.execPath, args, { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8' });
+  const { run } = JSON.parse(node([join(HERE, 'run.mjs'), 'start', '--repo', repo]).stdout);
+  mkdirSync(join(repo, 'tests'));
+  writeFileSync(join(repo, 'tests/sign.test.mjs'), SIGN_TEST);
+  const { snap } = JSON.parse(node([join(HERE, 'run.mjs'), 'snap', '--files', 'tests/sign.test.mjs']).stdout);
+  const kill = node([join(ZT, 'mutate.mjs'), '--repo', repo, '--head', snap, '--files', 'src/sign.mjs', '--tests', 'tests/sign.test.mjs',
+    '--scratch', mk('qa-e2e-scratch-'), '--cmd', 'node --test {file}', '--runner', DIRECT, '--kill-exits', '1'], { ZT_RUN_DIR: run });
+  writeFileSync(join(run, 'mutation-g1.json'), kill.stdout);
+  const findings = join(run, 'findings.json');
+  writeFileSync(findings, JSON.stringify({
+    requirements: [], cover: 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out} {files}', testCmd: 'node --test {file}', mutation: 'mutation-g1.json',
+    findings: [{ id: 'G1', kind: 'test-gap', tier: 'unit', requirement: 'R1', title: 'no test checks sign', proofs: [] }],
+    tests_written: [{ path: 'tests/sign.test.mjs', finding: 'G1', proofs: [] }],
+  }));
+  const report = () => node([join(HERE, 'findings.mjs'), '--run', run, '--repo', repo, '--head', 'HEAD', '--findings', findings]);
+  const ok = report();
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout).testQuality, { ok: true, findings: 0, stages: ['static', 'branch', 'blank', 'kill'] });
+  assert.match(readFileSync(join(run, 'report.md'), 'utf8'), /## Test quality\n\nstages: static, branch, blank, kill; 0 finding\(s\)\n/);
+  writeFileSync(join(repo, 'tests/sign.test.mjs'), SIGN_TEST + TAUT_TEST);
+  const bad = report();
+  assert.equal(bad.status, 1, bad.stderr);
+  assert.deepEqual(JSON.parse(bad.stdout).testQuality.findings, 3, bad.stderr);
+  assert.match(bad.stderr, /TQ Taut tests\/sign\.test\.mjs:6 /);
   assert.equal(JSON.parse(node([join(HERE, 'run.mjs'), 'end']).stdout).ended, run);
 });

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FLAG, FlagError, readFlags } from './flags.mjs';
 
@@ -60,4 +60,38 @@ test('should keep the code-made board page on when WORKFLOW_BOARD_HTML_ENABLED i
   assert.equal(readFlags({}).boardHtml, true);
   assert.equal(readFlags({ [FLAG.boardHtml]: 'false' }).boardHtml, false);
   assert.equal(readFlags({ [FLAG.boardHtml]: 'true' }).boardHtml, true);
+});
+
+// ---------------------------------------------------------------- ADR 0028: the test-quality check of next from tdd
+describe('the test-quality flags', () => {
+  // Flags / happy
+  // allow: Pin Flags
+  it('should keep the test-quality check on at a branch target of 100 when the flags are unset or empty', () => {
+    assert.equal(FLAG.testQuality, 'WORKFLOW_TEST_QUALITY_CHECK_ENABLED');
+    assert.equal(FLAG.branchMin, 'WORKFLOW_BRANCH_COVERAGE_MIN');
+    assert.equal(readFlags({}).testQuality, true);
+    assert.equal(readFlags({}).branchMin, 100);
+    assert.equal(readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: ' ', WORKFLOW_BRANCH_COVERAGE_MIN: '' }).branchMin, 100);
+  });
+
+  // Flags / happy
+  it('should read true or false in any case and a whole number from 0 to 100 when the flags are set', () => {
+    assert.deepEqual([readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'FALSE' })].map(f => [f.testQuality, f.branchMin]), [[false, 100]]);
+    assert.equal(readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'true' }).testQuality, true);
+    for (const [v, want] of [['0', 0], ['100', 100], ['80', 80]]) assert.deepEqual([readFlags({ WORKFLOW_BRANCH_COVERAGE_MIN: v })].map(f => [f.testQuality, f.branchMin]), [[true, want]], v);
+  });
+
+  // Flags / fail
+  it('should throw a FlagError naming the fix when WORKFLOW_TEST_QUALITY_CHECK_ENABLED is not true or false', () => {
+    for (const bad of ['1', 'yes', 'off']) {
+      assert.throws(() => readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: bad }), e => e instanceof FlagError && e.message.includes(`WORKFLOW_TEST_QUALITY_CHECK_ENABLED=${bad} is not valid: use true or false`), bad);
+    }
+  });
+
+  // BranchMin / edge
+  it('should throw a FlagError naming the fix when WORKFLOW_BRANCH_COVERAGE_MIN is not a whole number from 0 to 100', () => {
+    for (const bad of ['101', '-1', '50.5', 'all', '1e2']) {
+      assert.throws(() => readFlags({ WORKFLOW_BRANCH_COVERAGE_MIN: bad }), e => e instanceof FlagError && e.message.includes(`WORKFLOW_BRANCH_COVERAGE_MIN=${bad} is not valid: use a whole number from 0 to 100`), bad);
+    }
+  });
 });

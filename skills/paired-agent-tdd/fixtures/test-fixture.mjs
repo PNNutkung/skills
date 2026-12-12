@@ -8,12 +8,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SPEED_ENV, SPEED_OFF_ENV } from '../speed.mjs';
 import { main } from '../tdd.mjs';
+import { loadWorkflow } from './workflow-src.mjs';
 
 export const HERE = join(dirname(fileURLToPath(import.meta.url)), '..'); // the skill folder: this helper lives in fixtures/
 export const TDD = join(HERE, 'tdd.mjs');
 Object.assign(process.env, SPEED_OFF_ENV); // the tests above the speed section test the v2.0.0 pipeline; the speed section sets its flags per command
 // ADR 0011: these plans hold an inline dod[], which a fast plan with the test writer on refuses; the tdd.mutation*.test.mjs files set the flag per command
 process.env.PTDD_TEST_WRITER_ENABLED = 'false';
+// ADR 0028: these fixtures hold .sh tests over .txt sources (or a node script with no test() call), which the test-quality check does not read, and many
+// tests pin the exact runner calls a gate makes; a cover command would add one to each. The check is off here; tdd.quality.test.mjs and the e2e runs test it.
+process.env.PTDD_TEST_QUALITY_CHECK_ENABLED = 'false';
 export const hasPython = spawnSync('python3', ['--version']).status === 0;
 
 // Honors the runner flags, then runs the command after `--` in --cwd with the --env pairs. Each command line goes to calls.log next to the script; config.json {"exit": N}
@@ -149,8 +153,7 @@ export const verify = async (fx, ret) => { const f = join(fx.dir, 'ret.json'); w
 export const FAST = { plan: { mode: 'fast' } };
 
 // the Workflow's own dry run (mode "plan", as the lead runs it) over the args a plan printed: no agent, no model
-const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-export const dryRun = args => new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''))(async () => null, ts => Promise.all(ts.map(f => f())), async () => [], () => {}, () => {}, { ...args, mode: 'plan' }, {});
+export const dryRun = args => loadWorkflow()(async () => null, ts => Promise.all(ts.map(f => f())), async () => [], () => {}, () => {}, { ...args, mode: 'plan' }, {});
 
 // ---------------------------------------------------------------- speed flags (ADR 0001): plan reads them once; the gates read plan.speed and their own options
 export const ON_ENV = Object.fromEntries(Object.values(SPEED_ENV).map(k => [k, '']));

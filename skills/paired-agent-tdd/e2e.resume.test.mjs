@@ -9,10 +9,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SPEED_OFF_ENV } from './speed.mjs';
+import { SH_COVER } from './fixtures/test-e2e-run.mjs';
+import { loadWorkflow } from './fixtures/workflow-src.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TDD = join(HERE, 'tdd.mjs');
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''));
+const wf = loadWorkflow();
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pat-resume-')));
@@ -32,7 +34,7 @@ put('tests/test_base.sh', "true # the base still passes\n"); // plan's preflight
 git('add', '-A'); git('commit', '-qm', 'base');
 
 writeFileSync(join(dir, 'plan.json'), JSON.stringify({
-  repo, cmd: 'sh {file}', mutation: { off: 'A9' }, maxRepairs: 0, // ADR 0011 A3: off needs a user answer id
+  repo, cmd: 'sh {file}', cover: SH_COVER, mutation: { off: 'A9' }, maxRepairs: 0, // ADR 0011 A3: off needs a user answer id
   dod: [{ id: 'AC1', text: 'double(n) returns n * 2 and throws TypeError for a non-number', source: 'assumed' }],
   groups: [{ id: 'a', goal: 'double', tests: ['tests/test_double.sh'], src: ['src/double.sh'], dod: ['AC1'], after: [] }],
 }));

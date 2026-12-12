@@ -5,14 +5,16 @@
 // --tiers-py: pr-test-tiers.py, which it runs itself (`--inventory`, in --repo) for the report's inventory and the missing-tier check.
 // A finding whose proof fails is listed under Unverified with its reasons, never dropped.
 // findings.json "dodFile" (an ADR of the definition-of-done skill) gives the requirements, and without requirements[] the ADR is found by touches: dodfile.mjs.
-// Prints {report, verified, unverified, unconfirmed} (counts). Exit: 0 ok; 2 usage error; 1 other error.
+// Before the report it runs the test-quality check (quality.mjs, ADR 0028) on the tests_written files; QA_TEST_QUALITY_CHECK_ENABLED=false turns it off.
+// Prints {report, verified, unverified, unconfirmed, testQuality} (counts). Exit: 0 ok; 1 a test-quality finding (the report lists it) or another error; 2 usage error.
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { requirementsFromDod } from './dodfile.mjs';
-import { enabled } from './flags.mjs';
+import { FlagError, enabled, testQualityFlags } from './flags.mjs';
+import { TQ_OFF, sweepQuality } from './quality.mjs';
 import { touch } from './run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -219,8 +221,13 @@ function inventoryTable(inv) {
   return lines.join('\n');
 }
 
-export function renderReport(data, verdicts, inventory) {
-  const sections = new Map(['Inventory', 'Requirements', 'Defects', 'Weak tests', 'Test gaps', 'Tests written', 'Unverified', 'Unconfirmed'].map(n => [n, []]));
+// the test-quality section: off, or the stages, the count and one line per finding, skipped file and note
+const qualityLines = tq => (tq.off ? [TQ_OFF] : [`stages: ${tq.stages.join(', ')}; ${tq.findings.length} finding(s)`,
+  ...tq.findings.map(f => `- TQ ${esc(f.check)} ${esc(f.file)}:${esc(f.line)} ${esc(f.message)}; fix: ${esc(f.fix)}`),
+  ...tq.skipped.map(x => `- skipped: ${esc(x.file)} (${esc(x.reason)})`), ...tq.notes.map(n => `- note: ${esc(n)}`)]);
+
+export function renderReport(data, verdicts, inventory, tq) {
+  const sections = new Map(['Inventory', 'Requirements', 'Defects', 'Weak tests', 'Test gaps', 'Tests written', 'Test quality', 'Unverified', 'Unconfirmed'].map(n => [n, []]));
   const put = (name, line) => sections.get(name).push(line);
   const route = (v, name) => (v.ok ? name : 'Unverified');
   if (inventory) put('Inventory', inventoryTable(inventory));
@@ -232,6 +239,7 @@ export function renderReport(data, verdicts, inventory) {
     put(route(v, SECTION_OF_KIND[f.kind]), item(f.id, `${f.title ?? ''} [${tags}]`, (f.proofs ?? []).map(proofLine), v.reasons));
   }
   (data.tests_written ?? []).forEach((w, i) => { const v = verdicts.written[i]; put(route(v, 'Tests written'), item(w.path, `for ${w.finding}`, (w.proofs ?? []).map(proofLine), v.reasons)); });
+  if (tq) put('Test quality', qualityLines(tq).join('\n'));
   (data.unconfirmed ?? []).forEach((u, i) => put('Unconfirmed', `- **U${i + 1}** ${esc(u.question)}: ${esc(u.behavior)}`));
   return '# QA sweep report\n\n' + [...sections].filter(([, l]) => l.length).map(([n, l]) => `## ${n}\n\n${l.join('\n')}\n`).join('\n');
 }
@@ -267,17 +275,23 @@ async function main(argv) {
     html = enabled(process.env, REVIEW_HTML_ENV, true);
     if (html && reviewPage) lang = reviewPage.pageLanguage(process.env); // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops the run too
   } catch (e) { fail(2, e.message); }
+  try { testQualityFlags(process.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } // a bad QA_* test-quality flag stops the run before any report
   try {
     const ctx = loadContext({ run: v.run, repo: v.repo, head: v.head, requirements: data.requirements, tiersPy: v['tiers-py'] });
     if (v['tiers-py'] && ctx.inventoryError) process.stderr.write(`qa-findings: ${ctx.inventoryError}\n`);
     const verdicts = verifyAll(data, ctx);
     const report = v.out ? resolve(v.out) : join(v.run, 'report.md');
     if (!zt) throw new Error(`the zero-trust-review skill is not at ${ZT} (set ZT_DIR)`);
-    zt.writeSafe(v.run, report, renderReport(data, verdicts, ctx.inventory));
+    const tq = await sweepQuality({ data, repo: v.repo, head: v.head, run: v.run, env: process.env });
+    if (tq.error) throw new Error(tq.error);
+    process.stderr.write(tq.off ? `qa-findings: ${TQ_OFF}\n` : tq.findings.map(f => `TQ ${f.check} ${f.file}:${f.line} ${f.message}; fix: ${f.fix}\n`).join(''));
+    zt.writeSafe(v.run, report, renderReport(data, verdicts, ctx.inventory, tq));
     const all = [...verdicts.requirements, ...verdicts.findings, ...verdicts.written];
-    const out = { report, verified: all.filter(x => x.ok).length, unverified: all.filter(x => !x.ok).length, unconfirmed: (data.unconfirmed ?? []).length, ...reportPage(html, report, resolve(v.run), lang) };
+    const testQuality = tq.off ? { off: true } : { ok: tq.ok, findings: tq.findings.length, stages: tq.stages };
+    const out = { report, verified: all.filter(x => x.ok).length, unverified: all.filter(x => !x.ok).length, unconfirmed: (data.unconfirmed ?? []).length, testQuality, ...reportPage(html, report, resolve(v.run), lang) };
     process.stdout.write(JSON.stringify(out) + '\n');
     if (out.translate) process.exitCode = 3; // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
+    else if (!tq.off && !tq.ok) process.exitCode = 1; // a test-quality finding fails the run's check (ADR 0028 Fail)
   } catch (e) { fail(1, e.message); }
   try { touch({ session: process.env.CLAUDE_CODE_SESSION_ID }); } catch { /* the run marker is a convenience */ }
 }

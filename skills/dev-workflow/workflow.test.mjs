@@ -20,7 +20,9 @@ export function fixture() {
   git(repo, 'config', 'user.email', 't@example.com'); git(repo, 'config', 'user.name', 't');
   writeFileSync(join(repo, 'a.js'), 'export const a = 1;\n');
   git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'init');
-  const env = { PATH: process.env.PATH, HOME: base, REVIEW_PAGE_LANGUAGE: 'en', XDG_CACHE_HOME: join(base, 'cache'), DOD_MARKER_DIR: join(base, 'dodm'), DOD_RUN_BASE: join(base, 'dodr'), CLAUDE_CODE_SESSION_ID: 'sess-1', WORKFLOW_MUTATION_CHECK_ENABLED: 'false' };
+  const env = { PATH: process.env.PATH, HOME: base, REVIEW_PAGE_LANGUAGE: 'en', XDG_CACHE_HOME: join(base, 'cache'), DOD_MARKER_DIR: join(base, 'dodm'), DOD_RUN_BASE: join(base, 'dodr'), CLAUDE_CODE_SESSION_ID: 'sess-1', WORKFLOW_MUTATION_CHECK_ENABLED: 'false',
+    // ADR 0028: these tests walk the steps of a repo with no test file at all, so the test-quality check out of tdd has nothing to read; it is off here
+    WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false' };
   return { base, repo, env, done: () => rmSync(base, { recursive: true, force: true }) };
 }
 

@@ -1,0 +1,48 @@
+# a comment
+import os, os.path as osp
+import a.b.c
+from . import sibling
+from ..pkg.mod import (one, two as deux,
+                       three)
+from x import *
+from y import z as
+N1 = 0x1F
+N2 = 1_000
+N3 = .5e-3
+N4 = 3j
+N5 = 10L
+S1 = 'it\'s'
+S2 = "q\"q"
+S3 = r'raw\d'
+S4 = b"bytes"
+S5 = u'uni'
+S6 = f"x {N1 + 1} {{lit}} {d['k']} {f'{N2}'}"
+S7 = f"plain"
+S8 = """triple
+line"""
+S9 = '''single
+triple'''
+S10 = rb'rb'
+S11 = F'{a!r:>{width}}'
+NEG = -5
+T = True
+F = False
+NONE = None
+LIST = [1, 2]
+TWICE = 1
+TWICE = 2
+AUG = 1
+AUG += 1
+for LOOP in range(3):
+    pass
+with open('f') as HANDLE:
+    pass
+x = 1 + \
+    2
+y = (1 +
+     2)
+	z = 3
+if x == 1: pass; w = 2
+class K: pass
+lam = lambda q: q ** 2 // 3 @ m
+x //= 2; x **= 2; x >>= 1; x <<= 1; x -> y; x := 1; x ... y

@@ -19,11 +19,15 @@ export function mutationErrors(m) {
   return out;
 }
 
-/** -> list of error strings (empty = the plan can run). `ticketText` (optional) is what every DoD `source` quote must be found in. */
-export function validatePlan(plan, ticketText) {
+/**
+ * -> list of error strings (empty = the plan can run). `ticketText` (optional) is what every DoD `source` quote must be found in.
+ * testQuality: PTDD_TEST_QUALITY_CHECK_ENABLED (ADR 0028): while it is on, plan.cover is required (the branch check reads its lcov).
+ */
+export function validatePlan(plan, ticketText, { testQuality = false } = {}) {
   const errors = [];
   const bad = m => errors.push(m);
   for (const k of ['repo', 'cmd']) if (typeof plan?.[k] !== 'string' || !plan[k]) bad(`${k} is required`);
+  if (testQuality && plan?.cover === undefined) bad('cover is required while the test-quality check is on (PTDD_TEST_QUALITY_CHECK_ENABLED): a command that writes lcov with branch records to {out} ({files} = the group test files), e.g. "node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out} {files}"; PTDD_TEST_QUALITY_CHECK_ENABLED=false turns the check off');
   if (typeof plan?.cmd === 'string' && !plan.cmd.includes('{file}')) bad('cmd must contain {file}');
   if (plan?.cover !== undefined && !(typeof plan.cover === 'string' && plan.cover.includes('{out}'))) bad('cover must be a command containing {out} (an lcov file it writes; {files} = the group test files)');
   if (plan?.integration !== undefined && !(relPath(plan.integration?.file) && squash(plan.integration?.goal))) bad('integration needs a relative file and a goal');
@@ -139,6 +143,7 @@ export function defectsFromGreen(gate) {
   }
   if (tests.some(t => t.nondeterministic)) impl.push({ cls: 'impl', what: 'flaky: the 3 runs disagree: make the code under test deterministic, or report the test under testDefects' }); // the restore maker cannot fix it: only the code maker can
   if ((gate?.reasons ?? []).some(r => r.startsWith('tests changed since RED')) && gate?.frozen?.changed?.length) test.push({ cls: 'test', file: gate.frozen.changed[0], what: `tests changed since RED: ${gate.frozen.changed.join(', ')}` });
+  for (const f of gate?.testQuality?.findings ?? []) gap.push({ cls: 'gap', file: f.file, line: f.line, what: `test-quality ${f.check} ${f.file}:${f.line}: ${f.message}; fix: ${f.fix}` });
   for (const s of gate?.mutation?.survivors ?? []) gap.push({ cls: 'gap', file: s.file, line: s.line, what: `mutant ${s.id} survived (${s.op}): ${String(s.before ?? '').trim().slice(0, 60)} -> ${String(s.after ?? '').trim().slice(0, 60)}; no test pins that code` });
   const cov = gate?.coverage;
   if (cov?.pct != null && cov.pct < cov.min) gap.push({ cls: 'gap', what: `changed-line coverage ${cov.pct}% < ${cov.min}%${Object.keys(cov.uncovered ?? {}).length ? `; uncovered ${Object.entries(cov.uncovered).slice(0, 3).map(([f, ls]) => `${f}:${ls.slice(0, 5).join(',')}`).join(' ')}` : ''}` });

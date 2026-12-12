@@ -1,0 +1,60 @@
+import ok2 from 'node:assert';
+import * as nsa from 'node:assert/strict';
+import type from './t';
+import d as e from './bad';
+const tplEsc = `\``, tplBrace = `a{b}`, tplRe = `${/a/.source}`, tplRe2 = `${a}${/b/.source}`;
+const nl = `
+`;
+const lone = 1 / 2 / 3;
+loader.import('./dyn.js');
+obj.require('./not');
+const o = [{ a }, require('./w')];
+const { d3 = 1 } = require('./def');
+import { type } from './ty';
+const 'q': T = 1;
+const h6 = () => cy;
+const h8 = cy => { go(); };
+const { a: { b }, x1, x2 } = require('./xs');
+const w = a +
+  b c;
+const q = f()
+const r = 1;
+const s2 = 1
+!flag;
+const empty = ;
+const [d1, d2]: number[] = pair;
+const t5: [string, number] = pair;
+const t6: number = ;
+const [e1] = [1, 2], e2 = 1;
+vi + mock('./m');
+cfg.const
+later1 = 2;
+const h4 = v => {
+  go();
+  expect(v).toBe(1);
+};
+const h5 = (a = 1, { b, c: cc, ...rest }) => a;
+test('should cover odd asserts when written oddly', async ({ page: pg, ...rest }) => {
+  ok2(x);
+  nsa.equal(x, 1);
+  assert.'odd'(x);
+  expect.'soft'(x);
+  expect.soft(x).toBe(1);
+  expect.poll(() => x).toBe(1);
+  value.should;
+  x.should.'a'(1);
+  test.skip(cy);
+  ctx.assertions = 1;
+  api.method('x');
+  f(, a);
+  f(a,, b);
+  foo { } catch (e) { }
+  throw try { x() } catch (e) { expect(e).toBe(1) }
+});
+test(('paren title'), () => {});
+test.only`tpl`('should tag when tpl', () => {});
+test.'x'('should not when odd', () => {});
+test('should x when y', { skip: true } && cond, () => {});
+test('should read marks when options are spread', { ...base, skip: false, only: undefined, todo: 1 }, () => {});
+async function* agen() {}
+function noBody(a): T

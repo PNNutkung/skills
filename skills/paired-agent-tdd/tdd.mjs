@@ -6,12 +6,12 @@
 //   node tdd.mjs red    --run RUN --group G [--rewrite]   the group's NEW tests must FAIL now (class: assertion | load error | passes already); --rewrite: the test writer changed
 //                       the tests after RED, this run is the new RED reference (ADR 0011 A8)
 //   node tdd.mjs green  --run RUN --group G [--retest] [--quick] [--reuse]   the group's tests pass, exercise the change, did not change since RED, stay in scope; mutants
-//                       (survivors fail; score >= PTDD_MUTATION_SCORE_MIN; a changed code file no mutator covers needs plan.mutation.accept); coverage. --retest is refused with the test writer on
+//                       (survivors fail; score >= PTDD_MUTATION_SCORE_MIN; a changed code file no mutator covers needs plan.mutation.accept); coverage; test quality (ADR 0028: static, branch, blank of the test-quality skill; a finding is a gap). --retest is refused with the test writer on
 //                       --quick: no mutants (a driver's middle run); --reuse: the stored result of the last full run on byte-identical files (gatecache.mjs), flake check re-run
 //   node tdd.mjs dod    --run RUN --group G --stage red|green --row ID:kind:test:file ...   the group's DoD pairs from its gate file and the working tree (instant, no run)
 //   node tdd.mjs resume --run RUN [--ret return.json] [--group G] [--max-repairs N] [--retry G] [--hint G=text] [--escalate G]   where each group stands, from the gate files; writes RUN/continue.json (args.resume of the Workflow)
 //   node tdd.mjs final  --run RUN [--again]               every group's tests together, existing tests that mention the changed modules, scope, whole-diff patch (--again: a re-run after fixes);
-//                       beside them every changed line mutated once (PTDD_MUTATION_MAX, no budget, green kills reused, RUN/mutation-equivalent.json applied)
+//                       beside them every changed line mutated once (PTDD_MUTATION_MAX, no budget, green kills reused, RUN/mutation-equivalent.json applied), then the test-quality kill check on that run
 //   node tdd.mjs equivalent --run RUN --add ID --reason TEXT   the judge marks a survivor of the last final (else green) run equivalent; refused: exit 1, nothing written
 //   node tdd.mjs verify --run RUN --ret return.json       DoD closure from the gate files, fixes still present, reviewer proofs (proofcheck.mjs); final.json reused when unchanged (PTDD_GATE_REUSE_ENABLED)
 //   node tdd.mjs snap   --run RUN --on REV [--files a,b]  print the sha of REV + those working-tree files (no --files: the whole working tree)
@@ -53,7 +53,8 @@ const imp = f => import(pathToFileURL(join(ZT, f)).href);
 const lib = await imp('probelib.mjs');
 const { createRunDir, markerDir, readMarker, resolveRun, writeSafe } = await imp('runctx.mjs');
 const { FENCE_ENV, OLD_FENCE_ENV, clearFence, writeFence } = await import('./fence.mjs');
-const { FlagError, dodTag, enabled, inprocessRunner, mutationFlags, positiveInt } = await import('./flags.mjs');
+const { FlagError, TQ_FLAGS, dodTag, enabled, inprocessRunner, mutationFlags, positiveInt, testQualityFlags } = await import('./flags.mjs');
+const { checkQuality, loadTestQuality } = await import('./quality.mjs');
 const { readTags } = await import('./tags.mjs');
 const { runDirect } = await import('./direct-run.mjs');
 const { resolveDod } = await import('./dodfile.mjs');
@@ -78,6 +79,9 @@ const readZt = cx => { try { return ztFlags.probeFlags(cx.env); } catch (e) { if
 // PTDD_MUTATION_SCORE_MIN, PTDD_MUTATION_MAX, PTDD_TEST_WRITER_ENABLED (ADR 0011): read by every command from its own env; a value that is not valid stops it with the fix
 const readDodTag = cx => { try { return dodTag(cx.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } };
 const readMut = cx => { try { return mutationFlags(cx.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } };
+// PTDD_TEST_QUALITY_CHECK_ENABLED, PTDD_BRANCH_COVERAGE_MIN (ADR 0028): read by plan and by every gate from its own env
+const readTq = cx => { try { return testQualityFlags(cx.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } };
+const TQ_OFF = `test-quality: off (${TQ_FLAGS.enabled}=false)`;
 const writerMode = ctx => ctx.plan.mode === 'fast' && ctx.mut.testWriter; // fast mode with the test writer: only it changes a test after RED
 const legacyGate = ctx => !ctx.plan.speed && ctx.zt.budgetStrict === false && ctx.zt.baselineReuse === false && ctx.zt.testProcessMax === null;
 
@@ -188,12 +192,12 @@ function load(cx, o, testing = false) {
   const env = [...(plan.env ?? []), ...(plan.env ?? []).some(e => e.startsWith('PYTHONDONTWRITEBYTECODE=')) ? [] : ['PYTHONDONTWRITEBYTECODE=1']];
   const ro = [...linked, ...lib.editableRoots(linked, plan.repo), ...(plan.ro ?? []).map(p => abs(cx, p))];
   const tagOn = readDodTag(cx); // ADR 0019: every command that reads rows reads tags the same way
-  const runner = runnerOf(cx, plan, o), zt = testing ? readZt(cx) : null, mut = testing ? readMut(cx) : null, inproc = testing && inprocOf(cx, runner) ? { inproc: runDirect } : {};
+  const runner = runnerOf(cx, plan, o), zt = testing ? readZt(cx) : null, mut = testing ? readMut(cx) : null, tq = testing ? readTq(cx) : null, inproc = testing && inprocOf(cx, runner) ? { inproc: runDirect } : {};
   mkdirSync(join(run, 'gates'), { recursive: true, mode: 0o700 });
   mkdirSync(join(run, 'diff'), { recursive: true, mode: 0o700 });
   // ZT_TEST_PROCESS_MAX caps the whole gate: this process's own test commands share one limiter, and `green` splits the cap with the probes it starts (processShares)
   const slots = zt?.testProcessMax ? { slots: lib.limiter(zt.testProcessMax) } : {};
-  return Object.assign(cx, { run, plan, linked, zt, mut, dodTag: tagOn, jobs: plan.jobs ?? 4, probe: { runner, env, ro, timeout: plan.timeout ?? 120, tail: TAIL_KEPT, ...slots, ...inproc, procEnv: cx.env, procCwd: cx.cwd } });
+  return Object.assign(cx, { run, plan, linked, zt, mut, tq, dodTag: tagOn, jobs: plan.jobs ?? 4, probe: { runner, env, ro, timeout: plan.timeout ?? 120, tail: TAIL_KEPT, ...slots, ...inproc, procEnv: cx.env, procCwd: cx.cwd } });
 }
 const gatePath = (ctx, name) => join(ctx.run, 'gates', name);
 const writeGate = (ctx, name, obj) => writeSafe(ctx.run, gatePath(ctx, name), `${JSON.stringify(obj)}\n`);
@@ -373,7 +377,7 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
   const mut = plan.mutation ?? {}, kill = plan.killExits ? ['--kill-exits', plan.killExits.join(',')] : [];
   // the gate cache (PTDD_GATE_REUSE_ENABLED or --reuse): a full run stores its child results; --reuse takes them back when the snapshot, the group's bytes and these arguments match
   const store = mayStore(speedOf(plan.speed), reuse, quick), gate = `${gid}.green`;
-  const key = store || reuse ? gateKey({ snapshot: `${treeOf(ctx, baseDeps)}:${treeOf(ctx, snap)}`, files: bytesOf(ctx, [...g.tests, ...g.src]), args: ['green', retest ? '--retest' : '', runArgs(ctx), JSON.stringify({ mutation: plan.mutation ?? null, killExits: plan.killExits ?? null, cover: plan.cover ?? null, coverMin: plan.coverMin ?? null, flake: FLAKE_RUNS })] }) : null;
+  const key = store || reuse ? gateKey({ snapshot: `${treeOf(ctx, baseDeps)}:${treeOf(ctx, snap)}`, files: bytesOf(ctx, [...g.tests, ...g.src]), args: ['green', retest ? '--retest' : '', runArgs(ctx), JSON.stringify({ mutation: plan.mutation ?? null, killExits: plan.killExits ?? null, cover: plan.cover ?? null, coverMin: plan.coverMin ?? null, flake: FLAKE_RUNS, testQuality: ctx.tq })] }) : null;
   const hit = reuse ? readEntry(gatePath(ctx, cacheName(gate)), key) : null;
   // with reuse on, the test probe leaves its HEAD run for the next run and the mutation probe reads the one the last run left: on the same tree it skips its baseline run.
   // Read, not awaited: the two probes still start together, so the gate never waits longer than before (zero-trust-review checks that the file is from this exact tree).
@@ -388,10 +392,11 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
     () => child(ctx, 'testprobe.mjs', baseDeps, snap, g.tests, 'gp', ['--flake', String(FLAKE_RUNS), ...(g.src.some(f => !lib.isSource(f)) ? ['--src', g.src.join(',')] : []), ...(headRun ? ['--head-out', headRun] : [])], share.probe), // a config file the tests need is reverted too
     () => (mut.off ? { reason: 'switched off in the plan' } : quick ? { reason: QUICK_REASON } : child(ctx, 'mutate.mjs', baseDeps, snap, mutTests, 'gm', ['--max', String(mut.max ?? MUTATION.max), '--budget', String(mut.budget ?? MUTATION.budget), ...kill, ...(baselineFrom ? ['--baseline-from', baselineFrom] : [])], share.mutate)),
     () => coverage(ctx, g, snap, baseDeps),
+    () => (!ctx.tq.enabled ? { off: true } : quick ? { reason: QUICK_REASON } : quality(ctx, baseDeps, snap, ['static', 'branch', 'blank'])), // ADR 0028
   ];
   const inTurn = async () => { const r = []; for (const p of parts) r.push(await p()); return r; }; // a cap too small to split: one part after the other, each within it
-  const [probe, mutants, cover] = hit ? [await reflake(ctx, snap, hit.probe), hit.mutants, hit.cover] : share.together ? await Promise.all(parts.map(p => p())) : await inTurn();
-  if (store && !hit && !probe.error && !mutants.error) storeGate(ctx, gate, key, { probe, mutants, cover });
+  const [probe, mutants, cover, tq] = hit ? [await reflake(ctx, snap, hit.probe), hit.mutants, hit.cover, hit.tq ?? await parts[3]()] : share.together ? await Promise.all(parts.map(p => p())) : await inTurn();
+  if (store && !hit && !probe.error && !mutants.error && !tq.error) storeGate(ctx, gate, key, { probe, mutants, cover, tq });
   const tests = (probe.tests ?? []).map(t => { const cannotStart = t.verdict === 'fails-on-head' && t.head?.exit === 127; return { file: t.file, verdict: cannotStart ? 'unverifiable' : t.verdict, reason: cannotStart ? 'the test command cannot start (exit 127)' : t.reason, head: t.head?.exit, base: t.base?.exit, nondeterministic: t.flake?.nondeterministic }; }); // 127 is the environment, as at RED
   const judged = mutationReasons(mutants.mutants ?? [], ctx.mut.scoreMin, ''), survivors = judged.survivors;
   const noMutants = mutates && ctx.mut.scoreMin > 0 ? zeroMutantFiles(ctx, baseDeps, snap, g.src) : [];
@@ -406,7 +411,8 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
   reasons.push(...judged.reasons);
   if (noMutants.length) reasons.push(`changed code file(s) with no mutant: ${noMutants.join(', ')} (no mutator covers their language; only the user can accept one, by answer id: plan.mutation.accept {"${noMutants[0]}": "A<n>"})`);
   if (cover?.pct != null && cover.pct < cover.min) reasons.push(`changed-line coverage ${cover.pct}% < ${cover.min}%`);
-  const out = { kind: 'green', group: gid, base: baseDeps, snapshot: snap, retest: !!retest, ok: reasons.length === 0, reasons, tests, frozen, outOfScope: stray.files, strayScan: stray.error, mutation: { reason: mutants.reason ?? mutants.error, summary: mutants.summary, score: mutants.score, survivors, ...(mutants.mutants ? { scoreValue: judged.score.value, scoreMin: ctx.mut.scoreMin } : {}), ...(noMutants.length ? { noMutants } : {}), ...(mutants.baseline ? { baseline: mutants.baseline } : {}) }, coverage: cover, ...(quick ? { quick } : {}), ...(hit ? { reused: true } : {}) };
+  reasons.push(...qualityReasons(tq));
+  const out = { kind: 'green', group: gid, base: baseDeps, snapshot: snap, retest: !!retest, ok: reasons.length === 0, reasons, tests, frozen, outOfScope: stray.files, strayScan: stray.error, mutation: { reason: mutants.reason ?? mutants.error, summary: mutants.summary, score: mutants.score, survivors, ...(mutants.mutants ? { scoreValue: judged.score.value, scoreMin: ctx.mut.scoreMin } : {}), ...(noMutants.length ? { noMutants } : {}), ...(mutants.baseline ? { baseline: mutants.baseline } : {}) }, coverage: cover, ...(tq.off ? {} : { testQuality: tq }), ...(quick ? { quick } : {}), ...(hit ? { reused: true } : {}) };
   writeGate(ctx, `${gid}.green.json`, out);
   say(ctx, [`GREEN ${gid} ok=${out.ok}${quick ? ' (quick: no mutants; the last run and the navigator\'s run mutate)' : ''} snapshot ${short(snap)} patch ${patch}${reasons.length ? `\n  not ok: ${reasons.join('; ')}` : ''}`,
     ...(hit ? [`  reused: test probe, mutants and coverage of the last full run on these exact files; flake check re-run (${FLAKE_RUNS} run(s) per test file)`] : []),
@@ -415,8 +421,25 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
     `  tests since RED: ${frozen ? (frozen.changed.length ? `CHANGED ${frozen.changed.join(', ')} (${frozen.removed} line(s) removed)${retest ? ' [--retest: sanctioned]' : ''}` : 'unchanged') : 'unknown'}`,
     `  ${mutants.summary ?? `mutation: ${mutants.reason ?? mutants.error ?? 'not run'}`}${mutants.mutants?.length ? ` (score ${pct(judged.score.value)}, min ${ctx.mut.scoreMin}%; tests ${mutTests.length})` : ''}`,
     ...survivors.slice(0, 3).map(s => `  survivor ${s.id} ${s.file}:${s.line} ${s.op}: ${s.before.slice(0, 50)} -> ${s.after.slice(0, 50)} (run ${s.run}; quote "${s.quote}")`),
-    cover ? `  coverage: ${cover.error ?? `${cover.pct ?? 'n/a'}% of ${cover.total} changed line(s), min ${cover.min}%${cover.noData.length ? `, no data for ${cover.noData.join(', ')}` : ''}${Object.keys(cover.uncovered).length ? `; uncovered ${spread(Object.entries(cover.uncovered))}` : ''}`}` : '  coverage: not configured']);
+    cover ? `  coverage: ${cover.error ?? `${cover.pct ?? 'n/a'}% of ${cover.total} changed line(s), min ${cover.min}%${cover.noData.length ? `, no data for ${cover.noData.join(', ')}` : ''}${Object.keys(cover.uncovered).length ? `; uncovered ${spread(Object.entries(cover.uncovered))}` : ''}`}` : '  coverage: not configured',
+    ...qualityRows(tq)]);
 }
+
+// ---------------------------------------------------------------- the test-quality check (ADR 0028): GREEN runs static, branch, blank; final runs kill
+const TQ_SHOWN = 8;
+/** the check on the commit `head` against `base`, in a throwaway repo under the scratch folder (quality.mjs). The plan's env and links are the commands'. */
+async function quality(ctx, base, head, stages, mutation) {
+  const { plan } = ctx;
+  if (stages.includes('branch') && !plan.cover) return { error: `plan.cover is missing: the test-quality check needs a cover command writing lcov to {out} (run plan again with it), or ${TQ_FLAGS.enabled}=false` };
+  const env = { ...ctx.env, ...Object.fromEntries(ctx.probe.env.map(e => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)])) };
+  const tq = await loadTestQuality(ctx.env, HERE);
+  return checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env });
+}
+/** a gate reason for each test-quality problem: the skill missing or a usage error, and the findings (each one closes the gate) */
+const qualityReasons = tq => (tq.error ? [tq.error] : tq.findings?.length ? [`test-quality: ${tq.findings.length} finding(s): fix each one (testQuality.findings)`] : []);
+const qualityRows = tq => (tq.off ? [`  ${TQ_OFF}`] : tq.reason ? [`  test-quality: ${tq.reason}`] : tq.error ? [`  test-quality: ${tq.error}`]
+  : [`  test-quality (${tq.stages.join(', ')}): ${tq.findings.length} finding(s)${tq.branch?.pct != null ? `; branches on changed lines ${Math.floor(tq.branch.pct * 100) / 100}%, min ${tq.branch.min}%` : ''}${tq.skipped?.length ? `; skipped ${tq.skipped.map(x => `${x.file} (${x.reason})`).join(', ')}` : ''}`,
+    ...tq.findings.slice(0, TQ_SHOWN).map(f => `    TQ ${f.check} ${f.file}:${f.line} ${f.message}; fix: ${f.fix}`)]);
 
 const escapeRe = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
@@ -611,13 +634,16 @@ async function final(ctx, quiet, again, reuse = false) {
   if (stray.files.length) reasons.push(`files outside the plan changed: ${stray.files.slice(0, 5).join(', ')}`);
   const mut = mutationOf(ctx, mutation);
   reasons.push(...mut.reasons);
-  const out = { kind: 'final', base: plan.base, snapshot: snap, ok: !reasons.length, reasons, together, existing, outOfScope: stray.files, strayScan: stray.error, ...(mut.gate ? { mutation: mut.gate } : {}) };
+  // ADR 0028: each added test kills at least one mutant of the final mutation run (stage kill); no mutation run, nothing to kill against
+  const tq = !ctx.tq.enabled ? { off: true } : !mutation || mutation.error ? { reason: 'kill not run: the final gate ran no mutation' } : await quality(ctx, plan.base, snap, ['kill'], mutationFile(ctx, 'final'));
+  reasons.push(...qualityReasons(tq));
+  const out = { kind: 'final', base: plan.base, snapshot: snap, ok: !reasons.length, reasons, together, existing, outOfScope: stray.files, strayScan: stray.error, ...(mut.gate ? { mutation: mut.gate } : {}), ...(tq.off ? {} : { testQuality: tq }) };
   writeGate(ctx, 'final.json', out);
   if (!quiet && !again && !readGate(ctx, 'reviewed.json')) writeGate(ctx, 'reviewed.json', out); // the FIRST final run is the reviewer's view: its proofs are checked against that tree, not the post-fix one (--again: a re-run after fixes never is)
   if (!quiet) say(ctx, [`FINAL ok=${out.ok} snapshot ${short(snap)} patch ${patch}${reasons.length ? `\n  not ok: ${reasons.join('; ')}` : ''}`,
     `  group tests together: ${together.filter(r => r.exit === 0).length}/${together.length} pass`,
     `  existing tests that mention the changed modules: ${existing.ran.length} run${existing.more ? ` (+${existing.more} not run)` : ''}, ${regressions.length} broken by this change, ${existing.preexisting.length} already failing before`,
-    ...regressions.slice(0, 3).map(r => `    ${r.file} exit ${r.exit} run ${r.run}: ...${r.tail}`), ...mut.rows]);
+    ...regressions.slice(0, 3).map(r => `    ${r.file} exit ${r.exit} run ${r.run}: ...${r.tail}`), ...mut.rows, ...qualityRows(tq)]);
   return { snap, reused: !!hit };
 }
 
@@ -753,7 +779,7 @@ function interfaceOf(cx, repo, plan, fromAdr) { // -> { error } | { text }
 // ---------------------------------------------------------------- plan command
 async function cmdPlan(cx, o) {
   // flags first: a value that is not valid, or an old name, stops the plan before any work
-  let fence, cap, speed, mutFlags, tagFlag;
+  let fence, cap, speed, mutFlags, tagFlag, tqFlags;
   try {
     speed = readSpeed(cx.env); // ADR 0001: PTDD_PIPELINE_MODE and the four speed switches, read once here and carried in the args and plan.json
     fence = enabled(cx.env, FENCE_ENV, false, { renamedFrom: OLD_FENCE_ENV }); // opt-in: hooks/ptdd-guard.mjs fences the subagents to their group's files
@@ -761,6 +787,7 @@ async function cmdPlan(cx, o) {
     mutFlags = mutationFlags(cx.env); // ADR 0011: read again by every gate from its own env
     inprocessRunner(cx.env); // read again where each command runs its tests: it changes how a command starts, never a result
     tagFlag = dodTag(cx.env); // ADR 0019: the Workflow's own matrix check needs it (it cannot read files); tdd.mjs commands read it again
+    tqFlags = testQualityFlags(cx.env); // ADR 0028: plan.cover is required while the check is on; every gate reads the flags again
   } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; }
   readZt(cx); // and zero-trust-review's probe flags, which every gate passes on to its probes
   let plan;
@@ -772,7 +799,7 @@ async function cmdPlan(cx, o) {
   let ticket;
   // with an ADR, checkAdr already checked its quotes and ticket.md would not hold them
   if (plan.ticket && !fromDod.fromAdr) { try { ticket = readFileSync(abs(cx, plan.ticket), 'utf8'); } catch (e) { fail(2, `ticket not readable: ${e.message}`); } }
-  const errors = validatePlan(plan, ticket);
+  const errors = validatePlan(plan, ticket, { testQuality: tqFlags.enabled });
   if (errors.length) fail(2, `invalid plan:\n  ${errors.join('\n  ')}`);
   let repo;
   try { repo = realpathSync(abs(cx, plan.repo)); git(cx, repo, ['rev-parse', '--git-dir']); } catch { fail(2, `repo is not a git repository: ${plan.repo}`); }
@@ -806,7 +833,7 @@ async function cmdPlan(cx, o) {
   // `fast` is set here and nowhere else, and only for mode "fast" (it survives the Workflow's own mode: "plan", a dry run, replaces args.mode). A `fast` key of the user's plan.json is
   // dropped from the args: it would switch the one-driver pipeline on while the gates stay standard (no firstSnapshot). Without mode "fast" the args are what they always were.
   const { fast: _userFast, ...fullArgs } = full;
-  const args = { ...fullArgs, skillDir: HERE, ztDir: ZT, runDir: run, ...(tagFlag ? { dodTag: true } : {}), sandbox: backend, preflight: pre.verdict, ...(mode === 'fast' ? { fast: true } : {}), ...(testWriter ? { testWriter: true, interface: iface.text.slice(0, 4000) } : {}), ...(cap ? { agentCap: cap } : {}), ...(spArgs ? { speed: spArgs } : {}) };
+  const args = { ...fullArgs, skillDir: HERE, ztDir: ZT, runDir: run, ...(tagFlag ? { dodTag: true } : {}), ...(tqFlags.enabled ? { testQuality: true } : {}), sandbox: backend, preflight: pre.verdict, ...(mode === 'fast' ? { fast: true } : {}), ...(testWriter ? { testWriter: true, interface: iface.text.slice(0, 4000) } : {}), ...(cap ? { agentCap: cap } : {}), ...(spArgs ? { speed: spArgs } : {}) };
   writeSafe(run, join(run, 'args.json'), `${JSON.stringify(args)}\n`);
   if (fence) writeFence(run, full, markerDir(cx.env));
   emit(cx, 2, `plan ok: ${plan.groups.length} group(s), ${fromDod.note ?? `${plan.dod.length} DoD item(s)`}, base ${short(base)}, sandbox ${backend}, preflight ${pre.verdict}, mode ${mode === 'fast' ? 'fast' : 'standard'};${spArgs ? ` speed flags ${Object.entries(spArgs).map(([k, v]) => `${k}=${v}`).join(' ')};` : ''} Workflow args in ${join(run, 'args.json')}\n`); // only the exact string "fast" selects fast: a typo ("Fast") is visibly standard

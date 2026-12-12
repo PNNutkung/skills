@@ -1,5 +1,5 @@
 // Tests for flags.mjs: a flag means what it says or the run stops. Unset or empty keeps the default; any other value, or an old name, is an error.
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FlagError, INPROCESS_RUNNER_FLAG, enabled, inprocessRunner, oneOf, positiveInt } from './flags.mjs';
 import * as flags from './flags.mjs'; // ADR 0019: read through the namespace, so a missing export fails its own tests only
@@ -59,4 +59,32 @@ test('should stop with an error naming the flag and the value when PTDD_DOD_TAG_
   for (const v of ['maybe', '1', 'on']) {
     assert.throws(() => flags.dodTag({ PTDD_DOD_TAG_ENABLED: v }), e => e instanceof FlagError && e.message === `PTDD_DOD_TAG_ENABLED=${v} is not valid: use true or false`, v);
   }
+});
+
+// ---------------------------------------------------------------- ADR 0028: the test-quality check of the GREEN and final gates
+describe('the test-quality flags', () => {
+  // Flags / happy
+  // allow: Pin Flags
+  it('should keep the check on at a branch target of 100 when the flags are unset or empty', () => {
+    assert.deepEqual(flags.TQ_FLAGS, { enabled: 'PTDD_TEST_QUALITY_CHECK_ENABLED', branchMin: 'PTDD_BRANCH_COVERAGE_MIN' });
+    assert.deepEqual(flags.testQualityFlags({}), { enabled: true, branchMin: 100 });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: ' ', PTDD_BRANCH_COVERAGE_MIN: '' }), { enabled: true, branchMin: 100 });
+  });
+
+  // Flags / happy
+  it('should read false and a whole number from 0 to 100 when the flags are set', () => {
+    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: 'FALSE', PTDD_BRANCH_COVERAGE_MIN: '0' }), { enabled: false, branchMin: 0 });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_BRANCH_COVERAGE_MIN: '75' }), { enabled: true, branchMin: 75 });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: 'false' }), { enabled: false, branchMin: 100 });
+  });
+
+  // Flags / fail
+  it('should stop with the fix when PTDD_TEST_QUALITY_CHECK_ENABLED is not true or false', () => {
+    for (const v of ['1', 'on']) assert.throws(() => flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: v }), { message: `PTDD_TEST_QUALITY_CHECK_ENABLED=${v} is not valid: use true or false` });
+  });
+
+  // BranchMin / edge
+  it('should stop with the fix when PTDD_BRANCH_COVERAGE_MIN is not a whole number from 0 to 100', () => {
+    for (const v of ['101', '-1', '9.5', 'max']) assert.throws(() => flags.testQualityFlags({ PTDD_BRANCH_COVERAGE_MIN: v }), { message: `PTDD_BRANCH_COVERAGE_MIN=${v} is not valid: use a whole number from 0 to 100` });
+  });
 });

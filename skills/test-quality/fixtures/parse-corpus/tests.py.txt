@@ -1,0 +1,162 @@
+import pytest
+import requests
+import unittest
+from unittest import mock
+from unittest.mock import patch
+from app.calc import calc, LIMIT
+from app import calc as calcmod
+
+pytestmark = pytest.mark.slow
+
+LOCAL = 5
+
+
+def helper(page, *args, value=1, **kw):
+    assert value
+    page.click("#x")
+
+
+def test_should_add_when_two():
+    total = calc(1, 2)
+    again = total
+    assert total == 3
+    assert total != 4, "message"
+    assert total in [3]
+    assert total not in [4]
+    assert total is not None
+    assert total is None
+    assert total < 4 and total > 2
+    assert (total == 3)
+    assert total
+    assert LIMIT == 10
+    helper(page)
+
+
+@pytest.mark.skip(reason="x")
+def test_should_skip_when_marked():
+    assert 1 == 1
+
+
+@pytest.mark.skipif(True, reason="y")
+@pytest.mark.xfail
+@pytest.mark.parametrize("a", [1])
+def test_should_mark_when_many(a):
+    pytest.skip("no")
+    pytest.xfail("no")
+    pytest.importorskip("mod")
+
+
+@pytest.fixture
+def not_a_test():
+    return 1
+
+
+def test_should_catch_when_raising():
+    try:
+        calc()
+        pytest.fail("no raise")
+    except ValueError as e:
+        assert "bad" in str(e)
+    else:
+        pass
+    finally:
+        pass
+    try:
+        calc()
+    except Exception:
+        raise
+    try:
+        assert calc() == 1
+    except Exception:
+        pass
+    with pytest.raises(ValueError):
+        calc()
+    with pytest.warns(UserWarning):
+        calc()
+
+
+def test_should_patch_when_mocking(monkeypatch):
+    with patch("app.calc.calc") as m:
+        m.return_value = 1
+    mock.patch.object(calcmod, "run")
+    patch.object(calc, "x")
+    patch.object("app.calc", "y")
+    patch.object(foo.bar, "z")
+    monkeypatch.setattr("app.calc.LIMIT", 3)
+    monkeypatch.delattr(calcmod, "run")
+    monkeypatch.setattr()
+    patch(name)
+    assert calc() == 1
+
+
+def test_should_drive_when_page(page):
+    page.goto("/")
+    page.get_by_role("button").click()
+    page.fill("#a", "b")
+    page.locator("x").press("Enter")
+    expect(page.locator("#a")).to_have_text("b")
+    expect(page.locator("#b")).not_to_be_visible()
+    expect(page).to_have_title
+
+
+def test_should_request_when_http():
+    r = requests.get("/x")
+    assert r.status_code == 200
+
+
+def test_should_urlopen_when_http():
+    urlopen("/x")
+
+
+def test_should_use_context_when_api(api_request_context, page):
+    api_request_context.get("/x")
+
+
+class TestThing:
+    pytestmark = [pytest.mark.skip]
+
+    @pytest.mark.xfail
+    def test_should_method_when_in_class(self):
+        self.helper()
+        assert self.value == 1
+
+    def helper(self):
+        pass
+
+
+@pytest.mark.skip
+class TestMarked:
+    def test_should_inherit_when_class_marked(self):
+        assert calc() == 1
+
+
+class TestCaseThing(unittest.TestCase):
+    @unittest.skip("x")
+    def test_should_assert_when_unittest(self):
+        self.assertEqual(calc(), 1)
+        self.assertTrue(calc())
+        self.assertNotEqual(calc(), 2)
+        self.assertIsNone(None)
+        self.assertRaises(ValueError, calc)
+        self.skipTest("later")
+        self.fail("x")
+
+    @unittest.expectedFailure
+    def test_should_fail_when_expected(self):
+        assertThat(calc()).isEqualTo(1)
+        thing.assert_called_once_with(1)
+        assert_that(calc(), 1)
+
+
+class Helper:
+    def test_not_collected(self):
+        pass
+
+
+class Empty:
+pass
+
+
+async def test_should_await_when_async():
+    await calc()
+    assert True

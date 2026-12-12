@@ -1,0 +1,18 @@
+import { test, expect } from '@playwright/test';
+import { render, screen } from '@testing-library/react';
+
+test('should render when mounted', async ({ page }) => {
+  const el = <div className="a" data-x={1 + 2} title='t'>
+    <span>{items.map(i => <li key={i}>{i}</li>)}</span>
+    <Self.Closing prop={{ a: 1 }} />
+    <>frag</>
+  </div>;
+  render(<App on={() => <b>x</b>} />);
+  await page.getByRole('button').click();
+  await page.locator('#a').dblclick();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('x').check();
+  await page.selectOption('#s', 'v');
+  expect(screen.getByText('x')).toBeVisible();
+  const cmp = a < b, gt = c > d;
+});

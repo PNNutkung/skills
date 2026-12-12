@@ -35,3 +35,15 @@ export function oneOf(env, name, modes, dflt, { renamedFrom } = {}) {
   if (modes.includes(v)) return v;
   throw new FlagError(`${name}=${env[name]} is not valid: use one of ${modes.join(', ')}`);
 }
+
+/** NAME_MIN: a whole number from 0 to 100; dflt when unset. */
+export function percent(env, name, dflt) {
+  const v = raw(env, name);
+  if (!v) return dflt;
+  if (/^\d+$/.test(v) && Number(v) <= 100) return Number(v);
+  throw new FlagError(`${name}=${env[name]} is not valid: use a whole number from 0 to 100`);
+}
+
+// ADR 0028: the test-quality check of the tests the sweep added, before its report (findings.mjs)
+export const TQ_FLAGS = { enabled: 'QA_TEST_QUALITY_CHECK_ENABLED', branchMin: 'QA_BRANCH_COVERAGE_MIN' };
+export const testQualityFlags = env => ({ enabled: enabled(env, TQ_FLAGS.enabled, true), branchMin: percent(env, TQ_FLAGS.branchMin, 100) });
