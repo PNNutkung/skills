@@ -30,13 +30,13 @@ It reads the change set `git diff <base>...HEAD` plus the work tree (uncommitted
 | `static` | `checkStatic` on each changed JS/TS or Python test file: Taut, Pin, Copy, NoAssert, Trivial, Skip, Swallow, SelfMock, Order, UiState, Smoke, AllowId | - |
 | `branch` | runs the cover command once (`{out}` = a temp lcov path, `{files}` = the changed test files) and checks the branches on changed source lines: Branch, NoData, Ignore | `--cover-cmd` |
 | `blank` | runs each changed test file again with every imported source module stubbed (exports throw `TQ_STUB`); each test that still passes is a Blank finding | `--test-cmd` with `{file}` |
-| `kill` | each added or edited test runs alone (name filter) against the killed mutants of the sources its file imports until one fails; none: a Kill finding | `--test-cmd`, `--mutation` (the mutation gate's Result JSON), the mutation skill beside this one (`MUTATION_DIR` overrides) |
+| `kill` | each test file runs with a per-test report, narrowed to its added or edited tests with no kill yet, once per killed mutant of the sources it imports (with node --test only the mutants on lines the tests ran), until each test failed once; a test that ran a mutant line and killed none: a Kill finding; a test that ran no mutant line (or whose sources have no killed mutant): a note, not checked | `--test-cmd`, `--mutation` (the mutation gate's Result JSON), the mutation skill beside this one (`MUTATION_DIR` overrides) |
 
 Default stages: `static,branch,blank`, plus `kill` when `--mutation` is given. `--branch-min` (0-100, default 100) is the branch target; the callers pass their `<SKILL>_BRANCH_COVERAGE_MIN`.
 
 - `notChecked`: changed test files in a language the parser does not read (Lang).
 - `skipped`: files the dynamic stages skip: a test that takes a browser or app fixture (`page`, `request`, `cy`, `browser`, `context`) is `e2e: dynamic checks skipped` (E2eSkip; the static checks still apply); a jest or vitest command whose config cannot be extended (a TypeScript jest config, a `--config` file that does not exist) skips the blank run, with the reason.
-- `notes`: a runner with no per-test report (blank decides by exit code) or no name filter (kill runs the whole file).
+- `notes`: a runner with no per-test report (blank decides by exit code) or no name filter (kill runs the whole file); a test the kill run skipped; `<file>:<line> <name>: no mutant on the lines it ran; not checked by Kill`.
 
 Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<repo>` (`stub-loader.mjs`, `module.registerHooks`; `require` too); Python gets `stub/` first on `PYTHONPATH` (`sitecustomize.py`, a meta-path finder). jest and vitest get a temp config that extends the user's (`runner-stub.mjs`): jest a `resolver` (the user's own resolver is chained), vitest a `tq-stub` plugin; each maps a relative import of a repo source to a stub file. Tests, helpers, fixtures, `node_modules` and site-packages load as they are. `TQ_STUB_FILES` limits the stubs to the listed files. The repo is never edited: reports, lcov and kill trees go under `os.tmpdir()`.
 

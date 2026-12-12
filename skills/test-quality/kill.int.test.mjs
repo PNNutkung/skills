@@ -22,6 +22,7 @@ const TEST = [
   "import { total } from '../src/cart.mjs';",
   "test('should sum the prices when the cart has items', () => { assert.equal(total([{ price: 2 }, { price: 3 }]), 5); });",
   "test('should be a function when imported', () => { assert.equal(typeof total, 'function'); });",
+  "test('should give a number when the cart is empty', () => { assert.equal(typeof total([]), 'number'); });",
 ].join('\n');
 
 function setup() {
@@ -39,11 +40,12 @@ const runner = (r, testCmd = 'node --test {file}', more = {}) => {
 
 describe('the default runners', () => {
   // Kill / happy
-  it('should flag only the test that kills no mutant when the file runs whole with a per-test report', async () => {
+  it('should flag the test that runs a mutant line and kills nothing and note the test that runs none when the file runs whole', async () => {
     const { r, result } = setup();
-    const out = await killCheck({ added, mutation: result, ...runner(r), jobs: 2 });
-    assert.deepEqual(out.findings.map(f => [f.check, f.line]), [['Kill', 5]]);
-    assert.deepEqual(out.notes, []);
+    const empty = { file: 'test/cart.test.mjs', name: 'should give a number when the cart is empty', line: 6 };
+    const out = await killCheck({ added: [...added, empty], mutation: result, ...runner(r), jobs: 2 });
+    assert.deepEqual(out.findings.map(f => [f.check, f.line]), [['Kill', 6]]);
+    assert.deepEqual(out.notes, ['test/cart.test.mjs:5 should be a function when imported: no mutant on the lines it ran; not checked by Kill']);
     assert.equal(r.git('status', '--porcelain'), '');
   });
 

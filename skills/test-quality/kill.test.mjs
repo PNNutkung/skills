@@ -44,8 +44,22 @@ describe('the whole-file run of a test file', () => {
     const plain = fakeFile(names, [], calls);
     const run = async (m, file, slot, only) => ({ ...await plain(m, file, slot, only), ...(!m && { ran: f => f === 'src/b.mjs' }) });
     const r = await killCheck({ added: [T(names[0])], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
-    assert.deepEqual(calls.map(c => c[0]), [null, 'X-3']);
+    assert.deepEqual(calls.map(c => [c[0], c[3]]), [[null, names], ['X-3', names], [null, names]]);
     assert.match(r.findings[0].message, /kills none of the 3 killed mutants/);
+  });
+
+  // Kill / edge
+  it('should note a test and give no finding when its own run with no mutant covered no line of a killed mutant', async () => {
+    const calls = [];
+    const names = ['should a when b', 'should c when d'];
+    const plain = fakeFile(names, [], calls);
+    // the run of both tests covers src/b.mjs; alone, the first covers nothing and the second covers src/b.mjs
+    const cover = only => (only.length > 1 || only[0] === names[1] ? f => f === 'src/b.mjs' : () => false);
+    const run = async (m, file, slot, only) => ({ ...await plain(m, file, slot, only), ...(!m && { ran: cover(only) }) });
+    const r = await killCheck({ added: [T(names[0]), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual(r.findings.map(f => [f.line, f.message]), [[9, 'should c when d kills none of the 3 killed mutants of the sources its file imports']]);
+    assert.deepEqual(r.notes, ['test/a.test.mjs:3 should a when b: no mutant on the lines it ran; not checked by Kill']);
+    assert.deepEqual(calls.map(c => [c[0], c[3]]), [[null, names], ['X-3', names], [null, [names[0]]], [null, [names[1]]]]);
   });
 
   // Kill / happy
@@ -253,17 +267,16 @@ describe('a test that kills no mutant', () => {
   });
 
   // Kill / fail
-  it('should give a Kill finding when no killed mutant of an imported source exists', async () => {
+  it('should note the test and give no finding when no killed mutant of an imported source exists', async () => {
     const r = await killCheck({ added: [T('should a when b')], mutation: { mutants: [M('X-4', 'src/a.mjs', null, 'survived')] }, runOne: fakeRun([]) });
-    assert.match(r.findings[0].message, /no killed mutant/);
+    assert.deepEqual(r, { findings: [], notes: ['test/a.test.mjs:3 should a when b: no mutant on the lines it ran; not checked by Kill'] });
   });
 
   // Kill / edge
-  it('should give a Kill finding without running the test when the mutation result lists no mutants', async () => {
+  it('should note the test without running it when the mutation result lists no mutants', async () => {
     const calls = [];
     const r = await killCheck({ added: [T('should a when b')], mutation: {}, runOne: fakeRun([], calls) });
-    assert.deepEqual(r.findings.map(f => [f.check, f.line]), [['Kill', 3]]);
-    assert.match(r.findings[0].message, /no killed mutant/);
+    assert.deepEqual([r.findings, r.notes], [[], ['test/a.test.mjs:3 should a when b: no mutant on the lines it ran; not checked by Kill']]);
     assert.deepEqual(calls, []);
   });
 

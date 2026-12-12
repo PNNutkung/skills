@@ -84,6 +84,8 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
   const notes = new Set(), findings = new Map();
   const finding = (t, message) => findings.set(t, { check: 'Kill', file: t.file, line: t.line, message, fix: FIX });
   const ran = (t, e) => finding(t, `${t.name} could not run for the kill check: ${e.message}`);
+  // ADR 0028 Kill: a test that reached no killed mutant (none on a line it ran, or none at all) is noted, not flagged
+  const noReach = t => notes.add(`${t.file}:${t.line} ${t.name}: no mutant on the lines it ran; not checked by Kill`);
   const files = new Map();
   for (const t of added) {
     if (killed.some(m => m.by === t.file && m.byTest === t.name)) continue;
@@ -122,7 +124,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
       else pending.add(t);
     }
     // a mutant on a line the tests did not run cannot fail them: with coverage, only the mutants on lines that ran are tried
-    if (pending.size) whole.push({ ...f, total: f.list.length, list: r.ran ? f.list.filter(m => r.ran(m.file, m.line)) : f.list, pending, next: 0 });
+    if (pending.size) whole.push({ ...f, all: f.list, covered: !!r.ran, list: r.ran ? f.list.filter(m => r.ran(m.file, m.line)) : f.list, pending, next: 0 });
   };
   // one mutant against a whole file: each pending test that failed has a kill
   const mutantRun = (w, m) => async slot => {
@@ -131,7 +133,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
     for (const t of [...w.pending]) if (r.results.some(x => named(x, t.name) && x.status === 'failed')) w.pending.delete(t);
   };
 
-  for (const f of files.values()) if (!f.list.length) for (const t of f.tests) finding(t, `${t.name} has no killed mutant of a source its file imports to kill`);
+  for (const f of files.values()) if (!f.list.length) for (const t of f.tests) noReach(t);
   const live = [...files.values()].filter(f => f.list.length);
   if (runFile) await work(live.map(baseline), jobs);
   else lone.push(...live.flatMap(f => f.tests));
@@ -143,7 +145,14 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
     return lone.length ? alone(lone.shift()) : null;
   };
   await work(take, jobs);
-  for (const w of whole) for (const t of w.pending) finding(t, `${t.name} kills none of the ${w.total} killed mutants of the sources its file imports`);
+  // a whole-file test with no kill: with coverage, its own run with no mutant tells whether a killed mutant sat on a line it ran
+  const none = (w, t) => finding(t, `${t.name} kills none of the ${w.all.length} killed mutants of the sources its file imports`);
+  const reach = (w, t) => async slot => {
+    let r;
+    try { r = await runFile(null, w.file, slot, [t.name]); } catch (e) { return ran(t, e); }
+    return r.ran && !w.all.some(m => r.ran(m.file, m.line)) ? noReach(t) : none(w, t);
+  };
+  await work(whole.flatMap(w => [...w.pending].map(t => (w.covered ? reach(w, t) : async () => none(w, t)))), jobs);
   return { findings: added.filter(t => findings.has(t)).map(t => findings.get(t)), notes: [...notes] };
 }
 
