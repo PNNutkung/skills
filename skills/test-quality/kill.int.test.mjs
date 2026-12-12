@@ -41,9 +41,13 @@ const runner = (r, testCmd = 'node --test {file}', more = {}) => {
 describe('the default runners', () => {
   // Kill / happy
   it('should flag the test that runs a mutant line and kills nothing and note the test that runs none when the file runs whole', async () => {
-    const { r, result } = setup();
+    const { result } = setup();
+    const PY = 'def f(x):\n    return x + 1\n';
+    const r = makeRepo({ 'src/cart.mjs': SRC, 'test/cart.test.mjs': TEST, 'tool.py': PY });
+    cleanups.push(() => r.cleanup());
     const empty = { file: 'test/cart.test.mjs', name: 'should give a number when the cart is empty', line: 6 };
-    const out = await killCheck({ added: [...added, empty], mutation: result, ...runner(r), jobs: 2 });
+    const py = { ...mutation.mutants.generateMutants('tool.py', PY, [2]).map(({ newLine, ...m }) => m)[0], result: 'killed', by: 'test/test_tool.py' };
+    const out = await killCheck({ added: [...added, empty], mutation: { mutants: [...result.mutants, py] }, ...runner(r), jobs: 2 });
     assert.deepEqual(out.findings.map(f => [f.check, f.line]), [['Kill', 6]]);
     assert.deepEqual(out.notes, ['test/cart.test.mjs:5 should be a function when imported: no mutant on the lines it ran; not checked by Kill']);
     assert.equal(r.git('status', '--porcelain'), '');
@@ -74,7 +78,9 @@ describe('the default runners', () => {
     const ms = mutation.mutants.generateMutants('src/cart.mjs', SRC, [2, 3]);
     assert.deepEqual(ms.map(m => [fnOnly.ran(m), sum.ran(m)]), ms.map(() => [false, true]));
     assert.equal(fnOnly.ran({ id: 'X-0', file: 'src/other.mjs', line: 1 }), false);
-    assert.equal(fnOnly.ran({ id: 'X-0', file: 'src/other.py', line: 1 }), true, 'V8 coverage never lists a Python file');
+    assert.equal(fnOnly.ran({ id: 'X-0', file: 'src/other.py', line: 1 }), true, 'V8 coverage never lists a Python file: it is tried');
+    assert.equal(fnOnly.reached({ id: 'X-0', file: 'src/other.py', line: 1 }), false, 'a node test imports no Python file');
+    assert.deepEqual(ms.map(m => [fnOnly.reached(m), sum.reached(m)]), ms.map(() => [false, true]));
   });
 
   // Kill / edge

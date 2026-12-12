@@ -87,7 +87,7 @@ const named = (r, name) => r.name.replace(/\[.*\]$/s, '') === name || new RegExp
 
 /**
  * added: [{file, name, line}]; mutation: a mutation Result ({mutants: [{id, file, line, result, by, byTest?}]}); runFile(mutant | null, testFile, slot, names) ->
- * {results: [{name, status}] | null, ran?(mutant)} runs the file with a per-test report, narrowed to the added tests that still need a kill when the runner
+ * {results: [{name, status}] | null, ran?(mutant): try it, reached?(mutant): the test ran it} runs the file with a per-test report, narrowed to the added tests that still need a kill when the runner
  * can filter by name (null results: the runner has no report this check reads); runOne(mutant | null, testFile,
  * testName, slot) -> 'fail' | 'pass' | {result, note} runs one test by name. A null mutant is the run with no mutant (the test must pass). slot: the
  * worker, 0 to jobs-1. reaches(testFile, sourceFile): whether the test file's imports reach the source (default: every source). jobs: workers (default:
@@ -164,7 +164,8 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
   const reach = (w, t) => async slot => {
     let r;
     try { r = await runFile(null, w.file, slot, [t.name]); } catch (e) { return ran(t, e); }
-    return r.ran && !w.all.some(m => r.ran(m)) ? noReach(t) : none(w, t);
+    const reached = r.reached ?? r.ran;
+    return w.all.some(m => reached(m)) ? none(w, t) : noReach(t);
   };
   await work(whole.flatMap(w => [...w.pending].map(t => (w.covered ? reach(w, t) : async () => none(w, t)))), jobs);
   return { findings: added.filter(t => findings.has(t)).map(t => findings.get(t)), notes: [...notes] };
@@ -248,7 +249,9 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     const { chars, all } = ranLines(docs, tree, text);
     // a mutant not on its line counts as run: its run then says so
     const point = m => { const t = text(m.file), line = newLineOf(m, t); return line === null || mutantRan(t, chars.get(m.file), m.line, line); };
-    return { results, ran: m => !V8_FILE.test(m.file) || all.has(m.file) || (chars.has(m.file) && point(m)) };
+    // ran: the mutant may matter, so it is tried; reached: the test ran the text it changes (a node test imports no Python file: never reached)
+    const reached = m => V8_FILE.test(m.file) && (all.has(m.file) || (chars.has(m.file) && point(m)));
+    return { results, ran: m => !V8_FILE.test(m.file) || reached(m), reached };
   };
   const runOne = async (mutant, file, name, slot) => {
     const { cmd, whole } = filterCmd(testCmd, name);
