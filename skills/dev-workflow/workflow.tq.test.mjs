@@ -60,6 +60,20 @@ describe('the check out of tdd on a tautology', () => {
       assert.equal((await fx.call(['status'])).out.step, 'tdd');
     } finally { fx.done(); }
   });
+
+  // Where / edge
+  it('should list the step error, the finding and the waiting mutation gate, and note kill as not run yet, when the step itself is not done', async () => {
+    const fx = await atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: TAUT });
+    try {
+      const r = await fx.call(['next', '--test-cmd', TEST_CMD]);
+      assert.deepEqual([r.code, r.out.ok], [1, false], JSON.stringify(r.out));
+      assert.match(r.out.errors[0], /pull request/);
+      assert.match(errs(r), /^TQ Taut test\/calc\.test\.mjs:10 /m);
+      assert.match(r.out.errors.at(-1), /^mutation check: not run yet/);
+      const q = testQualityJson(fx.run);
+      assert.deepEqual([q.stages, q.notes.at(-1)], [['static', 'branch', 'blank'], "kill: not run yet (the mutation gate waits for the step's own checks)"]);
+    } finally { fx.done(); }
+  });
 });
 
 describe('the branch target', () => {

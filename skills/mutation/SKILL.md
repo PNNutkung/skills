@@ -38,6 +38,7 @@ From code: `runMutation(opts)` in `engine.mjs` (it reads no environment variable
 | `scoreMin` | `100` | the score (0-100) that passes |
 | `select` | `imports` | run each mutant only against the tests whose imports reach its file; `all` runs every test |
 | `reuse` | none | earlier Result files: a mutant killed there on the same bytes of its file is not run again (`reused: true`) |
+| `first` | none | tiers of test files, a list of lists: for every mutant the files of tier 1 run first, then tier 2, then the rest by baseline time. Only the order changes: a survivor still runs every file |
 | `equivalent` | none | path of a `mutation-equivalent.json` |
 | `scratch` | a temp folder | where the trees are extracted |
 

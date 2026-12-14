@@ -67,6 +67,8 @@ function options(opts) {
   o.link = strings(o.link, 'link').map(n => { try { return rel(n); } catch (e) { return usage(e.message); } });
   o.extraRo = strings(o.ro, 'ro').map(p => resolve(p));
   o.reuse = strings(o.reuse, 'reuse');
+  if (o.first !== undefined && !Array.isArray(o.first)) usage('first must be a list of tiers, each a list of test files');
+  o.first = (o.first ?? []).map(tier => strings(tier, 'first').map(t => { try { return rel(t); } catch (e) { return usage(e.message); } }));
   if (o.equivalent !== undefined && typeof o.equivalent !== 'string') usage('equivalent must be a path');
   o.budgetStrict ??= true;
   if (o.slots !== undefined && o.slots !== null && typeof o.slots !== 'function') usage('slots must be a limiter function');
@@ -159,6 +161,14 @@ function byTime(list, tests, base) {
   const sec = new Map(tests.map((t, i) => [t, base[i].sec ?? 0]));
   return list.map((t, i) => [t, i]).sort((a, b) => sec.get(a[0]) - sec.get(b[0]) || a[1] - b[1]).map(([t]) => t);
 }
+// The caller's tiers (opts.first) run before the rest, tier by tier; inside a tier and inside the rest the baseline-time order stands.
+// Only the order changes: a file named in no tier still runs, so a survivor still runs every file.
+function byTier(list, tiers) {
+  if (!tiers.length) return list;
+  const first = tiers.flatMap(tier => { const set = new Set(tier); return list.filter(t => set.has(t)); });
+  const seen = new Set(first);
+  return [...new Set(first), ...list.filter(t => !seen.has(t))];
+}
 const killerFirst = (list, killer) => (killer && list.includes(killer) ? [killer, ...list.filter(t => t !== killer)] : list);
 
 /** -> Promise<Result> {available, mutants[], score, pass, reason?, tests: {run, notUsable}, blobs, testBlobs, baseline?}; a usage error throws UsageError */
@@ -228,7 +238,7 @@ export async function runMutation(opts = {}) {
 
     // which usable tests each mutated file is run against: its importers (select imports), or all of them
     const cache = new Map();
-    const selected = Object.fromEntries(Object.keys(blobs).map(f => [f, byTime(o.select === 'all' ? usable : testsFor(f, usable, workers[0].tree, cache), tests, base)]));
+    const selected = Object.fromEntries(Object.keys(blobs).map(f => [f, byTier(byTime(o.select === 'all' ? usable : testsFor(f, usable, workers[0].tree, cache), tests, base), o.first)]));
     const killers = new Map(); // mutated file -> the test file that killed its last mutant: it runs first for the next mutant of that file
 
     const deadline = o.budget === 'none' ? Infinity : performance.now() + o.budget * 1000;

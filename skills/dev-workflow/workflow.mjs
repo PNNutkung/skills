@@ -18,8 +18,9 @@
 //   close [--slug S]                end the run
 // Exit 0 ok, 1 gate closed or refused, 2 usage or flag error. Node 22+, no dependencies.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FLAG, FlagError, readFlags } from './flags.mjs';
 import { SLUG_RE, currentBranch, evidence, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
@@ -121,6 +122,27 @@ const writeJson = (run, name, obj) => {
   renameSync(tmp, f);
 };
 
+// sha256 of a file's bytes, or null when it cannot be read
+const fileSha = f => { try { return createHash('sha256').update(readFileSync(f)).digest('hex'); } catch { return null; } };
+
+const NEEDS_TEST_CMD = 'the mutation check needs the test command once: next --test-cmd \'<command with {file}>\' (one test file per run; kept in the run)';
+const MUTATION_WAITS = 'mutation check: not run yet. It runs once the errors above are fixed, because a full run can take hours on a large repo.';
+const GENERIC_DIRS = new Set(['src', 'lib', 'app', 'test', 'tests', 'utils', 'common', 'core', 'tool', 'tools']);
+const NAMELESS = new Set(['index', '__init__', 'main']);
+
+/**
+ * The test files most likely to kill a mutant of `sources`, as engine tiers (opts.first). Tier 1: the changed tests and the tests whose file name holds the
+ * name of a source (ledger.py: test_ledger_ids.py). Tier 2: the tests under a directory named like the directory of a source. The engine runs a tier
+ * before the rest, so a mutant that a nearby test kills stops after a few runs, not after the fastest and least related files. Only the order changes.
+ */
+export function closestTests(sources, tests, changedTests = []) {
+  const stems = [...new Set(sources.map(s => basename(s, extname(s)).toLowerCase()))].filter(s => s.length > 2 && !NAMELESS.has(s));
+  const dirs = [...new Set(sources.map(s => basename(dirname(s)).toLowerCase()))].filter(d => d && d !== '.' && !GENERIC_DIRS.has(d));
+  const named = tests.filter(t => changedTests.includes(t) || stems.some(s => basename(t).toLowerCase().includes(s)));
+  const nearby = tests.filter(t => !named.includes(t) && dirs.some(d => t.toLowerCase().split('/').includes(d)));
+  return [named, nearby].filter(tier => tier.length);
+}
+
 // the runner of the mutation check: paired-agent-tdd's direct-run.mjs. ADR 0017 row 4: the built-in one runs in this process (its runDirect() as the engine's
 // o.inproc, ADR 0008 A18), no node process per test command; trust is probelib's rule: the same real path as the direct-run.mjs beside this skill, nothing else
 const BUILT_IN_RUNNER = join(HERE, '..', 'paired-agent-tdd', 'direct-run.mjs');
@@ -135,7 +157,7 @@ async function inprocOf(runner) {
  * Survivors always close it; WORKFLOW_MUTATION_SCORE_MIN only limits the skipped, inconclusive and unverifiable mutants. A changed file with 0 mutants is ignored.
  */
 async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN_RUNNER }) {
-  if (!state.testCmd) return { errors: ['the mutation check needs the test command once: next --test-cmd \'<command with {file}>\' (one test file per run; kept in the run)'] };
+  if (!state.testCmd) return { errors: [NEEDS_TEST_CMD] };
   const mutDir = resolve(env.MUTATION_DIR || join(HERE, '..', 'mutation'));
   if (!existsSync(join(mutDir, 'engine.mjs'))) return { errors: [`the mutation skill is not at ${mutDir} (set MUTATION_DIR)`] };
   if (!existsSync(runner)) return { errors: [`the paired-agent-tdd runner is not at ${runner}`] };
@@ -172,8 +194,12 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
     writeJson(run, MUTATION_FILE, { ...r, base });
     return { written: true, errors: count ? [`mutation check: ${count} mutant(s) on ${sources.join(', ')} and no test file reaches them: add tests`] : [] };
   }
+  // The result this tool wrote last time, only while it is byte for byte as it left (state.mutationSha): a file an agent wrote has no such hash and is ignored.
+  // The engine then skips a mutant that result killed, when the mutated file and the killing test are the same bytes (ADR 0011).
+  const earlier = join(run, MUTATION_FILE);
+  const reuse = state.mutationSha && fileSha(earlier) === state.mutationSha ? [earlier] : [];
   try {
-    r = await runMutation({ repo: root, base, head: 'HEAD', tests, cmd: state.testCmd, runner, ...await inprocOf(runner), max: 'unlimited', budget: 'none', scoreMin, equivalent, procEnv: env, procCwd: root });
+    r = await runMutation({ repo: root, base, head: 'HEAD', tests, first: closestTests(sources, tests, changedTests), reuse, cmd: state.testCmd, runner, ...await inprocOf(runner), max: 'unlimited', budget: 'none', scoreMin, equivalent, procEnv: env, procCwd: root });
   } catch (e) {
     if (e instanceof UsageError) return { errors: [`mutation check: ${e.message}`], usage: true };
     throw e;
@@ -189,7 +215,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
     const notKilled = Object.entries(r.mutants.filter(m => ['skipped', 'inconclusive', 'unverifiable'].includes(m.result)).reduce((o, m) => ({ ...o, [m.result]: (o[m.result] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(', ');
     errors.push(`mutation score ${r.score.value === null ? 'none' : `${Math.round(r.score.value * 10) / 10}%`} is under WORKFLOW_MUTATION_SCORE_MIN=${scoreMin}${notKilled ? ` (${notKilled})` : ''}${r.reason ? `: ${r.reason}` : ''}`);
   }
-  return { errors, written: true };
+  return { errors, written: true, mutationSha: fileSha(earlier) };
 }
 
 // ---------------------------------------------------------------- the test-quality check out of tdd (ADR 0028)
@@ -300,8 +326,11 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
       return { code: 0, out: { ok: true, tick: ev.verify.tickable, warnings: ev.verify.warnings ?? [] } };
     }
     const r = cmd === 'skip' ? (v.answer ? skip(state, ev.answers, v.answer) : (() => { throw new Usage('skip needs --answer A<n>'); })()) : advance(state, ev);
-    // out of tdd the test-quality check (ADR 0028) and the mutation gate (ADR 0011) run too: their errors join the step's own, so the agent sees all at once
+    // out of tdd the test-quality check (ADR 0028) and the mutation gate (ADR 0011) run too: their errors join the step's own, so the agent sees all at once.
+    // The mutation gate (and kill after it) runs only once the step's own checks pass: a full run takes hours on a large repo, and a missing PR body or DoD
+    // is found in a second. The test command is checked at once, as it is a usage error.
     const gateErrors = [], notes = [];
+    let mutationSha;
     if (cmd === 'next' && state.step === 'tdd') {
       let tq = null;
       if (flags.testQuality) {
@@ -310,8 +339,15 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         if (tq.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...tq.errors, ...r.errors] } };
         gateErrors.push(...tq.errors);
       } else notes.push(TQ_OFF);
+      const noted = notes.length ? { notes } : {};
+      if (flags.mutationCheck && !r.ok) {
+        if (tq?.report) { tq.report.notes.push('kill: not run yet (the mutation gate waits for the step\'s own checks)'); writeJson(run, TQ_FILE, tq.report); }
+        return { code: state.testCmd ? 1 : 2, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors, ...(state.testCmd ? [] : [NEEDS_TEST_CMD]), MUTATION_WAITS], ...noted } };
+      }
       if (flags.mutationCheck) {
         const m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, ...mutationRunner ? { runner: mutationRunner } : {} });
+        mutationSha = m.mutationSha;
+        if (mutationSha) writeState(run, { ...state, mutationSha }); // kept when the gate is shut too: the next run skips the mutants this one killed
         if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...m.errors, ...r.errors] } };
         gateErrors.push(...m.errors);
         if (tq?.report && m.written) {
@@ -323,7 +359,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     const noted = notes.length ? { notes } : {};
     if (gateErrors.length) return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors], ...noted } };
     if (!r.ok) return { code: 1, out: { ok: false, step: state.step, errors: r.errors, ...noted } };
-    writeState(run, r.state);
+    writeState(run, mutationSha ? { ...r.state, mutationSha } : r.state);
     return { code: 0, out: { ok: true, from: state.step, step: r.state.step, ...noted } };
   } catch (e) {
     if (e instanceof Usage || e instanceof FlagError) return { code: 2, out: { ok: false, errors: [e.message] } };
