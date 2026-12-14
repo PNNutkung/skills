@@ -73,3 +73,38 @@ test('should keep the given test file order when the baseline times are equal', 
   assert.ok(r.mutants.some(m => m.result === 'killed'));
   assert.equal(calls[0].file, 'slow');
 });
+
+test('should run the files of the first tier before faster files when opts.first names them', async t => {
+  const fx = twoTests(t);
+  const { inproc, calls } = fakeRunner({ baselineMs: f => (f === 'fast' ? 0 : 300), decide: f => (f === 'slow' ? 1 : 0) });
+  const r = await runMutation(calcOpts(fx, { inproc, jobs: 1, first: [['test/slow.test.mjs']], tests: ['test/slow.test.mjs', 'test/fast.test.mjs'] }));
+  const calc = r.mutants.filter(m => m.file === 'src/calc.mjs');
+  assert.ok(calc.length >= 2 && calc.every(m => m.result === 'killed' && m.by === 'test/slow.test.mjs'));
+  assert.deepEqual([...new Set(firstFiles(calls))], ['slow'], 'the slow file is in the first tier, so no mutant starts with the faster file');
+  assert.equal(calls.length, calc.length, 'every mutant stopped at its first run: the killer ran first');
+});
+
+test('should run tier one before tier two and the rest by time when opts.first holds two tiers', async t => {
+  const fx = twoTests(t);
+  const { inproc, calls } = fakeRunner({ baselineMs: f => ({ fast: 0, slow: 300, calc: 600 })[f], decide: () => 0 });
+  const r = await runMutation(calcOpts(fx, { inproc, jobs: 1, first: [['test/calc.test.mjs'], ['test/slow.test.mjs']], tests: ['test/slow.test.mjs', 'test/fast.test.mjs', 'test/calc.test.mjs'] }));
+  const survivors = r.mutants.filter(m => m.file === 'src/calc.mjs');
+  assert.ok(survivors.length >= 2 && survivors.every(m => m.result === 'survived'));
+  for (const m of survivors) assert.deepEqual(calls.filter(c => c.id === m.id).map(c => c.file), ['calc', 'slow', 'fast'], m.id);
+});
+
+test('should still run every test file on a survivor when opts.first puts one file first', async t => {
+  const fx = twoTests(t);
+  const { inproc, calls } = fakeRunner({ baselineMs: f => (f === 'fast' ? 0 : 300), decide: () => 0 });
+  const r = await runMutation(calcOpts(fx, { inproc, jobs: 1, first: [['test/slow.test.mjs']], tests: ['test/slow.test.mjs', 'test/fast.test.mjs'] }));
+  const survivors = r.mutants.filter(m => m.file === 'src/calc.mjs');
+  assert.ok(survivors.length >= 2 && survivors.every(m => m.result === 'survived'));
+  for (const m of survivors) assert.deepEqual(calls.filter(c => c.id === m.id).map(c => c.file), ['slow', 'fast'], m.id);
+});
+
+test('should refuse opts.first when it is not a list of lists of test file names', async t => {
+  const fx = twoTests(t);
+  for (const first of ['test/slow.test.mjs', [['test/slow.test.mjs'], 'test/fast.test.mjs'], [[7]]]) {
+    await assert.rejects(runMutation(calcOpts(fx, { first, tests: ['test/slow.test.mjs'] })), /first must be a list/, JSON.stringify(first));
+  }
+});
