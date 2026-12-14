@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { main } from './workflow.mjs';
-import { BROKEN, CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, calcTest, mrepo, mutationJson, survivorsOf, toTdd } from './fixtures/mutation.mjs';
+import { closestTests, main } from './workflow.mjs';
+import { AGE, AGE_SRC, AGE_WEAK, BROKEN, CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, calcTest, mrepo, mutationJson, survivorsOf, toTdd } from './fixtures/mutation.mjs';
 
 const noGh = () => { throw new Error('no gh'); };
 const errs = r => (r.out.errors ?? []).join('\n');
@@ -143,7 +143,7 @@ test('should print the score rounded to one decimal when one of two mutants surv
   } finally { fx.done(); }
 });
 
-test('should list the step errors first and the mutation errors after when both close the gate', async () => {
+test('should not run the mutation gate and say so when the step errors close the gate', async () => {
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
   try {
     const r = await fx.call(['next', '--test-cmd', TEST_CMD]);
@@ -151,22 +151,110 @@ test('should list the step errors first and the mutation errors after when both 
     assert.equal(r.out.ok, false);
     assert.equal(r.out.step, 'tdd');
     assert.match(r.out.errors[0], /pull request/);
-    assert.ok(r.out.errors.findIndex(e => /^surviving mutant X-/.test(e)) > 0, errs(r));
+    assert.match(r.out.errors.at(-1), /^mutation check: not run yet/);
+    assert.ok(!r.out.errors.some(e => /^surviving mutant X-/.test(e)), errs(r));
+    assert.equal(mutationJson(fx.run), null, 'no mutant ran, so no result was written');
   } finally { fx.done(); }
 });
 
-test('should exit 2 with the mutation error first and the step errors after when the kept test command is not usable', async () => {
+test('should exit 2 with the missing test command and the not-run note when the step errors close the gate and no test command is kept', async () => {
+  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
+  try {
+    const r = await fx.call(['next']);
+    assert.equal(r.code, 2, JSON.stringify(r.out));
+    assert.equal(r.out.ok, false);
+    assert.match(r.out.errors[0], /pull request/);
+    assert.ok(r.out.errors.some(e => e.includes('--test-cmd')), errs(r));
+    assert.match(r.out.errors.at(-1), /^mutation check: not run yet/);
+    assert.equal(mutationJson(fx.run), null);
+  } finally { fx.done(); }
+});
+
+test('should exit 2 with the mutation error first when the step passes and the kept test command is not usable', async () => {
   const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
   try {
     const f = join(fx.run, 'state.json');
     writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), testCmd: 'node' }));
-    const r = await fx.call(['next']);
+    const r = await fx.next();
     assert.equal(r.code, 2, JSON.stringify(r.out));
     assert.equal(r.out.ok, false);
     assert.equal(r.out.step, 'tdd');
     assert.match(r.out.errors[0], /^mutation check: cmd must be a command that contains \{file\}/);
-    assert.match(r.out.errors.slice(1).join('\n'), /pull request/);
   } finally { fx.done(); }
+});
+
+// ---------------------------------------------------------------- a rerun skips the mutants the last result killed, only while the result is as next wrote it
+const killedOf = m => (m?.mutants ?? []).filter(x => x.result === 'killed');
+// calc has a test that kills both of its mutants, age has a test that kills none: one run holds kills and survivors
+const KILLS_AND_SURVIVORS = { [CALC]: CALC_SRC, [CALC_TEST]: STRONG, [AGE]: AGE_SRC, 'test/age.test.mjs': AGE_WEAK };
+
+test('should skip the mutants the earlier result killed when next runs again on the same bytes and the result is as next wrote it', async () => {
+  const fx = await atTdd({ branch: KILLS_AND_SURVIVORS });
+  try {
+    const first = await fx.next(['--test-cmd', TEST_CMD]);
+    assert.equal(first.code, 1, errs(first));
+    const before = mutationJson(fx.run);
+    assert.ok(killedOf(before).length >= 1 && survivorsOf(before).length >= 1, `the weak test kills some mutants and misses others: ${JSON.stringify(before?.mutants?.map(m => m.result))} ${errs(first)}`);
+    assert.ok(killedOf(before).every(m => m.reused === undefined), 'nothing to reuse on the first run');
+
+    const again = await fx.next();
+    assert.equal(again.code, 1, errs(again));
+    const after = mutationJson(fx.run);
+    assert.deepEqual(killedOf(after).map(m => m.id).sort(), killedOf(before).map(m => m.id).sort());
+    assert.ok(killedOf(after).every(m => m.reused === true), 'every earlier kill is taken from the earlier result');
+    assert.deepEqual(survivorsOf(after).map(m => m.id).sort(), survivorsOf(before).map(m => m.id).sort(), 'a survivor runs again, so it can still be killed');
+    assert.ok(survivorsOf(after).every(m => m.reused === undefined));
+  } finally { fx.done(); }
+});
+
+test('should run every mutant again when the result file was changed after next wrote it', async () => {
+  const fx = await atTdd({ branch: KILLS_AND_SURVIVORS });
+  try {
+    const first = await fx.next(['--test-cmd', TEST_CMD]);
+    assert.equal(first.code, 1, errs(first));
+    const f = join(fx.run, 'mutation.json');
+    const edited = JSON.parse(readFileSync(f, 'utf8'));
+    writeFileSync(f, `${JSON.stringify({ ...edited, note: 'edited by hand' }, null, 2)}\n`);
+
+    const again = await fx.next();
+    assert.equal(again.code, 1, errs(again));
+    const after = mutationJson(fx.run);
+    assert.ok(killedOf(after).length >= 1);
+    assert.ok(after.mutants.every(m => m.reused === undefined), 'a result that next did not write is not trusted');
+  } finally { fx.done(); }
+});
+
+test('should run every mutant again when no earlier result has a hash in the run state', async () => {
+  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
+  try {
+    const first = await fx.next(['--test-cmd', TEST_CMD]);
+    assert.equal(first.code, 1, errs(first));
+    const f = join(fx.run, 'state.json');
+    const { mutationSha, ...rest } = JSON.parse(readFileSync(f, 'utf8'));
+    assert.match(mutationSha, /^[0-9a-f]{64}$/, 'next keeps the hash of the result it wrote, even when the gate is shut');
+    writeFileSync(f, JSON.stringify(rest));
+
+    const again = await fx.next();
+    assert.equal(again.code, 1, errs(again));
+    assert.ok(mutationJson(fx.run).mutants.every(m => m.reused === undefined));
+  } finally { fx.done(); }
+});
+
+// ---------------------------------------------------------------- the tests that kill a mutant run first (opts.first of the engine)
+test('should put the changed tests and the tests named like a source first and the tests in its directory second when closestTests ranks them', () => {
+  const tests = ['tests/a/test_other.py', 'tests/billing/test_alpha.py', 'tests/billing/test_ledger_ids.py', 'tests/x/test_new.py'];
+  assert.deepEqual(closestTests(['app/billing/ledger.py'], tests, ['tests/x/test_new.py']), [
+    ['tests/billing/test_ledger_ids.py', 'tests/x/test_new.py'],
+    ['tests/billing/test_alpha.py'],
+  ]);
+});
+
+test('should return no tier when the sources sit in a generic directory and no test is named like them', () => {
+  assert.deepEqual(closestTests(['src/lib/util.js', 'src/index.js'], ['tests/src/a.test.js', 'tests/lib/b.test.js']), []);
+});
+
+test('should leave out a source name of two letters and a nameless one when closestTests ranks by file name', () => {
+  assert.deepEqual(closestTests(['pkg/ab.py', 'pkg/__init__.py'], ['tests/other/test_ab.py', 'tests/other/test_init.py']), []);
 });
 
 // ---------------------------------------------------------------- ADR 0017 row 4: the built-in runner in this process, any other runner spawned
