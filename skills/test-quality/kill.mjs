@@ -253,9 +253,13 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     const reached = m => V8_FILE.test(m.file) && (all.has(m.file) || (chars.has(m.file) && point(m)));
     return { results, ran: m => !V8_FILE.test(m.file) || reached(m), reached };
   };
+  // a runner that cannot pick a test by name runs the same whole file for each test of it: that run is made once per mutant and file
+  const wholeRuns = new Map();
   const runOne = async (mutant, file, name, slot) => {
     const { cmd, whole } = filterCmd(testCmd, name);
-    const r = await inTree(mutant, file, slot, cmd);
+    const key = `${mutant?.id ?? ''}\n${file}`;
+    if (whole && !wholeRuns.has(key)) wholeRuns.set(key, inTree(mutant, file, slot, cmd));
+    const r = await (whole ? wholeRuns.get(key) : inTree(mutant, file, slot, cmd));
     return { result: r.exit === 0 ? 'pass' : 'fail', ...(whole && { note: `${file}: the runner cannot pick one test by name, so the whole file ran for each test` }) };
   };
   const close = async () => {

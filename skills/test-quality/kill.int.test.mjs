@@ -3,7 +3,7 @@
 //   node --test skills/test-quality/kill.int.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -141,6 +141,19 @@ describe('the default runners', () => {
     assert.deepEqual(out.findings, []);
     assert.deepEqual(out.notes.map(n => n.replace(/:.*/, '')), ['test/cart.test.mjs', 'test/cart.test.mjs']);
     assert.match(out.notes.join('\n'), /no per-test results[\s\S]*whole file/);
+  });
+
+  // Kill / edge
+  it('should run the whole file once for each mutant when the runner cannot pick a test by name', async () => {
+    const { r, result } = setup();
+    const count = join(mkdtempSync(join(tmpdir(), 'tq-count-')), 'runs');
+    cleanups.push(() => rmSync(count, { force: true }));
+    const { runOne } = runner(r, `echo run >> ${count}; node {file}`);
+    const [a, b] = added.map(t => t.name);
+    const m = result.mutants[0];
+    const got = [await runOne(null, 'test/cart.test.mjs', a, 0), await runOne(null, 'test/cart.test.mjs', b, 1), await runOne(m, 'test/cart.test.mjs', a, 0), await runOne(m, 'test/cart.test.mjs', b, 1)];
+    assert.deepEqual(got.map(x => x.result), ['pass', 'pass', 'fail', 'fail']);
+    assert.equal(readFileSync(count, 'utf8'), 'run\nrun\n');
   });
 
   // Kill / edge
