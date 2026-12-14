@@ -62,6 +62,18 @@ describe('the whole-file run of a test file', () => {
     assert.deepEqual(calls.map(c => [c[0], c[3]]), [[null, names], ['X-3', names], [null, [names[0]]], [null, [names[1]]]]);
   });
 
+  // Kill / fail
+  it('should flag the test as not run when its own run with no mutant throws', async () => {
+    const names = ['should a when b', 'should c when d'];
+    const plain = fakeFile(names, []);
+    const run = async (m, file, slot, only) => {
+      if (!m && only.length === 1 && only[0] === names[0]) throw new Error('the runner died');
+      return { ...await plain(m, file, slot, only), ...(!m && { ran: () => true }) };
+    };
+    const r = await killCheck({ added: [T(names[0]), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: run, runOne: fakeRun([]), jobs: 1 });
+    assert.deepEqual([r.findings.map(f => f.message), r.notes], [['should a when b could not run for the kill check: the runner died', 'should c when d kills none of the 3 killed mutants of the sources its file imports'], []]);
+  });
+
   // Kill / edge
   it('should list the notes in the order of the added tests when the run of the first one ends last', async () => {
     const names = ['should a when b', 'should c when d'];
