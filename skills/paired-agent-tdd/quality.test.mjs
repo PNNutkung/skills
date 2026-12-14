@@ -71,12 +71,12 @@ describe('one gate snapshot', () => {
 
 describe('the kill stage and the sibling skill', () => {
   // Where / edge
-  it('should give a Kill finding when the mutation result has no killed mutant for the test', async () => {
+  it('should note each test as not checked by Kill and give no finding when the mutation result has no killed mutant', async () => {
     const fx = fixture(CLEAN);
     const m = join(fx.scratch, '..', 'mutation.json');
     writeFileSync(m, JSON.stringify({ mutants: [] }));
     const r = await run(fx, { stages: ['kill'], mutation: m });
-    assert.deepEqual(r.findings.map(f => f.check), ['Kill', 'Kill']);
+    assert.deepEqual([r.findings, r.notes], [[], [4, 5].map(l => `tests/sign.test.mjs:${l} ${CLEAN.split('\n')[l - 1].match(/test\('([^']+)'/)[1]}: no mutant on the lines it ran; not checked by Kill`)]);
   });
 
   // Where / fail
