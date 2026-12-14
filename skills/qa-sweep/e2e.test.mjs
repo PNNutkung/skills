@@ -110,7 +110,9 @@ test('should run every test-quality stage on a written unit test and fail the ru
   writeFileSync(join(repo, 'tests/sign.test.mjs'), SIGN_TEST + TAUT_TEST);
   const bad = report();
   assert.equal(bad.status, 1, bad.stderr);
-  assert.deepEqual(JSON.parse(bad.stdout).testQuality.findings, 3, bad.stderr);
+  assert.deepEqual(JSON.parse(bad.stdout).testQuality.findings, 2, bad.stderr);
   assert.match(bad.stderr, /TQ Taut tests\/sign\.test\.mjs:6 /);
+  // the tautology calls no source, so it runs no mutant line: Kill notes it in the report instead of flagging it (ADR 0028 Kill)
+  assert.match(readFileSync(join(run, 'report.md'), 'utf8'), /- note: tests\/sign\.test\.mjs:6 should hold the limit when it is read: no mutant on the lines it ran; not checked by Kill\n/);
   assert.equal(JSON.parse(node([join(HERE, 'run.mjs'), 'end']).stdout).ended, run);
 });

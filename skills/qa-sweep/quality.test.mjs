@@ -46,7 +46,8 @@ describe('a sweep with cover in findings.json', () => {
   it('should list the finding with file:line, check and fix when the written test asserts a test-local constant', async t => {
     const r = await check(sweep(t, TAUT, FULL));
     assert.equal(r.ok, false);
-    assert.deepEqual(r.findings.map(f => [f.check, f.file, f.line]), [['Taut', TEST, 5], ['Blank', TEST, 5], ['Kill', TEST, 5]], JSON.stringify(r.findings));
+    assert.deepEqual(r.findings.map(f => [f.check, f.file, f.line]), [['Taut', TEST, 5], ['Blank', TEST, 5]], JSON.stringify(r.findings));
+    assert.ok(r.notes.includes(`${TEST}:5 should hold the limit when it is read: no mutant on the lines it ran; not checked by Kill`), JSON.stringify(r.notes)); // it calls no source (ADR 0028 Kill)
     assert.ok(r.findings.every(f => f.fix), 'each finding names its fix');
   });
   // Lcov / fail
