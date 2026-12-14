@@ -60,9 +60,11 @@ describe('a branch with planted cheats', () => {
     const out = JSON.parse(p.stdout);
     assert.deepEqual(out.findings.map(f => `${f.check} ${f.file}:${f.line}`), [
       'Branch src/cart.mjs:2',
-      'Blank test/cart.test.mjs:6', 'Kill test/cart.test.mjs:6', 'Taut test/cart.test.mjs:6',
-      'Blank test/cart.test.mjs:7', 'Kill test/cart.test.mjs:7',
+      'Blank test/cart.test.mjs:6', 'Taut test/cart.test.mjs:6',
+      'Blank test/cart.test.mjs:7',
     ]);
+    // neither runs a line a killed mutant changes (6 never calls total, 7 reads only its type): Kill notes them instead of flagging them
+    assert.deepEqual(out.notes.filter(n => /not checked by Kill/.test(n)), [6, 7].map(l => `test/cart.test.mjs:${l} ${TEST.split('\n')[l - 1].match(/test\('([^']+)'/)[1]}: no mutant on the lines it ran; not checked by Kill`));
     assert.deepEqual(out.skipped, [{ file: 'e2e/cart.spec.mjs', reason: 'e2e: dynamic checks skipped' }]);
     assert.deepEqual(out.notChecked, ['pkg/cart_test.go']);
     assert.equal(out.ok, false);
