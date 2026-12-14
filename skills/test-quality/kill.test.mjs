@@ -62,6 +62,19 @@ describe('the whole-file run of a test file', () => {
     assert.deepEqual(calls.map(c => [c[0], c[3]]), [[null, names], ['X-3', names], [null, [names[0]]], [null, [names[1]]]]);
   });
 
+  // Kill / edge
+  it('should list the notes in the order of the added tests when the run of the first one ends last', async () => {
+    const names = ['should a when b', 'should c when d'];
+    const plain = fakeFile(names, []);
+    // the run of both tests covers src/b.mjs; alone, neither covers a line, and the first one's run ends after the second's
+    const run = async (m, file, slot, only) => {
+      if (!m && only.length === 1 && only[0] === names[0]) await new Promise(r => setTimeout(r, 30));
+      return { ...await plain(m, file, slot, only), ...(!m && { ran: only.length > 1 ? x => x.file === 'src/b.mjs' : () => false }) };
+    };
+    const r = await killCheck({ added: [T(names[0]), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: run, runOne: fakeRun([]), jobs: 2 });
+    assert.deepEqual(r.notes, [3, 9].map((l, i) => `test/a.test.mjs:${l} ${names[i]}: no mutant on the lines it ran; not checked by Kill`));
+  });
+
   // Kill / happy
   it('should count every test that failed in one run when one mutant fails two added tests', async () => {
     const calls = [];

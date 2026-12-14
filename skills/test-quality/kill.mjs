@@ -99,7 +99,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
   const finding = (t, message) => findings.set(t, { check: 'Kill', file: t.file, line: t.line, message, fix: FIX });
   const ran = (t, e) => finding(t, `${t.name} could not run for the kill check: ${e.message}`);
   // ADR 0028 Kill: a test that reached no killed mutant (none on a line it ran, or none at all) is noted, not flagged
-  const noReach = t => notes.add(`${t.file}:${t.line} ${t.name}: no mutant on the lines it ran; not checked by Kill`);
+  const unreached = new Set(), noReach = t => unreached.add(t); // listed in the order of added at the end: the runs end in any order
   const files = new Map();
   for (const t of added) {
     if (killed.some(m => m.by === t.file && m.byTest === t.name)) continue;
@@ -168,6 +168,7 @@ export async function killCheck({ added, mutation, runFile, runOne, reaches = ()
     return w.all.some(m => reached(m)) ? none(w, t) : noReach(t);
   };
   await work(whole.flatMap(w => [...w.pending].map(t => (w.covered ? reach(w, t) : async () => none(w, t)))), jobs);
+  for (const t of added) if (unreached.has(t)) notes.add(`${t.file}:${t.line} ${t.name}: no mutant on the lines it ran; not checked by Kill`);
   return { findings: added.filter(t => findings.has(t)).map(t => findings.get(t)), notes: [...notes] };
 }
 
