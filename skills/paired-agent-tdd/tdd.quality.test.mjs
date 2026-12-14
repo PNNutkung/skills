@@ -152,6 +152,42 @@ describe('the GREEN gate details', () => {
     const g = fx.gate('a.green.json');
     assert.deepEqual([g.mutation.noMutants, g.testQuality.findings], [['src/run.sh'], []]);
   });
+
+  // Where / edge
+  it('should name the skipped file and its reason on the gate line and keep its static finding when the group test is an e2e test', async t => {
+    const e2e = `${head}// AC1 / happy\ntest('should give 1 when n is above 0 and -1 when it is 0', ({ page }) => { void page; assert.equal(sign(1), 1); assert.equal(sign(0), -1); });\n`;
+    const fx = await greenReady(t, e2e);
+    const r = await fx.tdd('green', ['--group', 'a'], ON);
+    assert.deepEqual(fx.gate('a.green.json').testQuality.skipped, [{ file: TEST, reason: 'e2e: dynamic checks skipped' }]);
+    assert.match(r.out, /test-quality \(static, branch, blank\): 1 finding\(s\); branches on changed lines 100%, min 100%; skipped tests\/sign\.test\.mjs \(e2e: dynamic checks skipped\)$/m);
+  });
+
+  // BranchMin / edge
+  it('should run the gate again, not reuse it, when PTDD_BRANCH_COVERAGE_MIN changed since a --retest run of a plan with no mutation settings stored it', async t => {
+    const fx = await planned(t, { ...OPTS, plan: { ...PLAN, mutation: undefined } });
+    put(fx.repo, { [TEST]: CLEAN });
+    await fx.tdd('red', ['--group', 'a'], ON);
+    put(fx.repo, { [SRC]: SIGN });
+    await fx.tdd('green', ['--group', 'a', '--retest', '--reuse'], ON);
+    await fx.tdd('green', ['--group', 'a', '--retest', '--reuse'], ON);
+    const same = fx.gate('a.green.json').reused;
+    await fx.tdd('green', ['--group', 'a', '--retest', '--reuse'], { ...ON, PTDD_BRANCH_COVERAGE_MIN: '50' });
+    const g = fx.gate('a.green.json');
+    assert.deepEqual([same, g.reused, g.testQuality.branch.min], [true, undefined, 50]);
+  });
+
+  // Flags / edge
+  it('should reuse the stored gate when the check is off and the plan has no cover and no mutation settings', async t => {
+    const off = { PTDD_TEST_QUALITY_CHECK_ENABLED: 'false' };
+    const fx = await planned(t, { ...OPTS, plan: { ...PLAN, cover: undefined, mutation: undefined } });
+    put(fx.repo, { [TEST]: CLEAN });
+    await fx.tdd('red', ['--group', 'a'], off);
+    put(fx.repo, { [SRC]: SIGN });
+    await fx.tdd('green', ['--group', 'a', '--reuse'], off);
+    await fx.tdd('green', ['--group', 'a', '--reuse'], off);
+    const g = fx.gate('a.green.json');
+    assert.deepEqual([g.ok, g.reused, g.testQuality], [true, true, undefined]);
+  });
 });
 
 describe('plan.cover', () => {
