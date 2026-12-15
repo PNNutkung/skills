@@ -80,6 +80,19 @@ describe('JUnit XML', () => {
   });
 });
 
+describe('a hostile JUnit report', () => {
+  for (const [what, unit] of [['unclosed comments', '<!--'], ['unclosed CDATA sections', '<![CDATA[']]) {
+    // Kill / edge
+    it(`should read 50,000 ${what} in under a second and keep the test cases before them when the report has them`, () => {
+      const t = performance.now();
+      const out = testResults(`<testsuite><testcase name="a"/>${unit.repeat(50000)}`, 'junit');
+      const ms = performance.now() - t;
+      assert.deepEqual(out.map(r => [r.name, r.status]), [['a', 'passed']]);
+      assert.ok(ms < 1000, `${Math.round(ms)} ms`);
+    });
+  }
+});
+
 describe('jest and vitest JSON', () => {
   // Kill / happy
   it('should give each assertion result its title, file and status when jest --json wrote the report', () => {

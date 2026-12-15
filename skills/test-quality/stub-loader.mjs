@@ -20,7 +20,16 @@ const LIST = /\bexport\s*\{([^}]*)\}/g;
 const STAR_AS = new RegExp(`\\bexport\\s*\\*\\s*as\\s+(${ID})`, 'g');
 const STAR = /\bexport\s*\*\s*from\s*(['"])([^'"]+)\1/g;
 const DEFAULT = /\bexport\s+default\b/;
-const CJS_OBJ = /\bmodule\.exports\s*=\s*\{([^]*?)\}\s*;?\s*$/m;
+// `module.exports = { ... }`: the first head, then the first `}` that ends a line after it (two linear passes; one lazy regex was quadratic on hostile text)
+const CJS_HEAD = /\bmodule\.exports\s*=\s*\{/;
+const CJS_END = /\}[^\S\n\r\u2028\u2029]*(?:;[^\S\n\r\u2028\u2029]*)?$/gm;
+const cjsObject = text => {
+  const h = CJS_HEAD.exec(text);
+  if (!h) return null;
+  CJS_END.lastIndex = h.index + h[0].length;
+  const e = CJS_END.exec(text);
+  return e && { index: h.index, body: text.slice(h.index + h[0].length, e.index) };
+};
 const CJS_PROP = new RegExp(`\\b(?:module\\.)?exports\\.(${ID})\\s*=`, 'g');
 
 // `a as b` -> b; `e: ee` (a destructured rename) -> ee; `type X` -> null
@@ -41,10 +50,10 @@ export function exportNames(source) {
   for (const m of text.matchAll(DESTRUCT)) m[1].split(',').forEach((p, i) => add(m.index + i / 1000, aliasOf(p)));
   for (const m of text.matchAll(LIST)) m[1].split(',').forEach((p, i) => add(m.index + i / 1000, aliasOf(p)));
   for (const m of text.matchAll(STAR_AS)) add(m.index, m[1]);
-  const cjs = CJS_OBJ.exec(text);
+  const cjs = cjsObject(text);
   if (cjs) {
     hasDefault = true;
-    cjs[1].split(',').forEach((p, i) => add(cjs.index + i / 1000, aliasOf(p.replace(/\(.*$/s, '').replace(/:.*$/s, ''))));
+    cjs.body.split(',').forEach((p, i) => add(cjs.index + i / 1000, aliasOf(p.replace(/\(.*$/s, '').replace(/:.*$/s, ''))));
   }
   for (const m of text.matchAll(CJS_PROP)) { hasDefault = true; add(m.index, m[1]); }
   const names = [...new Set(found.sort((a, b) => a[0] - b[0]).map(([, n]) => n))];

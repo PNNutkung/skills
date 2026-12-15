@@ -18,13 +18,13 @@ const norm = p => String(p).replace(/\\/g, '/');
 
 /** lcov text -> Map(source file -> [{line, block, branch, taken}]); `-` (never run) counts as taken 0; a file listed twice keeps the higher count. */
 export function parseLcovBranches(text) {
-  const out = new Map();
+  const out = new Map(), seen = new Map(); // seen: file -> Map(line,block,branch -> record), so a large file stays linear
   let file = null;
   for (const raw of String(text ?? '').split(/\r?\n/)) {
     const line = raw.trim();
     if (line.startsWith('SF:')) {
       file = norm(line.slice(3));
-      if (!out.has(file)) out.set(file, []);
+      if (!out.has(file)) { out.set(file, []); seen.set(file, new Map()); }
       continue;
     }
     if (line === 'end_of_record') { file = null; continue; }
@@ -34,10 +34,9 @@ export function parseLcovBranches(text) {
     const taken = parts[parts.length - 1] === '-' ? 0 : Number(parts[parts.length - 1]);
     if (!Number.isFinite(taken)) continue;
     const rec = { line: Number(parts[0]), block: parts[1], branch: parts.slice(2, -1).join(','), taken };
-    const list = out.get(file);
-    const same = list.find(r => r.line === rec.line && r.block === rec.block && r.branch === rec.branch);
+    const key = `${rec.line},${rec.block},${rec.branch}`, same = seen.get(file).get(key);
     if (same) same.taken = Math.max(same.taken, rec.taken);
-    else list.push(rec);
+    else { out.get(file).push(rec); seen.get(file).set(key, rec); }
   }
   return out;
 }

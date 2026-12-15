@@ -65,6 +65,19 @@ describe('export names of a real module', () => {
   });
 });
 
+describe('export names of a hostile module', () => {
+  for (const [what, text] of [['a CommonJS object followed by 50,000 spaces', `module.exports = {a}${' '.repeat(50000)}x`], ['50,000 CommonJS heads with no end', 'module.exports = {'.repeat(50000)], ['50,000 open comments', '/*'.repeat(50000)]]) {
+    // Blank / edge
+    it(`should read ${what} in under a second when the module is hostile`, () => {
+      const t = performance.now();
+      const got = exportNames(text);
+      const ms = performance.now() - t;
+      assert.deepEqual(got, { names: [], hasDefault: false, starFrom: [] });
+      assert.ok(ms < 1000, `${Math.round(ms)} ms`);
+    });
+  }
+});
+
 describe('which files become stubs', () => {
   const root = '/r';
   // Blank / happy

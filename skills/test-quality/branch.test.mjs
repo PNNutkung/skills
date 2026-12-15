@@ -60,6 +60,18 @@ describe('reading lcov branch records', () => {
   });
 });
 
+describe('a hostile lcov file', () => {
+  // Lcov / edge
+  it('should read 50,000 branch records of one file in under a second when the lcov is large', () => {
+    const text = `SF:big.js\n${Array.from({ length: 50000 }, (_, i) => `BRDA:${i + 1},0,0,1`).join('\n')}\nend_of_record\n`;
+    const t = performance.now();
+    const m = parseLcovBranches(text);
+    const ms = performance.now() - t;
+    assert.deepEqual([m.get('big.js').length, m.get('big.js')[49999]], [50000, { line: 50000, block: '0', branch: '0', taken: 1 }]);
+    assert.ok(ms < 1000, `${Math.round(ms)} ms`);
+  });
+});
+
 describe('uncovered branches on changed lines', () => {
   // Branch / fail
   it('should list every uncovered branch on a changed line with file, line, block and branch when coverage is under the target', () => {

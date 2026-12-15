@@ -14,8 +14,19 @@ const attrs = text => {
 };
 const pathLike = s => /\/|\.[cm]?[jt]sx?$|\.py$/.test(s || '');
 
+// text without each open ... close part (an open with no close keeps the rest); indexOf, so 50,000 unclosed opens stay linear
+const strip = (text, open, close) => {
+  let out = '', i = 0;
+  for (;;) {
+    const a = text.indexOf(open, i), b = a < 0 ? -1 : text.indexOf(close, a + open.length);
+    if (b < 0) return out + text.slice(i);
+    out += text.slice(i, a);
+    i = b + close.length;
+  }
+};
+
 function junit(text) {
-  const xml = String(text).replace(/<!--[\s\S]*?-->/g, '').replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+  const xml = strip(strip(String(text), '<!--', '-->'), '<![CDATA[', ']]>');
   const out = [], suites = [];
   let cur = null;
   for (const m of xml.matchAll(/<(\/?)([A-Za-z_][\w:.-]*)([^>]*?)(\/?)>/g)) {
