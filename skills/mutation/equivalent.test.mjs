@@ -182,7 +182,7 @@ describe('a mark whose line moved', () => {
     const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'equivalent.mjs'), 'carry', '--file', path, '--result', result, '--from', older], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout).carried.map(c => c.from), ['X-aaaaaaaa']);
-    assert.deepEqual(doc(path).marks.map(m => [m.id, 'before' in m]), [['X-11111111', true], ['X-cccccccc', false]], 'a mark with no known edit stays as written');
+    assert.deepEqual(readMarks(path).map(m => [m.id, 'before' in m]), [['X-11111111', true], ['X-cccccccc', false]], 'a mark with no known edit stays as written');
   });
 
   // P4 / edge

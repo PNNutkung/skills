@@ -387,6 +387,15 @@ describe('the heap cap of a mutant run', () => {
   });
 
   // P1 / edge
+  it('should start the runner with this process environment as it is when it sets no NODE_OPTIONS and no runner environment is given', async t => {
+    const { dir, runner } = echoRunner(t);
+    const saved = process.env.NODE_OPTIONS;
+    delete process.env.NODE_OPTIONS;
+    t.after(() => { if (saved !== undefined) process.env.NODE_OPTIONS = saved; });
+    assert.equal((await runIn(O({ runner }), dir, 'true')).tail, '[unset]');
+  });
+
+  // P1 / edge
   it('should keep a PYTHONPATH the caller gives when it caps the heap of an in-process run', async () => {
     const seen = [];
     await runIn(O({ env: ['PYTHONPATH=/mine'], inproc: inproc('', { onStart: o => seen.push(o.env) }) }), '/w', 'true');
