@@ -226,6 +226,24 @@ describe('the lines a run ran, from V8 coverage', () => {
   });
 
   // Kill / edge
+  it('should look at the first char when a mutant changes the first char of the line', () => {
+    const ran = Uint8Array.from([1, 0, 0]);
+    assert.equal(mutantRan('ab\n', ran, 1, 'xb'), true);
+  });
+
+  // Kill / edge
+  it('should look at every removed char when a mutant deletes text from the middle of the line', () => {
+    const ran = Uint8Array.from([0, 0, 1, 0, 0]);
+    assert.equal(mutantRan('abcd\n', ran, 1, 'ad'), true);
+  });
+
+  // Kill / fail
+  it('should look only at the char after the insert point when text is added and the next line ran', () => {
+    const ran = Uint8Array.from([0, 0, 1, 1, 1, 1]);
+    assert.equal(mutantRan('ab\ncd\n', ran, 1, 'aXb'), false);
+  });
+
+  // Kill / edge
   it('should join the lines of a file when two processes ran it', () => {
     const a = doc('file:///r/src/f.mjs', [fn(0, TEXT.length, 1), fn(at(TEXT, '{\n    return 1'), at(TEXT, '\n  return 2'), 0)]);
     const b = doc('file:///r/src/f.mjs', [fn(0, TEXT.length, 1), fn(at(TEXT, '\n  return 2'), at(TEXT, '\n}\nf(0)'), 0)]);

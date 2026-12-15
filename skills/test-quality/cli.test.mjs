@@ -102,6 +102,7 @@ describe('the constants of imported sources', () => {
 
 describe('the import graph of the kill stage', () => {
   // Kill / fail
+  // allow: Kill A31
   it('should say a test reaches a source only when the mutation skill import graph lists the test', () => {
     const select = { testsFor: (src, tests) => (src === 'src/a.mjs' ? tests : []) };
     const reaches = reachesWith(select, '/r');

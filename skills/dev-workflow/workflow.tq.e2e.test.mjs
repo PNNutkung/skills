@@ -63,6 +63,7 @@ test('should print that the check is off and write no result when WORKFLOW_TEST_
 });
 
 // Flags / fail
+// allow: Kill A31
 test('should exit 2 with the fix when a test-quality flag value is not valid', () => {
   for (const [name, value, fix] of [['WORKFLOW_TEST_QUALITY_CHECK_ENABLED', 'yes', /use true or false/], ['WORKFLOW_BRANCH_COVERAGE_MIN', '-5', /use a whole number from 0 to 100/]]) {
     const fx = atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: STRONG }, { [name]: value });

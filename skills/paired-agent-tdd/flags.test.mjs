@@ -79,11 +79,13 @@ describe('the test-quality flags', () => {
   });
 
   // Flags / fail
+  // allow: Kill A31
   it('should stop with the fix when PTDD_TEST_QUALITY_CHECK_ENABLED is not true or false', () => {
     for (const v of ['1', 'on']) assert.throws(() => flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: v }), { message: `PTDD_TEST_QUALITY_CHECK_ENABLED=${v} is not valid: use true or false` });
   });
 
   // BranchMin / edge
+  // allow: Kill A31
   it('should stop with the fix when PTDD_BRANCH_COVERAGE_MIN is not a whole number from 0 to 100', () => {
     for (const v of ['101', '-1', '9.5', 'max']) assert.throws(() => flags.testQualityFlags({ PTDD_BRANCH_COVERAGE_MIN: v }), { message: `PTDD_BRANCH_COVERAGE_MIN=${v} is not valid: use a whole number from 0 to 100` });
   });

@@ -185,6 +185,7 @@ describe('the default runners', () => {
 
 describe('loading the mutation skill', () => {
   // Kill / fail
+  // allow: Kill A31
   it('should throw with the install command when the folder has no mutation skill', async () => {
     await assert.rejects(loadMutation('/nonexistent-tq'), /npx skills add .*--skill mutation.*MUTATION_DIR/);
   });

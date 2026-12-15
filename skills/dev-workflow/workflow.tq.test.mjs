@@ -157,6 +157,7 @@ describe('the flags and the sibling skill', () => {
   });
 
   // Flags / fail
+  // allow: Kill A31
   it('should exit 2 with the fix when a test-quality flag value is not valid', async () => {
     const fx = await atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: STRONG });
     try {

@@ -82,6 +82,7 @@ describe('the test-quality flags', () => {
   });
 
   // Flags / fail
+  // allow: Kill A31
   it('should throw a FlagError naming the fix when WORKFLOW_TEST_QUALITY_CHECK_ENABLED is not true or false', () => {
     for (const bad of ['1', 'yes', 'off']) {
       assert.throws(() => readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: bad }), e => e instanceof FlagError && e.message.includes(`WORKFLOW_TEST_QUALITY_CHECK_ENABLED=${bad} is not valid: use true or false`), bad);
@@ -89,6 +90,7 @@ describe('the test-quality flags', () => {
   });
 
   // BranchMin / edge
+  // allow: Kill A31
   it('should throw a FlagError naming the fix when WORKFLOW_BRANCH_COVERAGE_MIN is not a whole number from 0 to 100', () => {
     for (const bad of ['101', '-1', '50.5', 'all', '1e2']) {
       assert.throws(() => readFlags({ WORKFLOW_BRANCH_COVERAGE_MIN: bad }), e => e instanceof FlagError && e.message.includes(`WORKFLOW_BRANCH_COVERAGE_MIN=${bad} is not valid: use a whole number from 0 to 100`), bad);

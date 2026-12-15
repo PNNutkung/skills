@@ -104,6 +104,7 @@ describe('the change set of a branch', () => {
   });
 
   // Scope / fail
+  // allow: Kill A31
   it('should throw a usage error when the base ref does not exist', () => {
     const r = repo({ 'a.txt': 'x\n' });
     assert.throws(() => selectChanges({ repo: r.dir, base: 'nope' }), /base nope/);

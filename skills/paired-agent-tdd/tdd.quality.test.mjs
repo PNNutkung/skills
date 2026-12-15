@@ -95,6 +95,7 @@ describe('plan.cover', () => {
   });
 
   // Rule / fail
+  // allow: Kill A31
   it('should leave testQuality out of the Workflow args when the check is off', async t => {
     const fx = fixture(t, OPTS);
     const r = await fx.tdd('plan', ['--plan', `${fx.dir}/plan.json`, '--skip-preflight'], { PTDD_TEST_QUALITY_CHECK_ENABLED: 'false' });

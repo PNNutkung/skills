@@ -49,6 +49,7 @@ describe('the test-quality flags (ADR 0028)', () => {
     assert.equal(testQualityFlags({ QA_BRANCH_COVERAGE_MIN: ' 100 ' }).branchMin, 100);
   });
   // Flags / fail
+  // allow: Kill A31
   test('should stop with the fix when the on/off value is not true or false', () => {
     assert.throws(() => testQualityFlags({ QA_TEST_QUALITY_CHECK_ENABLED: 'yes' }), e => e instanceof FlagError && e.message === 'QA_TEST_QUALITY_CHECK_ENABLED=yes is not valid: use true or false');
   });

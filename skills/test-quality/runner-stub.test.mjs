@@ -33,6 +33,7 @@ describe('which runner a test command starts', () => {
   });
 
   // Blank / edge
+  // allow: Kill A31
   it('should name no runner when the command runs node or pytest', () => {
     assert.equal(ownRunner('node --test {file}'), null);
     assert.equal(ownRunner('python3 -m pytest {file}'), null);
