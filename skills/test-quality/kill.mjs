@@ -6,11 +6,11 @@
 // `jobs` workers at once, each with its own HEAD tree (the mutation skill's proc.extract, once per worker) where a mutant is written and undone around the
 // run. A test the report does not name, or a runner with no report this check reads, falls back to the test run alone by name (runOne). makeRunner builds
 // both runners; a mutant run gets a heap cap in NODE_OPTIONS, so a mutant that allocates without end dies (and fails) instead of filling the machine.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { reporterFor, runShell, shq } from './blank.mjs';
+import { dropTemp, reporterFor, runShell, shq, tempDir } from './blank.mjs';
 import { testResults } from './results.mjs';
 
 const FIX = 'assert on the result the code under test gives, so that a change to that code makes the test fail; or remove the test';
@@ -196,7 +196,7 @@ export async function loadMutation(dir) {
  */
 export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = process.env, timeout = 120 }) {
   const cache = new Map(), trees = new Map(), lines = new Map();
-  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'tq-kill-'))); // V8 coverage names real paths (macOS: /var is /private/var)
+  const temp = tempDir('tq-kill-'), scratch = realpathSync(temp); // V8 coverage names real paths (macOS: /var is /private/var)
   const { NODE_TEST_CONTEXT, ...base } = env;
   void NODE_TEST_CONTEXT;
   const runEnv = { ...base, PYTHONDONTWRITEBYTECODE: '1' };
@@ -266,7 +266,7 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
   const close = async () => {
     for (const t of trees.values()) await t.then(() => {}, () => {});
     for (const src of cache.values()) await src.then(d => rmSync(d, { recursive: true, force: true }), () => {});
-    rmSync(scratch, { recursive: true, force: true });
+    dropTemp(temp);
   };
   return { runFile, runOne, close };
 }

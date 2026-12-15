@@ -6,13 +6,13 @@
 //     [--stage static,branch,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...
 // The cover command runs once in the repo with {out} = a temp lcov path and {files} = the changed test files. The ADRs are the --adr files, else every
 // docs/adr/*.md whose front-matter `touches` globs match a changed file; their DoD item ids and answer ids are the valid allow ids.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tagsAt, validIds } from './allow.mjs';
 import { branchFindings, ignoreComments, noDataTags } from './branch.mjs';
-import { blankRun, inScope, isE2e, runShell, shq } from './blank.mjs';
+import { blankRun, dropTemp, inScope, isE2e, runShell, shq, tempDir } from './blank.mjs';
 import { killCheck, loadMutation, makeRunner } from './kill.mjs';
 import { parseTests } from './parse.mjs';
 import { editedLines, isSourceFile, langOf, selectChanges } from './select.mjs';
@@ -124,7 +124,7 @@ async function pool(items, n, fn) {
 
 async function branchStage({ repo, o, sel, allow, env }) {
   if (!sel.sources.size) return { pct: 100, findings: [] };
-  const tmp = mkdtempSync(join(tmpdir(), 'tq-cover-'));
+  const tmp = tempDir('tq-cover-');
   try {
     const out = join(tmp, 'lcov.info');
     const cmd = o.coverCmd.replaceAll('{out}', () => shq(out)).replaceAll('{files}', () => sel.tests.map(t => shq(t.file)).join(' '));
@@ -135,7 +135,7 @@ async function branchStage({ repo, o, sel, allow, env }) {
     const noData = texts.flatMap(({ file, text, lang }) => noDataTags(text, lang).map(t => ({ ...t, file })));
     return branchFindings({ lcov, changed: sel.sources, min: o.branchMin, ignores, noData, allow });
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    dropTemp(tmp);
   }
 }
 

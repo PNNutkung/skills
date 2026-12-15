@@ -5,7 +5,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { blankFindings, blankRun, isE2e, reporterFor, runShell, stubEnv, STUB_DIR, LOADER_URL } from './blank.mjs';
+import { blankFindings, blankRun, dropTemp, isE2e, reporterFor, runShell, stubEnv, STUB_DIR, LOADER_URL, tempDir } from './blank.mjs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { makeRepo } from './fixtures/gitrepo.mjs';
 import { parseTests } from './parse.mjs';
 
@@ -130,6 +132,46 @@ describe('a shell run', () => {
       await new Promise(r => setTimeout(r, 200));
     } finally { process.off('uncaughtException', onError); }
     assert.deepEqual(errors, []);
+  });
+});
+
+describe('a signal to the process while a run is live', () => {
+  const BLANK = new URL('./blank.mjs', import.meta.url).href;
+  // a child node process that makes a temp folder, starts a long run in its own group and prints both; the test then sends it the signal
+  const start = () => {
+    const code = `import { runShell, tempDir } from ${JSON.stringify(BLANK)};\nconst dir = tempDir('tq-sig-');\nrunShell('sleep 30 & echo $$ > ' + dir + '/pgid; wait', { cwd: dir, env: process.env, timeout: 60 });\nconsole.log(dir);\n`;
+    const p = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    p.stdout.on('data', d => { out += d; });
+    const exited = new Promise(r => p.on('exit', (c, sig) => r(sig)));
+    return { p, exited, dir: async () => { while (!out.includes('\n')) await new Promise(r => setTimeout(r, 20)); return out.trim(); } };
+  };
+  const pgidIn = async dir => { for (;;) { try { const t = readFileSync(join(dir, 'pgid'), 'utf8').trim(); if (t) return Number(t); } catch { /* not yet */ } await new Promise(r => setTimeout(r, 20)); } };
+  // a process of the group that is not a zombie (a container's pid 1 may never reap the killed ones)
+  const alive = pgid => execFileSync('ps', ['-A', '-o', 'pgid=,stat='], { encoding: 'utf8' }).split('\n').some(l => { const [g, st] = l.trim().split(/\s+/); return Number(g) === pgid && !st.startsWith('Z'); });
+
+  for (const sig of ['SIGTERM', 'SIGINT']) {
+    // Blank / fail
+    it(`should kill the run's process group, remove the temp folder and end by ${sig} when the process gets ${sig}`, async () => {
+      const c = start();
+      const dir = await c.dir();
+      const pgid = await pgidIn(dir);
+      c.p.kill(sig);
+      const got = await c.exited;
+      await new Promise(r => setTimeout(r, 100));
+      const left = alive(pgid);
+      if (left) process.kill(-pgid, 'SIGKILL');
+      assert.deepEqual([got, left, existsSync(dir)], [sig, false, false]);
+    });
+  }
+
+  // Blank / edge
+  it('should leave no signal handler behind when the runs and temp folders are done', async () => {
+    const before = process.listenerCount('SIGTERM');
+    const dir = tempDir('tq-sig-');
+    await runShell('exit 0', { cwd: dir, env: process.env, timeout: 30 });
+    dropTemp(dir);
+    assert.deepEqual([process.listenerCount('SIGTERM'), existsSync(dir)], [before, false]);
   });
 });
 

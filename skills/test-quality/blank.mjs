@@ -66,15 +66,43 @@ export function blankFindings({ file, parsed, results, changed, allow }) {
   return out;
 }
 
-/** Runs a shell line in its own process group; after `timeout` seconds the group gets SIGTERM, and SIGKILL `grace` ms later (default 5000).
- * -> Promise<{exit}> (null when killed or not started) */
+// A run is in its own process group (detached), so a SIGINT, SIGTERM or SIGHUP to this process does not reach it. While any run or temp folder is live,
+// this process traps those signals: it kills every live group, removes the live temp folders, then raises the signal again (when no other handler is
+// left), so the process still ends by that signal.
+const TRAPPED = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+const groups = new Set(), temps = new Set();
+function onSignal(sig) {
+  for (const pid of groups) { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } }
+  for (const d of temps) rmSync(d, { recursive: true, force: true });
+  groups.clear(); temps.clear();
+  for (const s of TRAPPED) process.removeListener(s, onSignal);
+  if (!process.listenerCount(sig)) process.kill(process.pid, sig);
+}
+const track = (set, v) => { if (!groups.size && !temps.size) for (const s of TRAPPED) process.on(s, onSignal); set.add(v); };
+const untrack = (set, v) => { if (set.delete(v) && !groups.size && !temps.size) for (const s of TRAPPED) process.removeListener(s, onSignal); };
+
+/** A new temp folder under os.tmpdir() that a signal to this process removes too; dropTemp removes it. */
+export function tempDir(prefix) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  track(temps, dir);
+  return dir;
+}
+export function dropTemp(dir) {
+  rmSync(dir, { recursive: true, force: true });
+  untrack(temps, dir);
+}
+
+/** Runs a shell line in its own process group; after `timeout` seconds the group gets SIGTERM, and SIGKILL `grace` ms later (default 5000). A signal to
+ * this process kills the group at once (see onSignal). -> Promise<{exit}> (null when killed or not started) */
 export function runShell(cmd, { cwd, env, timeout, grace = KILL_GRACE_MS }) {
   return new Promise(done => {
     const p = spawn('sh', ['-c', cmd], { cwd, env, stdio: 'ignore', detached: true });
+    if (p.pid) track(groups, p.pid);
     const kill = sig => { try { process.kill(-p.pid, sig); } catch { /* gone */ } };
     const timer = setTimeout(() => { kill('SIGTERM'); setTimeout(() => kill('SIGKILL'), grace).unref(); }, timeout * 1000);
-    p.on('error', () => { clearTimeout(timer); done({ exit: null }); });
-    p.on('close', code => { clearTimeout(timer); done({ exit: code }); });
+    const end = exit => { clearTimeout(timer); untrack(groups, p.pid); done({ exit }); };
+    p.on('error', () => end(null));
+    p.on('close', code => end(code));
   });
 }
 
@@ -88,7 +116,7 @@ export async function blankRun({ repo, file, lang, testCmd, changed = null, text
   const parsed = parseTests(text ?? readFileSync(join(repo, file), 'utf8'), lang);
   if (isE2e(parsed)) return { skipped: 'e2e' };
   const root = realpathSync(repo);
-  const tmp = mkdtempSync(join(tmpdir(), 'tq-blank-'));
+  const tmp = tempDir('tq-blank-');
   try {
     const own = ownRunner(testCmd);
     const setup = own ? runnerSetup({ repo: root, cmd: testCmd, dir: tmp }) : { cmd: testCmd };
@@ -109,6 +137,6 @@ export async function blankRun({ repo, file, lang, testCmd, changed = null, text
     const findings = blankFindings({ file, parsed, results, changed, allow });
     return { findings, passed: results.filter(x => x.status === 'passed').map(x => x.name), exit: r.exit, ...(note && { note }) };
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    dropTemp(tmp);
   }
 }
