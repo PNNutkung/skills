@@ -82,5 +82,17 @@
   "date": "2026-12-03",
   "branch": "claude/project-thread-569dnx",
   "finding": "F4"
+ },
+ {
+  "rule": "paths/realpath-compare",
+  "date": "2026-12-15",
+  "branch": "claude/project-thread-isd1le",
+  "finding": "F3"
+ },
+ {
+  "rule": "test-design/allow-tag",
+  "date": "2026-12-15",
+  "branch": "claude/project-thread-isd1le",
+  "finding": "F6"
  }
 ]
