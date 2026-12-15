@@ -784,7 +784,9 @@ function equivalent(ctx, id, reason, judge) {
   const fin = read(mutationFile(ctx, 'final'));
   const mutants = fin ?? ctx.plan.groups.flatMap(g => read(mutationFile(ctx, `${g.id}.green`)) ?? []);
   const m = mutants.find(x => x.id === id && x.result === 'survived') ?? mutants.find(x => x.id === id) ?? { file: '-', line: 1 };
-  try { addMarks(join(ctx.run, EQUIV_FILE), [{ id, file: m.file, line: m.line, reason, judge }], { mutants }); } catch (e) { fail(1, e.message); }
+  // retro P4: the run's code was written by its drivers (fast mode with the test writer: test-writer and code-driver; else the tdd-driver); none of them judges
+  const author = writerMode(ctx) ? ['test-writer', 'code-driver'] : ['tdd-driver'];
+  try { addMarks(join(ctx.run, EQUIV_FILE), [{ id, file: m.file, line: m.line, reason, judge }], { mutants }, { author }); } catch (e) { fail(1, e.message); }
   say(ctx, [`EQUIVALENT ${id} ${m.file}:${m.line} marked (checked against the ${fin ? 'final' : 'green'} result); run \`tdd.mjs final --run ${ctx.run} --again\` to apply it`]);
 }
 

@@ -52,7 +52,7 @@ A run over a whole branch passes every tracked test file at that HEAD (`git ls-f
 
 ## The equivalent file
 
-`mutation-equivalent.json` is `{"schema": 1, "marks": [{"id", "file", "line", "reason", "judge"}]}`. A mark turns a **survivor** into `equivalent`, which leaves the score. Add marks only with `addMarks(path, marks, result)` (`equivalent.mjs`): it refuses an id that is not a survivor of `result` and a reason under 20 characters. Mark a survivor only when no input can tell the mutant from the original; a test gap is not equivalent. A mark holds only while the mutant id (a hash of file, line and edit) stays the same: change the line and the mark marks nothing.
+`mutation-equivalent.json` is `{"schema": 1, "marks": [{"id", "file", "line", "reason", "judge"}]}`. A mark turns a **survivor** into `equivalent`, which leaves the score. Add marks only with `addMarks(path, marks, result)` (`equivalent.mjs`): it refuses an id that is not a survivor of `result` and a reason under 20 characters. Mark a survivor only when no input can tell the mutant from the original; a test gap is not equivalent. A mark holds only while the mutant id (a hash of file, line and edit) stays the same: change the line and the mark marks nothing. A mark keeps its edit, so after a pure move `node equivalent.mjs carry --file <equivalent.json> --result <Result> [--from <older Result>]` moves it to the new id with `(carried from <old id>)`; a changed line text is never carried. `addMarks(..., { author })` refuses a judge who wrote the code.
 
 ## Where it lives
 

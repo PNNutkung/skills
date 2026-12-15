@@ -1,8 +1,8 @@
 // Mutation-gate gap tests for tdd.mjs: exit codes and messages of the mutation flags at a gate, the test writer's ADR Interface at plan, `green --retest` in writer mode, and
 // `equivalent --add`. tdd.mjs runs in-process through the shared fixture. Run: node --test tdd.mut-plan.test.mjs
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { put } from './fixtures/test-fixture.mjs';
 import { ADR_FILE, CALC, CALC_TEST, FG, INTERFACE_MARK, TW_OFF, adrText, jsTest, mfx, mutantId } from './fixtures/mutation.mjs';
@@ -105,4 +105,16 @@ test('should exit 1 and write nothing when the id is not a surviving mutant', as
   const r = await fx.go('equivalent', ['--add', 'X-00000000', '--reason', REASON]);
   assert.equal(r.status, 1, r.err);
   assert.match(r.err, /not a survivor/);
+});
+
+// P4: the agent that wrote the code also judged its own survivors; a judge must not be the author
+describe('the judge of an equivalent mark in a run', () => {
+  // P4 / fail
+  it('should exit 1 and write nothing when --judge names the driver that wrote the code', async t => {
+    const fx = await twoSurvivors(t);
+    const r = await fx.go('equivalent', ['--add', SURVIVORS[0].id, '--reason', REASON, '--judge', 'tdd-driver']);
+    assert.equal(r.status, 1, r.err);
+    assert.match(r.err, /the judge of .* \(tdd-driver\) wrote the code/);
+    assert.equal(existsSync(join(fx.run, 'mutation-equivalent.json')), false);
+  });
 });

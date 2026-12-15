@@ -432,6 +432,11 @@ flowchart LR
 - Decided in dogfood (Nut, 2026-12-01, option A): the paired-agent-tdd test helpers (`test-e2e-run.mjs`, `test-e2e-default.mjs`, `test-e2e-speed.mjs`, `test-fixture.mjs`) move into `skills/paired-agent-tdd/fixtures/`, so the existing fixtures/ rule keeps them out of the gate. No new name rule: a broad `test-*` rule would also skip product code such as `rules/checks/test-names.mjs`.
 - Step 3 (lock) tells the agent to write `## Interface` with a diagram into the ADR; `dod.mjs adr` writes an empty `## Interface` heading for it.
 
+### Equivalent marks: carry and judge (retro of PR #95, P4 A)
+
+- A mark keeps the edit it marks (`op`, `before`, `after`, from its survivor). `node skills/mutation/equivalent.mjs carry --file <mutation-equivalent.json> --result <Result> [--from <older Result>]` (`carryMarks`) moves a mark whose id is gone to the one survivor with the same file, op, line text and edit (a pure move), with `(carried from <old id>)` after its reason. A mark whose line text changed is never carried; two candidates carry nothing.
+- `addMarks(path, marks, result, { author })` refuses a judge who wrote the code (A16: a judge, not the author). `tdd.mjs equivalent` passes the run's drivers (`test-writer` and `code-driver` in fast mode with the test writer, else `tdd-driver`). The judge's name is text the agent writes: an honest-agent check.
+
 ### All flags off
 
 `PTDD_MUTATION_SCORE_MIN=0`, `PTDD_TEST_WRITER_ENABLED=false`, `WORKFLOW_MUTATION_CHECK_ENABLED=false`, `PTDD_MUTATION_MAX=12`: the gates act as on main, except plain `mutation.off`, which errors (A3). Surviving mutants fail as on main; skipped, inconclusive and 0-mutant files pass as on main.
