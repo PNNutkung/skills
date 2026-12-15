@@ -47,6 +47,11 @@ describe('export names of a real module', () => {
     assert.deepEqual(exportNames('exports.b = 1;'), { names: ['b'], hasDefault: true, starFrom: [] });
   });
 
+  // Blank / edge
+  it('should list the CommonJS names when a block that ends a line sits just before module.exports', () => {
+    assert.deepEqual(exportNames('function f() {\n}\nmodule.exports = { a, b };\n'), { names: ['a', 'b'], hasDefault: true, starFrom: [] });
+  });
+
   // Blank / fail
   it('should give no names and no default when the module exports nothing', () => {
     assert.deepEqual(exportNames('const x = 1;\n// export const y = 2\n'), { names: [], hasDefault: false, starFrom: [] });

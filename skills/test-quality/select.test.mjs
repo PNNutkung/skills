@@ -79,6 +79,11 @@ describe('the lines of an edited test', () => {
   });
 
   // Scope / edge
+  it('should count a test as edited when the lines deleted sat right after its first line', () => {
+    assert.deepEqual(lines(editedLines(new Set(), new Set([3]), tests)), [4]);
+  });
+
+  // Scope / edge
   it('should give the changed lines as they are when nothing was deleted', () => {
     assert.deepEqual(lines(editedLines(new Set([2, 8]), undefined, tests)), [2, 8]);
   });

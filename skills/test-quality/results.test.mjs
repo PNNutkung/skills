@@ -80,6 +80,26 @@ describe('JUnit XML', () => {
   });
 });
 
+describe('a JUnit report with comments', () => {
+  // Kill / edge
+  it('should leave out a test case inside a comment when the comment starts the report', () => {
+    const out = testResults('<!-- <testcase name="ghost"/> --><testsuite><testcase name="a"/></testsuite>', 'junit');
+    assert.deepEqual(out.map(r => [r.name, r.status]), [['a', 'passed']]);
+  });
+
+  // Kill / edge
+  it('should end a comment only at a --> after its opening when the comment starts with <!-->', () => {
+    const out = testResults('<testsuite><!--><testcase name="ghost"/>--><testcase name="a"/></testsuite>', 'junit');
+    assert.deepEqual(out.map(r => [r.name, r.status]), [['a', 'passed']]);
+  });
+
+  // Kill / edge
+  it('should read the attributes after a comment when the comment sits inside a testcase tag', () => {
+    const out = testResults('<testsuite><testcase name="a" <!-- c --> file="f.mjs"/></testsuite>', 'junit');
+    assert.deepEqual(out, [{ name: 'a', file: 'f.mjs', status: 'passed' }]);
+  });
+});
+
 describe('a hostile JUnit report', () => {
   for (const [what, unit] of [['unclosed comments', '<!--'], ['unclosed CDATA sections', '<![CDATA[']]) {
     // Kill / edge

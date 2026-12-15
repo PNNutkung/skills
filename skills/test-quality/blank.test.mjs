@@ -173,6 +173,16 @@ describe('a signal to the process while a run is live', () => {
     dropTemp(dir);
     assert.deepEqual([process.listenerCount('SIGTERM'), existsSync(dir)], [before, false]);
   });
+
+  // Blank / edge
+  it('should keep the signal handler while another temp folder is live when one temp folder is dropped', () => {
+    const before = process.listenerCount('SIGTERM');
+    const a = tempDir('tq-sig-'), b = tempDir('tq-sig-');
+    dropTemp(a);
+    const mid = process.listenerCount('SIGTERM');
+    dropTemp(b);
+    assert.deepEqual([mid, process.listenerCount('SIGTERM'), existsSync(a), existsSync(b)], [before + 1, before, false, false]);
+  });
 });
 
 describe('findings from per-test results', () => {
