@@ -25,6 +25,12 @@ describe('e2e files', () => {
     assert.equal(isE2e(parseTests('def test_a(tmp_path):\n    assert 1\n', 'py')), false);
   });
 
+  // E2eSkip / fail
+  it('should not call a pytest file e2e when a test takes the built-in request fixture', () => {
+    assert.equal(isE2e(parseTests('from app.m import f\ndef test_should_x_when_y(request):\n    assert f(request.node.name) == 2\n', 'py')), false);
+    assert.equal(isE2e(parseTests('def test_should_x_when_y(context):\n    context.new_page()\n', 'py')), true);
+  });
+
   // E2eSkip / edge
   it('should skip the run and start nothing when the file is e2e', async () => {
     const r = await blankRun({ repo: '/nonexistent', file: 'e2e/a.spec.ts', lang: 'ts', testCmd: 'false {file}', text: "test('a', async ({ page }) => { await page.goto('/'); });" });

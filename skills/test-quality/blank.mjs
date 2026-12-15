@@ -13,6 +13,7 @@ import { testResults } from './results.mjs';
 import { ownRunner, runnerSetup, shq } from './runner-stub.mjs';
 
 export const E2E_FIXTURES = new Set(['page', 'request', 'cy', 'browser', 'context']);
+const PY_E2E_FIXTURES = new Set([...E2E_FIXTURES].filter(f => f !== 'request')); // pytest's own `request` fixture (FixtureRequest) drives no browser
 export const LOADER_URL = new URL('./stub-loader.mjs', import.meta.url).href;
 export const STUB_DIR = fileURLToPath(new URL('./stub', import.meta.url));
 const FIX = 'assert on what the code under test returns or changes; a test that passes with every imported source module stubbed checks no code';
@@ -21,8 +22,11 @@ const KILL_GRACE_MS = 5000;
 
 export { shq };
 
-/** Whether a parsed test file drives a browser or an app (any test takes a page, request, cy, browser or context fixture). */
-export const isE2e = parsed => parsed.tests.some(t => t.fixtures.some(f => E2E_FIXTURES.has(f)));
+/** Whether a parsed test file drives a browser or an app (any test takes a page, request, cy, browser or context fixture; in Python not request). */
+export const isE2e = parsed => {
+  const fixtures = parsed.lang === 'py' ? PY_E2E_FIXTURES : E2E_FIXTURES;
+  return parsed.tests.some(t => t.fixtures.some(f => fixtures.has(f)));
+};
 
 /** The test command with a per-test report written to `out`: {cmd, format} (format null when the runner has no report this check knows). */
 export function reporterFor(cmd, out) {
