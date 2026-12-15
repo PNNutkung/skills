@@ -3,6 +3,7 @@
 # repo. Any attribute of a stub module is a stub object, and any use of that object (call, compare, truth, str, attribute, item) raises TQStubError with
 # code TQ_STUB. Tests, conftest, helpers, fixtures, site-packages and modules outside the repo load as they are. TQ_STUB_FILES (absolute paths joined by
 # os.pathsep) limits the stubs to those files. Without TQ_STUB_ROOT nothing is installed.
+# allow: NoData A30 (no Python coverage tool in this repo; stub-py.test.mjs tests this file end to end)
 import importlib.abc
 import importlib.machinery
 import os

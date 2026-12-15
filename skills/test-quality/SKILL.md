@@ -36,7 +36,7 @@ Default stages: `static,branch,blank`, plus `kill` when `--mutation` is given. `
 
 - `notChecked`: changed test files in a language the parser does not read (Lang).
 - `skipped`: files the dynamic stages skip: a test that takes a browser or app fixture (`page`, `request`, `cy`, `browser`, `context`) is `e2e: dynamic checks skipped` (E2eSkip; the static checks still apply); a jest or vitest command whose config cannot be extended (a TypeScript jest config, a `--config` file that does not exist) skips the blank run, with the reason.
-- `notes`: a runner with no per-test report (blank decides by exit code) or no name filter (kill runs the whole file); a test the kill run skipped; `<file>:<line> <name>: no mutant on the lines it ran; not checked by Kill`.
+- `notes`: a runner with no per-test report (blank decides by exit code) or no name filter (kill runs the whole file); a test the kill run skipped; `<file>:<line> <name>: no mutant on the lines it ran; not checked by Kill`; `<file>:<line> <name>: not checked by Kill (allow: Kill <id>)`.
 
 Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<repo>` (`stub-loader.mjs`, `module.registerHooks`; `require` too); Python gets `stub/` first on `PYTHONPATH` (`sitecustomize.py`, a meta-path finder). jest and vitest get a temp config that extends the user's (`runner-stub.mjs`): jest a `resolver` (the user's own resolver is chained), vitest a `tq-stub` plugin; each maps a relative import of a repo source to a stub file. Tests, helpers, fixtures, `node_modules` and site-packages load as they are. `TQ_STUB_FILES` limits the stubs to the listed files. The repo is never edited: reports, lcov and kill trees go under `os.tmpdir()`.
 

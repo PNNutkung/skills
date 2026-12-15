@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSyn
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validIds } from './allow.mjs';
+import { tagsAt, validIds } from './allow.mjs';
 import { branchFindings, ignoreComments, noDataTags } from './branch.mjs';
 import { blankRun, inScope, isE2e, runShell, shq } from './blank.mjs';
 import { killCheck, loadMutation, makeRunner } from './kill.mjs';
@@ -142,15 +142,31 @@ async function branchStage({ repo, o, sel, allow, env }) {
 /** reaches(testFile, sourceFile) from the mutation skill's import graph (select.testsFor): whether the test file's imports reach the source. */
 export const reachesWith = (select, repo, cache = new Map()) => (test, src) => select.testsFor(src, [test], repo, cache).includes(test);
 
-async function killStage({ repo, o, files, env, mutationDir }) {
+/** The added tests the kill stage runs: a test with a valid `allow: Kill <id>` tag (A31) is left out with a note -> {added, notes}. */
+export function killTargets(files, allow) {
+  const added = [], notes = [];
+  for (const f of files) {
+    for (const t of f.parsed.tests.filter(x => inScope(x, f.lines))) {
+      const tag = tagsAt(f.parsed, t.start).find(g => g.check.toLowerCase() === 'kill' && allow.has(g.id));
+      if (tag) notes.push(`${f.file}:${t.line} ${t.name}: not checked by Kill (allow: Kill ${tag.id})`);
+      else added.push({ file: f.file, name: t.name, line: t.line });
+    }
+  }
+  return { added, notes };
+}
+
+async function killStage({ repo, o, files, env, mutationDir, allow }) {
   const mutation = await loadMutation(mutationDir);
   let result;
   try { result = JSON.parse(readFileSync(o.mutation, 'utf8')); } catch (e) { throw new UsageError(`--mutation ${o.mutation}: ${e.message}`); }
-  const added = files.flatMap(f => f.parsed.tests.filter(t => inScope(t, f.lines)).map(t => ({ file: f.file, name: t.name, line: t.line })));
+  const { added, notes: allowNotes } = killTargets(files, allow);
   const cache = new Map();
   const reaches = reachesWith(mutation.select, repo, cache);
   const { runFile, runOne, close } = makeRunner({ repo, testCmd: o.testCmd, mutation, env });
-  try { return await killCheck({ added, mutation: result, runFile, runOne, reaches }); } finally { await close(); }
+  try {
+    const k = await killCheck({ added, mutation: result, runFile, runOne, reaches });
+    return { ...k, notes: [...allowNotes, ...k.notes] };
+  } finally { await close(); }
 }
 
 /** The CLI as a function: -> {code, out (the JSON object), lines (stderr lines)}. deps: cwd, env (MUTATION_DIR: the mutation skill folder). */
@@ -191,7 +207,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env } = {}
       });
     }
     if (o.stages.has('kill')) {
-      const k = await killStage({ repo, o, files: runnable, env: runEnv, mutationDir: env.MUTATION_DIR || join(HERE, '..', 'mutation') });
+      const k = await killStage({ repo, o, files: runnable, env: runEnv, mutationDir: env.MUTATION_DIR || join(HERE, '..', 'mutation'), allow });
       findings.push(...k.findings);
       notes.push(...k.notes);
     }

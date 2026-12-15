@@ -467,6 +467,54 @@ Recommended: A, it repeats the mutation gate pattern that already works, and giv
 Answer: A (new skill skills/test-quality with a CLI; the 3 skills find it as a sibling, like mutation)
 Trade-off accepted: one more skill to install
 
+### A29: Is the Interface of ADR 0028 right, and may the #94 issue body become the DoD checklist?
+
+Context: the Interface section lists the modules of skills/test-quality (parse, static, allow, branch, blank, results, kill, cli), the stub loaders and the callers table; the Thai page was sent for review.
+Options considered (the agent's analysis when the question was asked):
+- (A) approve the Interface and the #94 update
+  - pro: TDD starts now
+  - con: a later change needs a new answer
+- (B) change the Interface first (say what)
+  - pro: fixes the contract before code
+  - con: one more round
+Recommended: A, every row traces to an answer and to a DoD item
+Answer: approved (Interface of ADR 0028, and the #94 update with the DoD checklist)
+Trade-off accepted: a later change needs a new answer
+
+### A30: How does skills/test-quality/stub/sitecustomize.py pass the gate with no branch coverage?
+
+Context: dogfood on this branch: the node cover command writes lcov for JS only, so the Python stub file gets a NoData finding; the repo has no Python coverage tool; stub-py.test.mjs tests the file end to end; DoD NoData lets only the flag or a user answer id pass.
+Options considered (the agent's analysis when the question was asked):
+- (A) an answer id skips this file: `# allow: NoData A30` in the file
+  - pro: uses the path the NoData DoD item names; one file only
+  - con: the file has no branch number
+- (B) add coverage.py and pytest to CI and merge Python lcov into the cover command
+  - pro: real branch numbers for the file
+  - con: new tools for one file; about half a day of work
+- (C) turn the check off for this repo
+  - pro: no work
+  - con: the repo stops using its own check
+Recommended: A, the NoData item already names an answer id as the way past, and the repo has no Python test runner
+Answer: A (an answer id skips this file: `# allow: NoData A30` in the file)
+Trade-off accepted: the file has no branch number
+
+### A31: Does an added test that reaches no mutant pass the kill check?
+
+Context: after the faster kill stage, 19 added tests got Kill findings; most run only changed lines with no mutant (error messages, template strings), so no mutant exists for them to kill.
+Options considered (the agent's analysis when the question was asked):
+- (A) no mutant reached = a note, not a finding; a reached mutant not killed stays a finding; for the tests left that reach only default-literal mutants on the same line, `// allow: Kill A31`
+  - pro: static and blank still check these tests; no false finding
+  - con: a test with no mutant on its lines is not checked by Kill
+- (B) keep Kill strict; each such test gets `// allow: Kill A31`
+  - pro: every exception is visible in the test
+  - con: many tags in every repo, for example on each error-message test
+- (C) add mutation operators (strings, ??)
+  - pro: more mutants to kill
+  - con: large work; a slower mutation gate
+Recommended: A, Kill exists to catch tests that run code and assert nothing; with no mutant it proves nothing, and static and blank still catch cheats
+Answer: A (no mutant reached = a note, not a finding; the thread message before the answer said the 13 tests left, which reach only default-literal mutants on the same line, then get `// allow: Kill A31`)
+Trade-off accepted: a test with no mutant on its lines is not checked by Kill
+
 ## Interface
 
 A new skill `skills/test-quality` (A28 A) owns the parser, the detectors and the dynamic checks. paired-agent-tdd, dev-workflow and qa-sweep find it as a sibling folder, the way dev-workflow finds `skills/mutation` (`workflow.mjs:137`); `TEST_QUALITY_DIR` points elsewhere. A missing folder fails the calling gate with the install command; it never skips (A19).

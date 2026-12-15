@@ -66,6 +66,8 @@
  "test-design/branch": {"status": "enforced", "enforcers": ["skills/test-quality/branch.mjs#branchFindings"], "reason": ""},
  "test-design/no-data": {"status": "enforced", "enforcers": ["skills/test-quality/branch.mjs#branchFindings"], "reason": ""},
  "test-design/ignore": {"status": "enforced", "enforcers": ["skills/test-quality/branch.mjs#branchFindings"], "reason": ""},
+ "test-design/blank": {"status": "enforced", "enforcers": ["skills/test-quality/blank.mjs#blankRun"], "reason": ""},
+ "test-design/kill": {"status": "enforced", "enforcers": ["skills/test-quality/kill.mjs#killCheck", "skills/test-quality/cli.mjs#killTargets"], "reason": ""},
  "test-naming/both-halves": {"status": "enforced", "enforcers": ["rules/checks/test-names.mjs", "hooks/test-name-guard"], "reason": ""},
  "test-naming/added-only": {"status": "enforced", "enforcers": ["rules/checks/test-names.mjs"], "reason": ""},
  "test-naming/moved-test": {"status": "enforced", "enforcers": ["rules/checks/test-names.mjs"], "reason": ""},

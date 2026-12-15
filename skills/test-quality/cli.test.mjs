@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { adrsFor, globRe, main, parseArgs, reachesWith, sourceConstsOf, UsageError } from './cli.mjs';
+import { adrsFor, globRe, killTargets, main, parseArgs, reachesWith, sourceConstsOf, UsageError } from './cli.mjs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseTests } from './parse.mjs';
@@ -106,6 +106,33 @@ describe('the import graph of the kill stage', () => {
     const select = { testsFor: (src, tests) => (src === 'src/a.mjs' ? tests : []) };
     const reaches = reachesWith(select, '/r');
     assert.deepEqual([reaches('t/a.test.mjs', 'src/a.mjs'), reaches('t/a.test.mjs', 'src/b.mjs')], [true, false]);
+  });
+});
+
+describe('the tests the kill stage runs', () => {
+  const SRC = [
+    "import { test } from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    '// allow: Kill A31',
+    "test('should throw when the flag is bad', () => { assert.throws(() => f('x')); });",
+    "test('should give two when read', () => { assert.equal(f(1), 2); });",
+    '// allow: Kill Nope',
+    "test('should give three when read', () => { assert.equal(f(2), 3); });",
+    '',
+  ].join('\n');
+  const files = [{ file: 't/a.test.mjs', lines: null, parsed: parseTests(SRC, 'mjs') }];
+
+  // Allow / happy
+  it('should leave out a test with a valid Kill allow tag and note it when the answer id is valid', () => {
+    const k = killTargets(files, new Set(['A31']));
+    assert.deepEqual(k.added.map(t => t.name), ['should give two when read', 'should give three when read']);
+    assert.deepEqual(k.notes, ['t/a.test.mjs:4 should throw when the flag is bad: not checked by Kill (allow: Kill A31)']);
+  });
+
+  // Allow / fail
+  it('should keep every test when no allow id is valid', () => {
+    const k = killTargets(files, new Set());
+    assert.deepEqual([k.added.length, k.notes], [3, []]);
   });
 });
 
