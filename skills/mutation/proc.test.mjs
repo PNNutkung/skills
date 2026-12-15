@@ -1,6 +1,6 @@
 // Unit tests for skills/mutation/proc.mjs (ADR 0011 Interface, A18): repo-relative paths, editable-install roots, git access to a change, the scratch-copy helpers
 // (ensureDir, clear, restore), runIn's result fields (tail, sec), its backstop timers (checked with mocked timers, so no test waits for them), and the head run file.
-import { mock, test } from 'node:test';
+import { describe, it, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -339,6 +339,53 @@ test('should kill the runner process exactly 10 s after the stop signal when it 
   const r = await settled(pending, 5000);
   assert.notEqual(r, PENDING, 'killed at 10 s');
   assert.deepEqual([r.exit, r.aborted], [124, true]);
+});
+
+// ---------------------------------------------------------------- runIn: the heap cap of a mutant run (retro P1)
+
+// P1: a shell profile set NODE_OPTIONS=--max-old-space-size=8192 for every node, and one runaway mutant filled the 14 GB machine
+describe('the heap cap of a mutant run', () => {
+  const OPTS = '--use-openssl-ca --max-old-space-size=8192';
+  const echoRunner = t => {
+    const { dir } = tempDir(t, 'mutation-proc-');
+    const runner = join(dir, 'runner.mjs');
+    writeFileSync(runner, "process.stdout.write('[' + (process.env.NODE_OPTIONS ?? 'unset') + ']');\n");
+    return { dir, runner };
+  };
+
+  // P1 / happy
+  it('should lower the heap size to 2048 MB when the runner process has NODE_OPTIONS with 8192', async t => {
+    const { dir, runner } = echoRunner(t);
+    const r = await runIn(O({ runner, procEnv: { ...process.env, NODE_OPTIONS: OPTS } }), dir, 'true');
+    assert.equal(r.tail, '[--use-openssl-ca --max-old-space-size=2048]');
+  });
+
+  // P1 / happy
+  it('should give the in-process runner the 2048 MB cap when its environment sets 8192 or no heap size', async () => {
+    const seen = [];
+    const run = env => runIn(O({ procEnv: env, inproc: inproc('', { onStart: o => seen.push(o.procEnv.NODE_OPTIONS) }) }), '/w', 'true');
+    await run({ NODE_OPTIONS: OPTS });
+    await run({ PATH: '/bin' });
+    assert.deepEqual(seen, ['--use-openssl-ca --max-old-space-size=2048', '--max-old-space-size=2048']);
+  });
+
+  // P1 / edge
+  it('should start the runner with no NODE_OPTIONS when its environment has none', async t => {
+    const { dir, runner } = echoRunner(t);
+    const env = { ...process.env };
+    delete env.NODE_OPTIONS;
+    assert.equal((await runIn(O({ runner, procEnv: env }), dir, 'true')).tail, '[unset]');
+  });
+
+  // P1 / edge
+  it('should keep a heap size under the cap and lower one an --env NODE_OPTIONS sets when the runner starts', async t => {
+    const { dir, runner } = echoRunner(t);
+    const small = await runIn(O({ runner, procEnv: { ...process.env, NODE_OPTIONS: '--max-old-space-size=512' } }), dir, 'true');
+    assert.equal(small.tail, '[--max-old-space-size=512]');
+    const seen = [];
+    await runIn(O({ env: ['NODE_OPTIONS=--max-old-space-size=8192'], inproc: inproc('', { onStart: o => seen.push(o.env) }) }), '/w', 'true');
+    assert.ok(seen[0].includes('NODE_OPTIONS=--max-old-space-size=2048'), seen[0].join(' '));
+  });
 });
 
 // ---------------------------------------------------------------- head run file

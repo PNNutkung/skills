@@ -12,23 +12,17 @@ import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dropTemp, reporterFor, runShell, shq, tempDir } from './blank.mjs';
 import { testResults } from './results.mjs';
+import { capHeap, HEAP_MB } from '../../lib/heap/heap.mjs'; // one cap for the kill stage and the mutation engine (retro P1)
+
+export { capHeap, HEAP_MB };
 
 const FIX = 'assert on the result the code under test gives, so that a change to that code makes the test fail; or remove the test';
 const LINKS = ['node_modules', '.venv', 'venv'];
-export const HEAP_MB = 2048;
 const V8_FILE = /\.[cm]?js$/; // the files V8 coverage can list; a mutant elsewhere (Python, a transpiled file) is always tried
 const NODE_TEST = /\bnode\b[^|;&]*\s--test(\s|$)/;
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // a test name as a regex: a ${...} part of a template name (a loop fills it in) matches any text
 const namePattern = name => name.split(/\$\{[^}]*\}/).map(escapeRe).join('.*');
-
-/** env with NODE_OPTIONS --max-old-space-size at most HEAP_MB: added when missing, lowered when larger (a shell profile may set 8192 for every node). */
-export const capHeap = env => {
-  const opts = env.NODE_OPTIONS ?? '', cap = `--max-old-space-size=${HEAP_MB}`;
-  const m = /--max-old-space-size=(\d+)/.exec(opts);
-  if (!m) return { ...env, NODE_OPTIONS: opts ? `${opts} ${cap}` : cap };
-  return Number(m[1]) > HEAP_MB ? { ...env, NODE_OPTIONS: opts.replace(m[0], cap) } : env;
-};
 
 /**
  * The code that ran, from V8 coverage documents (NODE_V8_COVERAGE): {lines: Map(file -> Set of line numbers with code that ran), chars: Map(file ->
