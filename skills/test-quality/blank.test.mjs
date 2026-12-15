@@ -175,6 +175,15 @@ describe('a signal to the process while a run is live', () => {
   });
 
   // Blank / edge
+  it('should remove the temp folder and raise the signal again when no other handler is left', () => {
+    const dir = tempDir('tq-sig-');
+    const raised = [], kill = process.kill;
+    process.kill = (pid, sig) => { raised.push([pid, sig]); return true; };
+    try { process.emit('SIGHUP', 'SIGHUP'); } finally { process.kill = kill; }
+    assert.deepEqual([raised, existsSync(dir), process.listenerCount('SIGHUP')], [[[process.pid, 'SIGHUP']], false, 0]);
+  });
+
+  // Blank / edge
   it('should keep the signal handler while another temp folder is live when one temp folder is dropped', () => {
     const before = process.listenerCount('SIGTERM');
     const a = tempDir('tq-sig-'), b = tempDir('tq-sig-');
