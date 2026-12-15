@@ -3,8 +3,11 @@
 //   node --test skills/test-quality/kill.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterCmd, killCheck, mutantRan, ranLines } from './kill.mjs';
-import { capHeap } from '../mutation/heap.mjs'; // the cap moved to the mutation skill (retro P1)
+import { fileURLToPath } from 'node:url';
+import { filterCmd, killCheck, loadMutation, mutantRan, ranLines } from './kill.mjs';
+
+// the heap cap lives in the mutation skill (retro P1); a mutant run takes it from the skill loadMutation loads, as here
+const { proc: { capHeap } } = await loadMutation(fileURLToPath(new URL('../mutation', import.meta.url)));
 
 const M = (id, file, by, result = 'killed') => ({ id, file, line: 1, op: 'eq-ne', result, by });
 const mutation = { mutants: [M('X-1', 'src/a.mjs', 'test/a.test.mjs'), M('X-2', 'src/a.mjs', 'test/a.test.mjs'), M('X-3', 'src/b.mjs', 'test/b.test.mjs'), M('X-4', 'src/a.mjs', null, 'survived')] };

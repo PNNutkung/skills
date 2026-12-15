@@ -129,7 +129,7 @@ describe('a near-miss allow tag', () => {
   });
 
   // P5 / edge
-  it('should report AllowTag in Python and for a tag with no id, and nothing for a bare tag or an unknown word', () => {
+  it('should report AllowTag when a Python tag has a reason or no id, and nothing when the tag is bare or names no check', () => {
     const py = parseTests(src('# allow: NoData A30 (no Python coverage tool)', '# allow: Skip', '# allow: Order AC3', '# allow: whatever you like', 'def test_should_a_when_b():', '    assert f() == 1'), 'py');
     assert.deepEqual(badTags({ file: 'test_a.py', parsed: py, valid, changed: null }).map(x => [x.check, x.line]), [['AllowTag', 1], ['AllowTag', 2]]);
   });

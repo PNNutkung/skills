@@ -208,7 +208,7 @@ describe('the linked temp folder of a test run', () => {
   });
 
   // P2 / edge
-  it('should read --linked-tmp as its own flag and say so in a dry run', () => {
+  it('should read --linked-tmp as its own flag and say so when the run is a dry run', () => {
     assert.equal(parseArgs(['--linked-tmp', 'a.test.mjs']).linkedTmp, true);
     assert.deepEqual(parseArgs(['--linked-tmp', 'a.test.mjs']).files, ['a.test.mjs']);
     assert.equal(parseArgs(['a.test.mjs']).linkedTmp, false);
