@@ -205,7 +205,7 @@ describe('the linked temp folder of a test run', () => {
     writeFileSync(join(d, 'tmp.test.mjs'), readFileSync(join(d, 'tmp.test.mjs'), 'utf8').replace('/run-tests-link-/', `/${linkedName}/`));
     const r = spawnSync(process.execPath, [RUN, '--linked-tmp', 'tmp.test.mjs'], { cwd: d, encoding: 'utf8', env: cleanEnv() });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /# pass 1/);
+    assert.match(r.stdout, /^(# |ℹ )pass 1$/m); // TAP or spec, whichever the runner picks for a pipe
     const plain = spawnSync(process.execPath, [RUN, 'tmp.test.mjs'], { cwd: d, encoding: 'utf8', env: cleanEnv({ TMPDIR: realpathSync(tmpdir()) }) });
     assert.equal(plain.status, 1, 'without the flag the temp folder is a real path');
   });
