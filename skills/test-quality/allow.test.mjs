@@ -59,7 +59,8 @@ describe('reading allow tags', () => {
   // Allow / edge
   it('should mark the tag unknown when it names no known check and skip comments that are no tags', () => {
     const p = parseTests(src('// allow: everything A6', '// we allow: nothing here', "const s = '// allow: Order A6';", '// allow: Order'), 'js');
-    assert.deepEqual(allowTags(p), [{ check: 'everything', id: 'A6', line: 1, known: false }]);
+    // retro P5: '// allow: Order' with no id is a near miss of a known check, kept so badTags can name it; it allows nothing
+    assert.deepEqual(allowTags(p), [{ check: 'everything', id: 'A6', line: 1, known: false }, { check: 'Order', id: '', line: 4, known: true, near: true }]);
     assert.ok(CHECKS.includes('Order') && CHECKS.includes('Ignore') && CHECKS.includes('AllowId') === false);
   });
 });
@@ -110,5 +111,32 @@ describe('where a tag counts', () => {
   it('should not report a bad tag when its line is not changed', () => {
     const q = parseTests(src('// allow: Order AC9', '// allow: Order AC8'), 'js');
     assert.deepEqual(badTags({ file: 'a.test.js', parsed: q, valid, changed: new Set([2]) }).map(x => x.line), [2]);
+  });
+});
+
+// P5: '# allow: NoData A30 (reason)' did not match the tag form and was ignored with no word; it cost a full gate run to find
+describe('a near-miss allow tag', () => {
+  const valid = new Set(['A30', 'AC3']);
+
+  // P5 / fail
+  it('should report AllowTag with the bare form as the fix when a known check tag has a reason after the id', () => {
+    const q = parseTests(src('// allow: Order AC3 (the API returns them sorted)', "test('should a when b', () => {});"), 'js');
+    const f = badTags({ file: 'a.test.js', parsed: q, valid, changed: null });
+    assert.deepEqual(f.map(x => [x.check, x.line]), [['AllowTag', 1]]);
+    assert.match(f[0].message, /allow tag for Order is not in the bare form "allow: Order <id>" \(it has "AC3 \(the API returns them sorted\)"\), so it is ignored/);
+    assert.match(f[0].fix, /put the reason on its own comment line/);
+    assert.equal(allowedAt(q, 2, 'Order', valid), false, 'a near miss allows nothing');
+  });
+
+  // P5 / edge
+  it('should report AllowTag in Python and for a tag with no id, and nothing for a bare tag or an unknown word', () => {
+    const py = parseTests(src('# allow: NoData A30 (no Python coverage tool)', '# allow: Skip', '# allow: Order AC3', '# allow: whatever you like', 'def test_should_a_when_b():', '    assert f() == 1'), 'py');
+    assert.deepEqual(badTags({ file: 'test_a.py', parsed: py, valid, changed: null }).map(x => [x.check, x.line]), [['AllowTag', 1], ['AllowTag', 2]]);
+  });
+
+  // P5 / edge
+  it('should not report a near-miss tag when its line is not changed', () => {
+    const q = parseTests(src('// allow: Order AC3 because', '// allow: Order AC3 since'), 'js');
+    assert.deepEqual(badTags({ file: 'a.test.js', parsed: q, valid, changed: new Set([2]) }).map(x => [x.check, x.line]), [['AllowTag', 2]]);
   });
 });

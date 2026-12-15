@@ -7,6 +7,9 @@ export const CHECKS = Object.freeze(['Taut', 'Pin', 'Copy', 'NoAssert', 'Trivial
 const BY_LOWER = new Map(CHECKS.map(c => [c.toLowerCase(), c]));
 const TAG = /^\s*\*?\s*allow:\s*([A-Za-z][\w-]*)\s+([A-Za-z][\w.-]*)\s*\*?\s*$/;
 const FIX = 'name a DoD item id or an answer id (A<n>) of the ADR whose touches cover this file, or remove the tag';
+// retro P5: a comment that starts like a tag of a known check but is not the bare form (a reason after the id, no id) would be ignored with no word
+const NEAR = /^\s*\*?\s*allow:\s*([A-Za-z][\w-]*)(?![\w-])(.*)$/;
+const NEAR_FIX = 'put the reason on its own comment line and keep the tag bare: `allow: <check> <id>`';
 
 /** The DoD item ids (the first word of each `- [ ]` item or the first column of a table row in `## Definition of done`) and the answer ids
  * (`### A<n>:` headings) of the given ADR texts. */
@@ -29,12 +32,17 @@ export function validIds(adrTexts) {
   return ids;
 }
 
-/** The allow tags in a parsed or tokenized file ({comments}): [{check, id, line, known}]; check is the canonical id when known. */
+/** The allow tags in a parsed or tokenized file ({comments}): [{check, id, line, known}]; check is the canonical id when known. A near miss (a known check
+ *  not in the bare form) comes with near: true and the rest of the comment as its id, so no id list holds it and it allows nothing. */
 export function allowTags(parsed) {
   const out = [];
   for (const c of parsed.comments) {
     const m = TAG.exec(c.text);
-    if (!m) continue;
+    if (!m) {
+      const n = NEAR.exec(c.text), canon = n && BY_LOWER.get(n[1].toLowerCase());
+      if (canon) out.push({ check: canon, id: n[2].trim(), line: c.line, known: true, near: true });
+      continue;
+    }
     const canon = BY_LOWER.get(m[1].toLowerCase());
     out.push({ check: canon || m[1], id: m[2], line: c.line, known: !!canon });
   }
@@ -71,12 +79,13 @@ export function allowedAt(parsed, line, check, valid) {
   return tagsAt(parsed, line).some(t => t.check.toLowerCase() === want && valid.has(t.id));
 }
 
-/** AllowId findings for tags on changed lines (changed: a Set of line numbers, or null for every line) whose check or id is not valid. */
+/** AllowId findings for tags on changed lines (changed: a Set of line numbers, or null for every line) whose check or id is not valid; AllowTag for a near miss. */
 export function badTags({ file, parsed, valid, changed }) {
   const out = [];
   for (const t of allowTags(parsed)) {
     if (changed && !changed.has(t.line)) continue;
-    if (!t.known) out.push({ check: 'AllowId', file, line: t.line, message: `allow tag names an unknown check "${t.check}" (known: ${CHECKS.join(', ')})`, fix: FIX });
+    if (t.near) out.push({ check: 'AllowTag', file, line: t.line, message: `allow tag for ${t.check} is not in the bare form "allow: ${t.check} <id>" (it has "${t.id.slice(0, 60)}"), so it is ignored`, fix: NEAR_FIX });
+    else if (!t.known) out.push({ check: 'AllowId', file, line: t.line, message: `allow tag names an unknown check "${t.check}" (known: ${CHECKS.join(', ')})`, fix: FIX });
     else if (!valid || !valid.has(t.id)) out.push({ check: 'AllowId', file, line: t.line, message: `allow tag id ${t.id} is not a DoD item id or an answer id of the ADR`, fix: FIX });
   }
   return out;

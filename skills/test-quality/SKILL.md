@@ -27,7 +27,7 @@ It reads the change set `git diff <base>...HEAD` plus the work tree (uncommitted
 
 | Stage | What it does | Needs |
 |---|---|---|
-| `static` | `checkStatic` on each changed JS/TS or Python test file: Taut, Pin, Copy, NoAssert, Trivial, Skip, Swallow, SelfMock, Order, UiState, Smoke, AllowId | - |
+| `static` | `checkStatic` on each changed JS/TS or Python test file: Taut, Pin, Copy, NoAssert, Trivial, Skip, Swallow, SelfMock, Order, UiState, Smoke, AllowId, AllowTag | - |
 | `branch` | runs the cover command once (`{out}` = a temp lcov path, `{files}` = the changed test files) and checks the branches on changed source lines: Branch, NoData, Ignore | `--cover-cmd` |
 | `blank` | runs each changed test file again with every imported source module stubbed (exports throw `TQ_STUB`); each test that still passes is a Blank finding | `--test-cmd` with `{file}` |
 | `kill` | each test file runs with a per-test report, narrowed to its added or edited tests with no kill yet, once per killed mutant of the sources it imports (with node --test only the mutants on lines the tests ran), until each test failed once; a test that ran a mutant line and killed none: a Kill finding; a test that ran no mutant line (or whose sources have no killed mutant): a note, not checked | `--test-cmd`, `--mutation` (the mutation gate's Result JSON), the mutation skill beside this one (`MUTATION_DIR` overrides) |
@@ -59,7 +59,7 @@ Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<r
 
 ## Opting out
 
-A pattern a DoD item asks for (a sorted table, a fixed API version) takes `// allow: <check> <id>` (`# allow: ...` in Python) in the comment block above the test or the line. The id must be a DoD item id or an answer id of the ADR: the `--adr` files, else every `docs/adr/*.md` whose front-matter `touches` globs match a changed file. Any other id is a finding (AllowId). The rules behind each check: [rules/test-design.md](../../rules/test-design.md).
+A pattern a DoD item asks for (a sorted table, a fixed API version) takes `// allow: <check> <id>` (`# allow: ...` in Python) in the comment block above the test or the line. The id must be a DoD item id or an answer id of the ADR: the `--adr` files, else every `docs/adr/*.md` whose front-matter `touches` globs match a changed file. Any other id is a finding (AllowId). Keep the tag bare: a tag of a known check with more after the id (`allow: NoData A30 (reason)`) or no id is ignored and is a finding (AllowTag); put the reason on its own comment line. The rules behind each check: [rules/test-design.md](../../rules/test-design.md).
 
 ## Callers
 
