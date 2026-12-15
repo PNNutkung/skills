@@ -33,6 +33,9 @@ const COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'board', 'close'];
 // The shared page renderer at the plugin root (ADR 0025); installed alone, board says so and the subagent makes the page.
 let reviewPage = null;
 try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+// The CI time caps at the plugin root (rules/checks/test-time.mjs, retro P3); installed alone, the time check says it did not run.
+let testTime = null;
+try { testTime = await import('../../rules/checks/test-time.mjs'); } catch { /* not installed */ }
 
 /** board.json -> the Markdown of the concept board (the page renders it, with a picker built from the same variants). */
 export function boardMarkdown(b) {
@@ -218,6 +221,24 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   return { errors, written: true, mutationSha: fileSha(earlier) };
 }
 
+// ---------------------------------------------------------------- the per-file time cap out of tdd (retro P3)
+const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright)\/|(^|\/)(test_|conftest)[^/]*$|[_.](test|spec)\.\w+$/i; // same as the mutation skill's TEST
+const TIME_OFF = 'test time: not checked (rules/checks/test-time.mjs is not installed beside this skill)';
+
+/** Each test file the branch adds or changes (commits since the merge base, the work tree, new untracked files) runs once with the test command and is timed
+ *  against the CI per-file cap (CHECKS_TEST_FILE_SECONDS_MAX; a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX). -> { errors, notes } */
+async function testTimeGate({ env, root, state }) {
+  if (!testTime) return { errors: [], notes: [TIME_OFF] };
+  let caps;
+  try { caps = testTime.readCaps(env); } catch (e) { throw new FlagError(e.message); }
+  const base = baseRef(root);
+  if (!state.testCmd || !base || (caps.file === null && caps.fileWarn === null)) return { errors: [], notes: [] };
+  const since = gitText(root, ['merge-base', base, 'HEAD']).trim(), list = args => gitText(root, args).split('\0');
+  const files = [...new Set([...list(['diff', '--name-only', '-z', '--diff-filter=AMR', since]), ...list(['ls-files', '-z', '--others', '--exclude-standard'])])]
+    .filter(f => f && TEST_FILE.test(f) && !NOT_A_TEST.test(f) && /\.(m?[jt]sx?|cjs|cts|py)$/i.test(f) && existsSync(join(root, f))).sort();
+  return testTime.gateLines(await testTime.timeFiles({ files, cmd: state.testCmd, cwd: root, env, caps }), caps);
+}
+
 // ---------------------------------------------------------------- the test-quality check out of tdd (ADR 0028)
 const TQ_FILE = 'test-quality.json';
 const COVER_EXAMPLE = 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}';
@@ -332,6 +353,9 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     const gateErrors = [], notes = [];
     let mutationSha;
     if (cmd === 'next' && state.step === 'tdd') {
+      const timed = await testTimeGate({ env, root, state }); // the CI per-file cap before the push (retro P3)
+      gateErrors.push(...timed.errors);
+      notes.push(...timed.notes);
       let tq = null;
       if (flags.testQuality) {
         if (!state.coverCmd) throw new Usage(`the test-quality check needs the cover command once: next --cover-cmd '<command writing lcov to {out}>' (kept in the run), e.g. --cover-cmd '${COVER_EXAMPLE}'; ${FLAG.testQuality}=false turns the check off`);

@@ -1,12 +1,12 @@
 // Unit tests for test-time.mjs, its CLI, and the reporter run by a real node --test. Run: node --test test-time.test.mjs
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_SECONDS, FLAG, FlagError, checkTimings, main, parseTimings, readCaps, warnLines } from './test-time.mjs';
+import { DEFAULT_SECONDS, FLAG, FlagError, checkTimings, gateLines, main, parseTimings, readCaps, timeFiles, warnLines } from './test-time.mjs';
 
 const CHECK = join(dirname(fileURLToPath(import.meta.url)), 'test-time.mjs');
 const jsonl = rows => rows.map(r => JSON.stringify(r)).join('\n') + '\n';
@@ -296,4 +296,39 @@ test('should exit 2 with ok false and no CPU note when --cpu is given but the ar
     assert.deepEqual([r.code, r.out.ok, r.notes, 'cpu' in r.out], [2, false, [], false], argv.join(' '));
     assert.match(r.out.error, error, argv.join(' '));
   }
+});
+
+// P3: a gate added to a shared e2e fixture pushed e2e.default.test.mjs to 35.1 s against the 30 s cap, and only CI found it
+describe('the per-file time cap at a workflow gate', () => {
+  // P3 / happy
+  it('should give an error naming the file and the cap when a changed test file takes longer than the per-file cap', () => {
+    const r = gateLines([{ file: 'a.test.mjs', ms: 35_100 }, { file: 'b.test.mjs', ms: 1_000 }], CAPS);
+    assert.deepEqual(r.errors, ['test time: a.test.mjs took 35.1 s, over the CI per-file cap of 30 s (CHECKS_TEST_FILE_SECONDS_MAX): split the file or make its tests faster before the push']);
+    assert.deepEqual(r.notes, []);
+  });
+
+  // P3 / edge
+  it('should give only a note when a changed test file is over the warn level and under the cap', () => {
+    const r = gateLines([{ file: 'a.test.mjs', ms: 21_000 }], CAPS);
+    assert.deepEqual(r, { errors: [], notes: ['test time: a.test.mjs took 21 s, over the warn level of 20 s (CHECKS_TEST_FILE_WARN_SECONDS_MAX; CI cap 30 s)'] });
+    assert.deepEqual(gateLines([{ file: 'a.test.mjs', ms: 99_000 }], { ...CAPS, file: null, fileWarn: null }), { errors: [], notes: [] });
+  });
+
+  // P3 / happy
+  it('should time each test file once with the test command when the gate runs it', async t => {
+    const dir = tmp(t);
+    writeFileSync(join(dir, 'log.sh'), 'echo "$1" >> runs.txt; [ "$1" = "slow file.test.mjs" ] && sleep 0.4; exit 0\n');
+    const out = await timeFiles({ files: ['fast.test.mjs', 'slow file.test.mjs'], cmd: 'sh log.sh {file}', cwd: dir, caps: CAPS });
+    assert.deepEqual(out.map(f => f.file), ['fast.test.mjs', 'slow file.test.mjs']);
+    assert.ok(out[1].ms >= 400 && out[0].ms < out[1].ms, JSON.stringify(out));
+    assert.equal(readFileSync(join(dir, 'runs.txt'), 'utf8'), 'fast.test.mjs\nslow file.test.mjs\n');
+  });
+
+  // P3 / edge
+  it('should stop a run 5 s after the cap and count it over the cap when a test file hangs', async t => {
+    const dir = tmp(t);
+    const out = await timeFiles({ files: ['hang.test.mjs'], cmd: 'sleep 30 # {file}', cwd: dir, caps: { ...CAPS, file: 1 } });
+    assert.ok(out[0].ms >= 6000 && out[0].ms < 15_000, JSON.stringify(out));
+    assert.equal(gateLines(out, { ...CAPS, file: 1 }).errors.length, 1);
+  });
 });

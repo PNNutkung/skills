@@ -62,6 +62,9 @@ const { cacheName, gateKey, readEntry, writeEntry } = await import('./gatecache.
 const { mayStore, pipelineOf, processShares, readSpeed, speedForArgs, speedOf, untrustedByFinal, verifyReuses } = await import('./speed.mjs');
 const ztFlags = await imp('flags.mjs');
 const { LANG, changedLines } = await imp('mutants.mjs');
+// the CI time caps at the plugin root (rules/checks/test-time.mjs, retro P3); installed alone, final says the time was not checked
+let testTime = null;
+try { testTime = await import('../../rules/checks/test-time.mjs'); } catch { /* not installed */ }
 // the mutation skill (ADR 0011 A18): the engine, the score, the equivalent file and the test selection, from the folder probelib.mjs uses too (MUTATION_DIR, set above when needed)
 const MUT_DIR = resolve(process.env.MUTATION_DIR || join(ZT, '..', 'mutation'));
 const mimp = f => import(pathToFileURL(join(MUT_DIR, f)).href);
@@ -626,7 +629,9 @@ async function final(ctx, quiet, again, reuse = false) {
   const hit = reuse && key ? readEntry(gatePath(ctx, cacheName('final')), key) : null;
   // the full mutation run starts beside the tests (ADR 0011 A6): never cached, its kills are reused from the gates on the same bytes
   const [{ together, existing }, mutation] = await Promise.all([hit ?? finalTests(ctx, snap, own), finalMutation(ctx, snap)]);
-  if (key && !hit) storeGate(ctx, 'final', key, { together, existing });
+  // the time of each plan test file (retro P3) runs after the mutation run, so its load does not slow the timed runs; a cache hit takes the stored times
+  const timed = await finalTimes(ctx, snap, [...own], hit?.testTime?.files);
+  if (key && !hit) storeGate(ctx, 'final', key, { together, existing, testTime: timed });
   const { regressions } = existing;
   const stray = strayFiles(ctx), patch = writeDiff(ctx, 'final.patch', ['diff', '-U15', plan.base, snap]), reasons = []; // the scope scan reads the whole working tree: never reused
   if (together.some(r => r.exit !== 0)) reasons.push(`group tests fail together: ${together.filter(r => r.exit !== 0).map(r => r.file).join(', ')}`);
@@ -634,17 +639,32 @@ async function final(ctx, quiet, again, reuse = false) {
   if (stray.files.length) reasons.push(`files outside the plan changed: ${stray.files.slice(0, 5).join(', ')}`);
   const mut = mutationOf(ctx, mutation);
   reasons.push(...mut.reasons);
+  reasons.push(...timed.errors);
   // ADR 0028: each added test kills at least one mutant of the final mutation run (stage kill); no mutation run, nothing to kill against
   const tq = !ctx.tq.enabled ? { off: true } : !mutation || mutation.error ? { reason: 'kill not run: the final gate ran no mutation' } : await quality(ctx, plan.base, snap, ['kill'], mutationFile(ctx, 'final'));
   reasons.push(...qualityReasons(tq));
-  const out = { kind: 'final', base: plan.base, snapshot: snap, ok: !reasons.length, reasons, together, existing, outOfScope: stray.files, strayScan: stray.error, ...(mut.gate ? { mutation: mut.gate } : {}), ...(tq.off ? {} : { testQuality: tq }) };
+  const out = { kind: 'final', base: plan.base, snapshot: snap, ok: !reasons.length, reasons, together, existing, outOfScope: stray.files, strayScan: stray.error, ...(mut.gate ? { mutation: mut.gate } : {}), ...(tq.off ? {} : { testQuality: tq }), testTime: timed };
   writeGate(ctx, 'final.json', out);
   if (!quiet && !again && !readGate(ctx, 'reviewed.json')) writeGate(ctx, 'reviewed.json', out); // the FIRST final run is the reviewer's view: its proofs are checked against that tree, not the post-fix one (--again: a re-run after fixes never is)
   if (!quiet) say(ctx, [`FINAL ok=${out.ok} snapshot ${short(snap)} patch ${patch}${reasons.length ? `\n  not ok: ${reasons.join('; ')}` : ''}`,
     `  group tests together: ${together.filter(r => r.exit === 0).length}/${together.length} pass`,
     `  existing tests that mention the changed modules: ${existing.ran.length} run${existing.more ? ` (+${existing.more} not run)` : ''}, ${regressions.length} broken by this change, ${existing.preexisting.length} already failing before`,
-    ...regressions.slice(0, 3).map(r => `    ${r.file} exit ${r.exit} run ${r.run}: ...${r.tail}`), ...mut.rows, ...qualityRows(tq)]);
+    ...regressions.slice(0, 3).map(r => `    ${r.file} exit ${r.exit} run ${r.run}: ...${r.tail}`), ...mut.rows, ...qualityRows(tq), ...timed.notes.map(n => `  ${n}`)]);
   return { snap, reused: !!hit };
+}
+
+/** retro P3: each of the plan's test files runs once more, one at a time, through the plan's runner, timed against the CI per-file cap
+ *  (CHECKS_TEST_FILE_SECONDS_MAX: over it is a reason; CHECKS_TEST_FILE_WARN_SECONDS_MAX: a note). stored: the times a gate cache hit kept.
+ *  -> { errors, notes, files: [{file, ms}] } */
+async function finalTimes(ctx, snap, files, stored) {
+  if (!testTime) return { errors: [], notes: ['test time: not checked (rules/checks/test-time.mjs is not installed beside this skill)'], files: [] };
+  let caps;
+  try { caps = testTime.readCaps(ctx.env); } catch (e) { fail(2, e.message); }
+  if (stored?.length) return { ...testTime.gateLines(stored, caps), files: stored }; // the gate cache's times of the same bytes, against today's caps
+  if (!files.length || (caps.file === null && caps.fileWarn === null)) return { errors: [], notes: [], files: [] };
+  const dir = await tree(ctx, snap, 'time'), timed = [];
+  try { for (const file of files) timed.push({ file, ms: Math.round((await runFile(ctx, dir, file)).sec * 1000) }); } finally { discard(dir); }
+  return { ...testTime.gateLines(timed, caps), files: timed };
 }
 
 /** every changed line mutated once (A6, A10): PTDD_MUTATION_MAX caps the count, no time budget, the gates' kills reused, the judge's marks applied.

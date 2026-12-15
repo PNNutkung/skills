@@ -35,6 +35,7 @@
  "performance/time-floor": {"status": "enforced", "enforcers": ["skills/definition-of-done/dodcheck.mjs#checkTimeFloors"], "reason": ""},
  "performance/measure-method": {"status": "judgment", "enforcers": [], "reason": "whether a number has its method next to it is prose; no code reads it"},
  "performance/spawnsync-blocks": {"status": "judgment", "enforcers": [], "reason": "advice on how to run work side by side; no single pattern to ban"},
+ "performance/file-cap-gate": {"status": "enforced", "enforcers": ["rules/checks/test-time.mjs#gateLines", "skills/dev-workflow/workflow.mjs", "skills/paired-agent-tdd/tdd.mjs"], "reason": ""},
  "performance/spawn-timeout": {"status": "partial", "enforcers": ["ratchet:spawn-async-timeout"], "reason": "the ratchet reads one line at a time, so a call split over several lines is not seen"},
  "reply-style/english-terms": {"status": "judgment", "enforcers": [], "reason": "hooks/reply-style.mjs puts the rule into each session; nothing checks a reply (ADR 0010)"},
  "reply-style/explain-language": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},

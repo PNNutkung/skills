@@ -1,7 +1,7 @@
 // ADR 0011 phase 3: `workflow.mjs next` from the tdd step runs the mutation engine itself (WorkflowGate, WorkflowRuns, TestSelect, Flags).
 // main() in-process on small fixture repos (fixtures/mutation.mjs): main holds the base, feat/x the change; next --test-cmd gives the test command once.
 // Run: node --test skills/dev-workflow/workflow.mutation.test.mjs
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -291,4 +291,41 @@ test('should exit 2 naming the fix when a mutation flag value is not valid on an
     }
     assert.equal(await fx.step(), 'tdd');
   } finally { fx.done(); }
+});
+
+// P3: a gate added to a shared e2e fixture pushed one test file to 35.1 s against the 30 s CI cap, and only CI found it
+describe('the per-file time cap out of tdd', () => {
+  const ALL_OFF = { ...TQ_OFF, WORKFLOW_MUTATION_CHECK_ENABLED: 'false' };
+  const SLOW_CMD = `sleep 1.2; ${TEST_CMD}`;
+
+  // P3 / fail
+  it('should keep the run at tdd and name the file when a changed test file takes longer than CHECKS_TEST_FILE_SECONDS_MAX', async () => {
+    const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
+    try {
+      const r = await fx.next(['--test-cmd', SLOW_CMD], { ...ALL_OFF, CHECKS_TEST_FILE_SECONDS_MAX: '1', CHECKS_TEST_FILE_WARN_SECONDS_MAX: '' });
+      assert.equal(r.code, 1, JSON.stringify(r.out));
+      assert.match(errs(r), new RegExp(`test time: ${CALC_TEST.replaceAll('.', '\\.')} took [\\d.]+ s, over the CI per-file cap of 1 s`));
+      assert.equal(await fx.step(), 'tdd');
+    } finally { fx.done(); }
+  });
+
+  // P3 / edge
+  it('should move on with a note when a changed test file is over the warn level only', async () => {
+    const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
+    try {
+      const r = await fx.next(['--test-cmd', SLOW_CMD], { ...ALL_OFF, CHECKS_TEST_FILE_SECONDS_MAX: 'unlimited', CHECKS_TEST_FILE_WARN_SECONDS_MAX: '1' });
+      assert.equal(r.code, 0, JSON.stringify(r.out));
+      assert.ok(r.out.notes.some(n => n.startsWith(`test time: ${CALC_TEST} took `) && n.includes('over the warn level of 1 s')), JSON.stringify(r.out.notes));
+    } finally { fx.done(); }
+  });
+
+  // P3 / edge
+  it('should stop with exit 2 naming the fix when CHECKS_TEST_FILE_SECONDS_MAX is not a number', async () => {
+    const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
+    try {
+      const r = await fx.next(['--test-cmd', TEST_CMD], { ...ALL_OFF, CHECKS_TEST_FILE_SECONDS_MAX: 'soon' });
+      assert.equal(r.code, 2, JSON.stringify(r.out));
+      assert.match(errs(r), /CHECKS_TEST_FILE_SECONDS_MAX=soon is not valid/);
+    } finally { fx.done(); }
+  });
 });

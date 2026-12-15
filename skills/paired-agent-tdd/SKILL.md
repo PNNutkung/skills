@@ -69,6 +69,8 @@ It prints `{dod{covered,total,gaps,badTags}, final, overridden, unfixed, notDone
 
 **Test-quality gate** (ADR 0028, read by every gate): `PTDD_TEST_QUALITY_CHECK_ENABLED` (default `true`; `plan` then needs `plan.cover`) runs the test-quality skill (next to this one, or `$TEST_QUALITY_DIR`) at each full GREEN gate (static, branch, blank) and at final (kill); each finding is a gap. `PTDD_BRANCH_COVERAGE_MIN` (0-100, default 100). Rule: [rules/test-design.md](../../rules/test-design.md). [`probes.md`](./probes.md) "Test-quality gate".
 
+**Time cap:** final runs each plan test file once more, after its mutation run, and fails one over `CHECKS_TEST_FILE_SECONDS_MAX` (30 s; a note over `CHECKS_TEST_FILE_WARN_SECONDS_MAX`, 20 s), the CI cap of [rules/checks/test-time.mjs](../../rules/checks/test-time.mjs).
+
 ## The graph
 
 <!-- GENERATED:graph -->
