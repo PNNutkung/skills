@@ -600,6 +600,10 @@ Trade-offs we accepted:
 - A24: the most code and run time
 - A28: one more skill to install
 
+Follow-ups:
+
+- The nine low findings of the zero-trust review of PR #95 (cover exit and timeout, no sandbox for mutant and blank runs, the stub map per test file, per-file e2e skip, Smoke text vs DoD, Node < 22.15 CJS stubs, a file name that starts with `-`, vitest `suite > test` names, template test names): one issue with a checklist, [#97](https://github.com/PNNutkung/skills/issues/97) (retro of PR #95, P7 B).
+
 ## Definition of done
 
 <!-- dod: written by dod.mjs adr; do not edit; sha256:27258013d6d3ae10 -->
