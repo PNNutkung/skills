@@ -361,12 +361,12 @@ describe('the heap cap of a mutant run', () => {
   });
 
   // P1 / happy
-  it('should give the in-process runner the 2048 MB cap when its environment sets 8192 or no heap size', async () => {
+  it('should lower the in-process runner heap size to 2048 MB when its environment sets 8192 and add none when it sets none', async () => {
     const seen = [];
     const run = env => runIn(O({ procEnv: env, inproc: inproc('', { onStart: o => seen.push(o.procEnv.NODE_OPTIONS) }) }), '/w', 'true');
     await run({ NODE_OPTIONS: OPTS });
     await run({ PATH: '/bin' });
-    assert.deepEqual(seen, ['--use-openssl-ca --max-old-space-size=2048', '--max-old-space-size=2048']);
+    assert.deepEqual(seen, ['--use-openssl-ca --max-old-space-size=2048', undefined]);
   });
 
   // P1 / edge

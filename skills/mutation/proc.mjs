@@ -162,8 +162,8 @@ function spawnRun(o, dir, command) {
   });
 }
 // The heap cap (lib/heap) of a mutant run (retro P1): the runner passes its own NODE_OPTIONS on to the command, so a larger --max-old-space-size there
-// is lowered. A started runner never gets a NODE_OPTIONS it did not have (sandbox-run refuses to start with one); the in-process runner (direct-run) gets
-// the cap added too. -> the runner's environment, or undefined when it is this process's own, unchanged.
+// is lowered. A runner never gets a NODE_OPTIONS it did not have (sandbox-run refuses to start with one; V8's own default then applies).
+// -> the runner's environment, or undefined when it is this process's own, unchanged.
 function runnerEnv(o) {
   const base = o.procEnv ?? process.env, env = capHeap(base, { add: false });
   return env === base && !o.procEnv ? undefined : env;
@@ -189,7 +189,7 @@ function inprocRun(o, dir, command, env, t0, keep) {
       clearTimeout(hung);
       done({ exit, sec: Math.round((performance.now() - t0) / 100) / 10, tail: tail.trim().slice(-keep), run: /ZT-RUN (\S+) exit=/.exec(tail)?.[1], ...(aborted && { aborted }) });
     };
-    o.inproc({ cwd: dir, timeout: o.timeout, env, cmd: ['sh', '-c', command], procEnv: capHeap(o.procEnv ?? process.env), procCwd: o.procCwd, signal: term.signal, kill: hard.signal,
+    o.inproc({ cwd: dir, timeout: o.timeout, env, cmd: ['sh', '-c', command], procEnv: capHeap(o.procEnv ?? process.env, { add: false }), procCwd: o.procCwd, signal: term.signal, kill: hard.signal,
       onData: d => (tail = (tail + d).slice(-keep * 4)) })
       .then(r => end(r.exit ?? TIMEOUT), e => { tail = e.message; end(1); });
   });
