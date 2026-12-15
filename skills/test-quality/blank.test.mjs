@@ -175,12 +175,17 @@ describe('a signal to the process while a run is live', () => {
   });
 
   // Blank / edge
-  it('should remove the temp folder and raise the signal again when no other handler is left', () => {
+  it('should remove the temp folder and raise the signal again when the run group is already gone and no other handler is left', async () => {
     const dir = tempDir('tq-sig-');
+    const run = runShell('exit 0', { cwd: dir, env: process.env, timeout: 30 });
     const raised = [], kill = process.kill;
-    process.kill = (pid, sig) => { raised.push([pid, sig]); return true; };
+    process.kill = (pid, sig) => {
+      raised.push([pid < 0 ? 'group' : pid, sig]);
+      if (pid < 0) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+      return true;
+    };
     try { process.emit('SIGHUP', 'SIGHUP'); } finally { process.kill = kill; }
-    assert.deepEqual([raised, existsSync(dir), process.listenerCount('SIGHUP')], [[[process.pid, 'SIGHUP']], false, 0]);
+    assert.deepEqual([raised, existsSync(dir), process.listenerCount('SIGHUP'), await run], [[['group', 'SIGKILL'], [process.pid, 'SIGHUP']], false, 0, { exit: 0 }]);
   });
 
   // Blank / edge
