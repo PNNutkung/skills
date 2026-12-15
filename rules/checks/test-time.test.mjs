@@ -322,6 +322,8 @@ describe('the per-file time cap at a workflow gate', () => {
     assert.deepEqual(out.map(f => f.file), ['fast.test.mjs', 'slow file.test.mjs']);
     assert.ok(out[1].ms >= 400 && out[0].ms < out[1].ms, JSON.stringify(out));
     assert.equal(readFileSync(join(dir, 'runs.txt'), 'utf8'), 'fast.test.mjs\nslow file.test.mjs\n');
+    const free = await timeFiles({ files: ['slow file.test.mjs'], cmd: 'sh log.sh {file}', cwd: dir, caps: { ...CAPS, file: null } });
+    assert.ok(free[0].ms >= 400, 'no cap: no time limit');
   });
 
   // P3 / edge

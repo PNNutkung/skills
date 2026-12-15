@@ -28,7 +28,7 @@ export function parseMarks(text) {
 export const readMarks = path => (existsSync(path) ? parseMarks(readFileSync(path, 'utf8')) : []);
 
 // a mark as the file keeps it: the edit (op, before, after) only when known
-const stored = ({ id, file, line, reason, judge, op, before, after }) => ({ id, file, line, reason, judge, ...(typeof before === 'string' && typeof after === 'string' ? { op, before, after } : {}) });
+const stored = ({ id, file, line, reason, judge, op, before, after }) => ({ id, file, line, reason, judge, ...(typeof before === 'string' ? { op, before, after } : {}) });
 function writeMarks(path, marks) {
   const part = `${path}.part`;
   writeFileSync(part, `${JSON.stringify({ schema: SCHEMA, marks: marks.map(stored) }, null, 2)}\n`);
@@ -101,8 +101,7 @@ export function main(argv) {
   } catch (e) { return { code: 2, out: { ok: false, error: e.message } }; }
 }
 
-const self = () => { try { return realpathSync(fileURLToPath(import.meta.url)); } catch { return null; } };
-if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })() === self()) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { code, out } = main(process.argv.slice(2));
   console.log(JSON.stringify(out));
   process.exitCode = code;

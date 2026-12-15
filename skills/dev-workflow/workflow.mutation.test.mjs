@@ -5,7 +5,7 @@ import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { main } from './workflow.mjs';
+import { main, optionalModule, testTimeGate } from './workflow.mjs';
 import {
   AGE, AGE_SRC, AGE_SRC_EDITED, AGE_STRONG, AGE_WEAK, APP_SRC, APP_TEST, BROKEN, CALC, CALC_SRC, CALC_TEST, OTHER_SRC, OTHER_TEST, PR, STRONG, TEST_CMD, THREE_SRC, THREE_TEST, WEAK,
   equivalentDoc, mrepo, mutationJson, names, survivorsOf, toTdd,
@@ -317,6 +317,13 @@ describe('the per-file time cap out of tdd', () => {
       assert.equal(r.code, 0, JSON.stringify(r.out));
       assert.ok(r.out.notes.some(n => n.startsWith(`test time: ${CALC_TEST} took `) && n.includes('over the warn level of 1 s')), JSON.stringify(r.out.notes));
     } finally { fx.done(); }
+  });
+
+  // P3 / edge
+  it('should say the time was not checked when rules/checks/test-time.mjs is not installed beside the skill', async () => {
+    assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
+    assert.deepEqual(await testTimeGate({ env: {}, root: '/nowhere', state: { testCmd: TEST_CMD }, tt: null }),
+      { errors: [], notes: ['test time: not checked (rules/checks/test-time.mjs is not installed beside this skill)'] });
   });
 
   // P3 / edge

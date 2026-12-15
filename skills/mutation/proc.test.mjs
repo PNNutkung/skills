@@ -377,6 +377,22 @@ describe('the heap cap of a mutant run', () => {
     assert.equal((await runIn(O({ runner, procEnv: env }), dir, 'true')).tail, '[unset]');
   });
 
+  // P1 / happy
+  it('should lower the heap size to 2048 MB when this process has NODE_OPTIONS with 8192 and no runner environment is given', async t => {
+    const { dir, runner } = echoRunner(t);
+    const saved = process.env.NODE_OPTIONS;
+    process.env.NODE_OPTIONS = '--max-old-space-size=8192';
+    t.after(() => { if (saved === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = saved; });
+    assert.equal((await runIn(O({ runner, procCwd: dir }), '.', 'true')).tail, '[--max-old-space-size=2048]');
+  });
+
+  // P1 / edge
+  it('should keep a PYTHONPATH the caller gives when it caps the heap of an in-process run', async () => {
+    const seen = [];
+    await runIn(O({ env: ['PYTHONPATH=/mine'], inproc: inproc('', { onStart: o => seen.push(o.env) }) }), '/w', 'true');
+    assert.deepEqual(seen[0], ['PYTHONPATH=/mine']);
+  });
+
   // P1 / edge
   it('should keep a heap size under the cap and lower one an --env NODE_OPTIONS sets when the runner starts', async t => {
     const { dir, runner } = echoRunner(t);

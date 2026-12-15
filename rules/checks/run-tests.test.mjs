@@ -200,6 +200,9 @@ describe('the linked temp folder of a test run', () => {
     const d = tmp(t);
     writeFileSync(join(d, 'tmp.test.mjs'), "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { realpathSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\n" +
       "test('should see a linked temp folder when the run is linked', () => { assert.notEqual(realpathSync(tmpdir()), tmpdir()); assert.match(tmpdir(), /run-tests-link-/); });\n");
+    const prefix = linkedTmp(d), linkedName = prefix.link.split('/').pop().replace(/[^-]*$/, ''); // the name a linked folder gets: run-tests-link-
+    prefix.remove();
+    writeFileSync(join(d, 'tmp.test.mjs'), readFileSync(join(d, 'tmp.test.mjs'), 'utf8').replace('/run-tests-link-/', `/${linkedName}/`));
     const r = spawnSync(process.execPath, [RUN, '--linked-tmp', 'tmp.test.mjs'], { cwd: d, encoding: 'utf8', env: cleanEnv() });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /# pass 1/);
@@ -222,5 +225,6 @@ describe('the linked temp folder of a test run', () => {
     const [step] = yml.split(/\n(?=\s+- name: )/).filter(s => /- name: Run tests\b/.test(s));
     assert.match(step, /LINKED: \$\{\{ matrix\.os == 'ubuntu-latest' && '--linked-tmp' \|\| '' \}\}/);
     assert.match(step, /node rules\/checks\/run-tests\.mjs \$LINKED /);
+    assert.equal(parseArgs([/'(--linked-tmp)'/.exec(step)[1], 'a.test.mjs']).linkedTmp, true, 'the flag CI passes is the one run-tests.mjs reads');
   });
 });

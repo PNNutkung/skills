@@ -63,8 +63,11 @@ const { mayStore, pipelineOf, processShares, readSpeed, speedForArgs, speedOf, u
 const ztFlags = await imp('flags.mjs');
 const { LANG, changedLines } = await imp('mutants.mjs');
 // the CI time caps at the plugin root (rules/checks/test-time.mjs, retro P3); installed alone, final says the time was not checked
-let testTime = null;
-try { testTime = await import('../../rules/checks/test-time.mjs'); } catch { /* not installed */ }
+/** The module at href, or null when it is not there (a skill installed alone has no rules/ folder). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const testTime = await optionalModule(new URL('../../rules/checks/test-time.mjs', import.meta.url).href);
 // the mutation skill (ADR 0011 A18): the engine, the score, the equivalent file and the test selection, from the folder probelib.mjs uses too (MUTATION_DIR, set above when needed)
 const MUT_DIR = resolve(process.env.MUTATION_DIR || join(ZT, '..', 'mutation'));
 const mimp = f => import(pathToFileURL(join(MUT_DIR, f)).href);
@@ -630,7 +633,7 @@ async function final(ctx, quiet, again, reuse = false) {
   // the full mutation run starts beside the tests (ADR 0011 A6): never cached, its kills are reused from the gates on the same bytes
   const [{ together, existing }, mutation] = await Promise.all([hit ?? finalTests(ctx, snap, own), finalMutation(ctx, snap)]);
   // the time of each plan test file (retro P3) runs after the mutation run, so its load does not slow the timed runs; a cache hit takes the stored times
-  const timed = await finalTimes(ctx, snap, [...own], hit?.testTime?.files);
+  const timed = await finalTimes(ctx, snap, [...own], hit);
   if (key && !hit) storeGate(ctx, 'final', key, { together, existing, testTime: timed });
   const { regressions } = existing;
   const stray = strayFiles(ctx), patch = writeDiff(ctx, 'final.patch', ['diff', '-U15', plan.base, snap]), reasons = []; // the scope scan reads the whole working tree: never reused
@@ -654,17 +657,19 @@ async function final(ctx, quiet, again, reuse = false) {
 }
 
 /** retro P3: each of the plan's test files runs once more, one at a time, through the plan's runner, timed against the CI per-file cap
- *  (CHECKS_TEST_FILE_SECONDS_MAX: over it is a reason; CHECKS_TEST_FILE_WARN_SECONDS_MAX: a note). stored: the times a gate cache hit kept.
+ *  (CHECKS_TEST_FILE_SECONDS_MAX: over it is a reason; CHECKS_TEST_FILE_WARN_SECONDS_MAX: a note). hit: a gate cache hit, whose stored times are used;
+ *  tt: the test-time module (null: not installed).
  *  -> { errors, notes, files: [{file, ms}] } */
-async function finalTimes(ctx, snap, files, stored) {
-  if (!testTime) return { errors: [], notes: ['test time: not checked (rules/checks/test-time.mjs is not installed beside this skill)'], files: [] };
+export async function finalTimes(ctx, snap, files, hit, tt = testTime) {
+  if (!tt) return { errors: [], notes: ['test time: not checked (rules/checks/test-time.mjs is not installed beside this skill)'], files: [] };
   let caps;
-  try { caps = testTime.readCaps(ctx.env); } catch (e) { fail(2, e.message); }
-  if (stored?.length) return { ...testTime.gateLines(stored, caps), files: stored }; // the gate cache's times of the same bytes, against today's caps
+  try { caps = tt.readCaps(ctx.env); } catch (e) { fail(2, e.message); }
+  const stored = hit?.testTime?.files ?? [];
+  if (stored.length) return { ...tt.gateLines(stored, caps), files: stored }; // the gate cache's times of the same bytes, against today's caps
   if (!files.length || (caps.file === null && caps.fileWarn === null)) return { errors: [], notes: [], files: [] };
   const dir = await tree(ctx, snap, 'time'), timed = [];
   try { for (const file of files) timed.push({ file, ms: Math.round((await runFile(ctx, dir, file)).sec * 1000) }); } finally { discard(dir); }
-  return { ...testTime.gateLines(timed, caps), files: timed };
+  return { ...tt.gateLines(timed, caps), files: timed };
 }
 
 /** every changed line mutated once (A6, A10): PTDD_MUTATION_MAX caps the count, no time budget, the gates' kills reused, the judge's marks applied.
@@ -784,8 +789,8 @@ function equivalent(ctx, id, reason, judge) {
   const fin = read(mutationFile(ctx, 'final'));
   const mutants = fin ?? ctx.plan.groups.flatMap(g => read(mutationFile(ctx, `${g.id}.green`)) ?? []);
   const m = mutants.find(x => x.id === id && x.result === 'survived') ?? mutants.find(x => x.id === id) ?? { file: '-', line: 1 };
-  // retro P4: the run's code was written by its drivers (fast mode with the test writer: test-writer and code-driver; else the tdd-driver); none of them judges
-  const author = writerMode(ctx) ? ['test-writer', 'code-driver'] : ['tdd-driver'];
+  // retro P4: the run's code and tests are written by its drivers (every driver role of every mode); none of them judges
+  const author = ['tdd-driver', 'red-driver', 'green-driver', 'test-writer', 'code-driver'];
   try { addMarks(join(ctx.run, EQUIV_FILE), [{ id, file: m.file, line: m.line, reason, judge }], { mutants }, { author }); } catch (e) { fail(1, e.message); }
   say(ctx, [`EQUIVALENT ${id} ${m.file}:${m.line} marked (checked against the ${fin ? 'final' : 'green'} result); run \`tdd.mjs final --run ${ctx.run} --again\` to apply it`]);
 }

@@ -95,7 +95,7 @@ Beside the tests, the **full mutation run** (ADR 0011 A6, A10): the engine of th
 
 ## equivalent (`tdd.mjs equivalent --run RUN --add ID --reason TEXT [--judge NAME]`)
 
-The judge marks a survivor equivalent (no input can tell the mutant from the original). Checked by `skills/mutation/equivalent.mjs` against the last final result (else the GREEN results): an id that is not a survivor, or a reason under 20 characters, exits 1 and writes nothing. The mark goes to `RUN/mutation-equivalent.json` and applies only while the mutant id (file, line and edit) is the same; `final --again` then reads it. A `--judge` that names a driver of the run (`tdd-driver`, or `test-writer` and `code-driver` in fast mode) is refused: the author never judges. After a pure line move, `node skills/mutation/equivalent.mjs carry --file RUN/mutation-equivalent.json --result <final Result>` moves the marks.
+The judge marks a survivor equivalent (no input can tell the mutant from the original). Checked by `skills/mutation/equivalent.mjs` against the last final result (else the GREEN results): an id that is not a survivor, or a reason under 20 characters, exits 1 and writes nothing. The mark goes to `RUN/mutation-equivalent.json` and applies only while the mutant id (file, line and edit) is the same; `final --again` then reads it. A `--judge` that names a driver role (`tdd-driver`, `red-driver`, `green-driver`, `test-writer`, `code-driver`) is refused: the author never judges. After a pure line move, `node skills/mutation/equivalent.mjs carry --file RUN/mutation-equivalent.json --result <final Result>` moves the marks.
 
 ## verify (`tdd.mjs verify --run RUN --ret return.json`)
 

@@ -34,8 +34,11 @@ const COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'board', 'close'];
 let reviewPage = null;
 try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
 // The CI time caps at the plugin root (rules/checks/test-time.mjs, retro P3); installed alone, the time check says it did not run.
-let testTime = null;
-try { testTime = await import('../../rules/checks/test-time.mjs'); } catch { /* not installed */ }
+/** The module at href, or null when it is not there (a skill installed alone has no rules/ folder). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const testTime = await optionalModule(new URL('../../rules/checks/test-time.mjs', import.meta.url).href);
 
 /** board.json -> the Markdown of the concept board (the page renders it, with a picker built from the same variants). */
 export function boardMarkdown(b) {
@@ -226,17 +229,18 @@ const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright)\/|(^|\
 const TIME_OFF = 'test time: not checked (rules/checks/test-time.mjs is not installed beside this skill)';
 
 /** Each test file the branch adds or changes (commits since the merge base, the work tree, new untracked files) runs once with the test command and is timed
- *  against the CI per-file cap (CHECKS_TEST_FILE_SECONDS_MAX; a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX). -> { errors, notes } */
-async function testTimeGate({ env, root, state }) {
-  if (!testTime) return { errors: [], notes: [TIME_OFF] };
+ *  against the CI per-file cap (CHECKS_TEST_FILE_SECONDS_MAX; a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX). tt: the test-time module (null: not installed).
+ *  -> { errors, notes } */
+export async function testTimeGate({ env, root, state, tt = testTime }) {
+  if (!tt) return { errors: [], notes: [TIME_OFF] };
   let caps;
-  try { caps = testTime.readCaps(env); } catch (e) { throw new FlagError(e.message); }
+  try { caps = tt.readCaps(env); } catch (e) { throw new FlagError(e.message); }
   const base = baseRef(root);
   if (!state.testCmd || !base || (caps.file === null && caps.fileWarn === null)) return { errors: [], notes: [] };
   const since = gitText(root, ['merge-base', base, 'HEAD']).trim(), list = args => gitText(root, args).split('\0');
   const files = [...new Set([...list(['diff', '--name-only', '-z', '--diff-filter=AMR', since]), ...list(['ls-files', '-z', '--others', '--exclude-standard'])])]
     .filter(f => f && TEST_FILE.test(f) && !NOT_A_TEST.test(f) && /\.(m?[jt]sx?|cjs|cts|py)$/i.test(f) && existsSync(join(root, f))).sort();
-  return testTime.gateLines(await testTime.timeFiles({ files, cmd: state.testCmd, cwd: root, env, caps }), caps);
+  return tt.gateLines(await tt.timeFiles({ files, cmd: state.testCmd, cwd: root, env, caps }), caps);
 }
 
 // ---------------------------------------------------------------- the test-quality check out of tdd (ADR 0028)

@@ -435,7 +435,7 @@ flowchart LR
 ### Equivalent marks: carry and judge (retro of PR #95, P4 A)
 
 - A mark keeps the edit it marks (`op`, `before`, `after`, from its survivor). `node skills/mutation/equivalent.mjs carry --file <mutation-equivalent.json> --result <Result> [--from <older Result>]` (`carryMarks`) moves a mark whose id is gone to the one survivor with the same file, op, line text and edit (a pure move), with `(carried from <old id>)` after its reason. A mark whose line text changed is never carried; two candidates carry nothing.
-- `addMarks(path, marks, result, { author })` refuses a judge who wrote the code (A16: a judge, not the author). `tdd.mjs equivalent` passes the run's drivers (`test-writer` and `code-driver` in fast mode with the test writer, else `tdd-driver`). The judge's name is text the agent writes: an honest-agent check.
+- `addMarks(path, marks, result, { author })` refuses a judge who wrote the code (A16: a judge, not the author). `tdd.mjs equivalent` passes every driver role of the run (`tdd-driver`, `red-driver`, `green-driver`, `test-writer`, `code-driver`). The judge's name is text the agent writes: an honest-agent check.
 
 ### All flags off
 

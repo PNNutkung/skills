@@ -14,10 +14,8 @@ import { dropTemp, reporterFor, runShell, shq, tempDir } from './blank.mjs';
 import { testResults } from './results.mjs';
 
 // The heap cap is the mutation skill's (skills/mutation/heap.mjs, retro P1): one cap for the kill stage and the mutation engine. A mutant run takes it from the
-// loaded skill (mutation.proc.capHeap); HEAP_MB reads the skill beside this one and is undefined without it (only the kill stage needs it).
-let heap = null;
-try { heap = await import('../mutation/heap.mjs'); } catch { /* the mutation skill is not beside this one */ }
-export const HEAP_MB = heap?.HEAP_MB;
+// loaded skill (mutation.proc.capHeap); HEAP_MB is its size in MB, set by loadMutation (undefined before: only the kill stage needs the mutation skill).
+export let HEAP_MB;
 
 const FIX = 'assert on the result the code under test gives, so that a change to that code makes the test fail; or remove the test';
 const LINKS = ['node_modules', '.venv', 'venv'];
@@ -182,6 +180,7 @@ export async function loadMutation(dir) {
     throw new Error(`the mutation skill is not at ${at}: install it next to test-quality (npx skills add PNNutkung/skills --skill mutation) or set MUTATION_DIR`);
   }
   const [proc, mutants, select] = await Promise.all(['proc.mjs', 'mutants.mjs', 'select.mjs'].map(f => import(pathToFileURL(join(at, f)).href)));
+  HEAP_MB = proc.HEAP_MB;
   return { proc, mutants, select };
 }
 

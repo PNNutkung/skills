@@ -5,7 +5,9 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { attempt, pick, rng, tempDir } from './fixtures/repo.mjs';
 import { addMarks, applyMarks, carryMarks, main as equivalentCli, parseMarks, readMarks } from './equivalent.mjs';
 
@@ -168,6 +170,28 @@ describe('a mark whose line moved', () => {
     assert.equal(equivalentCli(['carry', '--file', path]).code, 2);
     assert.match(equivalentCli(['carry', '--file', path, '--result']).out.error, /^usage: equivalent\.mjs carry/);
     assert.match(equivalentCli(['carry', '--file', path, '--result', join(dir, 'none.json')]).out.error, /ENOENT/);
+  });
+
+  // P4 / edge
+  it('should carry with the edit of the older result when the carry command gets --from', t => {
+    const { dir } = tempDir(t);
+    const path = join(dir, 'mutation-equivalent.json'), result = join(dir, 'mutation.json'), older = join(dir, 'old.json');
+    writeFileSync(path, JSON.stringify({ schema: 1, marks: [mark('X-aaaaaaaa', 3), mark('X-cccccccc', 5)] }));
+    writeFileSync(result, JSON.stringify({ mutants: [moved('X-11111111', 20)] }));
+    writeFileSync(older, JSON.stringify(RESULT));
+    const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'equivalent.mjs'), 'carry', '--file', path, '--result', result, '--from', older], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).carried.map(c => c.from), ['X-aaaaaaaa']);
+    assert.deepEqual(doc(path).marks.map(m => [m.id, 'before' in m]), [['X-11111111', true], ['X-cccccccc', false]], 'a mark with no known edit stays as written');
+  });
+
+  // P4 / edge
+  it('should carry nothing and refuse every mark when no result is given', async t => {
+    const path = fileOf(t);
+    await addMarks(path, [mark('X-aaaaaaaa', 3)], RESULT);
+    assert.deepEqual(carryMarks(path, undefined).carried, []);
+    const r = await attempt(() => addMarks(path, [mark('X-cccccccc', 5)], undefined));
+    assert.match(r.error.message, /X-cccccccc is not a survivor/);
   });
 });
 
