@@ -80,8 +80,13 @@ describe('which files become stubs', () => {
 
   // Blank / fail
   it('should not stub a file when it is a test, a helper, a fixture, a doc, in node_modules or outside the repo', () => {
-    const no = ['/r/test/h.mjs', '/r/src/a.test.mjs', '/r/src/helpers/h.mjs', '/r/x/fixtures/f.mjs', '/r/src/__mocks__/m.js', '/r/data.json', '/r/node_modules/p/i.js', '/other/a.mjs', '/rx/a.mjs', '/r/vite.config.mjs', '/r/a.node'];
+    const no = ['/r/test/h.mjs', '/r/src/a.test.mjs', '/r/test/helpers/h.mjs', '/r/x/fixtures/f.mjs', '/r/src/__mocks__/m.js', '/r/data.json', '/r/node_modules/p/i.js', '/other/a.mjs', '/rx/a.mjs', '/r/vite.config.mjs', '/r/a.node'];
     assert.deepEqual(no.filter(f => shouldStub(f, { root })), []);
+  });
+
+  // Blank / edge
+  it('should stub a source when it sits in a helpers folder or has config in its name', () => {
+    assert.deepEqual(['/r/src/helpers/sum.mjs', '/r/src/loadConfig.mjs', '/r/lib/config.ts'].filter(f => !shouldStub(f, { root })), []);
   });
 
   // Blank / edge

@@ -1,7 +1,7 @@
 // The Node stub loader of the blank-source run (ADR 0028 "Stubs for the blank-source run", DoD Blank): `node --import <this file>` with TQ_STUB_ROOT=<repo>
 // resolves every relative import (and require) of a non-test JS/TS source file inside the repo to a generated module. Each named and default export of
 // that module is a stub that throws an Error with code TQ_STUB when it is called, constructed or read. node_modules, test files, test helpers and fixtures
-// load as they are. TQ_STUB_FILES (absolute paths joined by the path delimiter) limits the stubs to those files.
+// load as they are (a source under helpers/ is stubbed). TQ_STUB_FILES (absolute paths joined by the path delimiter) limits the stubs to those files.
 // Without TQ_STUB_ROOT the file registers nothing, so importing it (a unit test) changes no module resolution.
 import { readFileSync } from 'node:fs';
 import { delimiter, dirname, join, sep } from 'node:path';
@@ -11,7 +11,8 @@ import { isMainThread } from 'node:worker_threads';
 import { DOC, TEST, langOf } from './select.mjs';
 
 export const STUB_MARK = 'tq-stub';
-const HELPER = /(^|\/)(fixtures|helpers?|__mocks__)\//;
+const HELPER = /(^|\/)(fixtures|__mocks__)\//; // test helpers sit in test folders (TEST); a src/helpers/ module is source
+const TOOL_CONFIG = /\.config\.[^./]+$/i; // jest.config.js, vite.config.ts: read by the runner, not by a test
 const ID = '[A-Za-z_$][\\w$]*';
 const DECL = new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\s*\\*?|class|enum|const|let|var)\\s+(${ID})`, 'g');
 const DESTRUCT = /\bexport\s+(?:const|let|var)\s+\{([^}]*)\}/g;
@@ -50,13 +51,14 @@ export function exportNames(source) {
   return { names, hasDefault, starFrom: [...text.matchAll(STAR)].map(m => m[2]) };
 }
 
-/** Whether a resolved file path becomes a stub: a JS/TS source inside root (not node_modules, a test, a helper, a fixture, a doc or a config file). */
+/** Whether a resolved file path becomes a stub: a JS/TS source inside root (not node_modules, a test or a test helper, a fixture, a doc or a tool config
+ * file such as vite.config.ts). A source under helpers/ or with config in its name (loadConfig.mjs) is a stub: a real test of it must fail there. */
 export function shouldStub(file, { root, files } = {}) {
   if (!root || !file.startsWith(root.endsWith(sep) ? root : root + sep)) return false;
   if (files && !files.has(file)) return false;
   const rel = file.slice(root.length).replace(/^[\\/]+/, '').split(sep).join('/');
   if (/(^|\/)node_modules\//.test(rel) || TEST.test(rel) || HELPER.test(rel) || DOC.test(rel) || !langOf(rel)) return false;
-  return !rel.split('/').pop().toLowerCase().includes('config');
+  return !TOOL_CONFIG.test(rel.split('/').pop());
 }
 
 /** The source of the stub module for `file`: one stub per name, plus a default export. */

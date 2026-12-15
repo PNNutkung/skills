@@ -92,6 +92,17 @@ describe('the python stub finder', { skip }, () => {
   // Blank / edge
   // it tests the stub mechanism itself: its own python process with the stub finder, on its own tree, with its own TQ_STUB_ROOT
   // allow: Blank Blank
+  it('should stub a source when it sits in a helpers folder or has config in its name', () => {
+    const script = 'import json\nfrom app_config import port\nfrom pkg.helpers.calc import inc\nout = []\nfor f in (lambda: port(), lambda: inc(1)):\n    try:\n        f()\n        out.append("ran")\n    except Exception as e:\n        out.append(getattr(e, "code", type(e).__name__))\nprint(json.dumps(out))\n';
+    const root = tree({ 'app_config.py': 'def port():\n    return 80\n', 'pkg/__init__.py': '', 'pkg/helpers/__init__.py': '', 'pkg/helpers/calc.py': 'def inc(x):\n    return x + 1\n', 'run.py': script });
+    const r = run(root, { PYTHONPATH: [STUB_DIR, root].join(delimiter), TQ_STUB_ROOT: root });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), ['TQ_STUB', 'TQ_STUB']);
+  });
+
+  // Blank / edge
+  // it tests the stub mechanism itself: its own python process with the stub finder, on its own tree, with its own TQ_STUB_ROOT
+  // allow: Blank Blank
   it('should stub only the listed files when TQ_STUB_FILES names some', () => {
     const root = tree(FILES);
     const r = run(root, { PYTHONPATH: [STUB_DIR, root].join(delimiter), TQ_STUB_ROOT: root, TQ_STUB_FILES: join(root, 'pkg', 'core.py') });

@@ -40,6 +40,16 @@ describe('a node --test file', () => {
     assert.deepEqual(out.findings, []);
   });
 
+  // Blank / fail
+  it('should give no finding when the real tests use a source in a helpers folder or with config in its name', async () => {
+    const r = repo({
+      'src/helpers/sum.mjs': 'export const sum = (a, b) => a + b;\n', 'src/loadConfig.mjs': 'export const port = c => c.port ?? 80;\n',
+      'test/sum.test.mjs': "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { sum } from '../src/helpers/sum.mjs';\nimport { port } from '../src/loadConfig.mjs';\ntest('should add when two numbers', () => { assert.equal(sum(2, 3), 5); });\ntest('should read the port when it is set', () => { assert.equal(port({ port: 8 }), 8); });\n",
+    });
+    const out = await blankRun({ repo: r.dir, file: 'test/sum.test.mjs', lang: 'mjs', testCmd: 'node --test {file}' });
+    assert.deepEqual([out.findings, out.passed], [[], []]);
+  });
+
   // Blank / edge
   it('should flag every passing test when the file imports no source module', async () => {
     const r = repo({ 'test/lone.test.mjs': "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('should be two when one plus one', () => { assert.equal(1 + 1, 2); });\n" });
