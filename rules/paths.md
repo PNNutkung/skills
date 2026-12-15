@@ -16,4 +16,6 @@ Found a third time by the retro of the verify skill (2026-11-25): `skills/verify
 
 Found a fourth time by the retro of the reply-style rule (2026-11-26): `hooks/reply-style.mjs` compared `process.argv[1]` (`/var/...`) with `import.meta.url` (`/private/var/...`), so the hook did nothing on macOS CI (fixed in 69e43c2); `hooks/retro-collect.mjs` had the same compare. Since then `rules/checks/main-realpath.mjs` fails CI when a hook compares them without `realpathSync` on both sides.
 
+Found a fifth and sixth time by the retro of PR #95 (2026-12-15): qa-sweep's snapshot and the kill stage's coverage paths compared a linked temp path with a real one, and only the macOS CI job failed (a1c9600, ca01223). Since then the Linux CI test job runs `node rules/checks/run-tests.mjs --linked-tmp`: TMPDIR is a symlink of a real temp folder, so every temp path is a linked one and such a compare fails on Linux too. Run the same locally before a push when you touch path code.
+
 Found by the retro of dod open --resume (2026-12-03): `dod.mjs check` wrote `<slug>.md` with the umask's mode, so `open --resume` refused it on the WSL CI job (umask 000) only (fixed in cb3bfe0).

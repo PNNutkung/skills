@@ -24,7 +24,7 @@
  "flaky-tests/poll-keeps-check": {"status": "judgment", "enforcers": [], "reason": "only a planted bug shows whether a polling test still catches it; no check plants one yet"},
  "flaky-tests/abba-order": {"status": "partial", "enforcers": ["skills/verify/perfrun.mjs#runPerf"], "reason": "verify perf entries run in ABBA order; a hand-written benchmark loop is not checked"},
  "paths/macos-links": {"status": "judgment", "enforcers": [], "reason": "a fact about macOS that explains the other paths rules; nothing to check"},
- "paths/realpath-compare": {"status": "partial", "enforcers": ["ratchet:path-relative", "rules/checks/main-realpath.mjs"], "reason": "the ratchet counts relative( calls and the check covers hook main guards; other compares (===, startsWith) are not seen"},
+ "paths/realpath-compare": {"status": "partial", "enforcers": ["ratchet:path-relative", "rules/checks/main-realpath.mjs", "rules/checks/run-tests.mjs#linkedTmp"], "reason": "the Linux CI test job runs with a linked TMPDIR (run-tests.mjs --linked-tmp), so a compare of temp paths without realpath fails there too; a linked path outside the temp folder is still not seen"},
  "paths/linked-test": {"status": "partial", "enforcers": ["rules/checks/inproc-cwd.mjs"], "reason": "only in-process mains need a linked-folder test; other path compares are not checked"},
  "paths/inproc-cwd": {"status": "enforced", "enforcers": ["rules/checks/inproc-cwd.mjs"], "reason": ""},
  "paths/explicit-mode": {"status": "judgment", "enforcers": [], "reason": "whether a later check reads a file's mode is data flow, not text; the WSL CI job (umask 000) catches a miss late (retro of PR #70, P1)"},
