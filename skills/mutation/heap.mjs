@@ -1,4 +1,5 @@
-// The heap cap of a node run the gates start many times (a mutant run of test-quality's kill stage and of the mutation engine), in one place (retro P1).
+// The heap cap of a node run the gates start many times (a mutant run of this engine and of test-quality's kill stage), in one place (retro P1). It lives in
+// the mutation skill, not in lib/: a skill installed alone has no lib/ folder, and the kill stage needs this skill anyway (proc.mjs re-exports it).
 // A shell profile may set NODE_OPTIONS=--max-old-space-size=8192 for every node; one mutant that allocates without end then fills the machine and kills the
 // whole run. With the cap it fails alone in about HEAP_MB.
 export const HEAP_MB = 2048;

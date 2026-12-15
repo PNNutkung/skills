@@ -5,7 +5,9 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { capHeap, capOptions } from '../../lib/heap/heap.mjs'; // the heap cap of a mutant run, shared with test-quality's kill stage (retro P1)
+import { capHeap, capOptions } from './heap.mjs'; // the heap cap of a mutant run, shared with test-quality's kill stage (retro P1)
+
+export { capHeap, HEAP_MB } from './heap.mjs'; // test-quality's kill stage takes the cap from the mutation skill it loads
 
 export const NO_SANDBOX = 86, TIMEOUT = 124;
 const TAIL = 200, KILL_GRACE_SEC = 10;

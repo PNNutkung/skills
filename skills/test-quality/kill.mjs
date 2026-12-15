@@ -12,9 +12,12 @@ import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dropTemp, reporterFor, runShell, shq, tempDir } from './blank.mjs';
 import { testResults } from './results.mjs';
-import { capHeap, HEAP_MB } from '../../lib/heap/heap.mjs'; // one cap for the kill stage and the mutation engine (retro P1)
 
-export { capHeap, HEAP_MB };
+// The heap cap is the mutation skill's (skills/mutation/heap.mjs, retro P1): one cap for the kill stage and the mutation engine. A mutant run takes it from the
+// loaded skill (mutation.proc.capHeap); HEAP_MB reads the skill beside this one and is undefined without it (only the kill stage needs it).
+let heap = null;
+try { heap = await import('../mutation/heap.mjs'); } catch { /* the mutation skill is not beside this one */ }
+export const HEAP_MB = heap?.HEAP_MB;
 
 const FIX = 'assert on the result the code under test gives, so that a change to that code makes the test fail; or remove the test';
 const LINKS = ['node_modules', '.venv', 'venv'];
@@ -222,7 +225,7 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     next[mutant.line - 1] = line;
     writeFileSync(path, next.join('\n'));
     try {
-      return await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: capHeap(runEnv), timeout });
+      return await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: mutation.proc.capHeap(runEnv), timeout });
     } finally {
       writeFileSync(path, text);
     }

@@ -21,7 +21,7 @@ It prints the Result as JSON and exits 0, even when the score fails; a usage err
 
 Tests run through `--runner`. Code from someone else's branch runs only through zero-trust-review's `sandbox-run.mjs` ([rules/untrusted-input.md](../../rules/untrusted-input.md)); `direct-run.mjs` runs it bare, for your own code only.
 
-A mutant run gets the heap cap of [`lib/heap`](../../lib/heap/heap.mjs) (2048 MB, the same as test-quality's kill stage): a larger `--max-old-space-size` in `NODE_OPTIONS` (a shell profile may set 8192) is lowered, so a mutant that allocates without end fails alone.
+A mutant run gets the heap cap of [`heap.mjs`](./heap.mjs) (2048 MB, the same as test-quality's kill stage): a larger `--max-old-space-size` in `NODE_OPTIONS` (a shell profile may set 8192) is lowered, so a mutant that allocates without end fails alone.
 
 ## Options
 
