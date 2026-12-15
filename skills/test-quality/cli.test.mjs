@@ -161,6 +161,28 @@ describe('main in this process', () => {
     assert.deepEqual([out.code, out.out], [0, { ok: true, findings: [], skipped: [], notChecked: [], notes: [], branch: { pct: null, min: 100 } }]);
   });
 
+  // Scope / edge
+  it('should flag a test with no assert when the branch deletes the only assert of an existing test', async () => {
+    const r = repo({ 'src/sum.mjs': 'export const sum = (a, b) => a + b;\n', 'test/sum.test.mjs': "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { sum } from '../src/sum.mjs';\ntest('should add when two numbers', () => {\n  const r = sum(2, 3);\n  assert.equal(r, 5);\n});\n" });
+    r.branch('feat');
+    r.write({ 'test/sum.test.mjs': "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { sum } from '../src/sum.mjs';\ntest('should add when two numbers', () => {\n  const r = sum(2, 3);\n});\n" });
+    r.commit('weaken');
+    const out = await main([...base, '--stage', 'static', '--repo', r.dir], { cwd: r.dir });
+    assert.deepEqual([out.code, out.out.findings.map(f => `${f.check} ${f.file}:${f.line}`)], [1, ['NoAssert test/sum.test.mjs:4']]);
+  });
+
+  // Scope / fail
+  it('should exit 0 when the branch deletes a whole test between two untouched tautologies', async () => {
+    const t = n => `test('should be three when read ${n}', () => { const x = 3; assert.equal(x, 3); });\n`;
+    const head = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\n";
+    const r = repo({ 'test/a.test.mjs': head + t(1) + t(2) + t(3) });
+    r.branch('feat');
+    r.write({ 'test/a.test.mjs': head + t(1) + t(3) });
+    r.commit('drop');
+    const out = await main([...base, '--stage', 'static', '--repo', r.dir], { cwd: r.dir });
+    assert.deepEqual([out.code, out.out.findings], [0, []]);
+  });
+
   // Fail / edge
   it('should exit 2 with the error when the base is not a ref', async () => {
     const r = repo({ 'a.txt': 'x\n' });

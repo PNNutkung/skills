@@ -3,7 +3,7 @@
 //   node --test skills/test-quality/select.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedLines, isSourceFile, isTestFile, langOf, selectChanges } from './select.mjs';
+import { changedLines, deletionPoints, editedLines, isSourceFile, isTestFile, langOf, selectChanges } from './select.mjs';
 import { join } from 'node:path';
 import { makeRepo } from './fixtures/gitrepo.mjs';
 
@@ -55,6 +55,33 @@ describe('diff lines', () => {
     const got = changedLines(['+++ b/a.js', '@@ -3,2 +2,0 @@', '-x', '-y'].join('\n'));
     assert.equal(got.has('a.js'), false);
   });
+
+  // Scope / edge
+  it('should give the new-side line before each delete-only hunk when git prints a -U0 diff', () => {
+    const diff = ['+++ b/a.js', '@@ -3,2 +2,0 @@', '-x', '-y', '@@ -9 +7 @@', '-a', '+b', '@@ -1 +0,0 @@', '-top', '+++ /dev/null', '@@ -1 +0,0 @@', '-z'].join('\n');
+    const got = deletionPoints(diff);
+    assert.deepEqual([...got.keys()], ['a.js']);
+    assert.deepEqual(lines(got.get('a.js')), [0, 2]);
+  });
+});
+
+describe('the lines of an edited test', () => {
+  const tests = [{ start: 3, end: 6 }, { start: 7, end: 9 }];
+
+  // Scope / happy
+  it('should count a test as edited when lines were deleted inside it', () => {
+    assert.deepEqual(lines(editedLines(new Set([1]), new Set([4]), tests)), [1, 5]);
+  });
+
+  // Scope / fail
+  it('should leave the tests on both sides untouched when the deleted lines sat between them', () => {
+    assert.deepEqual(lines(editedLines(new Set(), new Set([6, 0]), tests)), []);
+  });
+
+  // Scope / edge
+  it('should give the changed lines as they are when nothing was deleted', () => {
+    assert.deepEqual(lines(editedLines(new Set([2, 8]), undefined, tests)), [2, 8]);
+  });
 });
 
 describe('the change set of a branch', () => {
@@ -69,6 +96,16 @@ describe('the change set of a branch', () => {
     assert.deepEqual(got.tests.map(t => [t.file, t.lang, lines(t.lines)]), [['test/a.test.mjs', 'mjs', [3]], ['test/new_test.py', 'py', [1, 2]]]);
     assert.deepEqual([...got.sources].map(([f, s]) => [f, lines(s)]), [['src/a.mjs', [2]]]);
     assert.deepEqual(got.notChecked, []);
+  });
+
+  // Scope / edge
+  it('should list a test file with its deletion points when the branch only deletes lines in it', () => {
+    const r = repo({ 'test/a.test.mjs': "test('a', () => {\n  const r = f();\n  assert.equal(r, 5);\n});\n" });
+    r.branch('feat');
+    r.write({ 'test/a.test.mjs': "test('a', () => {\n  const r = f();\n});\n" });
+    r.commit('weaken');
+    const got = selectChanges({ repo: r.dir, base: 'main' });
+    assert.deepEqual(got.tests.map(t => [t.file, lines(t.lines), lines(t.gaps)]), [['test/a.test.mjs', [], [2]]]);
   });
 
   // Lang / fail

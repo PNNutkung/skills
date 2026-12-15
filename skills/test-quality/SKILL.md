@@ -17,7 +17,7 @@ node skills/test-quality/tq.mjs check --repo . --base main --test-cmd 'node --te
   [--stage static,branch,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...
 ```
 
-It reads the change set `git diff <base>...HEAD` plus the work tree (uncommitted edits, untracked files): only tests the branch adds or edits and changed source lines are checked (Scope). It prints one JSON line `{ok, findings, skipped, notChecked, notes, branch: {pct, min}}` and lists each finding on stderr as `TQ <check> <file>:<line> <message>; fix: <fix>`. Every finding fails (no warn-only).
+It reads the change set `git diff <base>...HEAD` plus the work tree (uncommitted edits, untracked files): only tests the branch adds or edits (a line deleted inside a test edits it) and changed source lines are checked (Scope). It prints one JSON line `{ok, findings, skipped, notChecked, notes, branch: {pct, min}}` and lists each finding on stderr as `TQ <check> <file>:<line> <message>; fix: <fix>`. Every finding fails (no warn-only).
 
 | Exit | Meaning |
 |---|---|

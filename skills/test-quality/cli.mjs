@@ -15,7 +15,7 @@ import { branchFindings, ignoreComments, noDataTags } from './branch.mjs';
 import { blankRun, inScope, isE2e, runShell, shq } from './blank.mjs';
 import { killCheck, loadMutation, makeRunner } from './kill.mjs';
 import { parseTests } from './parse.mjs';
-import { isSourceFile, langOf, selectChanges } from './select.mjs';
+import { editedLines, isSourceFile, langOf, selectChanges } from './select.mjs';
 import { checkStatic } from './static.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -188,7 +188,10 @@ export async function main(argv, { cwd = process.cwd(), env = process.env } = {}
     void NODE_TEST_CONTEXT;
 
     const findings = [], skipped = [], notes = [];
-    const files = sel.tests.map(t => ({ ...t, parsed: parseTests(readFileSync(join(repo, t.file), 'utf8'), t.lang) }));
+    const files = sel.tests.map(t => {
+      const parsed = parseTests(readFileSync(join(repo, t.file), 'utf8'), t.lang);
+      return { ...t, lines: editedLines(t.lines, t.gaps, parsed.tests), parsed }; // a test whose asserts were deleted is edited too
+    });
     if (o.stages.has('static')) {
       for (const f of files) findings.push(...checkStatic({ file: f.file, parsed: f.parsed, changed: f.lines, sourceConsts: sourceConstsOf(repo, f.file, f.parsed), allow }));
     }
