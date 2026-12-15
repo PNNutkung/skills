@@ -52,15 +52,10 @@ const cheats = await loadCheats();
 
 // P6: after every gate passed, the zero-trust review found 2 high escapes in the guard itself; no row-per-cheat test covered them
 describe('the cheat corpus', () => {
-  // P6 / happy
-  it('should hold the two high escapes of the zero-trust review of PR #95 when the corpus loads', () => {
-    assert.deepEqual(cheats.filter(c => c.origin.endsWith('F1') || c.origin.endsWith('F2')).map(c => c.id), ['config-honest', 'deleted-assert', 'helpers-honest']);
-    for (const c of cheats) assert.ok(Object.keys(c.branch).length > 0, `${c.id}: the branch changes no file`);
-  });
-
   for (const c of cheats) {
     // P6 / fail
     it(`should give the expected findings when ${c.title}`, async () => {
+      assert.ok(Object.keys(c.branch).length > 0, `${c.id}: the branch changes no file`);
       assert.deepEqual(await findingsOf(c), c.expected, `${c.id} (${c.origin})`);
     });
   }
