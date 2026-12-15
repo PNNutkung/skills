@@ -10,9 +10,11 @@
 //   --times <file> reads (or writes) another timings file; --dry-run prints the node command as JSON instead of running it.
 //   --shard i/n runs only shard i of n (1 <= i <= n): the files are dealt slowest first to the shard with the least known time so far, so the n shards
 //     take about the same time and every file is in exactly one of them (CI runs the capped node 24 Ubuntu job as 2 shards side by side, ADR 0017).
+//   --linked-tmp runs node with TMPDIR set to a symlink of a fresh real temp folder, so every temp path is a linked path, as /var -> /private/var on
+//     macOS: a path compare without realpath fails on Linux too (rules/paths.md, retro P2; the Linux CI test job runs with it). Both are removed after.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseTimings } from './test-time.mjs';
@@ -69,7 +71,7 @@ const VALUE_OPTS = new Set(['--test-reporter', '--test-reporter-destination', '-
 
 /** argv -> { files, pass (node options, in order), writeTimes, times, dryRun }. Throws when an option of its own has no value. */
 export function parseArgs(argv) {
-  const out = { files: [], pass: [], writeTimes: null, times: null, dryRun: false, shard: null };
+  const out = { files: [], pass: [], writeTimes: null, times: null, dryRun: false, shard: null, linkedTmp: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const own = a.match(/^--(write-times|times)(?:=(.*))?$/);
@@ -82,6 +84,7 @@ export function parseArgs(argv) {
       if (!v) throw new Error(`--${own[1]} needs a file`);
       out[own[1] === 'times' ? 'times' : 'writeTimes'] = v;
     } else if (a === '--dry-run') out.dryRun = true;
+    else if (a === '--linked-tmp') out.linkedTmp = true;
     else if (a.startsWith('-')) {
       out.pass.push(a);
       if (VALUE_OPTS.has(a) && i + 1 < argv.length) out.pass.push(argv[++i]);
@@ -94,6 +97,14 @@ export function parseArgs(argv) {
 export function nodeArgs({ files, pass, concurrency }) {
   const own = pass.some(a => a === '--test-concurrency' || a.startsWith('--test-concurrency=')) ? [] : [`--test-concurrency=${concurrency}`];
   return ['--test', ...own, ...pass, ...files];
+}
+
+/** A fresh real temp folder under the real path of base and a symlink to it beside it: -> { link, real, remove() }. TMPDIR=link makes every temp path a
+ *  linked one (retro P2: the macOS /var -> /private/var bugs then fail on Linux too). */
+export function linkedTmp(base = tmpdir()) {
+  const real = mkdtempSync(join(realpathSync(base), 'run-tests-real-')), link = `${real.replace(/-real-([^/]*)$/, '-link-$1')}`;
+  symlinkSync(real, link);
+  return { link, real, remove: () => { rmSync(link, { force: true }); rmSync(real, { recursive: true, force: true }); } };
 }
 
 /** New times win over old ones; only tracked files stay; ms rounded. */
@@ -141,8 +152,8 @@ function run(argv, env = process.env, cwd = process.cwd()) {
   // a shard with no file runs nothing: node --test with no file would find every test file by itself
   if (shard && !files.length) return { code: 0, print: JSON.stringify({ ok: true, shard: o.shard, files: 0 }) };
   const args = nodeArgs({ files, pass: o.pass, concurrency });
-  if (o.dryRun) return { code: 0, print: JSON.stringify({ cores: availableParallelism(), concurrency, args }) };
-  return { args };
+  if (o.dryRun) return { code: 0, print: JSON.stringify({ cores: availableParallelism(), concurrency, args, ...(o.linkedTmp && { linkedTmp: true }) }) };
+  return { args, linkedTmp: o.linkedTmp };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -151,7 +162,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (r.print) console.log(r.print);
   if (!r.args) process.exitCode = r.code;
   else {
-    const child = spawn(process.execPath, r.args, { stdio: 'inherit' });
+    const tmp = r.linkedTmp ? linkedTmp() : null;
+    const child = spawn(process.execPath, r.args, { stdio: 'inherit', ...(tmp && { env: { ...process.env, TMPDIR: tmp.link } }) });
+    child.on('close', () => tmp?.remove());
     // Ctrl-C reaches the child through the terminal's process group too; forwarding it again is harmless. Either way: wait for the child's exit code
     for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => child.kill(sig));
     child.on('error', e => { console.error(e.message); process.exitCode = 1; });

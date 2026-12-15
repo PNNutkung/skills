@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { HERE, fixture } from './test-fixture.mjs';
+import { WORKFLOW_SRC, loadWorkflow } from './workflow-src.mjs';
 
 // the definition-of-done skill renders the fixture ADR exactly as `dod.mjs adr` does (a dynamic import: no static import across skills)
 const { renderAdr } = await import(pathToFileURL(join(HERE, '..', 'definition-of-done', 'adr.mjs')).href);
@@ -74,8 +75,8 @@ export const runsOf = (fx, file = CALC_TEST) => { try { return readFileSync(join
 export const gateText = (fx, name) => { try { return readFileSync(join(fx.run, 'gates', name), 'utf8'); } catch { return ''; } };
 
 // ---------------------------------------------------------------- the Workflow with canned agents (as workflow.test.mjs, but answers by node, so new labels need no table)
-const SRC = readFileSync(join(HERE, 'workflow.js'), 'utf8');
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', SRC.replace('export ', ''));
+const SRC = WORKFLOW_SRC;
+const wf = loadWorkflow();
 // the generated NODE table of workflow.js: one `'name': {json},` line per node
 export const NODE_TABLE = Object.fromEntries([...(/const NODE = \{([\s\S]*?)\n\}/.exec(SRC)?.[1] ?? '').matchAll(/^\s*'?([\w-]+)'?:\s*(\{.*\}),?\s*$/gm)].map(([, k, v]) => [k, JSON.parse(v)]));
 const KINDS = ['happy', 'fail', 'edge'];

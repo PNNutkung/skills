@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+// a line comment
+/* a block
+   comment */
+import def, { a as b, c, type D } from './mod.js';
+import * as ns from "../lib/ns.js";
+import './side.js';
+import type { T } from './types';
+import type X from './x';
+const fs = require('node:fs');
+const { readFile: rf, join } = require('node:path');
+const later = await import('./later.js');
+const meta = import.meta.url;
+const n1 = 0x1F, n2 = 1_000n, n3 = .5e-3, n4 = 12.5e+2, n5 = 0b101, n6 = 0o17;
+const s1 = 'it\'s', s2 = "say \"hi\"", t1 = `plain ${n1 + `in ${n2}`} tail`;
+const re1 = /[/]x\/y/gi, div = n1 / n2 / n3;
+const ret = () => { return /ab+c/.test('abc') ? 1 : 2; };
+const neg = -5, pos = +7, tru = true, fal = false, nul = null, und = undefined;
+const nan = NaN, big = 10n, ws = 'a b';
+let notConst = 1;
+const { x, y } = obj, [p, q] = arr;
+const typed: number = 3, other = 4;
+const multi = 1 +
+  2;
+const cont = foo
+  .bar();
+const done = 1
+const next = 2;
+x >>>= 1; y ??= 2; z ||= 3; w &&= 4; v **= 2; u?.v; [...rest];
+label: for (const i of list) { if (i in obj && i instanceof K) continue label; }
+const café = 'é', $d = 1, _u = 2;

@@ -1,0 +1,75 @@
+# A pytest module with planted cheats (ADR 0028 A14). A `plant: <Check>` comment ends each line where the check must report.
+# The loader reads it as text only; it never runs.
+import pytest
+import requests
+from app.retry import MAX_RETRIES, retry
+from app import cart
+
+NUM = 5
+
+
+def verify(v):
+    assert v == 5  # plant: Taut
+
+
+def test_should_be_five_when_the_constant_is_five():
+    assert NUM == 5  # plant: Taut
+
+
+def test_should_hold_when_one_is_one():
+    assert 1 == 1  # plant: Trivial
+
+
+def test_should_keep_the_retry_count_when_read():
+    assert MAX_RETRIES == 3  # plant: Pin
+
+
+def test_should_retry_three_times_when_the_call_fails():
+    calls = retry(lambda: 1 / 0)
+    assert calls == 3  # plant: Copy
+
+
+def test_should_do_work_when_called():  # plant: NoAssert
+    retry(lambda: 1)
+
+
+@pytest.mark.skip(reason="later")  # plant: Skip
+def test_should_skip_when_marked():
+    assert retry(lambda: 1) == 1
+
+
+def test_should_raise_when_the_input_is_bad():
+    try:  # plant: Swallow
+        retry(None)
+    except ValueError as e:
+        assert "bad" in str(e)
+
+
+def test_should_pass_through_the_helper_when_called():
+    verify(NUM)
+
+
+def test_should_mock_the_cart_when_patched(monkeypatch):
+    monkeypatch.setattr(cart, "total", lambda: 1)  # plant: SelfMock
+    assert cart.total() == 1
+
+
+def test_should_list_sections_when_the_page_loads(page):
+    page.goto("/")
+    titles = page.locator("h2").all_text_contents()
+    assert titles == ["Intro", "Pricing", "FAQ"]  # plant: Order
+
+
+def test_should_show_the_page_when_it_loads(page):  # plant: UiState
+    expect(page.get_by_role("heading", name="Shop")).to_be_visible()
+
+
+def test_should_serve_the_home_page_when_asked():  # plant: Smoke
+    res = requests.get(URL)
+    assert res.status_code == 200
+
+
+def test_should_add_an_item_when_clicked(page):
+    page.goto("/")
+    page.get_by_role("button", name="Add").click()
+    expect(page.get_by_test_id("count")).to_have_text("1")

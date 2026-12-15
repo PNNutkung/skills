@@ -74,6 +74,7 @@ For each test gap and weak test, add one test:
 - **Style:** follow the project's naming rule and patterns. Copy a sibling test's imports, fixtures and layout.
 - **Support files:** a new test that needs a file outside the test folders, such as a pytest `conftest` file beside product code or a helper module, is denied by `qa-guard`. Do not work around it: ask the user to add the file, or write the test without it.
 - **What it asserts:** the requirement's expected result, never an output nobody stated.
+- **Test design:** follow [rules/test-design.md](../../rules/test-design.md): no assert on test-local constants, no skip marks, no assert in a `catch`, no mock of the module under test, a UI test acts and then asserts the state it changed. `findings.mjs` runs the test-quality check on each `tests_written` file before the report (section 7).
 
 Then prove it, in this order:
 
@@ -109,3 +110,20 @@ Then keep the test in the suite under the framework's strict expected-failure ma
 Delete only a file you created in this run, never any other. A test kept in the suite runs once more: with the marker it must pass.
 
 A defect is reported, never fixed. Hand it to the user, or to `paired-agent-tdd`, where the failing test is already its RED step.
+
+## 7. The test-quality check (ADR 0028)
+
+`findings.mjs` runs the sibling `test-quality` skill (`$TEST_QUALITY_DIR` overrides; a missing one stops it with the install command) on the commit of HEAD plus the `tests_written` files, before it writes the report. Stage `static` reads every written test. Stages `branch`, `blank` and `kill` run on the written tests whose finding has tier `unit`, and only when `<run>/findings.json` has `cover`. Then it also needs these fields:
+
+```json
+{"cover": "node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out} {files}",
+ "testCmd": "node --test {file}", "mutation": ["mutation-g1.json"], "link": ["node_modules"]}
+```
+
+- `cover`: a command that writes lcov with branch records to `{out}` (`{files}` = the written tests).
+- `testCmd`: the command for one test file, with `{file}`.
+- `mutation`: the `mutate.mjs` output of each kill run (section 5, step 2), saved in `<run>` (a path relative to `<run>`, or absolute).
+- `link`: the dependency folders the copy needs, as `--link` in section 2.
+
+Each finding is listed under `## Test quality` in the report, as `TQ <check> <file>:<line> <message>; fix: <fix>`, and `findings.mjs` exits 1. Fix the test (add lines only, as in section 5) and run `findings.mjs` again. Flags: `QA_TEST_QUALITY_CHECK_ENABLED` (default `true`; `false` runs nothing and the report says it is off) and `QA_BRANCH_COVERAGE_MIN` (0-100, default 100). An invalid value stops `findings.mjs` with exit 2 and the fix.
+

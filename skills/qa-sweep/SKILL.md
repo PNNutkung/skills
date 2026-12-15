@@ -72,7 +72,7 @@ Every requirement, finding and written test goes into `<run>/findings.json` with
 node "$SK/findings.mjs" --run <run> --repo . --head HEAD --findings <run>/findings.json --tiers-py "$TIERS_PY"
 ```
 
-With `"dodFile"` (an ADR from definition-of-done) in place of `requirements`, it reads them from that ADR (`requirements.md`, section 2). It runs the tier inventory itself for the report, writes `<run>/report.md` and prints the counts. Give the user that path and the counts, and report only what the file says. It also writes the report's HTML page (`page` in the output, ADR 0025): give the user that page, as an Artifact when the host has one. `QA_REVIEW_HTML_ENABLED=false` writes no page.
+With `"dodFile"` (an ADR from definition-of-done) in place of `requirements`, it reads them from that ADR (`requirements.md`, section 2). It runs the tier inventory itself for the report, writes `<run>/report.md` and prints the counts. Give the user that path and the counts, and report only what the file says. Before the report it runs the test-quality check on the tests you wrote ([rules/test-design.md](../../rules/test-design.md), `code.md` section 7): exit 1 means a finding is listed under Test quality. It also writes the report's HTML page (`page` in the output, ADR 0025): give the user that page, as an Artifact when the host has one. `QA_REVIEW_HTML_ENABLED=false` writes no page.
 
 ## 4. Never assume, ask
 

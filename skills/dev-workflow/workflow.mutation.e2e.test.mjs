@@ -49,7 +49,7 @@ test('should block next from tdd on a survivor and pass once the tests kill it w
 test('should move from tdd to verify with survivors and no mutation run when the check is off (flags: off) (WorkflowGate edge, Flags happy)', () => {
   const fx = atTdd({ [CALC]: CALC_SRC, [CALC_TEST]: WEAK }, { WORKFLOW_MUTATION_CHECK_ENABLED: 'false' });
   try {
-    const r = fx.cli('next', '--pr', PR, '--pr-body', fx.body);
+    const r = fx.cli('next', '--pr', PR, '--pr-body', fx.body, '--test-cmd', TEST_CMD); // the test-quality check, on by default, needs the test command
     assert.equal(r.code, 0, JSON.stringify(r.out));
     assert.equal(r.out.step, 'verify');
     assert.equal(existsSync(join(fx.run, 'mutation.json')), false);

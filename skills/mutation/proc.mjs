@@ -5,6 +5,9 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { capHeap, capOptions } from './heap.mjs'; // the heap cap of a mutant run, shared with test-quality's kill stage (retro P1)
+
+export { capHeap, HEAP_MB } from './heap.mjs'; // test-quality's kill stage takes the cap from the mutation skill it loads
 
 export const NO_SANDBOX = 86, TIMEOUT = 124;
 const TAIL = 200, KILL_GRACE_SEC = 10;
@@ -128,12 +131,14 @@ export function runIn(o, dir, command) {
 function spawnRun(o, dir, command) {
   if (o.signal?.aborted) return Promise.resolve({ ...NOT_STARTED });
   const t0 = performance.now(), keep = o.tail ?? TAIL; // o.tail: trailing output chars the caller needs (the RED classifier reads more than the review probes)
-  const env = o.env.some(e => e.startsWith('PYTHONPATH=')) ? o.env : [...o.env, `PYTHONPATH=${dir}`]; // editable installs would import the original tree
+  const env0 = o.env.some(e => e.startsWith('PYTHONPATH=')) ? o.env : [...o.env, `PYTHONPATH=${dir}`]; // editable installs would import the original tree
+  const env = env0.map(e => (e.startsWith('NODE_OPTIONS=') ? `NODE_OPTIONS=${capOptions(e.slice(13))}` : e));
   if (o.inproc) return inprocRun(o, dir, command, env, t0, keep);
+  const procEnv = runnerEnv(o);
   const argv = [o.runner, '--cwd', dir, '--rw', dir, '--timeout', String(o.timeout), ...o.ro.flatMap(p => ['--ro', p]), ...env.flatMap(e => ['--env', e]),
     '--', 'sh', '-c', command];
   return new Promise(done => {
-    const p = spawn(...runnerCommand(argv), { ...(o.procEnv ? { env: o.procEnv } : {}), ...(o.procCwd ? { cwd: o.procCwd } : {}), stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(...runnerCommand(argv), { ...(procEnv ? { env: procEnv } : {}), ...(o.procCwd ? { cwd: o.procCwd } : {}), stdio: ['ignore', 'pipe', 'pipe'] });
     // the runner enforces --timeout itself (124); this is only a backstop against a hung runner. Our own timer, not spawn's timeout option:
     // that one outlives a runner that failed to start and holds the process open until it fires
     const hung = setTimeout(() => p.kill('SIGKILL'), (o.timeout + KILL_GRACE_SEC) * 1000);
@@ -156,6 +161,13 @@ function spawnRun(o, dir, command) {
     p.on('close', code => end(code ?? TIMEOUT));
   });
 }
+// The heap cap (lib/heap) of a mutant run (retro P1): the runner passes its own NODE_OPTIONS on to the command, so a larger --max-old-space-size there
+// is lowered. A runner never gets a NODE_OPTIONS it did not have (sandbox-run refuses to start with one; V8's own default then applies).
+// -> the runner's environment, or undefined when it is this process's own, unchanged.
+function runnerEnv(o) {
+  const base = o.procEnv ?? process.env, env = capHeap(base, { add: false });
+  return env === base && !o.procEnv ? undefined : env;
+}
 const NOT_STARTED = { exit: null, sec: 0, tail: '', run: undefined, aborted: true };
 
 // spawnRun with the runner in this process: `term` is the SIGTERM probelib sends the runner, `hard` its SIGKILL (the runner gone: exit null -> TIMEOUT, no ledger entry)
@@ -177,7 +189,7 @@ function inprocRun(o, dir, command, env, t0, keep) {
       clearTimeout(hung);
       done({ exit, sec: Math.round((performance.now() - t0) / 100) / 10, tail: tail.trim().slice(-keep), run: /ZT-RUN (\S+) exit=/.exec(tail)?.[1], ...(aborted && { aborted }) });
     };
-    o.inproc({ cwd: dir, timeout: o.timeout, env, cmd: ['sh', '-c', command], procEnv: o.procEnv ?? process.env, procCwd: o.procCwd, signal: term.signal, kill: hard.signal,
+    o.inproc({ cwd: dir, timeout: o.timeout, env, cmd: ['sh', '-c', command], procEnv: capHeap(o.procEnv ?? process.env, { add: false }), procCwd: o.procCwd, signal: term.signal, kill: hard.signal,
       onData: d => (tail = (tail + d).slice(-keep * 4)) })
       .then(r => end(r.exit ?? TIMEOUT), e => { tail = e.message; end(1); });
   });

@@ -13,9 +13,12 @@
 //             test-cpu.txt holds "<user> <sys>" CPU seconds of the run (bash: TIMEFORMAT='%U %S'; time ...). Adds "cpu": <user+sys> to the JSON line and
 //             prints a GitHub notice `the test suite took W s wall, C CPU-s` (stderr), to follow CPU work over time (CpuTrend, ADR 0017). A missing or
 //             garbled file gives a note on stderr instead; it never changes the exit code.
+//   gate      timeFiles + gateLines (retro P3): dev-workflow's `next` out of tdd and paired-agent-tdd's final gate time each changed test file once and
+//             refuse one over CHECKS_TEST_FILE_SECONDS_MAX (a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX), so the CI per-file cap fails before the push.
 import { readFileSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runShell, shq } from '../../skills/test-quality/blank.mjs'; // one way to run a shell line in its own process group and stop it
 
 export const FLAG = { file: 'CHECKS_TEST_FILE_SECONDS_MAX', suite: 'CHECKS_TEST_SUITE_SECONDS_MAX', fileWarn: 'CHECKS_TEST_FILE_WARN_SECONDS_MAX', suiteWarn: 'CHECKS_TEST_SUITE_WARN_SECONDS_MAX' };
 export const DEFAULT_SECONDS = { file: 30, suite: 120, fileWarn: 20, suiteWarn: 100 };
@@ -107,6 +110,30 @@ export function main(argv, env = process.env) {
   const r = checkTimings(timings, caps);
   const cpu = cpuFile === null ? {} : readCpu(cpuFile);
   return { code: r.ok ? 0 : 1, out: { ...r, caps, ...('cpu' in cpu && { cpu: cpu.cpu }) }, notes: cpu.note ? [cpu.note] : [] };
+}
+
+// ---------------------------------------------------------------- the gate use (retro P3)
+
+/** [{file, ms}] of the changed test files -> { errors (over caps.file), notes (over caps.fileWarn, under caps.file) }: the gate's lines. */
+export function gateLines(files, caps) {
+  const r = checkTimings({ files, suiteMs: null }, caps), over = new Set(r.over.map(o => o.file));
+  return {
+    errors: r.over.map(o => `test time: ${o.file} took ${o.sec} s, over the CI per-file cap of ${o.max} s (${FLAG.file}): split the file or make its tests faster before the push`),
+    notes: r.warn.filter(w => !over.has(w.file)).map(w => `test time: ${w.file} took ${w.sec} s, over the warn level of ${w.max} s (${FLAG.fileWarn}; CI ${capText(caps.file)})`),
+  };
+}
+
+/** Runs each test file once with cmd ({file}) in cwd, one at a time, and times it -> [{ file, ms }]. A run that passes caps.file + 5 s is stopped (it is over the
+ *  cap then; test-quality's runShell kills its process group); no cap: a day. The exit code is not read: the gate's other checks judge the result. */
+export async function timeFiles({ files, cmd, cwd, env = process.env, caps }) {
+  const out = [], limit = caps.file === null ? 86_400 : caps.file + 5, runEnv = { ...env };
+  delete runEnv.NODE_TEST_CONTEXT; // an outer node --test would turn the child's node --test into a silent subtest runner
+  for (const file of files) {
+    const t0 = performance.now();
+    await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd, env: runEnv, timeout: limit });
+    out.push({ file, ms: Math.round(performance.now() - t0) });
+  }
+  return out;
 }
 
 /** The GitHub notice for the CPU trend, or none when the CPU time is unknown. */

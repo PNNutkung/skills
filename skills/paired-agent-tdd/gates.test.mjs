@@ -1,5 +1,5 @@
 // Offline checks for gates.mjs (pure functions, no I/O). Run: node --test gates.test.mjs
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { changedCoverage, checkMatrix, classifyRed, closure, closureMarkdown, defectsFromGreen, defectsFromRed, groupClosure, outOfScope, parseLcov, parseNumstat, parseRow, pickAffected, redOk, validatePlan } from './gates.mjs';
 
@@ -277,4 +277,41 @@ test('defectsFromGreen: classed like the green navigator is told to (impl, then 
   assert.deepEqual(defectsFromGreen({ ok: false, reasons: ['test probe: boom'], tests: [{ file: 't.py', verdict: 'exercises-change' }] }), [{ cls: 'impl', what: 'test probe: boom' }], 'a reason the structure does not name still becomes a defect');
   assert.deepEqual(defectsFromGreen({ ok: true, reasons: [], tests: [{ file: 't.py', verdict: 'exercises-change' }] }), []);
   assert.deepEqual(defectsFromGreen(undefined), []);
+});
+
+// ---------------------------------------------------------------- ADR 0028: the test-quality check needs plan.cover; its findings are gaps
+describe('plan.cover while the test-quality check is on', () => {
+  // Lcov / fail
+  it('should refuse a plan with no cover and name the fix when the check is on', () => {
+    const p = plan();
+    delete p.cover;
+    assert.match(validatePlan(p, undefined, { testQuality: true }).join('\n'), /cover is required while the test-quality check is on \(PTDD_TEST_QUALITY_CHECK_ENABLED\).*\{out\}.*PTDD_TEST_QUALITY_CHECK_ENABLED=false/);
+  });
+
+  // Lcov / happy
+  it('should accept the plan when it has a cover command with {out}', () => {
+    assert.deepEqual(validatePlan({ ...plan(), cover: 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out} {files}' }, undefined, { testQuality: true }), []);
+  });
+
+  // Lcov / edge
+  it('should accept a plan with no cover when the check is off', () => {
+    const p = plan();
+    delete p.cover;
+    assert.deepEqual(validatePlan(p, undefined, { testQuality: false }), []);
+    assert.deepEqual(validatePlan(p), []);
+  });
+});
+
+describe('the test-quality findings of a GREEN gate', () => {
+  const finding = { check: 'Taut', file: 'tests/a.test.mjs', line: 7, message: 'test "x" asserts limit, built only from test-local literals', fix: 'assert on what the code returns' };
+  // Fail / happy
+  it('should list each finding as a gap with file:line, check and fix when the gate has findings', () => {
+    const d = defectsFromGreen({ ok: false, reasons: ['test-quality: 1 finding(s)'], tests: [{ file: 'tests/a.test.mjs', verdict: 'exercises-change' }], testQuality: { findings: [finding] } });
+    assert.deepEqual(d, [{ cls: 'gap', file: 'tests/a.test.mjs', line: 7, what: 'test-quality Taut tests/a.test.mjs:7: test "x" asserts limit, built only from test-local literals; fix: assert on what the code returns' }]);
+  });
+
+  // Fail / edge
+  it('should give no test-quality defect when the gate holds no finding', () => {
+    assert.deepEqual(defectsFromGreen({ ok: true, reasons: [], tests: [{ file: 'a', verdict: 'exercises-change' }], testQuality: { findings: [] } }), []);
+  });
 });

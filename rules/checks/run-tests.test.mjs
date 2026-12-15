@@ -1,13 +1,13 @@
 // Unit tests for run-tests.mjs (order, args, concurrency, timings file), its CLI with a real node --test, and the CI workflow that calls it.
 // Run: node --test rules/checks/run-tests.test.mjs
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONCURRENCY_FLAG, FlagError, chooseConcurrency, defaultConcurrency, mergeTimes, nodeArgs, orderFiles, parseArgs, renderTimes } from './run-tests.mjs';
+import { CONCURRENCY_FLAG, FlagError, chooseConcurrency, defaultConcurrency, linkedTmp, mergeTimes, nodeArgs, orderFiles, parseArgs, renderTimes } from './run-tests.mjs';
 import { DEFAULT_SECONDS, FLAG } from './test-time.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -45,10 +45,10 @@ test('should throw a FlagError naming the fix when the concurrency override is n
 
 test('should split test files from node options and keep option values given after a space when it reads its arguments (Concurrency)', () => {
   assert.deepEqual(parseArgs(['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', 'a.test.mjs', '--test-name-pattern=x', 'b.test.mjs']),
-    { files: ['a.test.mjs', 'b.test.mjs'], pass: ['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', '--test-name-pattern=x'], writeTimes: null, times: null, dryRun: false, shard: null });
-  assert.deepEqual(parseArgs([]), { files: [], pass: [], writeTimes: null, times: null, dryRun: false, shard: null });
-  assert.deepEqual(parseArgs(['--write-times', 't.jsonl', '--times=x.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'x.json', dryRun: false, shard: null });
-  assert.deepEqual(parseArgs(['--write-times=t.jsonl', '--dry-run', '--times', 'y.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'y.json', dryRun: true, shard: null });
+    { files: ['a.test.mjs', 'b.test.mjs'], pass: ['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', '--test-name-pattern=x'], writeTimes: null, times: null, dryRun: false, shard: null, linkedTmp: false });
+  assert.deepEqual(parseArgs([]), { files: [], pass: [], writeTimes: null, times: null, dryRun: false, shard: null, linkedTmp: false });
+  assert.deepEqual(parseArgs(['--write-times', 't.jsonl', '--times=x.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'x.json', dryRun: false, shard: null, linkedTmp: false });
+  assert.deepEqual(parseArgs(['--write-times=t.jsonl', '--dry-run', '--times', 'y.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'y.json', dryRun: true, shard: null, linkedTmp: false });
   assert.throws(() => parseArgs(['--write-times']), /--write-times needs a file/);
   assert.throws(() => parseArgs(['--times']), /--times needs a file/);
 });
@@ -180,4 +180,51 @@ test('should stop the node child and exit with its code when only run-tests.mjs 
     assert.notEqual(end, 'hung', `${sig}: run-tests.mjs ended`);
     assert.ok(Number.isInteger(end.code) && end.code !== 0, `${sig}: the child's failing exit code, got ${JSON.stringify(end)}`);
   }
+});
+
+// P2: two more macOS /var vs /private/var bugs reached only the macOS CI job; a linked TMPDIR makes Linux fail on the same compare
+describe('the linked temp folder of a test run', () => {
+  // P2 / happy
+  it('should give a symlink whose real path is a fresh real folder and remove both when the run ends', t => {
+    const base = tmp(t), tmpd = linkedTmp(base);
+    assert.notEqual(tmpd.link, tmpd.real);
+    assert.ok(lstatSync(tmpd.link).isSymbolicLink());
+    assert.equal(realpathSync(tmpd.link), tmpd.real);
+    assert.equal(tmpd.real.startsWith(realpathSync(base) + '/'), true);
+    tmpd.remove();
+    assert.deepEqual([existsSync(tmpd.link), existsSync(tmpd.real)], [false, false]);
+  });
+
+  // P2 / happy
+  it('should run the tests with TMPDIR set to a linked path when run-tests.mjs gets --linked-tmp', t => {
+    const d = tmp(t);
+    writeFileSync(join(d, 'tmp.test.mjs'), "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { realpathSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\n" +
+      "test('should see a linked temp folder when the run is linked', () => { assert.notEqual(realpathSync(tmpdir()), tmpdir()); assert.match(tmpdir(), /run-tests-link-/); });\n");
+    const prefix = linkedTmp(d), linkedName = prefix.link.split('/').pop().replace(/[^-]*$/, ''); // the name a linked folder gets: run-tests-link-
+    prefix.remove();
+    writeFileSync(join(d, 'tmp.test.mjs'), readFileSync(join(d, 'tmp.test.mjs'), 'utf8').replace('/run-tests-link-/', `/${linkedName}/`));
+    const r = spawnSync(process.execPath, [RUN, '--linked-tmp', 'tmp.test.mjs'], { cwd: d, encoding: 'utf8', env: cleanEnv() });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^(# |ℹ )pass 1$/m); // TAP or spec, whichever the runner picks for a pipe
+    const plain = spawnSync(process.execPath, [RUN, 'tmp.test.mjs'], { cwd: d, encoding: 'utf8', env: cleanEnv({ TMPDIR: realpathSync(tmpdir()) }) });
+    assert.equal(plain.status, 1, 'without the flag the temp folder is a real path');
+  });
+
+  // P2 / edge
+  it('should read --linked-tmp as its own flag and say so when the run is a dry run', () => {
+    assert.equal(parseArgs(['--linked-tmp', 'a.test.mjs']).linkedTmp, true);
+    assert.deepEqual(parseArgs(['--linked-tmp', 'a.test.mjs']).files, ['a.test.mjs']);
+    assert.equal(parseArgs(['a.test.mjs']).linkedTmp, false);
+    const r = spawnSync(process.execPath, [RUN, '--dry-run', '--linked-tmp', 'x.test.mjs'], { encoding: 'utf8', env: cleanEnv() });
+    assert.equal(JSON.parse(r.stdout).linkedTmp, true);
+  });
+
+  // P2 / happy
+  it('should run the Linux CI test job with --linked-tmp and the macOS one without it when it reads the workflow', () => {
+    const yml = readFileSync(join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8');
+    const [step] = yml.split(/\n(?=\s+- name: )/).filter(s => /- name: Run tests\b/.test(s));
+    assert.match(step, /LINKED: \$\{\{ matrix\.os == 'ubuntu-latest' && '--linked-tmp' \|\| '' \}\}/);
+    assert.match(step, /node rules\/checks\/run-tests\.mjs \$LINKED /);
+    assert.equal(parseArgs([/'(--linked-tmp)'/.exec(step)[1], 'a.test.mjs']).linkedTmp, true, 'the flag CI passes is the one run-tests.mjs reads');
+  });
 });

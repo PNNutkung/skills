@@ -24,7 +24,7 @@ test('default flags, 3 independent groups: one tdd-driver and one navigator each
   const of = node => r.labels.filter(l => l.startsWith(`${node}:`)).map(l => l.split(':')[1]).sort();
   assert.deepEqual([of('test-writer'), of('code-driver')], [['a', 'b', 'c'], ['a', 'b', 'c']], r.labels.join(', '));
   assert.deepEqual(r.labels.filter(l => /^(tdd|red|green)-driver/.test(l)), [], 'no agent writes both the tests and the code');
-  for (const c of r.calls.filter(x => x.label.startsWith('test-writer:'))) assert.ok(c.prompt.includes(INTERFACE_MARK), `${c.label} reads the ADR Interface`);
+  for (const c of r.calls.filter(x => x.label.startsWith('test-writer:'))) { assert.ok(c.prompt.includes(INTERFACE_MARK), `${c.label} reads the ADR Interface`); assert.ok(c.prompt.includes('/rules/test-design.md'), `${c.label} links the test design rule`); }
   assert.ok(r.outputs.some(([k]) => k === 'green-quick'), 'the code drivers ran a quick GREEN');
   // the judge: after the reviewer's final gate found the survivor of group c, it marked it through tdd.mjs equivalent, and final ran again with the mark
   const judges = r.labels.filter(l => /^judge\b/.test(l));
@@ -32,6 +32,10 @@ test('default flags, 3 independent groups: one tdd-driver and one navigator each
   assert.ok(r.events.indexOf(`start ${judges[0]}`) > r.events.indexOf('end reviewer'), 'the judge runs after the final gate');
   assert.deepEqual((r.equivalent?.marks ?? []).map(m => [m.file, m.line]), [['src/countWords.mjs', 5]], JSON.stringify(r.equivalent));
   allDone(r);
+  // ADR 0028 Flags / happy: PTDD_TEST_QUALITY_CHECK_ENABLED and PTDD_BRANCH_COVERAGE_MIN at their defaults: every full GREEN gate ran static, branch and blank at a 100 % branch min, and final ran kill
+  const tq = kind => r.outputs.filter(([k]) => k === kind).map(o => o[2].split('\n').find(l => /^\s*test-quality/.test(l)));
+  assert.ok(tq('green').length > 0 && tq('green').every(l => /^ {2}test-quality \(static, branch, blank\): 0 finding\(s\); branches on changed lines 100%, min 100%/.test(l)), JSON.stringify(tq('green')));
+  assert.ok(tq('final').some(l => /^ {2}test-quality \(kill\): 0 finding\(s\)/.test(l)), JSON.stringify(tq('final')));
   assert.deepEqual([r.ARGS.mode, r.ARGS.speed?.courierSkip], ['fast', true]);
   assert.deepEqual([r.verify.dod.covered, r.verify.dod.total, r.verify.final, r.verify.notDone], [18, 18, true, []], JSON.stringify(r.verify));
 });

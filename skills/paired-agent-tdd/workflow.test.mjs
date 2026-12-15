@@ -1,13 +1,13 @@
 // Offline check for workflow.js: canned agents, no real agent, no git, no sandbox. Run after editing workflow.js or graph.mjs: node workflow.test.mjs
-import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WORKFLOW_SRC, loadWorkflow } from './fixtures/workflow-src.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SRC = readFileSync(join(HERE, 'workflow.js'), 'utf8');
+const SRC = WORKFLOW_SRC;
 const { pool: POOL, rounds: ROUNDS } = JSON.parse(/const LIM = (\{.*\})/.exec(SRC)[1]); // generated from graph.mjs
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', SRC.replace('export ', ''));
+const wf = loadWorkflow();
 
 const KINDS = ['happy', 'fail', 'edge'];
 const grp = (id, o = {}) => ({ id, goal: `goal of ${id}`, tests: [`tests/test_${id}.py`], src: [`src/${id}.py`], dod: [`${id.toUpperCase()}1`], after: [], ...o });

@@ -8,10 +8,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SPEED_OFF_ENV } from './speed.mjs';
+import { coverOf } from './fixtures/test-e2e-run.mjs';
+import { loadWorkflow } from './fixtures/workflow-src.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TDD = join(HERE, 'tdd.mjs');
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', readFileSync(join(HERE, 'workflow.js'), 'utf8').replace('export ', ''));
+const wf = loadWorkflow();
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pat-e2e-')));
@@ -36,7 +38,7 @@ git('add', '-A'); git('commit', '-qm', 'base');
 const TICKET = 'slugify(text, {maxLength}) lowercases and hyphenates, cuts to maxLength (default 40), and throws TypeError for a non-string. title(text) turns a slug into Title Case.';
 writeFileSync(join(dir, 'ticket.md'), TICKET);
 const plan = {
-  repo, cmd: `${REAL ? NODE : 'node'} {file}`, ...(REAL ? { ro: [dirname(dirname(NODE))] } : {}), ticket: join(dir, 'ticket.md'), mutation: { max: 10, budget: 60 },
+  repo, cmd: `${REAL ? NODE : 'node'} {file}`, cover: coverOf(REAL ? NODE : 'node'), ...(REAL ? { ro: [dirname(dirname(NODE))] } : {}), ticket: join(dir, 'ticket.md'), mutation: { max: 10, budget: 60 },
   dod: [{ id: 'AC1', text: 'slugify lowercases and hyphenates words, throws TypeError for a non-string', source: 'lowercases and hyphenates' },
     { id: 'AC2', text: 'slugify cuts to maxLength, default 40', source: 'cuts to maxLength (default 40)', kinds: ['happy', 'edge'] },
     { id: 'AC3', text: 'title turns a slug into Title Case', source: 'Title Case' }],

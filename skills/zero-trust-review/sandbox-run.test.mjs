@@ -15,7 +15,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const RUN = join(HERE, 'sandbox-run.mjs');
 // the active marker lives in ZT_MARKER_DIR (see runctx.mjs): point it at a dir that does not exist so a live marker on this host can never
 // make these tests write into a real run's ledger
-const ISO = mkdtempSync(join(tmpdir(), 'zt-test-iso-'));
+const ISO = realpathSync(mkdtempSync(join(tmpdir(), 'zt-test-iso-'))); // the real path: bwrap binds --rw and --cwd at their real paths, so a linked TMPDIR (run-tests.mjs --linked-tmp) would hide them
 process.env.ZT_MARKER_DIR = join(ISO, 'no-marker');
 // vars the tool refuses to start with (see checkToolEnv): stripped here so a host that sets one cannot fail the whole suite
 const POISON = ['LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'BASH_ENV', 'ENV', 'PERL5OPT', 'RUBYOPT', 'PYTHONSTARTUP', 'PYTHONHOME'];

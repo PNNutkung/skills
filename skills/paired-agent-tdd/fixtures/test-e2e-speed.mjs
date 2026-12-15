@@ -9,7 +9,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { SPEED_ENV, SPEED_OFF_ENV } from '../speed.mjs';
-import { DIRECT_RUNNER, HERE, runE2E } from './test-e2e-run.mjs';
+import { DIRECT_RUNNER, HERE, SH_COVER, coverOf, runE2E } from './test-e2e-run.mjs';
 
 export { SPEED_ENV, SPEED_OFF_ENV };
 const REAL = process.env.E2E_REAL === '1';
@@ -91,9 +91,9 @@ const SH_TITLES = [
 export const GROUPS = groupsOf('sh', { testText: SH_SLUG_TEST, versions: SH_SLUGS }, { testText: SH_TITLE_TEST, versions: SH_TITLES });
 
 const LANGS = {
-  sh: { groups: GROUPS, cmd: 'sh {file}', integ: 'tests/integration/test_flow.sh', integText: `. src/title.sh\n[ "$(title 'a b')" = 'A B' ]\n` },
+  sh: { groups: GROUPS, cmd: 'sh {file}', cover: SH_COVER, integ: 'tests/integration/test_flow.sh', integText: `. src/title.sh\n[ "$(title 'a b')" = 'A B' ]\n` },
   js: {
-    groups: GROUPS_JS, cmd: `${REAL ? NODE : 'node'} {file}`, ...(REAL ? { ro: [dirname(dirname(NODE))] } : {}),
+    groups: GROUPS_JS, cmd: `${REAL ? NODE : 'node'} {file}`, cover: coverOf(REAL ? NODE : 'node'), ...(REAL ? { ro: [dirname(dirname(NODE))] } : {}),
     integ: 'tests/integration/test_flow.mjs', integText: `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { title } from '../../src/title.mjs';\ntest('flow', () => assert.equal(title('a b'), 'A B'));\n`,
   },
 };
@@ -117,13 +117,13 @@ if (!isMainThread && workerData?.runWorker) parentPort.postMessage(await runWith
 async function runIn(lang, env, tweak) {
   const L = LANGS[lang], G = L.groups;
   const plan = {
-    cmd: L.cmd, ...(L.ro ? { ro: L.ro } : {}), mutation: { max: 10, budget: 60, ...(lang === 'sh' ? { accept: { [G.a.src]: 'A4', [G.b.src]: 'A4' } } : {}) }, integration: { file: L.integ, goal: 'title and slugify together, through the module boundary' },
+    cmd: L.cmd, cover: L.cover, ...(L.ro ? { ro: L.ro } : {}), mutation: { max: 10, budget: 60, ...(lang === 'sh' ? { accept: { [G.a.src]: 'A4', [G.b.src]: 'A4' } } : {}) }, integration: { file: L.integ, goal: 'title and slugify together, through the module boundary' },
     dod: [{ id: 'AC1', text: 'slugify lowercases and hyphenates words, throws TypeError for a non-string', source: 'assumed' }, { id: 'AC2', text: 'slugify cuts to maxLength, default 40', source: 'assumed', kinds: ['happy', 'edge'] },
       { id: 'AC3', text: 'title turns a slug into Title Case', source: 'assumed' }],
     groups: [{ id: 'a', goal: 'slugify', tests: [G.a.tests], src: [G.a.src], dod: ['AC1', 'AC2'], after: [] }, { id: 'b', goal: 'title, built on slugify', tests: [G.b.tests], src: [G.b.src], dod: ['AC3'], after: ['a'] }],
   };
   const r = await runE2E({
-    spawn: (file, args, fixtureEnv) => spawnSync(file, args, { encoding: 'utf8', env: { ...process.env, PTDD_TEST_WRITER_ENABLED: 'false', ...fixtureEnv, ...env } }), // ADR 0011: the one tdd-driver these runs measure; an inline dod[] fast plan with the test writer on stops
+    spawn: (file, args, fixtureEnv) => spawnSync(file, args, { encoding: 'utf8', env: { ...process.env, PTDD_TEST_WRITER_ENABLED: 'false', PTDD_TEST_QUALITY_CHECK_ENABLED: 'false', ...fixtureEnv, ...env } }), // ADR 0028: the test-quality stages are checked in e2e.default and tdd.quality, not in these speed runs; ADR 0011: the one tdd-driver these runs measure; an inline dod[] fast plan with the test writer on stops
     runner: RUNNER, plan, groups: G, prefix: 'pat-e2e-speed-',
     scripts: tools => ({
       'integration-tester': () => { tools.put(L.integ, L.integText); return { file: L.integ, exit: 0, findings: [] }; },

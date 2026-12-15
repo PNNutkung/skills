@@ -1,0 +1,101 @@
+import { test, describe, it, expect } from 'vitest';
+import assert from 'node:assert/strict';
+import { equal, deepEqual as de } from 'node:assert';
+import { calc, LIMIT } from '../src/calc.js';
+import { helper } from './helpers/util.js';
+
+const NAME = 'calc', COUNT = 3;
+
+describe('calc', () => {
+  describe(`nested ${NAME}`, function () {
+    it('should add when given two numbers', () => {
+      const sum = calc(1, 2), copy = sum;
+      expect(sum).toBe(3);
+      expect(copy).not.toEqual(4);
+      expect.soft(sum).toBeGreaterThan(0);
+      expect(sum).to.be.ok;
+      expect(sum).to.equal(3);
+      assert(sum);
+      assert.equal(sum, 3);
+      assert.strict.equal(sum, 3);
+      assert.notStrictEqual(sum, 4);
+      equal(sum, 3);
+      de([sum], [3]);
+      t.assert.ok(true);
+      cy.get('#a').should('have.text', 'A');
+      cy.get('#b').should('not.exist');
+      sum.should.equal(3);
+      sum.should.be.ok;
+      expect(LIMIT).toBe(10);
+    });
+  });
+  test.each([[1, 2]])('should work when %i', (a, b) => { expect(calc(a, b)).toBe(3); });
+  test.each`a | b`('should work when table', ({ a, b }) => { expect(a).toBe(b); });
+  test.skip('should skip when marked', () => { expect(1).toBe(1); });
+  it.only('should run only when marked', () => {});
+  it.todo('should do later when time allows');
+  xit('should be off when x', () => {});
+  fit('should focus when f', () => {});
+  test('should take options when given', { skip: false, only: 0, todo: '' }, () => { expect(1).toBe(1); });
+  test('should honor options when skipping', { skip: true, todo: undefined, only: 'why' }, async t => { t.plan(1); });
+  test.step('not a test', () => {});
+  test.describe('inner block', () => { test('should nest when in test.describe', async ({ page, request }) => { await page.goto('/'); }); });
+});
+
+test.skip(process.env.CI === 'true');
+test.fixme(({ browserName }) => browserName === 'webkit', 'flaky');
+
+test('should catch when it throws', async () => {
+  try {
+    await calc();
+    assert.fail('no throw');
+  } catch (e) {
+    expect(e.message).toMatch(/bad/);
+  }
+  try { calc(); } catch { throw new Error('x'); }
+  try { expect(calc()).toBe(1); } catch (err) { console.log(err); }
+  try { calc(); } finally { done(); }
+});
+
+test('should guard when it counts asserts', () => {
+  expect.assertions(1);
+  expect.hasAssertions();
+  this.skip();
+});
+
+test('should fetch when http only', async () => {
+  const res = await fetch('/x');
+  const r2 = await globalThis.fetch('/y');
+  const r3 = window.fetch('/z');
+  other.fetch('/no');
+  expect(res.status).toBe(200);
+});
+
+jest.mock('../src/calc.js');
+vi.mock('../src/other.js', () => ({}));
+vi.doMock('./x.js');
+jest.unstable_mockModule('./y.js');
+t.mock.module('../src/calc.js');
+
+test('should mock when spying', () => {
+  vi.spyOn(calc, 'run');
+  jest.spyOn(helper, 'go');
+  t.mock.method(obj, 'm');
+  sinon.stub(calc);
+  sinon.replace(obj, 'k', fake);
+  td.replace('../src/calc.js');
+  spyOn('lit');
+  vi.spyOn(a.b);
+  jest.mock(name);
+  expect(1).toBe(1);
+});
+
+function check(value, { deep } = {}) {
+  expect(value).toBeTruthy();
+}
+function* gen() {}
+const go = async (page) => { await page.click('#a'); await page.fill('#b', 'x'); };
+const arrow = x => x * 2;
+const one = async function named(a) { return a; };
+const typedFn = (a: number): number => { return a; };
+export const notHelper = 5;

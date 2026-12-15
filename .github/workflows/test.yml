@@ -65,9 +65,12 @@ jobs:
         env:
           # empty outside the 2 node 24 Ubuntu shards: the whole suite
           SHARD: ${{ matrix.shard && format('--shard {0}/{1}', matrix.shard, matrix.shards) || '' }}
+          # Linux: TMPDIR is a symlink of a real temp folder, so every temp path is a linked one as /var -> /private/var on macOS and a path compare
+          # without realpath fails here too, in the first CI minutes (rules/paths.md, retro P2); macOS has the real link already
+          LINKED: ${{ matrix.os == 'ubuntu-latest' && '--linked-tmp' || '' }}
         run: |
           TIMEFORMAT='%U %S'
-          { time node rules/checks/run-tests.mjs --test-reporter=spec --test-reporter-destination=stdout \
+          { time node rules/checks/run-tests.mjs $LINKED --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=./rules/checks/test-time.mjs --test-reporter-destination=test-time.jsonl $SHARD 2>&3 ; } 3>&2 2> test-cpu.txt
       # The timings, for refreshing rules/checks/test-times.json (run-tests.mjs --write-times) and for tracking test time over time (#36).
       - name: Upload test timings

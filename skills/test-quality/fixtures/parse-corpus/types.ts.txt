@@ -1,0 +1,8 @@
+import { test, expect } from '@playwright/test';
+const cast = <number>value;
+const gen: Array<string> = [];
+function id<T>(x: T): T { return x; }
+test('should type when ts', async ({ page }: { page: Page }): Promise<void> => {
+  const n: number = await page.locator('li').count();
+  expect(n).toBe(2);
+});
