@@ -154,6 +154,7 @@
   "skills/test-quality/blank.int.test.mjs": 4041,
   "skills/test-quality/blank.test.mjs": 259,
   "skills/test-quality/branch.test.mjs": 337,
+  "skills/test-quality/cheats.int.test.mjs": 1500,
   "skills/test-quality/cli.e2e.test.mjs": 6086,
   "skills/test-quality/cli.test.mjs": 2979,
   "skills/test-quality/kill.int.test.mjs": 3647,
