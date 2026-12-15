@@ -45,10 +45,10 @@ test('should throw a FlagError naming the fix when the concurrency override is n
 
 test('should split test files from node options and keep option values given after a space when it reads its arguments (Concurrency)', () => {
   assert.deepEqual(parseArgs(['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', 'a.test.mjs', '--test-name-pattern=x', 'b.test.mjs']),
-    { files: ['a.test.mjs', 'b.test.mjs'], pass: ['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', '--test-name-pattern=x'], writeTimes: null, times: null, dryRun: false, shard: null });
-  assert.deepEqual(parseArgs([]), { files: [], pass: [], writeTimes: null, times: null, dryRun: false, shard: null });
-  assert.deepEqual(parseArgs(['--write-times', 't.jsonl', '--times=x.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'x.json', dryRun: false, shard: null });
-  assert.deepEqual(parseArgs(['--write-times=t.jsonl', '--dry-run', '--times', 'y.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'y.json', dryRun: true, shard: null });
+    { files: ['a.test.mjs', 'b.test.mjs'], pass: ['--test-reporter=spec', '--test-reporter', './rules/checks/test-time.mjs', '--test-reporter-destination', 'out.jsonl', '--test-name-pattern=x'], writeTimes: null, times: null, dryRun: false, shard: null, linkedTmp: false });
+  assert.deepEqual(parseArgs([]), { files: [], pass: [], writeTimes: null, times: null, dryRun: false, shard: null, linkedTmp: false });
+  assert.deepEqual(parseArgs(['--write-times', 't.jsonl', '--times=x.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'x.json', dryRun: false, shard: null, linkedTmp: false });
+  assert.deepEqual(parseArgs(['--write-times=t.jsonl', '--dry-run', '--times', 'y.json']), { files: [], pass: [], writeTimes: 't.jsonl', times: 'y.json', dryRun: true, shard: null, linkedTmp: false });
   assert.throws(() => parseArgs(['--write-times']), /--write-times needs a file/);
   assert.throws(() => parseArgs(['--times']), /--times needs a file/);
 });
