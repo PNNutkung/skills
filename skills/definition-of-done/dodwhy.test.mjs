@@ -155,7 +155,7 @@ describe('item states from a verify file for the PR body (ADR 0029)', () => {
   const cell = (top, metric) => new RegExp(`^\\| ${metric} \\|.*\\| ([^|]+) \\|$`, 'm').exec(top)?.[1];
 
   // PrTable / happy
-  test('should read missed for an item accepted with the missed note and keep verifyResults as before', () => {
+  test('should read missed and keep verifyResults as before when an item is accepted with the missed note', () => {
     assert.deepEqual(verifyStates(VERIFY), { CiMedian: 'pass', Docs: 'missed' });
     assert.deepEqual(verifyResults(VERIFY), { CiMedian: 'pass', Docs: 'accepted' });
   });
@@ -166,7 +166,7 @@ describe('item states from a verify file for the PR body (ADR 0029)', () => {
     assert.equal(cell(top, 'CI suite median'), 'met');
   });
   // PrTable / fail
-  test('should skip result lines inside code fences and read only the first result line of an item', () => {
+  test('should read only the first result line outside code fences when an item has several', () => {
     const md = '## Docs\n```\nresult: fail\n```\nresult: accepted A6 (target missed)\nresult: pass\n\n## CiMedian\n~~~\n## Fake\nresult: pass\n~~~\nresult: fail\n';
     assert.deepEqual(verifyStates(md), { Docs: 'missed', CiMedian: 'fail' });
   });
