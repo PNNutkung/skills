@@ -167,7 +167,10 @@ test('should check the DoD and refuse render --pr with the install fix when the 
   const cliAlone = join(alone, 'skills', 'definition-of-done', 'dod.mjs');
   const s = session();
   const f = dodJson(s.run, true);
-  const run = (...args) => spawnSync(process.execPath, [cliAlone, ...args], { cwd: repo, env: s.env, encoding: 'utf8' });
+  // a temp copy writes no coverage: its records would count as this repo's dod.mjs and dodcheck.mjs (same path suffix), with other block numbers;
+  // an empty value, as node's spawn puts back a missing NODE_V8_COVERAGE
+  const noCover = { ...s.env, NODE_V8_COVERAGE: '' };
+  const run = (...args) => spawnSync(process.execPath, [cliAlone, ...args], { cwd: repo, env: noCover, encoding: 'utf8' });
   const check = run('check', '--dod', f);
   assert.equal(check.status, 0, check.stderr + check.stdout);
   const pr = run('render', '--pr', '--dod', f);
