@@ -42,6 +42,28 @@ describe('a shell sleep command word', () => {
   });
 
   // Deny / edge
+  it('should find a sleep when coproc, sudo, doas or xargs runs it, with their options', () => {
+    for (const c of ['coproc sleep 5', 'sudo sleep 5', 'sudo -u bob -E sleep 5', 'sudo -- sleep 5', 'doas sleep 5', 'doas -u bob sleep 5', 'xargs sleep',
+      'echo 5 | xargs sleep', 'xargs -n 1 -P 2 sleep', 'xargs -I{} sleep {}', 'sudo nohup sleep 5', 'sudo --user=bob sleep 5', 'sudo -g wheel sleep 5'])
+      assert.deepEqual(forms(c), ['sleep'], c);
+  });
+
+  // Deny / edge
+  it('should find a sleep when it is inside a function body', () => {
+    for (const c of ['function f { sleep 5; }; f', 'f() { sleep 5; }; f', 'function f() { sleep 5; }', 'f() ( sleep 5 )', 'function f {\nsleep 5\n}'])
+      assert.deepEqual(forms(c), ['sleep'], c);
+  });
+
+  // Deny / edge
+  it('should find a nested sleep when eval runs the words and stop at the depth limit', () => {
+    for (const c of ['eval sleep 5', "eval 'sleep 5'", 'eval "cd x && sleep 5"', 'eval eval eval sleep 1'])
+      assert.deepEqual(forms(c), ['nested'], c);
+    assert.deepEqual(findWaits("eval 'ls;' sleep 7"), [{ form: 'nested', text: 'sleep 7' }]);
+    assert.deepEqual(forms('eval eval eval eval sleep 1'), []);
+    assert.deepEqual(forms("eval 'echo sleep'"), []);
+  });
+
+  // Deny / edge
   it('should find a sleep of any length when the number is 0, a fraction or has a unit', () => {
     for (const c of ['sleep 0', 'sleep 0.1', 'sleep 1m', 'sleep', 'sleep infinity']) assert.deepEqual(forms(c), ['sleep'], c);
   });
@@ -62,7 +84,7 @@ describe('a shell string run by bash -c, sh -c or zsh -c', () => {
   // Deny / happy
   it('should find a nested sleep when a bash -c, sh -c or zsh -c string runs one', () => {
     for (const c of ["bash -c 'sleep 5'", 'sh -c "cd x && sleep 5"', "zsh -c 'sleep 1'", "bash -lc 'sleep 5'", "/bin/bash -c 'sleep 5'", "timeout 9 bash -c 'sleep 5'",
-      "bash -x -c 'sleep 5'", "bash --norc -e -c 'sleep 5'"])
+      "bash -x -c 'sleep 5'", "bash --norc -e -c 'sleep 5'", "bash -c -- 'sleep 5'", "sh -ec -- 'sleep 5'"])
       assert.deepEqual(forms(c), ['nested'], c);
   });
 
@@ -143,6 +165,19 @@ describe('sleep as text', () => {
   it('should find nothing when sleep is only in a comment or a quoted heredoc body', () => {
     assert.deepEqual(forms('ls # then sleep 5'), []);
     assert.deepEqual(forms("cat > f <<'EOF'\nsleep 5\nEOF"), []);
+  });
+
+  // NoFalse / edge
+  it('should find nothing when sleep is a word of an array assignment', () => {
+    for (const c of ['declare -a cmds=(sleep wake)', 'a=(sleep 5)', 'a+=(sleep 1)', 'local -a x=(sleep 1) y=(sleep 2)', 'a[0]=(sleep)', 'a=(\nsleep 5\n); ls'])
+      assert.deepEqual(forms(c), [], c);
+  });
+
+  // NoFalse / fail
+  it('should still find the sleep when an array assignment runs one or a sleep follows it', () => {
+    for (const c of ['a=(x $(sleep 5))', 'a=(sleep 1); sleep 5', 'a=; (sleep 5)', 'a=\n(sleep 5)', 'a= (sleep 5)', 'a=(); (sleep 5)',
+      '(\u0001 x; sleep 5)'])
+      assert.deepEqual(forms(c), ['sleep'], c);
   });
 
   // NoFalse / fail

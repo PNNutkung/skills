@@ -3,9 +3,9 @@
 // background, or the Monitor tool). On by default: WAIT_GUARD_ENABLED=false turns it off; any other value than true or false denies every Bash call
 // with the fix, so a typo never turns it off silently.
 // It denies: a `sleep` command word anywhere the zero-trust parser sees a command (after ; && || | &, in loops, groups, $( ), backticks, behind
-// timeout, nice, env, command, exec, nohup, time and their options), any number (also sleep 0); a bash -c / sh -c / zsh -c string parsed again (up
-// to 3 deep); and time.sleep( or setTimeout( in the code string after -c or -e (python -c, node -e). Sleep as text (a quoted argument, a longer
-// word, a file name, a comment) passes. There is no escape marker: comments are not words to the parser. Not in scope: a sleep inside a script
+// timeout, nice, env, command, exec, nohup, time, coproc, sudo, doas, xargs and their options, in a function body), any number (also sleep 0); a
+// bash -c / sh -c / zsh -c string or the words of eval parsed again (up to 3 deep); and time.sleep( or setTimeout( in the code string after -c or -e
+// (python -c, node -e). Sleep as text (a quoted argument, a longer word, a file name, a comment, a word of an array assignment a=( ... )) passes. There is no escape marker: comments are not words to the parser. Not in scope: a sleep inside a script
 // file the command runs. Fail open: it always exits 0 and denies only through the JSON decision.
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -32,6 +32,11 @@ const WRAPPERS = {
   setsid: new Set(),
   stdbuf: new Set(['-i', '-o', '-e', '--input', '--output', '--error']),
   ionice: new Set(['-c', '-n', '-p', '--class', '--classdata', '--pid']),
+  coproc: new Set(),
+  sudo: new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-T', '-U', '-c', '--user', '--group', '--host', '--prompt', '--close-from', '--chdir', '--role',
+    '--type', '--command-timeout', '--other-user', '--login-class']),
+  doas: new Set(['-u', '-C', '-a']),
+  xargs: new Set(['-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '--arg-file', '--delimiter', '--max-args', '--max-procs', '--max-chars', '--process-slot-var']),
 };
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/;
 // tools whose -e or -c value is a pattern, a script of their own or a config, not code that waits
@@ -39,6 +44,8 @@ const TEXT_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'git', 
 const CODE_FLAGS = new Set(['-c', '-e', '--eval']);
 const INLINE_WAIT = /\btime\.sleep\(|\bsetTimeout\(/;
 const SHELL_C = /^-[A-Za-z]*c[A-Za-z]*$/;
+const MARK = '\u0001';
+const ARRAY_OPEN = /(?<![\w$\]=+-])([A-Za-z_]\w*(?:\[[^\]\s]*\])?\+?=)\(/g; // a=( a+=( a[0]=(
 
 /** The words a segment runs, without control words, assignments and wrappers (with their options); null when it runs nothing (`command -v x`). */
 function unwrap(words) {
@@ -46,9 +53,11 @@ function unwrap(words) {
   while (w.length) {
     const head = w[0];
     if (CONTROL.has(head) || ASSIGNMENT.test(head)) { w.shift(); continue; }
+    if (head === 'function') { w.splice(0, 2); continue; } // function NAME { body: the body runs when NAME is called
     const wrapper = WRAPPERS[basename(head)];
     if (!wrapper) break;
     w.shift();
+    if (head === 'coproc' && w[1] === '{') w.shift(); // coproc NAME { body; }
     while (w.length && w[0].startsWith('-') && w[0] !== '-') {
       const opt = w.shift();
       if (opt === '--') break;
@@ -62,16 +71,24 @@ function unwrap(words) {
 
 function scan(command, depth) {
   const hits = [];
-  for (const seg of parse(command)) {
+  // the parser gives the body of name=( ... ) as a ( ) group: a marker word put first in each such body names the scopes that are data
+  const segs = parse(command.replaceAll(MARK, '').replace(ARRAY_OPEN, `$1(${MARK} `));
+  const arrays = new Set(segs.filter(s => s.words[0] === MARK).map(s => s.scope.at(-1)));
+  for (const seg of segs) {
+    if (arrays.has(seg.scope.at(-1))) continue; // a word of an array; a $( ) inside the array is a scope of its own and still runs
     const words = unwrap(seg.words);
     if (!words?.length) continue;
     const prog = basename(words[0]);
     if (prog === 'sleep') { hits.push({ form: 'sleep', text: words.join(' ') }); continue; }
     if (TEXT_TOOLS.has(prog)) continue;
+    if (prog === 'eval') { // eval joins its words and runs them as a shell string, like bash -c
+      if (depth < DEPTH_MAX) hits.push(...scan(words.slice(1).join(' '), depth + 1).map(h => ({ form: 'nested', text: h.text })));
+      continue;
+    }
     const shell = SHELLS.has(prog);
     // the word after the option that carries code: a shell's -c (also -lc, -ec ...) is parsed again; -c, -e or --eval of any other program is code text
     for (const [i, flag] of words.entries()) {
-      const code = words[i + 1];
+      const code = shell && words[i + 1] === '--' ? words[i + 2] : words[i + 1]; // bash -c -- 'code': -- ends the options
       if (shell && SHELL_C.test(flag)) {
         if (code !== undefined && depth < DEPTH_MAX) hits.push(...scan(code, depth + 1).map(h => ({ form: 'nested', text: h.text })));
         break;
