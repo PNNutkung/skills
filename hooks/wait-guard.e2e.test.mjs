@@ -61,6 +61,18 @@ test('should deny with the fix and exit 0 as a process when WAIT_GUARD_ENABLED i
   assert.match(r.out.permissionDecisionReason, /set WAIT_GUARD_ENABLED to true or false/);
 });
 
+// Flag / edge
+test('should list WAIT_GUARD_ENABLED in the README flags table with default true and give it an owner when the flag check reads the repo', async () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, /\| `WAIT_GUARD_ENABLED` \| `true` \\\| `false` \| `true` \| [^|]*hooks\/wait-guard\.mjs/);
+  const { ownerOf } = await import(join(ROOT, 'rules', 'checks', 'flag-defaults-e2e.mjs'));
+  assert.equal(ownerOf('WAIT_GUARD_ENABLED'), 'hooks');
+  const plugin = JSON.parse(readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
+  const [major, minor] = plugin.version.split('.').map(Number);
+  assert.ok(major > 2 || (major === 2 && minor >= 29), `the wait guard ships in 2.29.0; plugin is ${plugin.version}`);
+  assert.match(plugin.description, /wait guard/);
+});
+
 // Hooks / happy
 test('should start wait-guard.mjs on Bash before a tool runs when the plugin loads hooks.json', () => {
   const pre = JSON.parse(readFileSync(join(ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks.PreToolUse;
