@@ -173,11 +173,7 @@ describe('a parse error', () => {
   it('should return an empty list and not throw when the input is not a string or cannot be parsed', () => {
     for (const c of [null, undefined, 42, {}, '$(', '`', "'", '"', '((', '$((1+', ')))', '<<', 'a <<EOF']) assert.ok(Array.isArray(findWaits(c)), String(c));
     assert.deepEqual(findWaits(null), []);
-  });
-
-  // Fuzz / edge
-  it('should return an empty list when the parser runs out of stack on deep arithmetic', () => {
-    // node 22 runs out at about 8000 levels; 12000 keeps a margin and costs about 3 s (the parse is quadratic in the depth)
+    // the parser runs out of stack on deep arithmetic: node 22 runs out at about 8000 levels; 12000 keeps a margin and costs about 3 s (the parse is quadratic in the depth)
     assert.deepEqual(findWaits(`sleep 1; echo ${'$(( '.repeat(12000)}1${' ))'.repeat(12000)}`), []);
   });
 });
@@ -257,20 +253,16 @@ describe('respond to a PreToolUse payload', () => {
   });
 
   // BashOnly / edge
-  it('should allow when the payload is not JSON, has no tool input or the command is not a string', () => {
+  it('should allow when the payload read from its file descriptor is closed, not JSON, has no tool input or no string command', () => {
     for (const raw of ['', 'not json', '{', 'null', '[]', JSON.stringify({ tool_name: 'Bash' }), JSON.stringify({ tool_name: 'Bash', tool_input: { command: 5 } })])
       assert.equal(respond(raw, {}), '', raw);
-  });
-
-  // E2e / edge
-  it('should read the payload from a file descriptor and give an empty text when it is closed', () => {
     const dir = mkdtempSync(join(tmpdir(), 'wait-guard-'));
     try {
       writeFileSync(join(dir, 'p.json'), payload('sleep 1'));
       const fd = openSync(join(dir, 'p.json'), 'r');
-      assert.equal(readInput(fd), payload('sleep 1'));
+      assert.equal(decision(respond(readInput(fd), {})).permissionDecision, 'deny');
       closeSync(fd);
-      assert.equal(readInput(fd), '');
+      assert.equal(respond(readInput(fd), {}), '');
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
