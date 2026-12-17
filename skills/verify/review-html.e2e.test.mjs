@@ -51,6 +51,8 @@ describe('verify review page', () => {
   it('should warn and write no page when the skill is installed without lib/review-page', () => {
     const alone = mkdtempSync(join(tmpdir(), 'verify-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    // lib/outcome is a hard import of verify (ADR 0029 A13); lib/review-page stays out
+    cpSync(join(dirname(CLI), '..', '..', 'lib', 'outcome'), join(alone, 'lib', 'outcome'), { recursive: true });
     const fx = fixture(join(alone, 'skills', 'verify', 'verify.mjs'));
     const r = fx.cli(['run']);
     assert.equal(r.out.pageWarning, 'lib/review-page not installed', JSON.stringify(r.out));
