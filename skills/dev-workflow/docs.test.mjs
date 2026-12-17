@@ -19,6 +19,8 @@ test('should keep the dev-workflow name and a quoted description when SKILL.md c
 });
 
 // Workflow / happy
+// it reads SKILL.md, the text the DoD item names, not a module the test imports
+// allow: Blank Workflow
 test('should wait for a CI rerun with wait-for.mjs --ci in the background or PR events when step 5 needs several CI runs', () => {
   const step5 = skill.slice(skill.indexOf('## 5. Verify and review'), skill.indexOf('## 6.'));
   assert.match(step5, /wait-for\/wait-for\.mjs"? --ci <sha>`? in the background/);
@@ -27,6 +29,8 @@ test('should wait for a CI rerun with wait-for.mjs --ci in the background or PR 
 });
 
 // Workflow / fail
+// it reads SKILL.md, the text the DoD item names, not a module the test imports
+// allow: Blank Workflow
 test('should not tell the agent to set a reminder by time or to sleep when CI reruns are waited on', () => {
   assert.doesNotMatch(skill, /set a reminder/);
   assert.doesNotMatch(skill, /\bsleep \d/);

@@ -35,11 +35,23 @@ test('should print a deny line and exit 0 when the hook gets a real Bash payload
 test('should print nothing and exit 0 when the hook gets a real Bash payload with no wait', () => {
   const r = runHook(real('echo "sleep 5" && git status'));
   assert.deepEqual([r.status, r.stdout], [0, '']);
+  // the same text as a real command is denied: the empty answer above comes from the parser, not from a hook that failed open
+  assert.equal(runHook(real('sleep 5 && git status')).out.permissionDecision, 'deny');
 });
 
 // E2e / edge
+// the hook's only import, the shell parser, is not on this path: bad JSON is allowed before any parse
+// allow: Blank E2e
 test('should print nothing and exit 0 when stdin is empty or not JSON', () => {
   for (const raw of ['', 'not json']) assert.deepEqual([runHook(raw).status, runHook(raw).stdout], [0, ''], raw);
+});
+
+// E2e / edge
+// a closed stdin is allowed before any parse, so the stubbed parser is not on this path
+// allow: Blank E2e
+test('should print nothing and exit 0 when stdin is closed', () => {
+  const r = spawnSync('sh', ['-c', `"${process.execPath}" "${HOOK}" 0<&-`], { env: baseEnv, encoding: 'utf8' });
+  assert.deepEqual([r.status, r.stdout], [0, '']);
 });
 
 // E2e / edge
@@ -50,6 +62,8 @@ test('should deny a real Bash payload with inline code and allow a real Monitor 
 });
 
 // E2e / edge
+// it checks the module's own main guard on import; the parser it imports is never called
+// allow: Blank E2e
 test('should not read stdin or exit when another module imports the hook', () => {
   const code = `import(${JSON.stringify(pathToFileURL(HOOK).href)}).then(m => console.log(typeof m.findWaits))`;
   // with -e, argv[1] is the first extra argument: a name that is no file must not make the import act as the CLI either
@@ -60,11 +74,15 @@ test('should not read stdin or exit when another module imports the hook', () =>
 });
 
 // Flag / happy
+// the flag is read before any parse: with false the parser is not on this path
+// allow: Blank Flag
 test('should allow the sleep as a process when WAIT_GUARD_ENABLED is false (flags: off)', () => {
   assert.deepEqual([runHook(real('sleep 5'), { WAIT_GUARD_ENABLED: 'false' }).stdout], ['']);
 });
 
 // Flag / fail
+// a bad flag value is denied before any parse, so the parser is not on this path
+// allow: Blank Flag
 test('should deny with the fix and exit 0 as a process when WAIT_GUARD_ENABLED is not valid', () => {
   const r = runHook(real('ls'), { WAIT_GUARD_ENABLED: 'yes' });
   assert.equal(r.status, 0);
@@ -72,6 +90,8 @@ test('should deny with the fix and exit 0 as a process when WAIT_GUARD_ENABLED i
 });
 
 // Flag / edge
+// it reads the README, the flag owner table and plugin.json, which are data, not the hook
+// allow: Blank Flag
 test('should list WAIT_GUARD_ENABLED in the README flags table with default true and give it an owner when the flag check reads the repo', async () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   assert.match(readme, /\| `WAIT_GUARD_ENABLED` \| `true` \\\| `false` \| `true` \| [^|]*hooks\/wait-guard\.mjs/);
@@ -84,6 +104,8 @@ test('should list WAIT_GUARD_ENABLED in the README flags table with default true
 });
 
 // Hooks / happy
+// it reads hooks.json, the registration the DoD item names; the hook process runs in the Hooks / fail test
+// allow: Blank Hooks
 test('should start wait-guard.mjs on Bash before a tool runs when the plugin loads hooks.json', () => {
   const pre = JSON.parse(readFileSync(join(ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks.PreToolUse;
   const mine = pre.filter(m => m.hooks.some(h => h.command.includes('hooks/wait-guard.mjs')));
@@ -93,6 +115,8 @@ test('should start wait-guard.mjs on Bash before a tool runs when the plugin loa
 });
 
 // Hooks / edge
+// it reads the order of the hooks.json entries, which is data, not the hook
+// allow: Blank Hooks
 test('should keep the zero-trust guard first and put the wait guard last when the entry is added', () => {
   const pre = JSON.parse(readFileSync(join(ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks.PreToolUse;
   assert.match(pre[0].hooks[0].command, /zt-guard\.mjs/);

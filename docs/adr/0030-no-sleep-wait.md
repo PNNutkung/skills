@@ -15,6 +15,10 @@ touches:
   - "skills/test-quality/kill.test.mjs"
   - ".ratchet.json"
   - "rules/flaky-tests.md"
+  - "rules/README.md"
+  - "rules/checks/fixed-wait.test.mjs"
+  - "skills/verify/ci.test.mjs"
+  - "skills/dev-workflow/docs.test.mjs"
 dod: no-sleep-wait
 ---
 # 30. No sleep wait

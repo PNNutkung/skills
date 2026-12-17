@@ -101,12 +101,15 @@ export function respond(raw, env = process.env) {
   return findWaits(input.tool_input?.command).length ? denyLine(REASON) : '';
 }
 
-// CLI: only when this file is the script node was started with, never on import
+/** The text on file descriptor fd (stdin by default), or '' when it cannot be read (closed): the hook then allows. */
+export function readInput(fd = 0) {
+  try { return readFileSync(fd, 'utf8'); } catch { return ''; }
+}
+
+// CLI: only when this file is the script node was started with, never on import. respond() never throws, so the hook always exits 0.
 let isMain = false;
 try { isMain = !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { /* not the main script */ }
 if (isMain) {
-  let out = '';
-  try { out = respond(readFileSync(0, 'utf8')); } catch { /* fail open: no output */ }
-  if (out) process.stdout.write(out);
+  process.stdout.write(respond(readInput()));
   process.exit(0);
 }

@@ -5,7 +5,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findWaits, respond } from './wait-guard.mjs';
+import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { findWaits, readInput, respond } from './wait-guard.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const forms = command => findWaits(command).map(h => h.form);
@@ -172,6 +174,11 @@ describe('a parse error', () => {
     for (const c of [null, undefined, 42, {}, '$(', '`', "'", '"', '((', '$((1+', ')))', '<<', 'a <<EOF']) assert.ok(Array.isArray(findWaits(c)), String(c));
     assert.deepEqual(findWaits(null), []);
   });
+
+  // Fuzz / edge
+  it('should return an empty list when the parser runs out of stack on deep arithmetic', () => {
+    assert.deepEqual(findWaits(`sleep 1; echo ${'$(( '.repeat(20000)}1${' ))'.repeat(20000)}`), []);
+  });
 });
 
 describe('random shell lines', () => {
@@ -252,6 +259,18 @@ describe('respond to a PreToolUse payload', () => {
   it('should allow when the payload is not JSON, has no tool input or the command is not a string', () => {
     for (const raw of ['', 'not json', '{', 'null', '[]', JSON.stringify({ tool_name: 'Bash' }), JSON.stringify({ tool_name: 'Bash', tool_input: { command: 5 } })])
       assert.equal(respond(raw, {}), '', raw);
+  });
+
+  // E2e / edge
+  it('should read the payload from a file descriptor and give an empty text when it is closed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wait-guard-'));
+    try {
+      writeFileSync(join(dir, 'p.json'), payload('sleep 1'));
+      const fd = openSync(join(dir, 'p.json'), 'r');
+      assert.equal(readInput(fd), payload('sleep 1'));
+      closeSync(fd);
+      assert.equal(readInput(fd), '');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   // Flag / happy
