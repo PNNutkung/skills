@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -135,5 +135,23 @@ test('should show met in the PR table when render --pr reads an old accepted lin
   const r = s.cli('render', '--pr', '--dod', f);
   assert.equal(r.code, 0, JSON.stringify(r.json));
   assert.match(readFileSync(r.json.prTop, 'utf8'), /^\| exports per day \| 0 \| at least 1 \| AC1 \| met \|$/m);
+  s.cli('close');
+});
+
+// PrTable / edge
+// it pins that definition-of-done still loads without lib/ (A13 names only verify and ticket-writer); no mutant of a changed line changes that
+// allow: Kill A13
+test('should check the DoD and refuse render --pr with the install fix when the skills are copied without lib/', () => {
+  const alone = mkdtempSync(join(tmpdir(), 'dod-no-lib-'));
+  cpSync(join(HERE, '..'), join(alone, 'skills'), { recursive: true });
+  const cliAlone = join(alone, 'skills', 'definition-of-done', 'dod.mjs');
+  const s = session();
+  const f = dodJson(s.run, true);
+  const run = (...args) => spawnSync(process.execPath, [cliAlone, ...args], { cwd: repo, env: s.env, encoding: 'utf8' });
+  const check = run('check', '--dod', f);
+  assert.equal(check.status, 0, check.stderr + check.stdout);
+  const pr = run('render', '--pr', '--dod', f);
+  assert.equal(pr.status, 1);
+  assert.deepEqual(JSON.parse(pr.stdout).errors, ['render --pr needs the ticket-writer skill next to definition-of-done: install it']);
   s.cli('close');
 });

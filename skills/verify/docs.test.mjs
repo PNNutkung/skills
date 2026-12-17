@@ -42,6 +42,8 @@ test('should link only files that exist when SKILL.md links a relative path (Doc
 });
 
 // the shared outcome rule is the one import outside the folder (ADR 0029 A13 C)
+// it reads the source text, not what the code does, so stubbed modules cannot change it
+// allow: Blank A13
 test('should import nothing outside its own folder but lib/outcome when the skill code loads (Standalone)', () => {
   const outside = [];
   for (const f of readdirSync(HERE).filter(n => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) {

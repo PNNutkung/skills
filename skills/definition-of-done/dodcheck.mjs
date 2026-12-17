@@ -9,6 +9,7 @@ try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
 export const sectionsAvailable = () => tw !== null;
 export const outcomeResults = (outcomes, results) => (tw ? tw.outcomeResults(outcomes, results) : {});
 // The shared item states (ADR 0029), at the plugin root; ticket-writer needs it too, so render --pr has it whenever it can run.
+// Installed alone (no lib/outcome), this skill still loads and verifyStates gives {}.
 let oc = null;
 try { oc = await import('../../lib/outcome/outcome.mjs'); } catch { oc = null; }
 
