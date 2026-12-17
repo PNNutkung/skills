@@ -79,13 +79,17 @@ describe('the whole-file run of a test file', () => {
   });
 
   // Kill / edge
-  it('should list the notes in the order of the added tests when the run of the first one ends last', async () => {
+  it('should list the notes in the order of the added tests when the run of the first one ends last', { timeout: 5000 }, async () => {
     const names = ['should a when b', 'should c when d'];
     const plain = fakeFile(names, []);
-    // the run of both tests covers src/b.mjs; alone, neither covers a line, and the first one's run ends after the second's
+    // the run of both tests covers src/b.mjs; alone, neither covers a line, and the first one's run waits for the second's to end, so it ends last
+    let secondEnded;
+    const second = new Promise(r => { secondEnded = r; });
     const run = async (m, file, slot, only) => {
-      if (!m && only.length === 1 && only[0] === names[0]) await new Promise(r => setTimeout(r, 30));
-      return { ...await plain(m, file, slot, only), ...(!m && { ran: only.length > 1 ? x => x.file === 'src/b.mjs' : () => false }) };
+      if (!m && only.length === 1 && only[0] === names[0]) await second;
+      const r = { ...await plain(m, file, slot, only), ...(!m && { ran: only.length > 1 ? x => x.file === 'src/b.mjs' : () => false }) };
+      if (!m && only.length === 1 && only[0] === names[1]) setImmediate(secondEnded);
+      return r;
     };
     const r = await killCheck({ added: [T(names[0]), T(names[1], 'test/a.test.mjs', 9)], mutation, runFile: run, runOne: fakeRun([]), jobs: 2 });
     assert.deepEqual(r.notes, [3, 9].map((l, i) => `test/a.test.mjs:${l} ${names[i]}: no mutant on the lines it ran; not checked by Kill`));

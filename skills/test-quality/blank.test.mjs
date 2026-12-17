@@ -123,14 +123,24 @@ describe('a shell run', () => {
   });
 
   // Blank / edge
-  it('should end quietly when the group is gone by the time the hard kill comes', async () => {
+  it('should end quietly when the group is gone by the time the hard kill comes', { timeout: 5000 }, async () => {
     const errors = [];
     const onError = e => errors.push(e);
+    // wait for the hard kill itself, not a guess at its time: the SIGKILL call resolves this once its timer callback (and any error it throws) is done
+    const realKill = process.kill;
+    let hardKill;
+    const hardKilled = new Promise(r => { hardKill = r; });
+    process.kill = function (pid, sig) {
+      if (sig !== 'SIGKILL') return realKill.call(process, pid, sig);
+      try { return realKill.call(process, pid, sig); } finally { setImmediate(hardKill); }
+    };
     process.on('uncaughtException', onError);
     try {
       assert.deepEqual(await runShell('exec sleep 4', { cwd: '/', env: process.env, timeout: 0.1, grace: 50 }), { exit: null });
-      await new Promise(r => setTimeout(r, 200));
-    } finally { process.off('uncaughtException', onError); }
+      // the hard-kill timer is unref'd: hold the event loop open until it has fired (the test timeout is the upper limit)
+      const hold = setInterval(() => {}, 1000);
+      try { await hardKilled; } finally { clearInterval(hold); }
+    } finally { process.kill = realKill; process.off('uncaughtException', onError); }
     assert.deepEqual(errors, []);
   });
 });
@@ -158,7 +168,9 @@ describe('a signal to the process while a run is live', () => {
       const pgid = await pgidIn(dir);
       c.p.kill(sig);
       const got = await c.exited;
-      await new Promise(r => setTimeout(r, 100));
+      // poll until the group is gone, at most 5 s: the kill reaches every process of the group a little after the parent ends
+      const until = Date.now() + 5000;
+      while (alive(pgid) && Date.now() < until) await new Promise(r => setTimeout(r, 20));
       const left = alive(pgid);
       if (left) process.kill(-pgid, 'SIGKILL');
       assert.deepEqual([got, left, existsSync(dir)], [sig, false, false]);
