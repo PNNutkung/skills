@@ -3,11 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBody } from '../ticket-writer/why.mjs';
+import { run as dodRun } from './dod.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, 'dod.mjs');
@@ -135,6 +136,25 @@ test('should show met in the PR table when render --pr reads an old accepted lin
   const r = s.cli('render', '--pr', '--dod', f);
   assert.equal(r.code, 0, JSON.stringify(r.json));
   assert.match(readFileSync(r.json.prTop, 'utf8'), /^\| exports per day \| 0 \| at least 1 \| AC1 \| met \|$/m);
+  s.cli('close');
+});
+
+// PrTable / happy
+// in-process, so the coverage of this process sees render --pr read docs/verify (the CLI tests above run it in a child)
+test('should leave out the result column without docs/verify and show the item state with it when render --pr runs in-process', () => {
+  const s = session();
+  const f = dodJson(s.run, true);
+  const vf = join(repo, 'docs', 'verify', 'csv.md');
+  rmSync(vf, { force: true });
+  const before = dodRun('render', { pr: true, dod: f }, s.env);
+  assert.equal(before.ok, true, JSON.stringify(before));
+  assert.equal(before.verify, null);
+  assert.ok(!readFileSync(before.prTop, 'utf8').includes('| Result |'));
+  mkdirSync(dirname(vf), { recursive: true });
+  writeFileSync(vf, '# Verify\n\n## AC1\nenv: cloud (accepted)\nresult: accepted A1 (target missed)\n');
+  const after = dodRun('render', { pr: true, dod: f }, s.env);
+  assert.equal(after.verify, vf);
+  assert.match(readFileSync(after.prTop, 'utf8'), /^\| exports per day \| 0 \| at least 1 \| AC1 \| not met \(accepted\) \|$/m);
   s.cli('close');
 });
 
