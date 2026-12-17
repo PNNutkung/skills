@@ -85,7 +85,7 @@ describe('inline code after -c or -e', () => {
   // Inline / happy
   it('should find time.sleep( or setTimeout( when a -c or -e code string holds it', () => {
     for (const c of ["python3 -c 'import time; time.sleep(5)'", 'python -c "import time;time.sleep(1)"', "node -e 'setTimeout(() => {}, 5000)'",
-      "node --input-type=module -e 'await new Promise(r => setTimeout(r, 100))'", "timeout 9 node -e 'setTimeout(f, 1)'", "ruby -e 'setTimeout(1)'"])
+      "node --input-type=module -e 'await new Promise(r => setTimeout(r, 1))'", "timeout 9 node -e 'setTimeout(f, 1)'", "ruby -e 'setTimeout(1)'"])
       assert.deepEqual(forms(c), ['inline'], c);
   });
 
