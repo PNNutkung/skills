@@ -236,13 +236,13 @@ test('should refuse to run a remote entry the user has not approved and name it 
 test('should write accepted A<n> with the answer and fail a missing image when an entry has no command or its image is not made (Image)', async () => {
   const s = await opened();
   writeFileSync(join(s.run, 'answers.md'), 'A3: I checked the screen myself\n');
-  putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', accepted: 'A3' }, { ...goodPlan().items[1], image: 'shot.png', want: 'the tool output x=true in a terminal' }] });
+  putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', accepted: 'A3', missed: false }, { ...goodPlan().items[1], image: 'shot.png', want: 'the tool output x=true in a terminal' }] });
   let r = await s.cli(['run']);
   assert.equal(r.code, 1);
   assert.match(r.out.failed[0].why.join(), /image shot\.png was not made/);
   const md = readFileSync(verifyFile(s.repo), 'utf8');
   assert.match(md, /## AC1\n[^\n]*\nenv: cloud \(accepted\)\nrun: \(none: accepted by the user\)\nresult: accepted A3\n[\s\S]*A3: I checked the screen myself/);
-  putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', accepted: 'A3' }, { ...goodPlan().items[1], run: 'node tool.mjs && touch shot.png', image: 'shot.png' }] });
+  putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', accepted: 'A3', missed: false }, { ...goodPlan().items[1], run: 'node tool.mjs && touch shot.png', image: 'shot.png' }] });
   // ADR 0027: with VERIFY_IMAGE_SEEN_ENABLED=false the image existing is enough, as before; the default needs want and seen (image-seen.test.mjs)
   r = await s.cli(['run', '--only', 'Flag1'], { env: { ...s.env, VERIFY_IMAGE_SEEN_ENABLED: 'false' } });
   assert.equal(r.code, 0, JSON.stringify(r.out));
@@ -592,5 +592,90 @@ describe('Reachable', () => {
     assert.match(r.out.errors.join('\n'), /VERIFY_PERF_RUNS_MIN/);
     const ok = await s.cli(['plan'], { env: { ...s.env, VERIFY_PERF_RUNS_MIN: '3', VERIFY_PERF_P_MAX: '0.1' } });
     assert.equal(ok.code, 0, JSON.stringify(ok.out));
+  });
+});
+
+describe('accepted entry with a missed target (ADR 0029)', () => {
+  const ADR = `---
+dod: ${SLUG}
+---
+# 1. Demo
+
+### Expected outcome
+
+| Metric | Today | Target | Proven by |
+|---|---|---|---|
+| Rows that print met | 1 | 0 | AC1, Acc1 |
+
+## Definition of done
+
+- [ ] AC1 (happy): the tool prints x (A1)
+- [ ] Acc1 (happy): the screen looks right (A2)
+
+- verify env: [cloud] this container
+`;
+  const plan = (missed, run = 'node tool.mjs') => ({ items: [{ id: 'AC1', env: 'cloud', run, expect: '/^x=true$/m' }, { id: 'Acc1', env: 'cloud', accepted: 'A2', ...(missed === undefined ? {} : { missed }) }] });
+  const start = async () => {
+    const s = await openedWith({ 'docs/adr/0001-demo.md': ADR });
+    writeFileSync(join(s.run, 'answers.md'), 'A2: the p95 stayed at 3 s, over the 2 s target; ship it anyway\n');
+    return s;
+  };
+  const row = md => /^\| Rows that print met \|.*\| ([^|]+) \|$/m.exec(md)?.[1];
+
+  // Missed / happy
+  test('should write the missed note and not met (accepted) when the accepted entry has missed true', async () => {
+    const s = await start();
+    putPlan(s.run, plan(true));
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+    const md = readFileSync(verifyFile(s.repo), 'utf8');
+    assert.match(md, /## Acc1\n[^\n]*\nenv: cloud \(accepted\)\nrun: \(none: accepted by the user\)\nresult: accepted A2 \(target missed\)\n/);
+    assert.equal(row(md), 'not met (accepted)');
+    assert.equal(markedSections(md).get('Acc1').intact, true);
+  });
+  // Missed / fail
+  test('should refuse to run and write no file when the accepted entry has missed as a string', async () => {
+    const s = await start();
+    putPlan(s.run, plan('true'));
+    const r = await s.cli(['run']);
+    assert.equal(r.code, 1);
+    assert.ok(r.out.errors.includes('Acc1: an accepted entry needs missed: true (the target was missed) or missed: false (no command to run)'), r.out.errors.join());
+    assert.equal(existsSync(verifyFile(s.repo)), false);
+  });
+  // Missed / edge
+  test('should drop the missed note and read met when a rerun sets missed false', async () => {
+    const s = await start();
+    putPlan(s.run, plan(true));
+    await s.cli(['run']);
+    putPlan(s.run, plan(false));
+    assert.equal((await s.cli(['run', '--only', 'Acc1'])).code, 0);
+    const md = readFileSync(verifyFile(s.repo), 'utf8');
+    assert.match(md, /\nresult: accepted A2\n/);
+    assert.doesNotMatch(md, /target missed/);
+    assert.equal(row(md), 'met');
+  });
+  // NoMiss / happy
+  test('should write accepted A<n> and met when the accepted entry has missed false', async () => {
+    const s = await start();
+    putPlan(s.run, plan(false));
+    assert.equal((await s.cli(['run'])).code, 0);
+    const md = readFileSync(verifyFile(s.repo), 'utf8');
+    assert.match(md, /## Acc1\n[\s\S]*?\nresult: accepted A2\n/);
+    assert.equal(row(md), 'met');
+  });
+  // NoMiss / fail
+  test('should read not met when the accepted entry has missed false and the other item fails', async () => {
+    const s = await start();
+    putPlan(s.run, plan(false, 'node tool.mjs && exit 3'));
+    assert.equal((await s.cli(['run'])).code, 1);
+    assert.equal(row(readFileSync(verifyFile(s.repo), 'utf8')), 'not met');
+  });
+  // NoMiss / edge
+  test('should print missed on each accepted entry when plan shows the checked plan', async () => {
+    const s = await start();
+    putPlan(s.run, plan(false));
+    const r = await s.cli(['plan']);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+    assert.deepEqual(r.out.plan.map(e => e.missed), [undefined, false]);
   });
 });

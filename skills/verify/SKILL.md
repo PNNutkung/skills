@@ -47,11 +47,11 @@ Write `<run>/plan.json`, one entry per item:
   {"id": "AC3", "env": "ci", "ci": "test (node 24)"},
   {"id": "AC4", "env": "nut-wsl", "run": "npm run e2e", "expect": "0 failed", "remote": true, "approved": "A4"},
   {"id": "AC5", "env": "cloud", "run": "node shot.mjs", "expect": "saved", "image": "out/export.png", "want": "the export page with 3 rows"},
-  {"id": "AC6", "env": "cloud", "accepted": "A6"}
+  {"id": "AC6", "env": "cloud", "accepted": "A6", "missed": false}
 ]}
 ```
 
-- **Kinds.** `run` runs in the local shell (the env this session is in). `ci` reads the check run of that name on HEAD. `remote: true` is run elsewhere and recorded; its env must not be the env of a `run` entry (that is this session's machine, so `run` runs it there). `accepted` is the user's answer, for a check with no command.
+- **Kinds.** `run` runs in the local shell (the env this session is in). `ci` reads the check run of that name on HEAD. `remote: true` is run elsewhere and recorded; its env must not be the env of a `run` entry (that is this session's machine, so `run` runs it there). `accepted` is the user's answer, for a check with no command; it needs `missed: true` (the target was missed: `result: accepted A6 (target missed)`) or `missed: false`.
 - **Expect.** A run passes when it exits 0 (or the `exit` the entry names, for a must-fail check) and, when `expect` is given, its output contains that text or matches that `/regex/flags`. A must-fail check needs an `expect` with the error line only that failure prints; the plan check refuses one without.
 - **Verdict lines.** An output with `verdict:` lines (a real-run log that keeps every run) passes only when its last `verdict:` line says `pass`, whatever the expect matched earlier in the file.
 - **Real runs.** The target of a before/after real run (for example `claude -p` on a branch) must not be the branch under test, and must not hold its ADR or its diff: the before side would copy the new behaviour. Use a scratch branch made from the base.
@@ -93,7 +93,7 @@ expect: exit 0; node --test preset: 0 failed, at least 1 passed, a passing test 
 
 A failing item is written as `result: fail` with a `why:` line and its output; the others still run; the JSON lists every failure. **Never edit product code to make an item pass**: a failure goes back to TDD (dev-workflow step 4, or the user). `open` records HEAD and a hash of each changed or untracked file outside `docs/verify/`; when anything there changed since (an image the plan names aside), `run` fails every item it ran (`why: changed product files: ...`), and `status` and `close` list the changes as errors and exit 1 (`close` still closes). A rerun replaces only the sections of the items it ran; every other byte of the file (a `Booked:` line, a hand-written `## Dogfood` section) stays. Output over 8000 characters keeps its head and tail and says so. `remote` entries are listed as `waiting`.
 
-When the ADR has an `### Expected outcome` table with a `Proven by` column (ADR 0012), every write also puts `## Outcomes: met or not` at the end of the file, under a marker: each outcome is `met` when all its items passed or were accepted, `not met` when one failed, else `not run`. An ADR with no such table gets no section.
+When the ADR has an `### Expected outcome` table with a `Proven by` column (ADR 0012), every write also puts `## Outcomes: met or not` at the end of the file, under a marker: each outcome is `not met` when an item failed, else `not met (accepted)` when one was accepted with `missed: true`, else `met` when all passed or were accepted, else `not run` (`lib/outcome`). An ADR with no such table gets no section.
 
 **Seen** (ADR 0027): for each `needsSeen` item, open the image with the Read tool (the `verify-read` hook starts on every Read; it records a Read of a planned image, with its hash, only while a run is open; the guard denies any other write of `reads.jsonl`), then `node "$SK/verify.mjs" seen --id AC5 --text "<what you see: numbers, labels, layout>"`. It refuses a bare word, under 20 characters, the `want:` text, or no Read of the current file in this session. It writes `seen:` and `result: pass`. When the image changes, `status` puts the item back to `waiting` (`staleSeen`).
 

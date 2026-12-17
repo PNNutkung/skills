@@ -121,6 +121,49 @@ test('should keep one outcomes section at the end and leave the rest alone when 
   assert.equal(placeOutcomes(`${head}\n\n${item}`, null), `${head}\n\n${item}`);
 });
 
+describe('outcome with an item accepted as missed (ADR 0029)', () => {
+  const TWO = [
+    { metric: 'Rows that print met', today: '1', target: '0', provenBy: ['Run1', 'Acc1'] },
+    { metric: 'Rows with no command', today: '1', target: '0', provenBy: ['Run2', 'Acc2'] },
+  ];
+  const row = (s, metric) => new RegExp(`^\\| ${metric} \\|.*\\| ([^|]+) \\|$`, 'm').exec(s)?.[1];
+
+  // Table / happy
+  test('should render not met (accepted) when one item passed and one was accepted as missed', () => {
+    const s = outcomesSection(TWO, { Run1: 'pass', Acc1: 'accepted A6 (target missed)', Run2: 'pass', Acc2: 'accepted A7' });
+    assert.equal(row(s, 'Rows that print met'), 'not met (accepted)');
+    assert.equal(row(s, 'Rows with no command'), 'met');
+    assert.equal(markedSections(s).get(`${OUTCOMES_ID} met or not`).intact, true);
+  });
+  // Table / fail
+  test('should render not met when an item failed next to an item accepted as missed', () => {
+    const s = outcomesSection(TWO, { Run1: 'fail', Acc1: 'accepted A6 (target missed)' });
+    assert.equal(row(s, 'Rows that print met'), 'not met');
+  });
+  // Table / edge
+  test('should render not met (accepted) when the other item has not run yet', () => {
+    const s = outcomesSection(TWO, { Acc1: 'ACCEPTED A6  (Target Missed)', Run2: 'waiting', Acc2: 'accepted A7' });
+    assert.equal(row(s, 'Rows that print met'), 'not met (accepted)');
+    assert.equal(row(s, 'Rows with no command'), 'not run');
+  });
+  // NoMiss / happy
+  test('should render met when the only non-passing item was accepted with no miss', () => {
+    assert.equal(row(outcomesSection(TWO, { Run2: 'pass', Acc2: 'accepted A7' }), 'Rows with no command'), 'met');
+  });
+  // OldLine / happy
+  test('should render met when an old result line says accepted with no missed note', () => {
+    assert.equal(row(outcomesSection(TWO, { Run1: 'pass', Acc1: 'accepted A6' }), 'Rows that print met'), 'met');
+  });
+  // OldLine / fail
+  test('should render not run when an old result line holds a word that is no result', () => {
+    assert.equal(row(outcomesSection(TWO, { Run1: 'pass', Acc1: 'acceptable' }), 'Rows that print met'), 'not run');
+  });
+  // OldLine / edge
+  test('should render met when the result lines use another case or extra spaces', () => {
+    assert.equal(row(outcomesSection(TWO, { Run1: 'PASS', Acc1: '  Accepted  A6 ' }), 'Rows that print met'), 'met');
+  });
+});
+
 describe('Claim', () => {
   const PERF = ['perf: faster by 21.4 s (22.1 %), p = 0.004 (Mann-Whitney U, one-sided, 5 + 5 runs)', 'limiter: the slowest test file'];
 

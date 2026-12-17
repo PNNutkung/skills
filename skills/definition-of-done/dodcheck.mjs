@@ -3,11 +3,17 @@
 // ctx = { answers: answers.md text, ticket: ticket.md text, show(path) -> file text at HEAD or null }.
 // checkWhy gates the why / outcomes / costOfInaction fields (ADR 0012); the 4 ticket sections come from skills/ticket-writer/why.mjs.
 // ticket-writer is a sibling skill (ADR 0012). Installed alone (npx skills add), this skill still runs, without the 4 ticket sections.
-let tw = null;
-try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
+/** The module at spec (relative to this file), or null when it is not installed (or does not load). */
+export async function loadOptional(spec) {
+  try { return await import(spec); } catch { return null; }
+}
+const tw = await loadOptional('../ticket-writer/why.mjs');
 /** True when the ticket-writer sections are available. */
 export const sectionsAvailable = () => tw !== null;
 export const outcomeResults = (outcomes, results) => (tw ? tw.outcomeResults(outcomes, results) : {});
+// The shared item states (ADR 0029), at the plugin root; ticket-writer needs it too, so render --pr has it whenever it can run.
+// Installed alone (no lib/outcome), this skill still loads and verifyStates gives {}.
+const oc = await loadOptional('../../lib/outcome/outcome.mjs');
 
 export const REQUIRED = ['featureFlag', 'backwardCompat', 'nonGoals', 'verifyEnv', 'testTiers'];
 export const KINDS = ['happy', 'fail', 'edge'];
@@ -359,6 +365,27 @@ export function verifyResults(md) {
     if (h) { cur = h[1]; continue; }
     const r = RESULT_RE.exec(line);
     if (cur && r && out[cur] === undefined) out[cur] = r[1].toLowerCase();
+  }
+  return out;
+}
+
+/**
+ * {itemId: 'pass'|'fail'|'accepted'|'missed'} from docs/verify/<slug>.md (ADR 0029): each "## <id>" section's first result line, outside code
+ * fences, through the shared itemState; an item whose first result line is no state (open, waiting) is left out. {} without lib/outcome.
+ */
+export function verifyStates(md) {
+  const out = {}, done = new Set();
+  let cur = null, fence = false;
+  for (const line of String(md ?? '').split(/\r?\n/)) { // CRLF too (a core.autocrlf checkout), as verify's own reader
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
+    if (fence) continue;
+    const h = /^##\s+([A-Za-z][A-Za-z0-9]{0,11})\s*$/.exec(line);
+    if (h) { cur = h[1]; continue; }
+    const r = /^result:(.*)$/i.exec(line);
+    if (!cur || !r || done.has(cur)) continue;
+    done.add(cur);
+    const state = oc?.itemState(r[1]) ?? null;
+    if (state) out[cur] = state;
   }
   return out;
 }

@@ -137,7 +137,7 @@ Finding decisions later: `node "$SK/dod.mjs" adrs --touches <file>...` lists the
 
 **Export** (no ADR, as before): `export --dod ... --to ptdd --out <run>/ptdd` (`dod.json` for `plan.json` `dod`, `dod-source.md` for `plan.json` `ticket`), or `--to qa --out <qa run>` (`answers.md`, `ticket.md`, `requirements.json`). Commit `docs/dod/<slug>.json` and `.md`.
 
-**PR body:** `render --pr --dod <dod> [--ticket-url URL]` writes `<run>/pr-top.md`, the 4 sections for the top of the PR body; after verify it adds a result column from `docs/verify/<slug>.md`.
+**PR body:** `render --pr --dod <dod> [--ticket-url URL]` writes `<run>/pr-top.md`, the 4 sections for the top of the PR body; after verify it adds a result column from `docs/verify/<slug>.md` (`not met (accepted)` for an item accepted as missed, ADR 0029).
 
 `node "$SK/dod.mjs" close`, then report: the ADR or DoD file, the ticket state, accepted assumptions by id.
 

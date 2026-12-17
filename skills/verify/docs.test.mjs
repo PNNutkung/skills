@@ -41,10 +41,19 @@ test('should link only files that exist when SKILL.md links a relative path (Doc
   for (const [, link] of skill.matchAll(/\]\((\.\.?\/[^)#]+)\)/g)) assert.ok(existsSync(join(HERE, link)), link);
 });
 
-test('should import nothing outside its own folder when the skill code loads (Standalone)', () => {
+// the shared outcome rule is the one import outside the folder (ADR 0029 A13 C)
+// it reads the source text, not what the code does, so stubbed modules cannot change it
+// allow: Blank A13
+test('should import nothing outside its own folder but lib/outcome when the skill code loads (Standalone)', () => {
+  const outside = [];
   for (const f of readdirSync(HERE).filter(n => n.endsWith('.mjs') && !n.endsWith('.test.mjs'))) {
-    for (const [, spec] of read(f).matchAll(/from '([^']+)'/g)) assert.ok(spec.startsWith('node:') || /^\.\/[\w-]+\.mjs$/.test(spec), `${f} imports ${spec}`);
+    for (const [, spec] of read(f).matchAll(/from '([^']+)'/g)) {
+      if (spec === '../../lib/outcome/outcome.mjs') { outside.push(f); continue; }
+      assert.ok(spec.startsWith('node:') || /^\.\/[\w-]+\.mjs$/.test(spec), `${f} imports ${spec}`);
+    }
   }
+  assert.ok(outside.length > 0, 'no file imports lib/outcome');
+  assert.ok(existsSync(join(HERE, '..', '..', 'lib', 'outcome', 'outcome.mjs')));
 });
 
 test('should list verify in the README skills table, install line and flags table with their defaults when the plugin ships it (Docs)', () => {

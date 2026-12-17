@@ -1,5 +1,5 @@
 // Pure check of plan.json against the items, the booked envs, the new flags and answers.md (ADR 0009 A1, A3, A5, A6, A8, A14), the perf entries (ADR 0014)
-// and, while imageSeen is true, the image entries (want, run kind only: ADR 0027).
+// and, while imageSeen is true, the image entries (want, run kind only: ADR 0027); an accepted entry says missed: true or false (ADR 0029).
 import { isAbsolute, normalize } from 'node:path';
 import { describeExpect, lintExpect } from './expect.mjs';
 import { FLAG, PERF_DEFAULT } from './flags.mjs';
@@ -43,6 +43,8 @@ export function checkPlan(plan, {
     const kind = kindOf(e);
     if (!kind) { errors.push(`${id}: no command, no ci, no remote and no accepted answer: a check that is not a command needs the user's answer (accepted: "A<n>")`); continue; }
     if (kind === KIND.accept && !answerOk(e.accepted, answers)) errors.push(`${id}: accepted ${e.accepted} is not in answers.md`);
+    // ADR 0029 A2: the agent decides each time; no default can hide a missed target
+    if (kind === KIND.accept && typeof e.missed !== 'boolean') errors.push(`${id}: an accepted entry needs missed: true (the target was missed) or missed: false (no command to run)`);
     if (kind === KIND.ci && !nonEmpty(e.ci)) errors.push(`${id}: ci must name the check run`);
     if (kind === KIND.remote) {
       if (!nonEmpty(e.run)) errors.push(`${id}: a remote entry needs run: the command run there`);
