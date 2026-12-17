@@ -177,7 +177,8 @@ describe('a parse error', () => {
 
   // Fuzz / edge
   it('should return an empty list when the parser runs out of stack on deep arithmetic', () => {
-    assert.deepEqual(findWaits(`sleep 1; echo ${'$(( '.repeat(20000)}1${' ))'.repeat(20000)}`), []);
+    // node 22 runs out at about 8000 levels; 12000 keeps a margin and costs about 3 s (the parse is quadratic in the depth)
+    assert.deepEqual(findWaits(`sleep 1; echo ${'$(( '.repeat(12000)}1${' ))'.repeat(12000)}`), []);
   });
 });
 
