@@ -3,15 +3,17 @@
 // ctx = { answers: answers.md text, ticket: ticket.md text, show(path) -> file text at HEAD or null }.
 // checkWhy gates the why / outcomes / costOfInaction fields (ADR 0012); the 4 ticket sections come from skills/ticket-writer/why.mjs.
 // ticket-writer is a sibling skill (ADR 0012). Installed alone (npx skills add), this skill still runs, without the 4 ticket sections.
-let tw = null;
-try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
+/** The module at spec (relative to this file), or null when it is not installed (or does not load). */
+export async function loadOptional(spec) {
+  try { return await import(spec); } catch { return null; }
+}
+const tw = await loadOptional('../ticket-writer/why.mjs');
 /** True when the ticket-writer sections are available. */
 export const sectionsAvailable = () => tw !== null;
 export const outcomeResults = (outcomes, results) => (tw ? tw.outcomeResults(outcomes, results) : {});
 // The shared item states (ADR 0029), at the plugin root; ticket-writer needs it too, so render --pr has it whenever it can run.
 // Installed alone (no lib/outcome), this skill still loads and verifyStates gives {}.
-let oc = null;
-try { oc = await import('../../lib/outcome/outcome.mjs'); } catch { oc = null; }
+const oc = await loadOptional('../../lib/outcome/outcome.mjs');
 
 export const REQUIRED = ['featureFlag', 'backwardCompat', 'nonGoals', 'verifyEnv', 'testTiers'];
 export const KINDS = ['happy', 'fail', 'edge'];

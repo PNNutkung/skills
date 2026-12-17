@@ -1,7 +1,7 @@
 // The why / expected outcome / cost fields of a DoD (ADR 0012): checkWhy, the ticket render and ticket-check with the 4 sections.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkWhy, outcomeResults, renderPrTop, renderTicket, ticketCheck, verifyResults, verifyStates } from './dodcheck.mjs';
+import { checkWhy, loadOptional, outcomeResults, renderPrTop, renderTicket, ticketCheck, verifyResults, verifyStates } from './dodcheck.mjs';
 import { checkBody } from '../ticket-writer/why.mjs';
 
 const ANSWERS = 'A1: A\ntime: t\nA2: CI goes red at random\ntime: t\nA3: accept O2 not measurable\ntime: t\nA4: accept costOfInaction none\ntime: t\n';
@@ -184,5 +184,18 @@ describe('item states from a verify file for the PR body (ADR 0029)', () => {
   test('should render met in the PR table when an old accepted line has no missed note', () => {
     const top = renderPrTop(dod(), { results: verifyStates(VERIFY.replace(' (target missed)', '')) });
     assert.equal(cell(top, 'docs read well'), 'met');
+  });
+});
+
+describe('optional sibling modules (ADR 0012, ADR 0029 A13)', () => {
+  // Install / fail
+  test('should give null when the optional module is not installed', async () => {
+    assert.equal(await loadOptional('./no-such-sibling/missing.mjs'), null);
+  });
+  // Install / happy
+  test('should give the module when the optional module is installed', async () => {
+    const oc = await loadOptional('../../lib/outcome/outcome.mjs');
+    assert.equal(typeof oc.itemState, 'function');
+    assert.equal(oc.itemState('pass'), 'pass');
   });
 });
