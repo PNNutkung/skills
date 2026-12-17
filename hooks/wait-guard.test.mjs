@@ -43,7 +43,7 @@ describe('a shell sleep command word', () => {
 
   // Deny / edge
   it('should find a sleep when coproc, sudo, doas or xargs runs it, with their options', () => {
-    for (const c of ['coproc sleep 5', 'sudo sleep 5', 'sudo -u bob -E sleep 5', 'sudo -- sleep 5', 'doas sleep 5', 'doas -u bob sleep 5', 'xargs sleep',
+    for (const c of ['coproc sleep 5', 'coproc NAME { sleep 5; }','sudo sleep 5', 'sudo -u bob -E sleep 5', 'sudo -- sleep 5', 'doas sleep 5', 'doas -u bob sleep 5', 'xargs sleep',
       'echo 5 | xargs sleep', 'xargs -n 1 -P 2 sleep', 'xargs -I{} sleep {}', 'sudo nohup sleep 5', 'sudo --user=bob sleep 5', 'sudo -g wheel sleep 5'])
       assert.deepEqual(forms(c), ['sleep'], c);
   });
