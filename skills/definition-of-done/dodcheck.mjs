@@ -8,6 +8,9 @@ try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
 /** True when the ticket-writer sections are available. */
 export const sectionsAvailable = () => tw !== null;
 export const outcomeResults = (outcomes, results) => (tw ? tw.outcomeResults(outcomes, results) : {});
+// The shared item states (ADR 0029), at the plugin root; ticket-writer needs it too, so render --pr has it whenever it can run.
+let oc = null;
+try { oc = await import('../../lib/outcome/outcome.mjs'); } catch { oc = null; }
 
 export const REQUIRED = ['featureFlag', 'backwardCompat', 'nonGoals', 'verifyEnv', 'testTiers'];
 export const KINDS = ['happy', 'fail', 'edge'];
@@ -359,6 +362,27 @@ export function verifyResults(md) {
     if (h) { cur = h[1]; continue; }
     const r = RESULT_RE.exec(line);
     if (cur && r && out[cur] === undefined) out[cur] = r[1].toLowerCase();
+  }
+  return out;
+}
+
+/**
+ * {itemId: 'pass'|'fail'|'accepted'|'missed'} from docs/verify/<slug>.md (ADR 0029): each "## <id>" section's first result line, outside code
+ * fences, through the shared itemState; an item whose first result line is no state (open, waiting) is left out. {} without lib/outcome.
+ */
+export function verifyStates(md) {
+  const out = {}, done = new Set();
+  let cur = null, fence = false;
+  for (const line of String(md ?? '').split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
+    if (fence) continue;
+    const h = /^##\s+([A-Za-z][A-Za-z0-9]{0,11})\s*$/.exec(line);
+    if (h) { cur = h[1]; continue; }
+    const r = /^result:(.*)$/i.exec(line);
+    if (!cur || !r || done.has(cur)) continue;
+    done.add(cur);
+    const state = oc?.itemState(r[1]) ?? null;
+    if (state) out[cur] = state;
   }
   return out;
 }

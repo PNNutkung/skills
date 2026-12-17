@@ -41,7 +41,7 @@ import { parseArgs } from 'node:util';
 import { checkAdrSources, checkAnswersHaveQuestions, checkExplained, checkQuestions, renderAdr } from './adr.mjs';
 import { FlagError, enabled } from './flags.mjs';
 import { HOOK_ENV, adrTarget, findAdrsFor, installHook, repoFiles, stagedRenames, syncRepo, topLevel, writeIndex } from './adrio.mjs';
-import { checkDod, checkTimeFloors, checkWhy, exportPtdd, exportQa, renderMarkdown, renderPrTop, renderTicket, sectionsAvailable, ticketCheck, verifyResults } from './dodcheck.mjs';
+import { checkDod, checkTimeFloors, checkWhy, exportPtdd, exportQa, renderMarkdown, renderPrTop, renderTicket, sectionsAvailable, ticketCheck, verifyStates } from './dodcheck.mjs';
 import { ResumeError, listRuns, pickRun, readOld } from './resume.mjs';
 import { IDLE_MS, RENDERED_FILE, approve, close, expiredRun, open, readActive, recordAdr, toolFor, touch, trust } from './session.mjs';
 
@@ -140,7 +140,7 @@ export function run(cmd, v, env = process.env) {
     if (!dod.why) return { ok: false, errors: ['render --pr needs why, outcomes and costOfInaction in the DoD'] };
     if (!sectionsAvailable()) return { ok: false, errors: ['render --pr needs the ticket-writer skill next to definition-of-done: install it'] };
     const vf = join(active.repo, 'docs', 'verify', `${dod.slug}.md`);
-    const text = renderPrTop(dod, { lang: v.lang, ticketUrl: v['ticket-url'], results: existsSync(vf) ? verifyResults(readFileSync(vf, 'utf8')) : undefined });
+    const text = renderPrTop(dod, { lang: v.lang, ticketUrl: v['ticket-url'], results: existsSync(vf) ? verifyStates(readFileSync(vf, 'utf8')) : undefined });
     const file = join(active.run, PR_TOP_FILE);
     writeFileSync(file, text, { mode: 0o600 });
     return { ok: true, prTop: file, verify: existsSync(vf) ? vf : null };

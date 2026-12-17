@@ -113,3 +113,27 @@ test('should write the PR top with results from docs/verify when render --pr run
   assert.equal(dirname(after.json.prTop), s.run);
   s.cli('close');
 });
+
+// PrTable / happy
+test('should show not met (accepted) in the PR table when render --pr reads an item accepted as missed', () => {
+  const s = session();
+  const f = dodJson(s.run, true);
+  mkdirSync(join(repo, 'docs', 'verify'), { recursive: true });
+  writeFileSync(join(repo, 'docs', 'verify', 'csv.md'), '# Verify\n\n## AC1\nenv: cloud (accepted)\nresult: accepted A1 (target missed)\n');
+  const r = s.cli('render', '--pr', '--dod', f);
+  assert.equal(r.code, 0, JSON.stringify(r.json));
+  assert.match(readFileSync(r.json.prTop, 'utf8'), /^\| exports per day \| 0 \| at least 1 \| AC1 \| not met \(accepted\) \|$/m);
+  s.cli('close');
+});
+
+// OldLine / happy
+test('should show met in the PR table when render --pr reads an old accepted line with no missed note', () => {
+  const s = session();
+  const f = dodJson(s.run, true);
+  mkdirSync(join(repo, 'docs', 'verify'), { recursive: true });
+  writeFileSync(join(repo, 'docs', 'verify', 'csv.md'), '# Verify\n\n## AC1\nenv: cloud (accepted)\nresult: accepted A1\n');
+  const r = s.cli('render', '--pr', '--dod', f);
+  assert.equal(r.code, 0, JSON.stringify(r.json));
+  assert.match(readFileSync(r.json.prTop, 'utf8'), /^\| exports per day \| 0 \| at least 1 \| AC1 \| met \|$/m);
+  s.cli('close');
+});

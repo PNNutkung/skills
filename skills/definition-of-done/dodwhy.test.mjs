@@ -1,7 +1,7 @@
 // The why / expected outcome / cost fields of a DoD (ADR 0012): checkWhy, the ticket render and ticket-check with the 4 sections.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkWhy, outcomeResults, renderPrTop, renderTicket, ticketCheck, verifyResults } from './dodcheck.mjs';
+import { checkWhy, outcomeResults, renderPrTop, renderTicket, ticketCheck, verifyResults, verifyStates } from './dodcheck.mjs';
 import { checkBody } from '../ticket-writer/why.mjs';
 
 const ANSWERS = 'A1: A\ntime: t\nA2: CI goes red at random\ntime: t\nA3: accept O2 not measurable\ntime: t\nA4: accept costOfInaction none\ntime: t\n';
@@ -148,4 +148,37 @@ test('should list DOD_TICKET_WHY_ENABLED with default true when the README flags
   assert.match(readme, /\| `DOD_TICKET_WHY_ENABLED` \| `true` \\\| `false` \| `true` \|/);
   const { TICKET_WHY_ENV } = await import('./dod.mjs');
   assert.equal(TICKET_WHY_ENV, 'DOD_TICKET_WHY_ENABLED');
+});
+
+describe('item states from a verify file for the PR body (ADR 0029)', () => {
+  const VERIFY = '# Verify\n\n## CiMedian\nenv: ci\nresult: pass\n\n## Docs\nenv: cloud (accepted)\nresult: accepted A6 (target missed)\n';
+  const cell = (top, metric) => new RegExp(`^\\| ${metric} \\|.*\\| ([^|]+) \\|$`, 'm').exec(top)?.[1];
+
+  // PrTable / happy
+  test('should read missed for an item accepted with the missed note and keep verifyResults as before', () => {
+    assert.deepEqual(verifyStates(VERIFY), { CiMedian: 'pass', Docs: 'missed' });
+    assert.deepEqual(verifyResults(VERIFY), { CiMedian: 'pass', Docs: 'accepted' });
+  });
+  // PrTable / happy
+  test('should render not met (accepted) in the PR table when an item was accepted as missed', () => {
+    const top = renderPrTop(dod(), { results: verifyStates(VERIFY) });
+    assert.equal(cell(top, 'docs read well'), 'not met (accepted)');
+    assert.equal(cell(top, 'CI suite median'), 'met');
+  });
+  // PrTable / fail
+  test('should skip result lines inside code fences and read only the first result line of an item', () => {
+    const md = '## Docs\n```\nresult: fail\n```\nresult: accepted A6 (target missed)\nresult: pass\n\n## CiMedian\n~~~\n## Fake\nresult: pass\n~~~\nresult: fail\n';
+    assert.deepEqual(verifyStates(md), { Docs: 'missed', CiMedian: 'fail' });
+  });
+  // PrTable / edge
+  test('should leave out items with no result, an unknown result or no heading when the file is odd', () => {
+    assert.deepEqual(verifyStates('result: pass\n## A\nresult: waiting\nresult: pass\n## B\nenv: x\n'), {});
+    assert.deepEqual(verifyStates(undefined), {});
+    assert.deepEqual(verifyStates('## C\nRESULT:  Accepted A2 \n'), { C: 'accepted' });
+  });
+  // OldLine / happy
+  test('should render met in the PR table when an old accepted line has no missed note', () => {
+    const top = renderPrTop(dod(), { results: verifyStates(VERIFY.replace(' (target missed)', '')) });
+    assert.equal(cell(top, 'docs read well'), 'met');
+  });
 });
