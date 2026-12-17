@@ -18,6 +18,20 @@ test('should keep the dev-workflow name and a quoted description when SKILL.md c
   assert.match(skill, /^---\nname: dev-workflow\ndescription: "[^"]+"\n---/);
 });
 
+// Workflow / happy
+test('should wait for a CI rerun with wait-for.mjs --ci in the background or PR events when step 5 needs several CI runs', () => {
+  const step5 = skill.slice(skill.indexOf('## 5. Verify and review'), skill.indexOf('## 6.'));
+  assert.match(step5, /wait-for\/wait-for\.mjs"? --ci <sha>`? in the background/);
+  assert.match(step5, /PR events/);
+  assert.ok(existsSync(join(ROOT, 'lib', 'wait-for', 'wait-for.mjs')));
+});
+
+// Workflow / fail
+test('should not tell the agent to set a reminder by time or to sleep when CI reruns are waited on', () => {
+  assert.doesNotMatch(skill, /set a reminder/);
+  assert.doesNotMatch(skill, /\bsleep \d/);
+});
+
 test('should document every CLI command and name only commands that exist when SKILL.md shows one', () => {
   const src = read('workflow.mjs');
   for (const [, cmd] of skill.matchAll(/workflow\.mjs"? ([a-z-]+)/g)) assert.ok(CLI_COMMANDS.includes(cmd), cmd);
