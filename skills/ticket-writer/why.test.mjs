@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SECTIONS, HEADINGS, sectionsOf, checkBody, renderSections } from './why.mjs';
+import { SECTIONS, HEADINGS, sectionsOf, checkBody, outcomeResults, renderSections } from './why.mjs';
 
 const GOOD = `## Why
 
@@ -114,4 +114,30 @@ test('should escape a pipe inside a cell when it renders the table', () => {
   const md = renderSections({ why: 'w', outcomes: [{ id: 'O1', metric: 'a|b', baseline: '1', target: '2', provenBy: ['A'] }], cost: 'c', how: ['h'] });
   assert.match(md, /a\\\|b/);
   assert.deepEqual(checkBody(md), []);
+});
+
+describe('outcome results for the PR body (ADR 0029)', () => {
+  const outs = [{ id: 'O1', provenBy: ['Run1', 'Acc1'] }, { id: 'O2', provenBy: ['Run2', 'Acc2'] }];
+
+  // PrTable / happy
+  test('should give not met (accepted) when one item passed and one is accepted as missed', () => {
+    assert.deepEqual(outcomeResults(outs, { Run1: 'pass', Acc1: 'missed', Run2: 'pass', Acc2: 'accepted' }), { O1: 'not met (accepted)', O2: 'met' });
+  });
+  // PrTable / happy
+  test('should give the same labels when the values are whole result texts', () => {
+    assert.deepEqual(outcomeResults(outs, { Run1: 'pass', Acc1: 'accepted A6 (target missed)', Run2: 'PASS', Acc2: 'accepted A7' }), { O1: 'not met (accepted)', O2: 'met' });
+  });
+  // PrTable / fail
+  test('should give not met when an item failed next to one accepted as missed', () => {
+    assert.deepEqual(outcomeResults(outs, { Run1: 'fail', Acc1: 'missed' }), { O1: 'not met', O2: 'not run' });
+  });
+  // PrTable / edge
+  test('should give not run and skip bad outcomes when the inputs are missing or not objects', () => {
+    assert.deepEqual(outcomeResults([null, 'x', { id: 'O3' }, ...outs], null), { O3: 'not run', O1: 'not run', O2: 'not run' });
+    assert.deepEqual(outcomeResults(undefined, {}), {});
+  });
+  // OldLine / happy
+  test('should give met when an old accepted state or line has no missed note', () => {
+    assert.deepEqual(outcomeResults(outs, { Run1: 'pass', Acc1: 'accepted A6', Run2: 'pass', Acc2: 'accepted' }), { O1: 'met', O2: 'met' });
+  });
 });
