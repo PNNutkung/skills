@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+// PreToolUse(Bash) hook (ADR 0030): denies a Bash call that waits a fixed time, so the agent waits on the state instead (lib/wait-for/wait-for.mjs in the
+// background, or the Monitor tool). On by default: WAIT_GUARD_ENABLED=false turns it off; any other value than true or false denies every Bash call
+// with the fix, so a typo never turns it off silently.
+// It denies: a `sleep` command word anywhere the zero-trust parser sees a command (after ; && || | &, in loops, groups, $( ), backticks, behind
+// timeout, nice, env, command, exec, nohup, time and their options), any number (also sleep 0); a bash -c / sh -c / zsh -c string parsed again (up
+// to 3 deep); and time.sleep( or setTimeout( in the code string after -c or -e (python -c, node -e). Sleep as text (a quoted argument, a longer
+// word, a file name, a comment) passes. There is no escape marker: comments are not words to the parser. Not in scope: a sleep inside a script
+// file the command runs. Fail open: it always exits 0 and denies only through the JSON decision.
+import { readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from './zt-guard.mjs';
+
+const FLAG = 'WAIT_GUARD_ENABLED';
+const WAIT_FOR = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'lib', 'wait-for', 'wait-for.mjs');
+export const REASON = `wait-guard: a fixed sleep waits after the work ends (ADR 0030). Wait on the state instead: run node ${WAIT_FOR} --ci <sha> | --file <path> | --pid <n> | --cmd '<test>' --timeout <s> in the background (Bash run_in_background), or use the Monitor tool with an until-loop. ${FLAG}=false turns this check off.`;
+
+const DEPTH_MAX = 3;
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
+const CONTROL = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
+// wrapper -> the options that take the next word as their value; any other word that starts with - is an option without a value
+const WRAPPERS = {
+  timeout: new Set(['-k', '--kill-after', '-s', '--signal']),
+  nice: new Set(['-n', '--adjustment']),
+  env: new Set(['-u', '--unset', '-C', '--chdir']),
+  command: new Set(),
+  exec: new Set(['-a']),
+  nohup: new Set(),
+  time: new Set(),
+  builtin: new Set(),
+  setsid: new Set(),
+  stdbuf: new Set(['-i', '-o', '-e', '--input', '--output', '--error']),
+  ionice: new Set(['-c', '-n', '-p', '--class', '--classdata', '--pid']),
+};
+const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/;
+// tools whose -e or -c value is a pattern, a script of their own or a config, not code that waits
+const TEXT_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'git', 'sed']);
+const CODE_FLAGS = new Set(['-c', '-e', '--eval']);
+const INLINE_WAIT = /\btime\.sleep\(|\bsetTimeout\(/;
+const SHELL_C = /^-[A-Za-z]*c[A-Za-z]*$/;
+
+/** The words a segment runs, without control words, assignments and wrappers (with their options); null when it runs nothing (`command -v x`). */
+function unwrap(words) {
+  const w = [...words];
+  while (w.length) {
+    const head = w[0];
+    if (CONTROL.has(head) || ASSIGNMENT.test(head)) { w.shift(); continue; }
+    const wrapper = WRAPPERS[basename(head)];
+    if (!wrapper) break;
+    w.shift();
+    while (w.length && w[0].startsWith('-') && w[0] !== '-') {
+      const opt = w.shift();
+      if (opt === '--') break;
+      if (basename(head) === 'command' && /^-[a-zA-Z]*[vV]/.test(opt)) return null; // command -v / -V only names a command
+      if (wrapper.has(opt)) w.shift();
+    }
+    if (basename(head) === 'env') while (w.length && ASSIGNMENT.test(w[0])) w.shift();
+    if (basename(head) === 'timeout' && w.length) w.shift(); // the duration
+  }
+  return w;
+}
+
+function scan(command, depth) {
+  const hits = [];
+  for (const seg of parse(command)) {
+    const words = unwrap(seg.words);
+    if (!words?.length) continue;
+    const prog = basename(words[0]);
+    if (prog === 'sleep') { hits.push({ form: 'sleep', text: words.join(' ') }); continue; }
+    if (SHELLS.has(prog)) {
+      const at = words.findIndex((x, i) => i > 0 && SHELL_C.test(x));
+      if (at > 0 && typeof words[at + 1] === 'string' && depth < DEPTH_MAX) hits.push(...scan(words[at + 1], depth + 1).map(h => ({ form: 'nested', text: h.text })));
+      continue;
+    }
+    if (TEXT_TOOLS.has(prog)) continue;
+    for (let i = 1; i < words.length - 1; i++) if (CODE_FLAGS.has(words[i]) && INLINE_WAIT.test(words[i + 1])) hits.push({ form: 'inline', text: words[i + 1] });
+  }
+  return hits;
+}
+
+/** -> [{form: 'sleep' | 'inline' | 'nested', text}] for each fixed wait the Bash command runs. Never throws: input it cannot parse gives []. */
+export function findWaits(command) {
+  if (typeof command !== 'string') return [];
+  try { return scan(command, 0); } catch { return []; }
+}
+
+const denyLine = reason => `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })}\n`;
+
+/** raw: the PreToolUse payload as text; env: the environment. -> '' (allow) or one JSON deny line. */
+export function respond(raw, env = process.env) {
+  let input;
+  try { input = JSON.parse(raw); } catch { return ''; }
+  if (input?.tool_name !== 'Bash') return '';
+  const flag = env[FLAG] ?? '';
+  if (flag === 'false') return '';
+  if (flag !== '' && flag !== 'true') return denyLine(`wait-guard: ${FLAG}=${flag} is not valid: set ${FLAG} to true or false (shell or settings.json env) and start again`);
+  return findWaits(input.tool_input?.command).length ? denyLine(REASON) : '';
+}
+
+// CLI: only when this file is the script node was started with, never on import
+let isMain = false;
+try { isMain = !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { /* not the main script */ }
+if (isMain) {
+  let out = '';
+  try { out = respond(readFileSync(0, 'utf8')); } catch { /* fail open: no output */ }
+  if (out) process.stdout.write(out);
+  process.exit(0);
+}
