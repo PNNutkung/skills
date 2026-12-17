@@ -1,7 +1,10 @@
 // A [ci]-type env (ADR 0009 A5): the check runs of HEAD through gh's REST API (GraphQL is blocked in cloud sessions). gh is injected for tests.
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const GH_TIMEOUT_MS = 30000;
+// the plugin's wait script (ADR 0030 A5): a check run that is not done is waited on in the background, never with a sleep
+const WAIT_FOR = fileURLToPath(new URL('../../lib/wait-for/wait-for.mjs', import.meta.url));
 export const defaultGh = (args, cwd) => execFileSync('gh', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: GH_TIMEOUT_MS });
 
 /** -> { pass, output, why[] } for the check run named `name` on commit `sha`. Never throws. */
@@ -21,7 +24,7 @@ export function ciCheck(name, { sha, cwd, gh = defaultGh }) {
   }
   const output = ['name', 'status', 'conclusion', 'html_url'].map(k => `${k}: ${run[k] ?? ''}`).join('\n');
   const why = [];
-  if (run.status !== 'completed') why.push(`check run is ${run.status}, not completed: run again when it ends`);
+  if (run.status !== 'completed') why.push(`check run is ${run.status}, not completed: run node ${WAIT_FOR} --ci ${sha} in the background, then verify run again`);
   else if (run.conclusion !== 'success') why.push(`conclusion ${run.conclusion}, expected success`);
   return { pass: why.length === 0, output, why };
 }
