@@ -1,5 +1,5 @@
 // The fixed-wait ratchet (ADR 0030 Ratchet, TestWaits): .ratchet.json counts lines in *.test.mjs that wait a fixed time for a state
-// (setTimeout(r, N) or sleep(N) with N >= 10 and no while or for on the line), and the count can only go down. The 3 fixed waits for a state in
+// (setTimeout(r, N), setTimeout(() => r(), N), await setTimeout(N) or sleep(N) with N >= 10 and no while ( or for ( on the line), and the count can only go down. The 3 fixed waits for a state in
 // skills/test-quality now poll the state, so those files count 0.
 //   node --test rules/checks/fixed-wait.test.mjs
 import { test } from 'node:test';
@@ -31,6 +31,16 @@ test('should count a line when it waits a fixed 10 ms or more with setTimeout or
 test('should not count a line when it polls in a while or for loop or waits under 10 ms', () => {
   for (const line of ['while (!ready()) await new Promise(r => setTimeout(r, 20));', 'for (;;) { if (x()) break; await new Promise(r => setTimeout(r, 50)); }',
     'await new Promise(r => setTimeout(r, 5));', 'await sleep(0);', 'setTimeout(r, 9)', 'clearTimeout(t);', "spawnSync('sleep', ['30'])", 'const t = setTimeout(() => kill(), 1000);'])
+    assert.equal(counted(line), false, line);
+});
+
+// Ratchet / edge
+// it checks the ratchet pattern, which is repo data, not a module the test imports
+// allow: Blank Ratchet
+test('should count a line when a comment says wait for or the wait is await setTimeout(N) or setTimeout(() => r(), N)', () => {
+  // the samples stay on the `for (` line: on a line of their own they would count in this file
+  for (const line of ['await new Promise(r => setTimeout(r, 100)); // wait for the server', '  await setTimeout(50);', "await timers.setTimeout(20, 'x');", 'await new Promise(r => setTimeout(() => r(), 30));', 'await new Promise(resolve => setTimeout(() => resolve(), 10)); // for the log']) assert.equal(counted(line), true, line);
+  for (const line of ['await setTimeout(5);', 'for await (const x of it) await sleep(20);', 'while(!ok()) await setTimeout(20);', 'setTimeout(() => r(), 9)'])
     assert.equal(counted(line), false, line);
 });
 

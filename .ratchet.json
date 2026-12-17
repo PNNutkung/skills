@@ -46,7 +46,7 @@
       "glob": "skills/*/*.mjs"
     },
     "fixed-wait-in-tests": {
-      "regex": "^(?!.*\\b(?:while|for)\\b).*(?:\\bsetTimeout\\(\\s*[A-Za-z_$][\\w$]*\\s*,\\s*[1-9]\\d+\\s*\\)|\\bsleep\\(\\s*[1-9]\\d+\\s*\\))",
+      "regex": "^(?!.*\\b(?:while|for)(?:\\s+await)?\\s*\\().*(?:\\bsetTimeout\\(\\s*[A-Za-z_$][\\w$]*\\s*,\\s*[1-9]\\d+\\s*\\)|\\bsetTimeout\\(\\s*\\(\\)\\s*=>\\s*(?:r|res|resolve|done)\\(\\)\\s*,\\s*[1-9]\\d+\\s*\\)|\\bawait\\s+(?:[A-Za-z_$][\\w$]*\\.)?setTimeout\\(\\s*[1-9]\\d+\\s*[,)]|\\bsleep\\(\\s*[1-9]\\d+\\s*\\))",
       "glob": "**/*.test.mjs"
     },
     "hook-readflags": {
