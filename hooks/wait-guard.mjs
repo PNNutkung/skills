@@ -55,8 +55,7 @@ function unwrap(words) {
       if (basename(head) === 'command' && /^-[a-zA-Z]*[vV]/.test(opt)) return null; // command -v / -V only names a command
       if (wrapper.has(opt)) w.shift();
     }
-    if (basename(head) === 'env') while (w.length && ASSIGNMENT.test(w[0])) w.shift();
-    if (basename(head) === 'timeout' && w.length) w.shift(); // the duration
+    if (basename(head) === 'timeout' && w.length) w.shift(); // the duration (env's NAME=value words are taken as assignments by the next turn)
   }
   return w;
 }
@@ -68,13 +67,17 @@ function scan(command, depth) {
     if (!words?.length) continue;
     const prog = basename(words[0]);
     if (prog === 'sleep') { hits.push({ form: 'sleep', text: words.join(' ') }); continue; }
-    if (SHELLS.has(prog)) {
-      const at = words.findIndex((x, i) => i > 0 && SHELL_C.test(x));
-      if (at > 0 && typeof words[at + 1] === 'string' && depth < DEPTH_MAX) hits.push(...scan(words[at + 1], depth + 1).map(h => ({ form: 'nested', text: h.text })));
-      continue;
-    }
     if (TEXT_TOOLS.has(prog)) continue;
-    for (let i = 1; i < words.length - 1; i++) if (CODE_FLAGS.has(words[i]) && INLINE_WAIT.test(words[i + 1])) hits.push({ form: 'inline', text: words[i + 1] });
+    const shell = SHELLS.has(prog);
+    // the word after the option that carries code: a shell's -c (also -lc, -ec ...) is parsed again; -c, -e or --eval of any other program is code text
+    for (const [i, flag] of words.entries()) {
+      const code = words[i + 1];
+      if (shell && SHELL_C.test(flag)) {
+        if (code !== undefined && depth < DEPTH_MAX) hits.push(...scan(code, depth + 1).map(h => ({ form: 'nested', text: h.text })));
+        break;
+      }
+      if (!shell && CODE_FLAGS.has(flag) && INLINE_WAIT.test(code ?? '')) hits.push({ form: 'inline', text: code });
+    }
   }
   return hits;
 }

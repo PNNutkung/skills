@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -47,6 +47,13 @@ test('should deny a real Bash payload with inline code and allow a real Monitor 
   assert.equal(runHook(real("python3 -c 'import time; time.sleep(9)'")).out.permissionDecision, 'deny');
   const monitor = { ...real(''), tool_name: 'Monitor', tool_input: { command: 'until test -f x; do sleep 2; done', description: 'wait' } };
   assert.deepEqual([runHook(monitor).status, runHook(monitor).stdout], [0, '']);
+});
+
+// E2e / edge
+test('should not read stdin or exit when another module imports the hook', () => {
+  const code = `import(${JSON.stringify(pathToFileURL(HOOK).href)}).then(m => console.log(typeof m.findWaits))`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { input: JSON.stringify(real('sleep 1')), env: baseEnv, encoding: 'utf8' });
+  assert.deepEqual([r.status, r.stdout], [0, 'function\n']);
 });
 
 // Flag / happy

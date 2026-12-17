@@ -35,7 +35,7 @@ describe('a shell sleep command word', () => {
   it('should find a sleep when timeout, nice, env, command, exec, nohup or time runs it, with their options', () => {
     for (const c of ['timeout 60 sleep 5', 'timeout -k 5 -s KILL 60 sleep 5', 'timeout --signal=TERM 1m sleep 5', 'nice sleep 5', 'nice -n 10 sleep 5', 'nice -5 sleep 5',
       'env sleep 5', 'env -i A=1 sleep 5', 'env -u HOME sleep 5', 'command sleep 5', 'exec sleep 5', 'exec -a name sleep 5', 'nohup sleep 5', 'time sleep 5',
-      'A=1 sleep 5', 'nohup nice timeout 9 sleep 5', '/bin/sleep 5', 'env -- sleep 5'])
+      'A=1 sleep 5', 'nohup nice timeout 9 sleep 5', '/bin/sleep 5', 'env -- sleep 5', 'timeout -v 5 sleep 1', 'env -v sleep 5', 'timeout --verbose 5 sleep 1'])
       assert.deepEqual(forms(c), ['sleep'], c);
   });
 
@@ -59,7 +59,8 @@ describe('a shell sleep command word', () => {
 describe('a shell string run by bash -c, sh -c or zsh -c', () => {
   // Deny / happy
   it('should find a nested sleep when a bash -c, sh -c or zsh -c string runs one', () => {
-    for (const c of ["bash -c 'sleep 5'", 'sh -c "cd x && sleep 5"', "zsh -c 'sleep 1'", "bash -lc 'sleep 5'", "/bin/bash -c 'sleep 5'", "timeout 9 bash -c 'sleep 5'"])
+    for (const c of ["bash -c 'sleep 5'", 'sh -c "cd x && sleep 5"', "zsh -c 'sleep 1'", "bash -lc 'sleep 5'", "/bin/bash -c 'sleep 5'", "timeout 9 bash -c 'sleep 5'",
+      "bash -x -c 'sleep 5'", "bash --norc -e -c 'sleep 5'"])
       assert.deepEqual(forms(c), ['nested'], c);
   });
 
@@ -77,7 +78,18 @@ describe('a shell string run by bash -c, sh -c or zsh -c', () => {
 
   // Deny / fail
   it('should find nothing when the shell string runs no sleep', () => {
-    for (const c of ["bash -c 'ls'", "sh -c 'echo sleep 5'", 'bash script.sh', 'bash -c']) assert.deepEqual(forms(c), [], c);
+    for (const c of ["bash -c 'ls'", "sh -c 'echo sleep 5'", 'bash script.sh', 'bash -c', "bash -e 'setTimeout(1)'"]) assert.deepEqual(forms(c), [], c);
+  });
+
+  // Deny / edge
+  it('should still find the sleep after a bash -c that has no string when the line goes on', () => {
+    assert.deepEqual(forms('bash -c && sleep 5'), ['sleep']);
+    assert.deepEqual(forms("node -e && sleep 5; python3 -c"), ['sleep']);
+  });
+
+  // Deny / edge
+  it('should parse only the first -c string of a shell when more words follow it', () => {
+    assert.deepEqual(forms("bash -c 'ls' -c 'sleep 5'"), []);
   });
 });
 
