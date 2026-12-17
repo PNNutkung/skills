@@ -376,7 +376,7 @@ export function verifyResults(md) {
 export function verifyStates(md) {
   const out = {}, done = new Set();
   let cur = null, fence = false;
-  for (const line of String(md ?? '').split('\n')) {
+  for (const line of String(md ?? '').split(/\r?\n/)) { // CRLF too (a core.autocrlf checkout), as verify's own reader
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
     if (fence) continue;
     const h = /^##\s+([A-Za-z][A-Za-z0-9]{0,11})\s*$/.exec(line);

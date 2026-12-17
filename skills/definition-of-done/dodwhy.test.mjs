@@ -180,6 +180,13 @@ describe('item states from a verify file for the PR body (ADR 0029)', () => {
   test('should read the state of an item whose id holds the digits 2 to 9 when the heading has them', () => {
     assert.deepEqual(verifyStates('## Ab7\nresult: pass\n\n## X2345689\nresult: fail\n'), { Ab7: 'pass', X2345689: 'fail' });
   });
+  // PrTable / edge
+  // a checkout with core.autocrlf=true gives CRLF lines; verify's own reader (/^result:\s*(.*)$/m) reads them, so render --pr must too
+  test('should read the same states as with LF and render not met (accepted) when the verify file has CRLF line ends', () => {
+    const crlf = VERIFY.replace(/\n/g, '\r\n');
+    assert.deepEqual(verifyStates(crlf), { CiMedian: 'pass', Docs: 'missed' });
+    assert.equal(cell(renderPrTop(dod(), { results: verifyStates(crlf) }), 'docs read well'), 'not met (accepted)');
+  });
   // OldLine / happy
   test('should render met in the PR table when an old accepted line has no missed note', () => {
     const top = renderPrTop(dod(), { results: verifyStates(VERIFY.replace(' (target missed)', '')) });
