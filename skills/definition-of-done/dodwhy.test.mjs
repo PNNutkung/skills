@@ -176,6 +176,10 @@ describe('item states from a verify file for the PR body (ADR 0029)', () => {
     assert.deepEqual(verifyStates(undefined), {});
     assert.deepEqual(verifyStates('## C\nRESULT:  Accepted A2 \n'), { C: 'accepted' });
   });
+  // PrTable / edge
+  test('should read the state of an item whose id holds the digits 2 to 9 when the heading has them', () => {
+    assert.deepEqual(verifyStates('## Ab7\nresult: pass\n\n## X2345689\nresult: fail\n'), { Ab7: 'pass', X2345689: 'fail' });
+  });
   // OldLine / happy
   test('should render met in the PR table when an old accepted line has no missed note', () => {
     const top = renderPrTop(dod(), { results: verifyStates(VERIFY.replace(' (target missed)', '')) });
