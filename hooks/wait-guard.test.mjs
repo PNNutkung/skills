@@ -188,7 +188,7 @@ describe('random shell lines', () => {
   });
 
   // Fuzz / edge
-  it('should deny every random line that ends with a plain sleep command', () => {
+  it('should find the sleep when a random line ends with a plain sleep command', () => {
     let checked = 0;
     for (let i = 0; i < 300; i++) {
       const c = `${line()}\nsleep 1`;
