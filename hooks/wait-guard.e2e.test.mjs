@@ -52,8 +52,11 @@ test('should deny a real Bash payload with inline code and allow a real Monitor 
 // E2e / edge
 test('should not read stdin or exit when another module imports the hook', () => {
   const code = `import(${JSON.stringify(pathToFileURL(HOOK).href)}).then(m => console.log(typeof m.findWaits))`;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { input: JSON.stringify(real('sleep 1')), env: baseEnv, encoding: 'utf8' });
-  assert.deepEqual([r.status, r.stdout], [0, 'function\n']);
+  // with -e, argv[1] is the first extra argument: a name that is no file must not make the import act as the CLI either
+  for (const extra of [[], [join(ROOT, 'no-such-file.mjs')]]) {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, ...extra], { input: JSON.stringify(real('sleep 1')), env: baseEnv, encoding: 'utf8' });
+    assert.deepEqual([r.status, r.stdout], [0, 'function\n'], extra.join());
+  }
 });
 
 // Flag / happy
