@@ -175,6 +175,7 @@ test('should check the DoD and refuse render --pr with the install fix when the 
   assert.equal(check.status, 0, check.stderr + check.stdout);
   const pr = run('render', '--pr', '--dod', f);
   assert.equal(pr.status, 1);
-  assert.deepEqual(JSON.parse(pr.stdout).errors, ['render --pr needs the ticket-writer skill next to definition-of-done: install it']);
+  // ticket-writer is there: the fix must name lib/outcome too, or it sends the user to install a skill that is already installed
+  assert.deepEqual(JSON.parse(pr.stdout).errors, ['render --pr needs the ticket-writer skill next to definition-of-done and lib/outcome at the plugin root (ADR 0029): install them']);
   s.cli('close');
 });

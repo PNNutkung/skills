@@ -138,7 +138,7 @@ export function run(cmd, v, env = process.env) {
   if (cmd === 'render' && v.pr) {
     if (!why) return { ok: false, errors: [`render --pr needs ${TICKET_WHY_ENV} on (it is false)`] };
     if (!dod.why) return { ok: false, errors: ['render --pr needs why, outcomes and costOfInaction in the DoD'] };
-    if (!sectionsAvailable()) return { ok: false, errors: ['render --pr needs the ticket-writer skill next to definition-of-done: install it'] };
+    if (!sectionsAvailable()) return { ok: false, errors: ['render --pr needs the ticket-writer skill next to definition-of-done and lib/outcome at the plugin root (ADR 0029): install them'] };
     const vf = join(active.repo, 'docs', 'verify', `${dod.slug}.md`);
     const text = renderPrTop(dod, { lang: v.lang, ticketUrl: v['ticket-url'], results: existsSync(vf) ? verifyStates(readFileSync(vf, 'utf8')) : undefined });
     const file = join(active.run, PR_TOP_FILE);
