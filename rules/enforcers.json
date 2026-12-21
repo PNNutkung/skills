@@ -4,6 +4,7 @@
  "ask-dont-assume/one-batch": {"status": "partial", "enforcers": ["skills/definition-of-done/dodcheck.mjs#checkDod"], "reason": "dod.mjs check refuses an open unconfirmed question; asking in one batch is not checked"},
  "ask-dont-assume/mark-assumed": {"status": "partial", "enforcers": ["skills/definition-of-done/dodcheck.mjs#checkDod"], "reason": "dod.mjs check refuses an assumed item the user did not accept; outside a DoD nothing checks it"},
  "ask-dont-assume/judgment-only": {"status": "judgment", "enforcers": [], "reason": "which question needs the user's judgment is itself a judgment"},
+ "ask-dont-assume/offer-shared": {"status": "judgment", "enforcers": [], "reason": "whether two pieces of code are the same rule, and whether one shared place can hold it, needs reading the code"},
  "flag-defaults-e2e/marker": {"status": "enforced", "enforcers": ["rules/checks/flag-defaults-e2e.mjs"], "reason": ""},
  "flag-defaults-e2e/spawn": {"status": "enforced", "enforcers": ["rules/checks/flag-defaults-e2e.mjs"], "reason": ""},
  "flag-defaults-e2e/unset-test": {"status": "enforced", "enforcers": ["rules/checks/flag-defaults-e2e.mjs"], "reason": ""},
