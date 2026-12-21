@@ -1,5 +1,7 @@
 // The 4 sections every ticket, new issue and PR body starts with (ADR 0012): Why, Expected outcome, If we do nothing, How we know.
 // Pure: no IO. definition-of-done renders with it, hooks/ticket-why-guard.mjs and dev-workflow check with it.
+import { itemState, outcomeLabel } from '../../lib/outcome/outcome.mjs';
+
 export const SECTIONS = ['why', 'outcome', 'cost', 'how'];
 
 export const HEADINGS = {
@@ -119,8 +121,8 @@ export function renderSections(fields, { lang = 'en', results } = {}) {
 }
 
 /**
- * Each outcome's result from its provenBy items: 'met' when every item passed (or was accepted), 'not met' when one failed, else 'not run'.
- * itemResults = {itemId: 'pass'|'fail'|'accepted'|...}.
+ * Each outcome's result from its provenBy items, by the shared rule (ADR 0029 A5): met, not met, not met (accepted) or not run.
+ * itemResults = {itemId: state ('pass'|'fail'|'accepted'|'missed') or a whole result text ('accepted A6 (target missed)')}.
  */
 export function outcomeResults(outcomes, itemResults) {
   const r = itemResults && typeof itemResults === 'object' ? itemResults : {};
@@ -128,8 +130,7 @@ export function outcomeResults(outcomes, itemResults) {
   for (const o of Array.isArray(outcomes) ? outcomes : []) {
     if (!o || typeof o !== 'object') continue;
     const ids = Array.isArray(o.provenBy) ? o.provenBy : [];
-    const res = ids.map(id => r[id]);
-    out[o.id] = res.some(x => x === 'fail') ? 'not met' : ids.length && res.every(x => x === 'pass' || x === 'accepted') ? 'met' : 'not run';
+    out[o.id] = outcomeLabel(ids.map(id => itemState(r[id])));
   }
   return out;
 }

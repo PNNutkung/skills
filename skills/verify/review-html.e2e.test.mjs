@@ -13,10 +13,10 @@ import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
 
-function fixture(cliPath = CLI) {
+function fixture(cliPath = CLI, extra = {}) {
   const fx = makeRepo({});
   // English pages unless a test drops REVIEW_PAGE_LANGUAGE (undefined: the default th) or sets it
-  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}`, REVIEW_PAGE_LANGUAGE: 'en' };
+  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}`, REVIEW_PAGE_LANGUAGE: 'en', ...extra };
   const cli = (args, extra = {}) => {
     const all = Object.fromEntries(Object.entries({ ...env, ...extra }).filter(([, v]) => v !== undefined));
     const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: fx.repo, env: all, encoding: 'utf8' });
@@ -51,7 +51,11 @@ describe('verify review page', () => {
   it('should warn and write no page when the skill is installed without lib/review-page', () => {
     const alone = mkdtempSync(join(tmpdir(), 'verify-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
-    const fx = fixture(join(alone, 'skills', 'verify', 'verify.mjs'));
+    // lib/outcome is a hard import of verify (ADR 0029 A13); lib/review-page stays out
+    cpSync(join(dirname(CLI), '..', '..', 'lib', 'outcome'), join(alone, 'lib', 'outcome'), { recursive: true });
+    // a temp copy writes no coverage: its records would count as this repo's verify files (same path suffix), with other block numbers;
+    // an empty value, as node's spawn puts back a missing NODE_V8_COVERAGE
+    const fx = fixture(join(alone, 'skills', 'verify', 'verify.mjs'), { NODE_V8_COVERAGE: '' });
     const r = fx.cli(['run']);
     assert.equal(r.out.pageWarning, 'lib/review-page not installed', JSON.stringify(r.out));
     assert.ok(!readdirSync(fx.run).some(f => f.endsWith('.html')));

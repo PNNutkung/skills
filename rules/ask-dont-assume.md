@@ -5,3 +5,4 @@
 - Put all open questions in one numbered batch, then wait. A question nobody answered stays listed as unconfirmed. It never becomes a test or a finding. <!-- rule: ask-dont-assume/one-batch -->
 - Mark any item you had to assume as `assumed` and list those items for the user before spending on them (paired-agent-tdd DoD `source: "assumed"`). <!-- rule: ask-dont-assume/mark-assumed -->
 - Ask only what needs judgment: a business or product trade-off, accepting a risk, or a change that no convention in the repo or in `rules/` covers. Settle the rest with evidence: code, a run or the docs. <!-- rule: ask-dont-assume/judgment-only -->
+- When the code to change exists in 2 or more places, the DoD question or the board offers "one shared place" (one module that every caller imports) as an option, or says why it cannot. Two copies kept in step by a test is not the only choice to offer. <!-- rule: ask-dont-assume/offer-shared -->

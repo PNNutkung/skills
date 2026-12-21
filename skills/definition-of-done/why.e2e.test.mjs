@@ -3,11 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBody } from '../ticket-writer/why.mjs';
+import { run as dodRun } from './dod.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, 'dod.mjs');
@@ -111,5 +112,70 @@ test('should write the PR top with results from docs/verify when render --pr run
   assert.match(top, /\| met \|/);
   assert.deepEqual(checkBody(top), []);
   assert.equal(dirname(after.json.prTop), s.run);
+  s.cli('close');
+});
+
+// PrTable / happy
+test('should show not met (accepted) in the PR table when render --pr reads an item accepted as missed', () => {
+  const s = session();
+  const f = dodJson(s.run, true);
+  mkdirSync(join(repo, 'docs', 'verify'), { recursive: true });
+  writeFileSync(join(repo, 'docs', 'verify', 'csv.md'), '# Verify\n\n## AC1\nenv: cloud (accepted)\nresult: accepted A1 (target missed)\n');
+  const r = s.cli('render', '--pr', '--dod', f);
+  assert.equal(r.code, 0, JSON.stringify(r.json));
+  assert.match(readFileSync(r.json.prTop, 'utf8'), /^\| exports per day \| 0 \| at least 1 \| AC1 \| not met \(accepted\) \|$/m);
+  s.cli('close');
+});
+
+// OldLine / happy
+test('should show met in the PR table when render --pr reads an old accepted line with no missed note', () => {
+  const s = session();
+  const f = dodJson(s.run, true);
+  mkdirSync(join(repo, 'docs', 'verify'), { recursive: true });
+  writeFileSync(join(repo, 'docs', 'verify', 'csv.md'), '# Verify\n\n## AC1\nenv: cloud (accepted)\nresult: accepted A1\n');
+  const r = s.cli('render', '--pr', '--dod', f);
+  assert.equal(r.code, 0, JSON.stringify(r.json));
+  assert.match(readFileSync(r.json.prTop, 'utf8'), /^\| exports per day \| 0 \| at least 1 \| AC1 \| met \|$/m);
+  s.cli('close');
+});
+
+// PrTable / happy
+// in-process, so the coverage of this process sees render --pr read docs/verify (the CLI tests above run it in a child)
+test('should leave out the result column without docs/verify and show the item state with it when render --pr runs in-process', () => {
+  const s = session();
+  const f = dodJson(s.run, true);
+  const vf = join(repo, 'docs', 'verify', 'csv.md');
+  rmSync(vf, { force: true });
+  const before = dodRun('render', { pr: true, dod: f }, s.env);
+  assert.equal(before.ok, true, JSON.stringify(before));
+  assert.equal(before.verify, null);
+  assert.ok(!readFileSync(before.prTop, 'utf8').includes('| Result |'));
+  mkdirSync(dirname(vf), { recursive: true });
+  writeFileSync(vf, '# Verify\n\n## AC1\nenv: cloud (accepted)\nresult: accepted A1 (target missed)\n');
+  const after = dodRun('render', { pr: true, dod: f }, s.env);
+  assert.equal(after.verify, vf);
+  assert.match(readFileSync(after.prTop, 'utf8'), /^\| exports per day \| 0 \| at least 1 \| AC1 \| not met \(accepted\) \|$/m);
+  s.cli('close');
+});
+
+// PrTable / edge
+// it pins that definition-of-done still loads without lib/ (A13 names only verify and ticket-writer); no mutant of a changed line changes that
+// allow: Kill A13
+test('should check the DoD and refuse render --pr with the install fix when the skills are copied without lib/', () => {
+  const alone = mkdtempSync(join(tmpdir(), 'dod-no-lib-'));
+  cpSync(join(HERE, '..'), join(alone, 'skills'), { recursive: true });
+  const cliAlone = join(alone, 'skills', 'definition-of-done', 'dod.mjs');
+  const s = session();
+  const f = dodJson(s.run, true);
+  // a temp copy writes no coverage: its records would count as this repo's dod.mjs and dodcheck.mjs (same path suffix), with other block numbers;
+  // an empty value, as node's spawn puts back a missing NODE_V8_COVERAGE
+  const noCover = { ...s.env, NODE_V8_COVERAGE: '' };
+  const run = (...args) => spawnSync(process.execPath, [cliAlone, ...args], { cwd: repo, env: noCover, encoding: 'utf8' });
+  const check = run('check', '--dod', f);
+  assert.equal(check.status, 0, check.stderr + check.stdout);
+  const pr = run('render', '--pr', '--dod', f);
+  assert.equal(pr.status, 1);
+  // ticket-writer is there: the fix must name lib/outcome too, or it sends the user to install a skill that is already installed
+  assert.deepEqual(JSON.parse(pr.stdout).errors, ['render --pr needs the ticket-writer skill next to definition-of-done and lib/outcome at the plugin root (ADR 0029): install them']);
   s.cli('close');
 });

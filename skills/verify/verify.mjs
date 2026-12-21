@@ -26,6 +26,7 @@ import { KIND, checkPlan, flipped } from './plan.mjs';
 import { CAP, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection, sectionFields, withSeen, withoutSeen } from './section.mjs';
 import { readReads, sha256File } from './readlog.mjs';
 import { checkSeenText, readOk, seenFix } from './seen.mjs';
+import { acceptedLine } from '../../lib/outcome/outcome.mjs';
 import { runCommand } from './runner.mjs';
 import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
@@ -180,7 +181,7 @@ function checked(ctx, perf) {
   return { c, r: { ...r, ok: r.ok && !c.errors.length, errors: [...c.errors, ...r.errors] } };
 }
 
-const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, approved: e.approved, perf: e.perf, expectLine: e.expectLine });
+const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, missed: e.missed, approved: e.approved, perf: e.perf, expectLine: e.expectLine });
 
 function plan(ctx, perf) {
   const { r } = checked(ctx, perf);
@@ -349,7 +350,7 @@ async function run(v, ctx, deps) {
   const results = await pool(entries, availableParallelism(), async e => {
     if (e.kind === KIND.remote || isPerf(e)) return null;
     if (e.kind === KIND.accept) {
-      return { e, pass: true, why: [], env: `${e.env} (${HOW.accept})`, run: '(none: accepted by the user)', result: `accepted ${e.accepted}`, output: `${e.accepted}: ${c.answers[e.accepted]}` };
+      return { e, pass: true, why: [], env: `${e.env} (${HOW.accept})`, run: '(none: accepted by the user)', result: acceptedLine(e.accepted, e.missed), output: `${e.accepted}: ${c.answers[e.accepted]}` };
     }
     if (e.kind === KIND.ci) {
       if (!sha) sha = git(repo, ['rev-parse', 'HEAD']).trim();

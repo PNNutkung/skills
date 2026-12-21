@@ -71,10 +71,10 @@ test('should refuse a remote entry with no approved answer and list it in needsA
 
 test('should refuse an entry with no command, ci, remote or accepted answer and accept an image or an accepted answer when the plan has them (Image)', () => {
   assert.match(errs({ items: [good.items[0], { id: 'AC2', env: 'ci', image: 'shot.png' }] }), /AC2: no command, no ci, no remote and no accepted answer/);
-  const r = checkPlan({ items: [good.items[0], { id: 'AC2', env: 'ci', accepted: 'A1' }] }, ctx);
+  const r = checkPlan({ items: [good.items[0], { id: 'AC2', env: 'ci', accepted: 'A1', missed: false }] }, ctx);
   assert.equal(r.ok, true, r.errors.join());
   assert.equal(r.entries[1].kind, 'accept');
-  assert.match(errs({ items: [good.items[0], { id: 'AC2', env: 'ci', accepted: 'A2' }] }), /A2 is not in answers.md/);
+  assert.match(errs({ items: [good.items[0], { id: 'AC2', env: 'ci', accepted: 'A2', missed: false }] }), /A2 is not in answers.md/);
   assert.equal(checkPlan({ items: [good.items[0], { id: 'AC2', env: 'ci', run: 'node shot.mjs', image: 'out/s.png', want: 'the export page with one row per order' }] }, ctx).ok, true);
   assert.match(errs({ items: [good.items[0], { id: 'AC2', env: 'ci', run: 'node s.mjs', image: '/abs.png' }] }), /image must be a path inside the repo/);
 });
@@ -150,7 +150,7 @@ describe('TimeItems', () => {
 
   test('should accept a DoD item with a wall-time target when its entry has perf or an accepted answer', () => {
     assert.equal(checkPlan(withAC1(perfEntry({ target: 80 })), timeCtx).ok, true);
-    assert.equal(checkPlan(withAC1({ id: 'AC1', env: 'cloud', accepted: 'A1' }), timeCtx).ok, true);
+    assert.equal(checkPlan(withAC1({ id: 'AC1', env: 'cloud', accepted: 'A1', missed: true }), timeCtx).ok, true);
   });
 
   test('should refuse a DoD item with a wall-time target when its entry is a plain run', () => {
@@ -258,5 +258,33 @@ describe('checkPlan defaults', () => {
     assert.match(line, /a passing test named with AC1$/);
     assert.doesNotMatch(line, /tagged/);
     assert.match(checkPlan(good, { ...ctx, tags: true }).entries[0].expectLine, /a passing test named or tagged with AC1$/);
+  });
+});
+
+describe('accepted entry says whether its target was missed (ADR 0029)', () => {
+  const acc = extra => ({ items: [good.items[0], { id: 'AC2', env: 'ci', accepted: 'A1', ...extra }] });
+  const fix = 'AC2: an accepted entry needs missed: true (the target was missed) or missed: false (no command to run)';
+
+  // Required / happy
+  test('should accept an accepted entry and keep missed on it when missed is true or false', () => {
+    for (const missed of [true, false]) {
+      const r = checkPlan(acc({ missed }), ctx);
+      assert.equal(r.ok, true, r.errors.join());
+      assert.equal(r.entries[1].missed, missed);
+    }
+  });
+  // Required / fail
+  test('should refuse an accepted entry and name the fix when it has no missed key', () => {
+    const r = checkPlan(acc({}), ctx);
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.errors, [fix]);
+  });
+  // Required / edge
+  test('should refuse an accepted entry when missed is not the boolean true or false', () => {
+    for (const missed of ['true', 'false', 1, 0, null, 'yes', {}]) assert.deepEqual(checkPlan(acc({ missed }), ctx).errors, [fix], String(missed));
+  });
+  // Required / edge
+  test('should ask for no missed key when the entry is not accepted', () => {
+    assert.equal(checkPlan(good, ctx).errors.some(e => e.includes('missed')), false);
   });
 });

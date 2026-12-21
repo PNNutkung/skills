@@ -1,6 +1,7 @@
 // Pure writer of docs/verify/<slug>.md sections (ADR 0009 A1, A12): code writes each run's section under a hash marker, and a rerun
 // replaces only the sections of the items that ran.
 import { markedList, markerLine, splitSections } from './marker.mjs';
+import { itemState, outcomeLabel } from '../../lib/outcome/outcome.mjs';
 
 export const CAP = 8000;
 const FENCE = '```';
@@ -101,14 +102,9 @@ export function mergeSections(md, sections, header) {
 // The outcomes section (ADR 0012 VerifyOut): the id "Outcomes:" holds a colon, so it can never be a DoD item id.
 export const OUTCOMES_ID = 'Outcomes:';
 const tableCell = s => String(s ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ').trim();
-const okResult = r => r === 'pass' || /^accepted\b/.test(r ?? '');
 
-/** The outcome's result from its items' results: met (every item pass or accepted), not met (one failed), else not run. */
-const outcomeResult = (ids, results) => {
-  const rs = ids.map(id => results[id]);
-  if (rs.some(r => r === 'fail')) return 'not met';
-  return ids.length && rs.every(okResult) ? 'met' : 'not run';
-};
+/** The outcome's result from its items' result lines, by the shared rule (ADR 0029 A5): met, not met, not met (accepted) or not run. */
+const outcomeResult = (ids, results) => outcomeLabel(ids.map(id => itemState(results[id])));
 
 /** `## Outcomes: met or not` under a marker: one table row per outcome with its result. results = { itemId: result line }. */
 export function outcomesSection(outcomes, results = {}) {
