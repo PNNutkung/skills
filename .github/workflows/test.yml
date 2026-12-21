@@ -49,6 +49,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node rules/checks/copies.mjs
+      # the page renderer is the review-page skill now; a path to the old repo-root folder never resolves on an npx install (ADR 0031).
+      - name: Check no path to the old page renderer folder
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
+        shell: bash
+        run: node rules/checks/no-lib-review-page.mjs
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

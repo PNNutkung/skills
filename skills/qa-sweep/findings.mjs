@@ -247,13 +247,13 @@ export function renderReport(data, verdicts, inventory, tq) {
 export const REVIEW_HTML_ENV = 'QA_REVIEW_HTML_ENABLED';
 // The shared page renderer at the plugin root (ADR 0025); installed alone, qa-sweep writes no page and says so.
 let reviewPage = null;
-try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
 /** report.html for the report (in the run folder when the report is elsewhere): { page } | { pageWarning } | {} when the flag is off. */
 function reportPage(on, report, run, lang) {
   if (!on) return {};
   if (!reviewPage) {
-    process.stderr.write('qa-findings: warning: no HTML page: lib/review-page not installed\n');
-    return { pageWarning: 'lib/review-page not installed' };
+    process.stderr.write('qa-findings: warning: no HTML page: review-page skill not installed: npx skills add PNNutkung/skills --skill review-page\n');
+    return { pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' };
   }
   return reviewPage.pageFor(true, report, resolve(dirname(report)) === run ? { lang } : { outDir: run, lang });
 }

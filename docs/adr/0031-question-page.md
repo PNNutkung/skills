@@ -1,6 +1,5 @@
 ---
 touches:
-  - "lib/review-page/**"
   - "skills/review-page/**"
   - "skills/definition-of-done/dod.mjs"
   - "skills/dev-workflow/workflow.mjs"

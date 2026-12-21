@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,12 +56,13 @@ describe('qa-sweep review page', () => {
   });
 
   // Alone / fail
-  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+  it('should warn and write no page when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'qa-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
     const r = sweep({}, { cli: join(alone, 'skills', 'qa-sweep', 'findings.mjs') });
     assert.equal(r.code, 0, r.err);
-    assert.equal(r.json.pageWarning, 'lib/review-page not installed');
+    assert.equal(r.json.pageWarning, 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page');
     assert.deepEqual(readdirSync(r.run), ['report.md']);
   });
 

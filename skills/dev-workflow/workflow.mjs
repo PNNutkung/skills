@@ -32,7 +32,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'board', 'close'];
 // The shared page renderer at the plugin root (ADR 0025); installed alone, board says so and the subagent makes the page.
 let reviewPage = null;
-try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
 // The CI time caps at the plugin root (rules/checks/test-time.mjs, retro P3); installed alone, the time check says it did not run.
 /** The module at href, or null when it is not there (a skill installed alone has no rules/ folder). */
 export async function optionalModule(href) {
@@ -59,7 +59,7 @@ function boardPage(run, flags) {
   try { b = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return { code: 1, out: { ok: false, errors: [`board.json: ${e.message}`] } }; }
   const checked = checkBoard(b);
   if (!checked.ok) return { code: 1, out: { ok: false, errors: checked.errors } };
-  if (!reviewPage) return { code: 0, out: { ok: true, page: null, subagent: true, pageWarning: 'lib/review-page not installed' } };
+  if (!reviewPage) return { code: 0, out: { ok: true, page: null, subagent: true, pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' } };
   const md = join(run, 'board.md');
   writeFileSync(md, boardMarkdown(b), { mode: 0o600 });
   const picker = { items: [{ id: b.question, title: b.concept, options: b.variants.map(v => ({ letter: v.id, text: v.title, pros: v.pros, cons: v.cons })), recommended: b.recommended ?? '' }] };

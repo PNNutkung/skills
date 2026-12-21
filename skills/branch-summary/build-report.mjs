@@ -30,7 +30,7 @@ import { sources } from './sources.mjs';
 
 // The page language (ADR 0026) comes from the shared lib at the plugin root; installed alone, the report stays English.
 let reviewPage = null;
-try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 

@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,13 +56,14 @@ describe('retro review page', () => {
   });
 
   // Alone / fail
-  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+  it('should warn and write no page when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'retro-alone-'));
     cpSync(join(HERE, '..'), join(alone, 'skills'), { recursive: true });
+    rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
     const { run, node } = setup(join(alone, 'skills', 'retro', 'retro.mjs'));
     const r = node(['check', '--run', run]);
     assert.equal(r.code, 0, r.err);
-    assert.equal(r.out.pageWarning, 'lib/review-page not installed');
+    assert.equal(r.out.pageWarning, 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page');
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
   });
 

@@ -20,7 +20,7 @@ import { HITS_FILE, RulesFileError, addHits, isUnenforced, levelErrors, markRepe
 const COMMANDS = ['collect', 'check', 'applied-check', 'log'];
 // The shared page renderer at the plugin root (ADR 0025); installed alone, retro writes no page and says so.
 let reviewPage = null;
-try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
 
 /** Picker items for report.html: one per proposal, its options as letters (with labels), the recommended letter preselected (else the first apply) with its reason. */
 export function proposalPicker(proposals) {
@@ -35,8 +35,8 @@ export function proposalPicker(proposals) {
 function reportPage(flags, md, proposals, lang) {
   if (!flags.reviewHtml) return {};
   if (!reviewPage) {
-    process.stderr.write('warning: no HTML page: lib/review-page not installed\n');
-    return { pageWarning: 'lib/review-page not installed' };
+    process.stderr.write('warning: no HTML page: review-page skill not installed: npx skills add PNNutkung/skills --skill review-page\n');
+    return { pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' };
   }
   return reviewPage.pageFor(true, md, { lang, picker: proposals.length ? proposalPicker(proposals) : undefined });
 }

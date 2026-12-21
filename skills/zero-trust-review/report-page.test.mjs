@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,13 +51,14 @@ describe('zero-trust-review report page', () => {
   });
 
   // Alone / fail
-  it('should warn and exit 0 when the skill is installed without lib/review-page', () => {
+  it('should warn and exit 0 when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'zt-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
     const d = report();
     const r = cli([join(d, 'review.md')], {}, join(alone, 'skills', 'zero-trust-review', 'report-page.mjs'));
     assert.equal(r.code, 0, r.err);
-    assert.deepEqual(r.json, { pageWarning: 'lib/review-page not installed' });
+    assert.deepEqual(r.json, { pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' });
     assert.deepEqual(readdirSync(d), ['review.md']);
   });
 

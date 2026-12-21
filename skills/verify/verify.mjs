@@ -32,13 +32,13 @@ import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
 // The shared page renderer at the plugin root (ADR 0025); installed alone, verify writes no page and says so.
 let reviewPage = null;
-try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
 /** The verify doc's page in the run folder: { page } | { pageWarning } | {} when VERIFY_REVIEW_HTML_ENABLED is false or no doc. */
 function verifyPage(deps, file, run) {
   if (!deps.reviewHtml || !file || !existsSync(file)) return {};
   if (!reviewPage) {
-    process.stderr.write('verify: warning: no HTML page: lib/review-page not installed\n');
-    return { pageWarning: 'lib/review-page not installed' };
+    process.stderr.write('verify: warning: no HTML page: review-page skill not installed: npx skills add PNNutkung/skills --skill review-page\n');
+    return { pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' };
   }
   return reviewPage.pageFor(true, file, { outDir: run, lang: deps.pageLang });
 }

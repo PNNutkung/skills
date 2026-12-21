@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,15 +100,29 @@ describe('dod review pages', () => {
   });
 
   // Alone / fail
-  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+  it('should warn and write no page when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'dod-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
     const run = session('pages-alone');
     const r = cliAt(join(alone, 'skills', 'definition-of-done', 'dod.mjs'), 'pages-alone', {}, 'questions');
     assert.equal(r.code, 0, r.err);
-    assert.equal(r.json.pageWarning, 'lib/review-page not installed');
+    assert.equal(r.json.pageWarning, 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page');
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
     cli('pages-alone', {}, 'close');
+  });
+
+  // NpxAlone / happy: the skills CLI copies only the named skill folders; review-page next to definition-of-done is enough
+  it('should write the questions page when only definition-of-done and review-page are installed', () => {
+    const alone = join(mkdtempSync(join(tmpdir(), 'dod-npx-')), 'skills');
+    for (const name of ['definition-of-done', 'review-page']) cpSync(join(dirname(CLI), '..', name), join(alone, name), { recursive: true });
+    const run = session('pages-npx');
+    const r = cliAt(join(alone, 'definition-of-done', 'dod.mjs'), 'pages-npx', {}, 'questions');
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.json.pageWarning, undefined);
+    assert.equal(r.json.page, join(run, 'questions.html'));
+    assert.match(readFileSync(r.json.page, 'utf8'), /Q1/);
+    cli('pages-npx', {}, 'close');
   });
 
   // Compat / happy

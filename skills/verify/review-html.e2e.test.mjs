@@ -4,7 +4,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,16 +48,17 @@ describe('verify review page', () => {
   });
 
   // Alone / fail
-  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+  it('should warn and write no page when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'verify-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
-    // lib/outcome is a hard import of verify (ADR 0029 A13); lib/review-page stays out
+    rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
+    // lib/outcome is a hard import of verify (ADR 0029 A13); the review-page skill stays out
     cpSync(join(dirname(CLI), '..', '..', 'lib', 'outcome'), join(alone, 'lib', 'outcome'), { recursive: true });
     // a temp copy writes no coverage: its records would count as this repo's verify files (same path suffix), with other block numbers;
     // an empty value, as node's spawn puts back a missing NODE_V8_COVERAGE
     const fx = fixture(join(alone, 'skills', 'verify', 'verify.mjs'), { NODE_V8_COVERAGE: '' });
     const r = fx.cli(['run']);
-    assert.equal(r.out.pageWarning, 'lib/review-page not installed', JSON.stringify(r.out));
+    assert.equal(r.out.pageWarning, 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page', JSON.stringify(r.out));
     assert.ok(!readdirSync(fx.run).some(f => f.endsWith('.html')));
   });
 

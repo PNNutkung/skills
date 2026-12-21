@@ -239,7 +239,7 @@ describe('page style', () => {
     const dir = new URL('.', import.meta.url).pathname;
     const css = readFileSync(join(dir, 'page.css'), 'utf8');
     const src = createHash('sha256').update(readFileSync(join(dir, 'page.tw.css'))).digest('hex');
-    assert.match(css, new RegExp(`^/\\* built from page\\.tw\\.css sha256:${src} by build-css\\.mjs`), 'run node lib/review-page/build-css.mjs');
+    assert.match(css, new RegExp(`^/\\* built from page\\.tw\\.css sha256:${src} by build-css\\.mjs`), 'run node skills/review-page/build-css.mjs');
   });
 });
 
