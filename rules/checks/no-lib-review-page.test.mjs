@@ -63,4 +63,22 @@ describe('no-lib-review-page', () => {
     assert.equal(r.code, 2);
     assert.match(r.err, /usage/);
   });
+
+  // NoLib / edge
+  it('should allow only line 2 of page.tw.css when the build input names the old path', () => {
+    const root = repo({ 'skills/review-page/page.tw.css': `/* a\n   ${OLD}\n   ${OLD} */\n` });
+    assert.deepEqual(findLibRefs(root), [{ file: 'skills/review-page/page.tw.css', line: 3 }]);
+  });
+
+  // NoLib / fail
+  it('should exit 2 when --root has no value', () => {
+    const r = run('--root');
+    assert.equal(r.code, 2);
+    assert.match(r.err, /usage/);
+  });
+
+  // NoLib / happy
+  it('should check this repo and pass when it runs with no arguments', () => {
+    assert.deepEqual(run(), { code: 0, err: '', json: { ok: true, hits: [] } });
+  });
 });
