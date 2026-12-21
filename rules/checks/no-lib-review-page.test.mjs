@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findLibRefs } from './no-lib-review-page.mjs';
+import { findLibRefs, main } from './no-lib-review-page.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'no-lib-review-page.mjs');
 const OLD = ['lib', 'review-page'].join('/'); // built, so this file does not name the old path itself
@@ -31,24 +31,26 @@ describe('no-lib-review-page', () => {
   // NoLib / happy
   it('should pass when no tracked file names the old renderer path', () => {
     const root = repo({ 'skills/a/a.mjs': "import('../review-page/page.mjs');\n" });
-    assert.deepEqual(run('--root', root), { code: 0, err: '', json: { ok: true, hits: [] } });
+    assert.deepEqual(main(['--root', root]), { code: 0, out: { ok: true, hits: [] }, errors: [] });
   });
 
   // NoLib / fail
   it('should fail with each file and line when a tracked file names the old renderer path', () => {
     const root = repo({ 'skills/a/a.mjs': `// one\nimport('../../${OLD}/page.mjs');\n`, 'README.md': `see ${OLD}\n` });
-    const r = run('--root', root);
+    const r = main(['--root', root]);
     assert.equal(r.code, 1);
-    assert.deepEqual(r.json, { ok: false, hits: [{ file: 'README.md', line: 1 }, { file: 'skills/a/a.mjs', line: 2 }] });
-    assert.match(r.err, /skills\/a\/a\.mjs:2/);
-    assert.match(r.err, /skills\/review-page/);
+    assert.deepEqual(r.out, { ok: false, hits: [{ file: 'README.md', line: 1 }, { file: 'skills/a/a.mjs', line: 2 }] });
+    assert.deepEqual(r.errors, [
+      `README.md:1 names ${OLD}: point it to skills/review-page (ADR 0031)`,
+      `skills/a/a.mjs:2 names ${OLD}: point it to skills/review-page (ADR 0031)`,
+    ]);
   });
 
   // NoLib / edge
   it('should skip docs/adr, docs/verify, the test merge map and untracked files when they name the old path', () => {
-    const root = repo({ 'docs/adr/0025-x.md': `${OLD}\n`, 'docs/verify/x.md': `${OLD}\n`, 'rules/checks/test-merges.json': `${OLD}\n`, 'docs/other.md': 'fine\n' });
+    const root = repo({ 'docs/adr/0025-x.md': `${OLD}\n`, 'docs/verify/x.md': `${OLD}\n`, 'rules/checks/test-merges.json': `${OLD}\n`, 'docs/other.md': `${OLD}\n` });
     writeFileSync(join(root, 'scratch.mjs'), `${OLD}\n`);
-    assert.deepEqual(findLibRefs(root), []);
+    assert.deepEqual(findLibRefs(root), [{ file: 'docs/other.md', line: 1 }]);
   });
 
   // NoLib / edge
@@ -57,28 +59,29 @@ describe('no-lib-review-page', () => {
     assert.deepEqual(findLibRefs(root), []);
   });
 
-  // NoLib / fail
-  it('should exit 2 when an argument is unknown', () => {
-    const r = run('--nope');
-    assert.equal(r.code, 2);
-    assert.match(r.err, /usage/);
-  });
-
   // NoLib / edge
   it('should allow only line 2 of page.tw.css when the build input names the old path', () => {
-    const root = repo({ 'skills/review-page/page.tw.css': `/* a\n   ${OLD}\n   ${OLD} */\n` });
-    assert.deepEqual(findLibRefs(root), [{ file: 'skills/review-page/page.tw.css', line: 3 }]);
+    const root = repo({ 'skills/review-page/page.tw.css': `/* a\n   ${OLD}\n   ${OLD} */\n`, 'skills/review-page/other.css': `/* a\n   ${OLD} */\n` });
+    assert.deepEqual(findLibRefs(root), [{ file: 'skills/review-page/other.css', line: 2 }, { file: 'skills/review-page/page.tw.css', line: 3 }]);
   });
 
   // NoLib / fail
-  it('should exit 2 when --root has no value', () => {
-    const r = run('--root');
-    assert.equal(r.code, 2);
-    assert.match(r.err, /usage/);
+  it('should give exit 2 and the usage when an argument is unknown or --root has no value', () => {
+    for (const argv of [['--nope'], ['--root'], ['--root', '/x', '--nope']]) {
+      const r = main(argv);
+      assert.equal(r.code, 2, argv.join(' '));
+      assert.equal(r.out, null);
+      assert.match(r.errors[0], /^usage: no-lib-review-page\.mjs \[--root <repo>\] \(bad argument --/);
+    }
   });
 
   // NoLib / happy
-  it('should check this repo and pass when it runs with no arguments', () => {
-    assert.deepEqual(run(), { code: 0, err: '', json: { ok: true, hits: [] } });
+  // allow: Blank NoLib
+  it('should print the JSON line and exit 1 when it runs as a script on a repo with a hit', () => {
+    const root = repo({ 'a.md': `${OLD}\n` });
+    const r = run('--root', root);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.json, { ok: false, hits: [{ file: 'a.md', line: 1 }] });
+    assert.match(r.err, /^a\.md:1 names /);
   });
 });

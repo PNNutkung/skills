@@ -24,6 +24,7 @@ function stubs(root) {
 
 describe('build-css', { skip: process.platform === 'win32' && 'the stubs are sh scripts' }, () => {
   // Move / happy
+  // allow: Blank Move
   it('should write the sha256 header of page.tw.css and the built CSS when tailwind runs', () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'build-css-')));
     const dir = join(root, 'review-page');
