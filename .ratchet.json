@@ -14,6 +14,11 @@
       "skills/paired-agent-tdd/e2e.test.mjs": 2,
       "skills/qa-sweep/dodfile.test.mjs": 1
     },
+    "fixed-wait-in-tests": {
+      "rules/checks/run-tests.test.mjs": 1,
+      "rules/checks/test-time.test.mjs": 2,
+      "skills/paired-agent-tdd/tdd.zproc.test.mjs": 1
+    },
     "hook-readflags": {
       "hooks/retro-collect.mjs": 1
     },
@@ -39,6 +44,10 @@
     "cross-skill-import": {
       "regex": "^\\s*import\\s[^;]*?from\\s+['\"]\\.\\./(?!\\.\\.)[a-z][a-z0-9-]*/",
       "glob": "skills/*/*.mjs"
+    },
+    "fixed-wait-in-tests": {
+      "regex": "^(?!.*\\b(?:while|for)(?:\\s+await)?\\s*\\().*(?:\\bsetTimeout\\(\\s*[A-Za-z_$][\\w$]*\\s*,\\s*[1-9]\\d+\\s*\\)|\\bsetTimeout\\(\\s*\\(\\)\\s*=>\\s*(?:r|res|resolve|done)\\(\\)\\s*,\\s*[1-9]\\d+\\s*\\)|\\bawait\\s+(?:[A-Za-z_$][\\w$]*\\.)?setTimeout\\(\\s*[1-9]\\d+\\s*[,)]|\\bsleep\\(\\s*[1-9]\\d+\\s*\\))",
+      "glob": "**/*.test.mjs"
     },
     "hook-readflags": {
       "regex": "readFlags\\(",

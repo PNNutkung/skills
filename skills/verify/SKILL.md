@@ -51,7 +51,7 @@ Write `<run>/plan.json`, one entry per item:
 ]}
 ```
 
-- **Kinds.** `run` runs in the local shell (the env this session is in). `ci` reads the check run of that name on HEAD. `remote: true` is run elsewhere and recorded; its env must not be the env of a `run` entry (that is this session's machine, so `run` runs it there). `accepted` is the user's answer, for a check with no command; it needs `missed: true` (the target was missed: `result: accepted A6 (target missed)`) or `missed: false`.
+- **Kinds.** `run` runs in the local shell (the env this session is in). `ci` reads the check run of that name on HEAD; one not completed fails and names `wait-for.mjs --ci <sha>` to run in the background (no sleep). `remote: true` runs elsewhere and is recorded; its env must not be a `run` entry's env (this machine). `accepted` is the user's answer, for a check with no command; it needs `missed: true` (`result: accepted A6 (target missed)`) or `missed: false`.
 - **Expect.** A run passes when it exits 0 (or the `exit` the entry names, for a must-fail check) and, when `expect` is given, its output contains that text or matches that `/regex/flags`. A must-fail check needs an `expect` with the error line only that failure prints; the plan check refuses one without.
 - **Verdict lines.** An output with `verdict:` lines (a real-run log that keeps every run) passes only when its last `verdict:` line says `pass`, whatever the expect matched earlier in the file.
 - **Real runs.** The target of a before/after real run (for example `claude -p` on a branch) must not be the branch under test, and must not hold its ADR or its diff: the before side would copy the new behaviour. Use a scratch branch made from the base.

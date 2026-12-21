@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { ciCheck } from './ci.mjs';
 
 const runs = list => JSON.stringify({ total_count: list.length, check_runs: list });
@@ -30,6 +32,28 @@ test('should fail with the gh error and not throw when gh fails or prints bad JS
 test('should not pass when gh fails or the named check run is missing (Envs fail)', () => {
   assert.equal(ciCheck('t', { sha: 's', gh: fake(new Error('HTTP 404')) }).pass, false);
   assert.equal(ciCheck('t', { sha: 's', gh: fake(runs([{ name: 'other', status: 'completed', conclusion: 'success' }])) }).pass, false);
+});
+
+const WAIT_FOR = fileURLToPath(new URL('../../lib/wait-for/wait-for.mjs', import.meta.url));
+
+// VerifyMsg / happy
+test('should fail and name wait-for.mjs --ci <sha> in the background when the check run is not completed', () => {
+  const r = ciCheck('t', { sha: 'abc123', gh: fake(runs([{ name: 't', status: 'in_progress', conclusion: null, html_url: 'u' }])) });
+  assert.equal(r.pass, false);
+  assert.deepEqual(r.why, [`check run is in_progress, not completed: run node ${WAIT_FOR} --ci abc123 in the background, then verify run again`]);
+});
+
+// VerifyMsg / edge
+test('should name the status and the commit when the check run is queued', () => {
+  const r = ciCheck('t', { sha: 'f00', gh: fake(runs([{ name: 't', status: 'queued' }])) });
+  assert.match(r.why[0], /^check run is queued, not completed: run node \S+wait-for\.mjs --ci f00 in the background, then verify run again$/);
+  assert.equal(existsSync(WAIT_FOR), true);
+});
+
+// VerifyMsg / fail
+test('should not name wait-for.mjs when the check run is completed', () => {
+  const r = ciCheck('t', { sha: 's', gh: fake(runs([{ name: 't', status: 'completed', conclusion: 'failure' }])) });
+  assert.deepEqual(r.why, ['conclusion failure, expected success']);
 });
 
 // gh answers by path: check runs, the PRs of a commit, one PR

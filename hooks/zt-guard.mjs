@@ -93,7 +93,7 @@ const startsList = term => term === '' || term === ';' || term === '\n';
 
 // Returns [{ words, redirs, term, scope, fork }]: one entry per simple command; words have quotes removed, redirs are the WRITE targets (> >> >| &> >&file).
 // Substitutions leave a "$(…)" placeholder word in the outer command and their own commands become separate segments.
-function parse(src) {
+export function parse(src) {
   const segs = [];
   const stack = [];
   const heredocs = [];

@@ -31,4 +31,5 @@
 | [27](0027-verify-image-seen.md) | Verify image seen | Accepted | `skills/verify/**`, `hooks/verify-*.mjs`, `hooks/hooks.json`, `README.md`, `rules/checks/flag-defaults-e2e.mjs`, `.claude-plugin/**` |
 | [28](0028-test-quality-guard.md) | Test quality guard | Accepted | `skills/test-quality/**`, `skills/paired-agent-tdd/**`, `skills/dev-workflow/**`, `skills/qa-sweep/**`, `rules/**`, `README.md`, `.claude-plugin/plugin.json`, `docs/adr/**`, `docs/verify/test-quality-guard.md`, `docs/retro/**` |
 | [29](0029-verify-accepted-missed.md) | Verify accepted missed | Accepted | `skills/verify/**`, `skills/ticket-writer/**`, `skills/definition-of-done/**`, `lib/outcome/**`, `README.md` |
+| [30](0030-no-sleep-wait.md) | No sleep wait | Accepted | `hooks/wait-guard*.mjs`, `hooks/hooks.json`, `lib/wait-for/**`, `skills/verify/ci.mjs`, `skills/verify/SKILL.md`, `skills/dev-workflow/SKILL.md`, `rules/tool-discipline.md`, `rules/enforcers.json`, `rules/checks/flag-defaults-e2e.mjs`, `README.md`, `.claude-plugin/plugin.json`, `skills/test-quality/blank.test.mjs`, `skills/test-quality/kill.test.mjs`, `.ratchet.json`, `rules/flaky-tests.md` |
 <!-- /adr-index -->
