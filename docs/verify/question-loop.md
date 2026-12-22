@@ -3168,13 +3168,15 @@ skills/zero-trust-review/SKILL.md has 1077 bytes of room under its 16000 cap: mo
 ```
 
 ## Sample
-<!-- verify: written by verify.mjs; sha256:933ce147bb54780b -->
-env: nut-app (accepted)
-run: (none: accepted by the user)
-result: accepted A2
-expect: exit 0
+<!-- verify: written by verify.mjs; sha256:08ae77b89c047c16 -->
+env: nut-app (relayed: Nut, decision card in the project thread)
+run: open https://claude.ai/artifact/7SwVHSX5HLouzacctfy2gs in the Claude app, pick answers, press Copy
+result: pass
+expect: exit 0; text "ลองแล้ว Copy ถูก"
 ```
-A2: ok เลย
+Decision card, 2026-12-22T17:40:10Z: "ให้ merge PR #117 เมื่อ CI เขียวไหม และได้ลองหน้าตัวอย่างในแอปแล้วหรือยัง?"
+Nut chose: "ลองแล้ว Copy ถูก ให้ merge"
+Earlier, 2026-12-22T11:29:23Z, about the same page: "ok เลย"
 ```
 
 ## Ci
