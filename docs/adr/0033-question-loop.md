@@ -3,6 +3,7 @@ touches:
   - "skills/review-page/**"
   - "skills/definition-of-done/**"
   - "skills/dev-workflow/**"
+  - "skills/qa-sweep/findings*.mjs"
   - "hooks/dod-guard.mjs"
   - "hooks/*.test.mjs"
   - "rules/**"
