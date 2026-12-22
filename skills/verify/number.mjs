@@ -13,6 +13,7 @@ const SIDE_MAX = 40; // characters read on each side of a capture
 const TEXT_MAX = 80; // characters of a captured text quoted in a section
 const WHY_WORD_MIN = 20; // a why with no space is a bare word below this; a language without spaces still fits
 const PERCENT = 100;
+const ROUNDING = 2 ** -45; // float error of a percent product, as a part of the sizes compared
 const PCT_DIGITS = 2;
 const NUM_DIGITS = 6;
 const FIELDS = ['from', 'min', 'max', 'baseline', 'dropMaxPercent', 'riseMaxPercent', 'why'];
@@ -81,7 +82,7 @@ const rangeText = s => {
   return has(s, 'max') ? `<= ${fmt(s.max)}` : '';
 };
 // change is a percent of |base|; the slack covers only the rounding of the two products, so a change of exactly the limit passes
-const past = (change, limit, value, base) => change * PERCENT - limit * Math.abs(base) > Number.EPSILON * PERCENT * (Math.abs(value) + Math.abs(base));
+const past = (change, limit, value, base) => change * PERCENT - limit * Math.abs(base) > ROUNDING * (Math.abs(value) + Math.abs(base));
 const limited = s => Object.keys(LIMITS).some(k => has(s, k));
 
 /** The baseline value: the one passed in, else a plan number; -> { value } | { error }. */

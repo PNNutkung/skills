@@ -40,13 +40,9 @@ describe('judge with a number', () => {
   });
 
   // Compat / happy
-  it('should give the same pass, why and keys as before when the entry has no number', () => {
+  it('should give the same pass, why and keys as before when the entry has no number or the run timed out', () => {
     assert.deepEqual(judge({ id: 'A', run: 'x', expect: 'merged' }, ok('merged')), { pass: true, why: [] });
     assert.deepEqual(judge({ id: 'A', run: 'x', expect: 'merged' }, ok('nodes: 1')), { pass: false, why: ['output does not contain "merged"'] });
-  });
-
-  // Compat / fail
-  it('should keep the timeout result as it was when the run timed out', () => {
     assert.deepEqual(judge(entry(NODES), { code: null, output: 'nodes: 6,348', timedOut: true, seconds: 3 }), { pass: false, why: ['timeout after 3s'] });
   });
 

@@ -92,6 +92,13 @@ describe('refuse a captured part of a longer number', () => {
     assert.deepEqual(part('/(\\d)$/', 'n: 47'), says('7', '47'));
   });
 
+  // Parse / edge
+  it('should quote 40 characters on each side when the number in the output is very long', () => {
+    const digits = '1'.repeat(60), start = '9';
+    assert.deepEqual(part('/(\\d)$/', digits), says('1', '1'.repeat(41)));
+    assert.deepEqual(part('/^(\\d)/', start + digits), says('9', start + '1'.repeat(40)));
+  });
+
   // Parse / happy
   it('should read the capture when the text beside it is not part of the number', () => {
     const value = (from, out) => checkNumber({ from, max: 1e12, why: WHY }, out).value;
@@ -107,7 +114,7 @@ describe('refuse a captured part of a longer number', () => {
     assert.equal(value('/-(\\d+)$/', 'build-22'), 22);
     assert.equal(value('/- (\\d+)/', '- 22 rows'), 22);
     assert.equal(value('/\\.(\\d+)/', 'rows...22'), 22);
-    assert.equal(value('/e(\\d+)/', 'node7 e2'), 2);
+    assert.equal(value('/e(\\d+)/', 'node7 e30'), 30);
     assert.equal(value('/n=(\\d+)/', 'n=5else'), 5);
     assert.equal(value('/(-\\d+)/', 'n: -5'), -5);
   });
@@ -180,6 +187,9 @@ describe('check the number', () => {
     assert.equal(why(1.100001, 1, { riseMaxPercent: 10 }), 1);
     assert.equal(why(999999999999, 1000000000000, { dropMaxPercent: 0 }), 1);
     assert.equal(why(1000000000001, 1000000000000, { riseMaxPercent: 0 }), 1);
+    // the slack for rounding is 2^-45 of the two sizes together, here 1 and 3: a rise of 200%
+    assert.equal(why(3, 1, { riseMaxPercent: 200 - 2 ** -43 }), 0);
+    assert.equal(why(3, 1, { riseMaxPercent: 200 - 2 ** -43 - 2 ** -45 }), 1);
     for (const p of [1, 5, 7, 10, 14]) {
       for (let b = 100; b <= 2000; b += 100) {
         assert.equal(why(b - (b / 100) * p, b, { dropMaxPercent: p }), 0, `${b} -${p}%`);
