@@ -78,7 +78,9 @@ export function branchFindings({ lcov, changed = new Map(), min, ignores = [], n
   for (const [file, lines] of changed) {
     if (!lines || !lines.size) continue;
     const key = norm(file);
-    const recs = [...records].filter(([sf]) => sf === key || sf.endsWith(`/${key}`)).flatMap(([, list]) => list);
+    // The repo's own file only: an exact path wins; a path out of the cover folder (`../`) is a copy a test ran elsewhere (ADR 0031).
+    const exact = [...records].filter(([sf]) => sf === key);
+    const recs = (exact.length ? exact : [...records].filter(([sf]) => sf.endsWith(`/${key}`) && !sf.startsWith('../'))).flatMap(([, list]) => list);
     if (!recs.length) {
       if (noData.some(t => t.file === file && ANSWER.test(t.id) && valid.has(t.id))) continue;
       findings.push({ check: 'NoData', file, line: Math.min(...lines), message: `the coverage data has no branch records for the changed file ${file}`, fix: FIX.NoData });

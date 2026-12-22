@@ -5,10 +5,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { optionalModule } from './dod.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'dod.mjs');
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dod-html-')));
@@ -100,15 +101,30 @@ describe('dod review pages', () => {
   });
 
   // Alone / fail
-  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+  it('should warn and write no page when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'dod-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
     const run = session('pages-alone');
     const r = cliAt(join(alone, 'skills', 'definition-of-done', 'dod.mjs'), 'pages-alone', {}, 'questions');
     assert.equal(r.code, 0, r.err);
-    assert.equal(r.json.pageWarning, 'lib/review-page not installed');
+    assert.equal(r.json.pageWarning, 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page');
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
     cli('pages-alone', {}, 'close');
+  });
+
+  // The skills CLI copies only the named skill folders; review-page next to definition-of-done is enough.
+  // NpxAlone / happy
+  it('should write the questions page when only definition-of-done and review-page are installed', () => {
+    const alone = join(mkdtempSync(join(tmpdir(), 'dod-npx-')), 'skills');
+    for (const name of ['definition-of-done', 'review-page']) cpSync(join(dirname(CLI), '..', name), join(alone, name), { recursive: true });
+    const run = session('pages-npx');
+    const r = cliAt(join(alone, 'definition-of-done', 'dod.mjs'), 'pages-npx', {}, 'questions');
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.json.pageWarning, undefined);
+    assert.equal(r.json.page, join(run, 'questions.html'));
+    assert.match(readFileSync(r.json.page, 'utf8'), /Q1/);
+    cli('pages-npx', {}, 'close');
   });
 
   // Compat / happy
@@ -172,5 +188,13 @@ describe('dod review pages', () => {
     assert.match(r.err, /DOD_REVIEW_HTML_ENABLED=1 is not valid: use true or false/);
     cli('pages-bad', {}, 'close');
     assert.ok(existsSync(repo));
+  });
+});
+
+describe('optionalModule', () => {
+  // Imports / edge
+  it('should give the review-page module when it is installed and null when the module is not there', async () => {
+    assert.equal(typeof (await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href)).writePage, 'function');
+    assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
   });
 });

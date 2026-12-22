@@ -4,8 +4,8 @@ import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { describe, test } from 'node:test';
-import { checkFinding, checkProof, checkSource, checkWritten, loadContext, renderReport, verifyAll } from './findings.mjs';
+import { describe, test, it } from 'node:test';
+import { checkFinding, checkProof, checkSource, checkWritten, loadContext, optionalModule, renderReport, verifyAll } from './findings.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIX = join(HERE, 'fixtures');
@@ -352,5 +352,13 @@ describe('the CLI with the test-quality check', () => {
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout).testQuality, { off: true });
     assert.match(r.stderr, /test-quality: off \(QA_TEST_QUALITY_CHECK_ENABLED=false\)/);
+  });
+});
+
+describe('optionalModule', () => {
+  // Imports / edge
+  it('should give the review-page module when it is installed and null when the module is not there', async () => {
+    assert.equal(typeof (await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href)).writePage, 'function');
+    assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
   });
 });

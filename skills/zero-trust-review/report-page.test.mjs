@@ -4,10 +4,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { optionalModule } from './report-page.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'report-page.mjs');
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ZT_REVIEW_HTML_ENABLED' && k !== 'REVIEW_PAGE_LANGUAGE'));
@@ -51,13 +52,15 @@ describe('zero-trust-review report page', () => {
   });
 
   // Alone / fail
-  it('should warn and exit 0 when the skill is installed without lib/review-page', () => {
+  // allow: Blank Imports
+  it('should warn and exit 0 when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'zt-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
+    rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
     const d = report();
     const r = cli([join(d, 'review.md')], {}, join(alone, 'skills', 'zero-trust-review', 'report-page.mjs'));
     assert.equal(r.code, 0, r.err);
-    assert.deepEqual(r.json, { pageWarning: 'lib/review-page not installed' });
+    assert.deepEqual(r.json, { pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' });
     assert.deepEqual(readdirSync(d), ['review.md']);
   });
 
@@ -96,5 +99,13 @@ describe('zero-trust-review report page', () => {
     assert.equal(r.code, 2);
     assert.match(r.err, /REVIEW_PAGE_LANGUAGE="thai" is not valid/);
     assert.ok(!readdirSync(d).includes('review.html'));
+  });
+});
+
+describe('optionalModule', () => {
+  // Imports / edge
+  it('should give the review-page module when it is installed and null when the module is not there', async () => {
+    assert.equal(typeof (await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href)).writePage, 'function');
+    assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
   });
 });

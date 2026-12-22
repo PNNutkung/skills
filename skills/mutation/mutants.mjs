@@ -2,7 +2,7 @@
 // different return value ...). If the changed tests still pass with it, those tests do not pin that behavior: a test gap with a reproducible proof.
 // Lines are masked first (string contents and trailing comments blanked), so an operator inside a string or comment is never touched.
 import { createHash } from 'node:crypto';
-import { rel } from './proc.mjs';
+import { gitOut, rel } from './proc.mjs';
 
 export const LANG = { py: 'p', js: 'j', jsx: 'j', mjs: 'j', cjs: 'j', ts: 'j', tsx: 'j', go: 'c', java: 'c', c: 'c', h: 'c', cc: 'c', cpp: 'c', cs: 'c', rs: 'c', kt: 'c', swift: 'c', php: 'c', scala: 'c' };
 const PER_LINE = 6;
@@ -166,6 +166,15 @@ export function changedLines(patch) {
     if (count) out.set(file, [...(out.get(file) ?? []), ...Array.from({ length: count }, (_, i) => start + i)]);
   }
   return out;
+}
+
+/** The changed lines of `paths` between the merge base of base and head, and head (ADR 0031 A18): git rename detection is on, so a file moved with no
+ * change has no lines and a moved file with edits has only its edits. The diff covers the whole tree, since a pathspec of the new paths alone hides
+ * the old side of a move. -> Map(path -> [line, ...]) for the paths with changed lines. */
+export function touchedLines(repo, base, head, paths) {
+  const want = new Set(paths);
+  const all = changedLines(gitOut(repo, ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--find-renames', `${base}...${head}`, '--']).toString('utf8'));
+  return new Map([...all].filter(([p]) => want.has(p)));
 }
 
 /** `a.py:10-40,b.py` -> Map(path -> [[start, end], ...] | null); null = every line. A path given twice merges its ranges (a bare path wins). */

@@ -113,6 +113,28 @@ describe('the change set of a branch', () => {
     assert.deepEqual(got.tests.map(t => [t.file, lines(t.lines), lines(t.gaps)]), [['test/a.test.mjs', [], [2]]]);
   });
 
+  // Renames / happy
+  it('should leave out a test and a source when the branch only moves them to another folder', () => {
+    const r = repo({ 'lib/a.mjs': 'export const a = 1;\nexport const b = 2;\n', 'lib/a.test.mjs': "import { a } from './a.mjs';\n// one\n" });
+    r.branch('feat');
+    r.git('mv', 'lib', 'pkg');
+    r.commit('move');
+    const got = selectChanges({ repo: r.dir, base: 'main' });
+    assert.deepEqual([got.tests, [...got.sources]], [[], []]);
+  });
+
+  // Renames / edge
+  it('should give only the edited lines when the branch moves a test and a source and edits one line in each', () => {
+    const r = repo({ 'lib/a.mjs': 'export const a = 1;\nexport const b = 2;\n', 'lib/a.test.mjs': "import { a } from './a.mjs';\n// one\n" });
+    r.branch('feat');
+    r.git('mv', 'lib', 'pkg');
+    r.write({ 'pkg/a.mjs': 'export const a = 1;\nexport const b = 3;\n', 'pkg/a.test.mjs': "import { a } from './a.mjs';\n// two\n" });
+    r.commit('move and edit');
+    const got = selectChanges({ repo: r.dir, base: 'main' });
+    assert.deepEqual(got.tests.map(t => [t.file, lines(t.lines)]), [['pkg/a.test.mjs', [2]]]);
+    assert.deepEqual([...got.sources].map(([f, s]) => [f, lines(s)]), [['pkg/a.mjs', [2]]]);
+  });
+
   // Lang / fail
   it('should name a changed test file in another language as not checked when the branch adds it', () => {
     const r = repo({ 'README.md': 'x\n' });

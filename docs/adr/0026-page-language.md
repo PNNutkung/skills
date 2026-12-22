@@ -1,6 +1,6 @@
 ---
 touches:
-  - "lib/review-page/**"
+  - "skills/review-page/**"
   - "skills/definition-of-done/*.mjs"
   - "skills/definition-of-done/SKILL.md"
   - "skills/*/SKILL.md"
@@ -267,3 +267,5 @@ Trade-offs we accepted:
 - non-goals: machine translation, translating docs in git, new label sets (A6)
 - verify env: [cloud] this cloud session; [ci] CI green; [nut-app] Nut opens a Thai sample page in the Claude app (A6)
 - test tiers: unit, e2e (A6)
+
+Note (2026-12-21): [ADR 0031](0031-question-page.md) moved the renderer from the repo-root lib folder to `skills/review-page`; the decisions here stand.
