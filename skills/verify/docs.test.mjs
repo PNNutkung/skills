@@ -128,3 +128,12 @@ describe('slim SKILL.md', () => {
     assert.match(reference, /--text/);
   });
 });
+
+test('should describe the number field in SKILL.md and its detail in reference.md when the numeric expect ships', () => {
+  const plan = skill.slice(skill.indexOf('## 2. Plan'), skill.indexOf('## 3. Ask'));
+  assert.match(plan, /\*\*Number\.\*\*.*\(\.\/reference\.md#number/);
+  const number = reference.slice(reference.indexOf('## Number'));
+  for (const word of ['from', 'min', 'max', 'baseline', 'dropMaxPercent', 'riseMaxPercent', 'why', 'last match', '3 times', 'before side counts differ', 'not a number']) assert.ok(number.includes(word), word);
+  const [major, minor] = JSON.parse(root('.claude-plugin/plugin.json')).version.split('.').map(Number);
+  assert.ok(major > 2 || (major === 2 && minor >= 32), 'the numeric expect ships in 2.32.0');
+});
