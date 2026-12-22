@@ -1,7 +1,7 @@
 // Unit: the baseline of a numeric expect (ADR 0032 A6, A9, A20): a plan number, or a command read with the same from, tried up to 3 times.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { baselineLine, readBaseline } from './baseline.mjs';
+import { TRIES_MAX, baselineLine, readBaseline } from './baseline.mjs';
 
 const CMD = 'node source.mjs --count';
 const spec = baseline => ({ from: '/nodes: ([\\d,]+)/', dropMaxPercent: 5, baseline, why: 'the merge keeps every source node' });
@@ -41,11 +41,11 @@ describe('read the baseline', () => {
 
 describe('retry the baseline command', () => {
   // Retry / happy
-  it('should try again after a non-zero exit, a timeout or no match, and list every try', async () => {
+  it('should try again and list every try when a try exits non-zero, times out or has no match', async () => {
     const r = scripted({ code: 1, output: 'db down' }, { code: null, timedOut: true, output: '' }, ok('6,348'));
     const b = await readBaseline(spec({ run: CMD }), { run: r.run });
     assert.equal(b.value, 6348);
-    assert.equal(r.calls.length, 3);
+    assert.equal(r.calls.length, TRIES_MAX);
     assert.equal(baselineLine(b), 'baseline: try 1 exit 1; try 2 timeout; try 3 6,348');
     const m = scripted({ code: 0, output: 'starting' }, ok(7));
     assert.equal(baselineLine(await readBaseline(spec({ run: CMD }), { run: m.run })), 'baseline: try 1 no match; try 2 7');
@@ -55,9 +55,9 @@ describe('retry the baseline command', () => {
   it('should fail after 3 tries and name the last problem when every try fails', async () => {
     const r = scripted({ code: 2, output: 'no db' });
     const b = await readBaseline(spec({ run: CMD }), { run: r.run });
-    assert.equal(r.calls.length, 3);
-    assert.equal(b.error, 'exit 2 (3 tries)');
-    assert.equal(b.tries.length, 3);
+    assert.equal(r.calls.length, TRIES_MAX);
+    assert.equal(b.error, `exit 2 (${TRIES_MAX} tries)`);
+    assert.equal(b.tries.length, TRIES_MAX);
     assert.equal(baselineLine(b), 'baseline: try 1 exit 2; try 2 exit 2; try 3 exit 2');
     const t = scripted({ code: null, timedOut: true, output: '' }, { code: 0, output: 'nothing' });
     const tb = await readBaseline(spec({ run: CMD }), { run: t.run });
@@ -81,6 +81,8 @@ describe('retry the baseline command', () => {
   it('should name the plan value when the baseline line is for a plan number', () => {
     assert.equal(baselineLine({ value: 6348, tries: [] }), 'baseline: 6,348 (plan)');
     assert.equal(baselineLine({ error: 'no baseline', tries: [] }), 'baseline: no baseline');
+    assert.equal(baselineLine({ value: 5 }), 'baseline: 5 (plan)');
+    assert.equal(baselineLine(undefined), 'baseline: undefined (plan)');
   });
 });
 

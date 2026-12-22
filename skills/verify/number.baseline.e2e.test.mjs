@@ -7,7 +7,7 @@ import { nodes, opened, prints } from './number-fixture.mjs';
 
 describe('the baseline command at run time', () => {
   // BaseTime / happy
-  it('should run the baseline command during run, just before the entry command', async () => {
+  it('should run the baseline command just before the entry command when verify.mjs run runs the entry', async () => {
     const s = await opened(['Merge']);
     const log = join(s.base, 'order.txt');
     s.plan([nodes('Merge', '6,348', { baseline: { run: `echo baseline >> '${log}'; ${prints('nodes: 6,348')}` }, dropMaxPercent: 5 }, { run: `echo entry >> '${log}'; ${prints('nodes: 6,348')}` })]);
@@ -29,7 +29,7 @@ describe('the baseline command at run time', () => {
   });
 
   // BaseTime / edge
-  it('should read the baseline again on each run, so a second run sees the new state', async () => {
+  it('should see the new state in the baseline when the entry runs a second time', async () => {
     const s = await opened(['Merge']);
     const data = join(s.base, 'count.txt');
     writeFileSync(data, '6348\n');
@@ -71,7 +71,7 @@ describe('the baseline command at run time', () => {
   });
 
   // Baseline / happy
-  it('should read the last match of the baseline output with the same from', async () => {
+  it('should read the last match of the baseline output with the same from when it matches twice', async () => {
     const s = await opened(['Merge']);
     s.plan([nodes('Merge', '6,348', { baseline: { run: `${prints('nodes: 10')}; ${prints('nodes: 6,348')}` }, riseMaxPercent: 0 })]);
     const r = await s.cli(['run']);

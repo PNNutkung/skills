@@ -3,7 +3,7 @@
 import { fmt, lastCapture, parseNumber } from './number.mjs';
 import { runCommand } from './runner.mjs';
 
-const TRIES_MAX = 3;
+export const TRIES_MAX = 3;
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** What went wrong on one try, or null when it gave a match. */
@@ -36,7 +36,7 @@ export async function readBaseline(spec, { run = runCommand, cwd, env, timeoutSe
 /** The baseline: line of a section (A20): every try of a command, or the plan number. */
 export function baselineLine(result) {
   const tries = result?.tries ?? [];
-  if (!tries.length) return `baseline: ${result?.error ?? `${fmt(result.value)} (plan)`}`;
+  if (!tries.length) return `baseline: ${result?.error ?? `${fmt(result?.value)} (plan)`}`;
   return `baseline: ${tries.map((t, i) => `try ${i + 1} ${tryText(t, result, i === tries.length - 1)}`).join('; ')}`;
 }
 

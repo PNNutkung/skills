@@ -92,7 +92,7 @@ describe('plan with a number', () => {
   });
 
   // Kinds / edge
-  it('should allow number on a perf entry, and a change limit with no baseline only with a claim', () => {
+  it('should allow a change limit with no baseline only when the perf entry has a claim', () => {
     const perf = more => entry({ ...NODES, riseMaxPercent: 0 }, { perf: { limiter: 'the merge loop', matters: 'every import waits for it', ...more } });
     assert.equal(plan(perf({ claim: 'notSlower' })).ok, true);
     assert.deepEqual(plan(perf({ target: 5 })).errors, ['N1: number.riseMaxPercent needs a baseline (a number or { "run": "<command>" })']);
@@ -126,7 +126,7 @@ const line = (extra, name) => extra.find(l => l.startsWith(`${name}: `));
 
 describe('perf runs with a number', () => {
   // Perf / happy
-  it('should judge every counted run on both sides with number and show the lowest and highest value per side', async () => {
+  it('should show the lowest and highest value per side when every counted run on both sides is judged with number', async () => {
     const { result } = perfWith(perfEntry(NODES, { claim: 'faster', before: BEFORE }), { before: [6348, 6300, 6348, 6400], after: [6348, 6348, 6350, 6349] });
     const r = await result;
     assert.equal(r.pass, true, r.why.join());
@@ -185,8 +185,15 @@ describe('perf runs with a number', () => {
     assert.match(none.why[0], /^5 of 5 runs failed \(first: after: baseline: exit 3 \(3 tries\)\)$/);
   });
 
+  // Perf / edge
+  it('should show none for a side when no counted run printed a number', async () => {
+    const r = await perfWith(perfEntry(NODES, { target: 60 }), { after: [{ code: 0, output: 'merged' }] }).result;
+    assert.equal(r.pass, false);
+    assert.equal(line(r.extra, 'number'), 'number: runs none');
+  });
+
   // Compat / edge
-  it('should add no number or baseline line to a perf entry with no number', async () => {
+  it('should add no number or baseline line when a perf entry has no number', async () => {
     const { result } = perfWith(entry(undefined, { perf: { ...NOTES, target: 60 } }), { after: [1] });
     const r = await result;
     assert.equal(r.pass, true, r.why.join());

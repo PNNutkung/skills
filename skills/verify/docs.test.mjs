@@ -100,7 +100,9 @@ describe('Docs', () => {
     for (const name of [FLAG.perfCheck, FLAG.runsMin, FLAG.pMax]) assert.match(skill, new RegExp(`^\\| \`${name}\` \\|`, 'm'), name);
   });
 
-  test('should document the perf entry fields, rules and section lines when reference.md describes the plan', () => {
+  // a docs check: it reads SKILL.md and reference.md, not code (ADR 0032 A1)
+  // allow: Blank A1
+  test('should document the perf entry fields, rules and section lines when SKILL.md describes the plan', () => {
     const plan = skill.slice(skill.indexOf('## 2. Plan'), skill.indexOf('## 3. Ask'));
     assert.match(plan, /\*\*Perf\.\*\*.*\(\.\/reference\.md#perf\)/);
     const perf = reference.slice(reference.indexOf('## Perf'));
@@ -116,6 +118,8 @@ describe('Docs', () => {
 describe('slim SKILL.md', () => {
   const anchor = heading => heading.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
 
+  // a docs check: it reads SKILL.md and reference.md, not code
+  // allow: Blank Slim
   // Slim / happy
   test('should leave 2,000 B of room and link each moved part to a reference.md heading when the image seen and perf text moves', () => {
     assert.ok(Buffer.byteLength(skill, 'utf8') <= 16000 - 2000, `SKILL.md is ${Buffer.byteLength(skill, 'utf8')} B`);
@@ -129,6 +133,8 @@ describe('slim SKILL.md', () => {
   });
 });
 
+// a docs check: it reads SKILL.md and reference.md, not code (ADR 0032 A15)
+// allow: Blank A15
 test('should describe the number field in SKILL.md and its detail in reference.md when the numeric expect ships', () => {
   const plan = skill.slice(skill.indexOf('## 2. Plan'), skill.indexOf('## 3. Ask'));
   assert.match(plan, /\*\*Number\.\*\*.*\(\.\/reference\.md#number/);

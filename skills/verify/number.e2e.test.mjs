@@ -16,7 +16,7 @@ describe('the issue cases', () => {
   });
 
   // Cases / fail
-  it('should fail 646,418 against a range near 55.8M and 587 nodes against a baseline of 6,348 with a drop limit', async () => {
+  it('should fail both items when the KPI prints 646,418 against a range near 55.8M and the merge keeps 587 of 6,348 nodes', async () => {
     const s = await opened(['Kpi', 'Merge']);
     s.plan([kpi('Kpi', '646,418'), nodes('Merge', '587', { baseline: { run: prints('nodes: 6,348') }, dropMaxPercent: 5 })]);
     const r = await s.cli(['run']);
@@ -63,7 +63,7 @@ describe('the section of a number check', () => {
   });
 
   // Section / edge
-  it('should keep the number lines inside the hashed body so a hand edit of the value breaks the section', async () => {
+  it('should break the section when a hand edit changes the value on the number line', async () => {
     const s = await opened(['Kpi']);
     s.plan([kpi('Kpi', '55,800,000')]);
     await s.cli(['run']);
@@ -93,6 +93,15 @@ describe('a remote entry with a number', () => {
     assert.match(s.sec('Rem'), /^baseline: 6,348 \(plan\)$/m);
   });
 
+  // Remote / edge
+  it('should check only the range and write no baseline line when a remote entry has no baseline', async () => {
+    const s = await openedRemote({ min: 6000, max: 7000 });
+    const r = await record(s, 'nodes: 587\n');
+    assert.deepEqual(r.out.why, ['number 587 is outside [6,000, 7,000]']);
+    assert.match(s.sec('Rem'), /^number: 587$/m);
+    assert.doesNotMatch(s.sec('Rem'), /^baseline: /m);
+  });
+
   // Remote / fail
   it('should fail record when the recorded number dropped past the limit', async () => {
     const s = await openedRemote({ baseline: 6348, dropMaxPercent: 5 });
@@ -102,7 +111,7 @@ describe('a remote entry with a number', () => {
   });
 
   // Remote / edge
-  it('should refuse a baseline command on a remote entry before anything is recorded', async () => {
+  it('should refuse record before anything is written when a remote entry has a baseline command', async () => {
     const s = await openedRemote({ baseline: { run: 'node src.mjs' }, dropMaxPercent: 5 });
     const r = await record(s, 'nodes: 6,348\n');
     assert.equal(r.code, 1);

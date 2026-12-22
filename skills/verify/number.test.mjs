@@ -49,6 +49,7 @@ describe('read the number', () => {
     assert.equal(lastCapture('total', 'total: 5'), null);
     assert.equal(lastCapture('/(/', 'x'), null);
     assert.equal(lastCapture(undefined, 'x'), null);
+    assert.equal(lastCapture('/(a)/', undefined), null);
   });
 
   // Last / edge
@@ -62,7 +63,7 @@ describe('read the number', () => {
 
 describe('check the number', () => {
   // Bounds / happy
-  it('should pass a value inside the inclusive bounds and show it on the number line', () => {
+  it('should pass and show the value on the number line when the value is inside the inclusive bounds', () => {
     const r = checkNumber(spec(), 'total: 55,800,000\n');
     assert.deepEqual(r, { value: 55800000, why: [], line: 'number: 55,800,000' });
     assert.deepEqual(checkNumber(spec(), 'total: 50,000,000').why, []);
@@ -90,7 +91,7 @@ describe('check the number', () => {
   });
 
   // Change / happy
-  it('should pass a drop or a rise inside its limit and show the baseline and the change', () => {
+  it('should pass and show the baseline and the change when a drop or a rise is inside its limit', () => {
     const drop = { from: '/nodes: ([\\d,]+)/', dropMaxPercent: 5, riseMaxPercent: 10, baseline: 6348, why: WHY };
     const r = checkNumber(drop, 'nodes: 6,100', { baseline: { value: 6348 } });
     assert.deepEqual(r.why, []);
@@ -196,7 +197,7 @@ describe('describe and lint the number', () => {
   });
 
   // Kinds / happy
-  it('should allow number on run, remote and perf entries', () => {
+  it('should allow number when the entry is a run, remote or perf entry', () => {
     assert.deepEqual(lint(spec(), 'run'), []);
     assert.deepEqual(lint(spec(), 'remote', { remote: true }), []);
     assert.deepEqual(lint(spec(), 'run', { perf: { target: 1 } }), []);
@@ -204,7 +205,7 @@ describe('describe and lint the number', () => {
   });
 
   // Kinds / fail
-  it('should refuse number on flag, ci and accepted entries', () => {
+  it('should refuse number when the entry is a flag, ci or accepted entry', () => {
     assert.deepEqual(lint(spec(), 'run', { flag: { name: 'X_ENABLED', default: 'true' } }), ['N1: number cannot be on a flag entry: give the number check its own entry']);
     assert.deepEqual(lint(spec(), 'ci'), ['N1: number needs a run, remote or perf entry, not ci']);
     assert.deepEqual(lint(spec(), 'accept'), ['N1: number needs a run, remote or perf entry, not accept']);
@@ -216,12 +217,12 @@ describe('describe and lint the number', () => {
   });
 
   // Remote / happy
-  it('should accept a plan number baseline on a remote entry', () => {
+  it('should accept the entry when a remote entry has a plan number baseline', () => {
     assert.deepEqual(lint({ ...spec(), baseline: 6348, dropMaxPercent: 5 }, 'remote', { remote: true }), []);
   });
 
   // Remote / fail
-  it('should refuse a baseline command on a remote entry', () => {
+  it('should refuse the entry when a remote entry has a baseline command', () => {
     assert.deepEqual(lint({ ...spec(), baseline: { run: 'node src.mjs' }, dropMaxPercent: 5 }, 'remote', { remote: true }),
       ['N1: a remote entry takes a number baseline only: a baseline command would run on this machine, not where the output was made']);
   });

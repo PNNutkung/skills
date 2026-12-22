@@ -302,7 +302,7 @@ async function runLocal(e, { env, timeoutSec }, repo, titles) {
 function section(e, { env, run, pass, why, output, result, extra, imageSha }) {
   const failed = !pass && !result;
   // why: only on a failed item; renderSection puts it inside the hashed body
-  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, want: imageSha ? e.want : undefined, imageSha, why: failed ? why.join('; ') : undefined, extra: e.perf || e.number ? extra : undefined, output });
+  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, want: imageSha ? e.want : undefined, imageSha, why: failed ? why.join('; ') : undefined, extra, output }); // extra: the perf and number lines; no other result has any
 }
 
 function writeSections(ctx, c, sections) {
