@@ -113,7 +113,8 @@ describe('dod review pages', () => {
     cli('pages-alone', {}, 'close');
   });
 
-  // NpxAlone / happy: the skills CLI copies only the named skill folders; review-page next to definition-of-done is enough
+  // The skills CLI copies only the named skill folders; review-page next to definition-of-done is enough.
+  // NpxAlone / happy
   it('should write the questions page when only definition-of-done and review-page are installed', () => {
     const alone = join(mkdtempSync(join(tmpdir(), 'dod-npx-')), 'skills');
     for (const name of ['definition-of-done', 'review-page']) cpSync(join(dirname(CLI), '..', name), join(alone, name), { recursive: true });
