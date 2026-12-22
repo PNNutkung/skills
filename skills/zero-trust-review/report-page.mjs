@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The HTML page of the review report (ADR 0025). The lead writes the report with the Write tool (report.md, Step 4), so this CLI
-// makes its page: <report>.html next to it, through lib/review-page at the plugin root.
+// makes its page: <report>.html next to it, through the review-page skill next to it.
 // usage: node report-page.mjs <report.md>   prints { page } or { pageWarning } (exit 0), {} when ZT_REVIEW_HTML_ENABLED=false;
 // exit 2 on a bad flag value or no report named.
 import { realpathSync } from 'node:fs';
@@ -9,8 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { FlagError, enabled } from './flags.mjs';
 
 export const REVIEW_HTML_ENV = 'ZT_REVIEW_HTML_ENABLED';
-let reviewPage = null;
-try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* installed alone */ }
+/** The module at href, or null when it is not there (this skill installed without the review-page skill). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 
 /** -> { code, out } or { code, error } for the CLI arguments (after the script path). */
 export function main(argv, env = process.env) {
@@ -21,8 +24,8 @@ export function main(argv, env = process.env) {
   let lang;
   try { lang = reviewPage?.pageLanguage(env); } catch (e) { return { code: 2, error: e.message }; } // REVIEW_PAGE_LANGUAGE (ADR 0026)
   if (!reviewPage) {
-    process.stderr.write('report-page: warning: no HTML page: lib/review-page not installed\n');
-    return { code: 0, out: { pageWarning: 'lib/review-page not installed' } };
+    process.stderr.write('report-page: warning: no HTML page: review-page skill not installed: npx skills add PNNutkung/skills --skill review-page\n');
+    return { code: 0, out: { pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' } };
   }
   return { code: 0, out: reviewPage.pageFor(true, resolve(argv[0]), { lang }) };
 }

@@ -31,13 +31,12 @@ class Usage extends Error {}
 const HERE = dirname(fileURLToPath(import.meta.url));
 const COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'board', 'close'];
 // The shared page renderer at the plugin root (ADR 0025); installed alone, board says so and the subagent makes the page.
-let reviewPage = null;
-try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
 // The CI time caps at the plugin root (rules/checks/test-time.mjs, retro P3); installed alone, the time check says it did not run.
 /** The module at href, or null when it is not there (a skill installed alone has no rules/ folder). */
 export async function optionalModule(href) {
   try { return await import(href); } catch { return null; }
 }
+const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 const testTime = await optionalModule(new URL('../../rules/checks/test-time.mjs', import.meta.url).href);
 
 /** board.json -> the Markdown of the concept board (the page renders it, with a picker built from the same variants). */
@@ -51,7 +50,8 @@ export function boardMarkdown(b) {
   return lines.join('\n');
 }
 
-function boardPage(run, flags) {
+/** The concept board page of the run; rp is the review-page module, null when that skill is not installed. */
+export function boardPage(run, flags, rp = reviewPage) {
   if (!flags.boardHtml) return { code: 0, out: { ok: true, page: null, subagent: true } };
   const file = join(run, 'board.json');
   if (!existsSync(file)) return { code: 1, out: { ok: false, errors: ['board.json is missing: write it first'] } };
@@ -59,11 +59,11 @@ function boardPage(run, flags) {
   try { b = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return { code: 1, out: { ok: false, errors: [`board.json: ${e.message}`] } }; }
   const checked = checkBoard(b);
   if (!checked.ok) return { code: 1, out: { ok: false, errors: checked.errors } };
-  if (!reviewPage) return { code: 0, out: { ok: true, page: null, subagent: true, pageWarning: 'lib/review-page not installed' } };
+  if (!rp) return { code: 0, out: { ok: true, page: null, subagent: true, pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' } };
   const md = join(run, 'board.md');
   writeFileSync(md, boardMarkdown(b), { mode: 0o600 });
   const picker = { items: [{ id: b.question, title: b.concept, options: b.variants.map(v => ({ letter: v.id, text: v.title, pros: v.pros, cons: v.cons })), recommended: b.recommended ?? '' }] };
-  const r = reviewPage.writePage(md, { title: `Concept board: ${b.slug ?? ''}`.trim(), picker, lang: flags.pageLang });
+  const r = rp.writePage(md, { title: `Concept board: ${b.slug ?? ''}`.trim(), picker, lang: flags.pageLang });
   if (r.translate) return { code: 0, out: { ok: true, ...r } }; // the page waits for its copy in REVIEW_PAGE_LANGUAGE: write it, run board again (ADR 0026)
   return { code: 0, out: { ok: Boolean(r.page), ...r, ...(r.page ? {} : { page: null, subagent: true }) } }; // no lang asked for: a stale translation still gives a page
 }
@@ -168,7 +168,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   if (!existsSync(join(mutDir, 'engine.mjs'))) return { errors: [`the mutation skill is not at ${mutDir} (set MUTATION_DIR)`] };
   if (!existsSync(runner)) return { errors: [`the paired-agent-tdd runner is not at ${runner}`] };
   const mimp = f => import(pathToFileURL(join(mutDir, f)).href);
-  const [{ runMutation, UsageError }, proc, { testsFor }, { changedLines, generateMutants }, { readMarks }] = await Promise.all(['engine.mjs', 'proc.mjs', 'select.mjs', 'mutants.mjs', 'equivalent.mjs'].map(mimp));
+  const [{ runMutation, UsageError }, proc, { testsFor }, { generateMutants, touchedLines }, { readMarks }] = await Promise.all(['engine.mjs', 'proc.mjs', 'select.mjs', 'mutants.mjs', 'equivalent.mjs'].map(mimp));
 
   const base = baseRef(root);
   if (!base) return { errors: [`no default branch to take the merge base against: none of ${BASE_REFS.join(', ')} exists`] };
@@ -194,7 +194,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   let r;
   if (!tests.length) {
     // nothing can kill a mutant: the gate is closed only when the change has mutants at all (a file with 0 mutants is ignored)
-    const touched = changedLines(gitText(root, ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', `${base}...HEAD`, '--', ...sources]));
+    const touched = touchedLines(root, base, 'HEAD', sources); // a moved file counts only its edits (ADR 0031 A18)
     const count = [...touched.keys()].reduce((n, p) => n + generateMutants(p, gitText(root, ['show', `HEAD:${p}`]), touched.get(p)).length, 0);
     r = { available: count, mutants: [], score: null, pass: !count, reason: count ? 'no test file reaches the changed sources' : 'no mutable changed lines', tests: { run: [], notUsable: [] } };
     writeJson(run, MUTATION_FILE, { ...r, base });

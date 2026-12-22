@@ -467,3 +467,11 @@ describe('theme', () => {
     assert.equal(mermaid.config.htmlLabels, false);
   });
 });
+
+describe('optionalModule', () => {
+  // Imports / edge
+  test('should give the review-page module when it is installed and null when the module is not there', async () => {
+    assert.equal(typeof (await mod.optionalModule(here('../review-page/page.mjs').href)).writePage, 'function');
+    assert.equal(await mod.optionalModule(here('./no-such-module.mjs').href), null);
+  });
+});

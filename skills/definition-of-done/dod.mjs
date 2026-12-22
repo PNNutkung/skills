@@ -54,14 +54,17 @@ export const TICKET_WHY_ENV = 'DOD_TICKET_WHY_ENABLED';
 export const RESUME_ENV = 'DOD_RESUME_ENABLED';
 export const REVIEW_HTML_ENV = 'DOD_REVIEW_HTML_ENABLED';
 // The shared page renderer at the plugin root (ADR 0025); installed alone, this skill writes no page and says so.
-let reviewPage = null;
-try { reviewPage = await import('../../lib/review-page/page.mjs'); } catch { /* not installed */ }
+/** The module at href, or null when it is not there (this skill installed without the review-page skill). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 /** The review page of mdPath as output fields: { page } or { pageWarning }; {} when DOD_REVIEW_HTML_ENABLED is false. */
 function page(env, mdPath, opts = {}) {
   if (!enabled(env, REVIEW_HTML_ENV, true)) return {};
   if (!reviewPage) {
-    process.stderr.write('warning: no HTML page: lib/review-page not installed\n');
-    return { pageWarning: 'lib/review-page not installed' };
+    process.stderr.write('warning: no HTML page: review-page skill not installed: npx skills add PNNutkung/skills --skill review-page\n');
+    return { pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' };
   }
   return reviewPage.pageFor(true, mdPath, { lang: pageLang(env), ...opts });
 }

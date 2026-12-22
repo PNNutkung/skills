@@ -1,6 +1,6 @@
 ---
 touches:
-  - "lib/review-page/**"
+  - "skills/review-page/**"
   - "skills/definition-of-done/*.mjs"
   - "skills/definition-of-done/SKILL.md"
   - "skills/dev-workflow/*.mjs"
@@ -457,3 +457,5 @@ Trade-offs we accepted:
 - non-goals: publishing from the plugin, PDF, editing the document in the page, HTML in git, work-summary-deck (A13)
 - verify env: [cloud] e2e on a fixture run folder per document kind; [ci] CI green; [nut-app] Nut opens sample pages in the Claude app (A11)
 - test tiers: unit, fuzz, integration, e2e (A12)
+
+Note (2026-12-21): [ADR 0031](0031-question-page.md) moved the renderer from the repo-root lib folder to `skills/review-page`; the decisions here stand.

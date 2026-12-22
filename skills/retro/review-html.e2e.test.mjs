@@ -4,11 +4,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseApprovals } from './approvals.mjs';
+import { optionalModule } from './retro.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -56,13 +57,15 @@ describe('retro review page', () => {
   });
 
   // Alone / fail
-  it('should warn and write no page when the skill is installed without lib/review-page', () => {
+  // allow: Blank Imports
+  it('should warn and write no page when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'retro-alone-'));
     cpSync(join(HERE, '..'), join(alone, 'skills'), { recursive: true });
+    rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
     const { run, node } = setup(join(alone, 'skills', 'retro', 'retro.mjs'));
     const r = node(['check', '--run', run]);
     assert.equal(r.code, 0, r.err);
-    assert.equal(r.out.pageWarning, 'lib/review-page not installed');
+    assert.equal(r.out.pageWarning, 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page');
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
   });
 
@@ -110,5 +113,13 @@ describe('retro review page', () => {
     assert.equal(r.code, 2);
     assert.match(JSON.stringify(r.out) + r.err, /REVIEW_PAGE_LANGUAGE=\\"\\" is not valid/);
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
+  });
+});
+
+describe('optionalModule', () => {
+  // Imports / edge
+  it('should give the review-page module when it is installed and null when the module is not there', async () => {
+    assert.equal(typeof (await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href)).writePage, 'function');
+    assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
   });
 });
