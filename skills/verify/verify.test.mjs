@@ -1,6 +1,6 @@
 // Integration: the CLI in-process on a fixture repo; one test runs it through a symlinked folder.
 // cwd: linked
-import { describe, test } from 'node:test';
+import { describe, test, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEMO_FLAG, SLUG, TOOL, goodPlan, makeRepo, writeFiles } from './fixture.mjs';
 import { markedSections, markerLine } from './marker.mjs';
-import { main as cliMain } from './verify.mjs';
+import { main as cliMain, optionalModule } from './verify.mjs';
 
 // every call checks the printed contract: ok is true exactly when the exit code is 0
 const main = async (argv, deps) => {
@@ -677,5 +677,13 @@ dod: ${SLUG}
     const r = await s.cli(['plan']);
     assert.equal(r.code, 0, JSON.stringify(r.out));
     assert.deepEqual(r.out.plan.map(e => e.missed), [undefined, false]);
+  });
+});
+
+describe('optionalModule', () => {
+  // Imports / edge
+  it('should give the review-page module when it is installed and null when the module is not there', async () => {
+    assert.equal(typeof (await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href)).writePage, 'function');
+    assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
   });
 });

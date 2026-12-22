@@ -8,6 +8,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { boardPage } from './workflow.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'workflow.mjs');
 const BOARD = {
@@ -105,6 +106,7 @@ describe('concept board page', () => {
   });
 
   // Alone / fail
+  // allow: Blank Imports
   it('should hand the page to the subagent with a warning when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'dw-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
@@ -155,5 +157,16 @@ describe('concept board page', () => {
     assert.match(JSON.stringify(r.out), /REVIEW_PAGE_LANGUAGE=\\"TH\\" is not valid/);
     assert.ok(!readdirSync(run).includes('board.html'));
     assert.equal(cli(['board'], { REVIEW_PAGE_LANGUAGE: 'TH', WORKFLOW_BOARD_HTML_ENABLED: 'false' }).code, 0, 'no page, so the language is not read');
+  });
+});
+
+describe('boardPage', () => {
+  // Imports / fail
+  it('should hand the page to the subagent with a warning and write no board.md when the review-page module is missing', () => {
+    const run = mkdtempSync(join(tmpdir(), 'dw-rp-'));
+    writeFileSync(join(run, 'board.json'), JSON.stringify(BOARD));
+    assert.deepEqual(boardPage(run, { boardHtml: true }, null),
+      { code: 0, out: { ok: true, page: null, subagent: true, pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' } });
+    assert.ok(!existsSync(join(run, 'board.md')));
   });
 });

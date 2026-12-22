@@ -3,11 +3,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findLibRefs, main } from './no-lib-review-page.mjs';
+import { findLibRefs, main, startedAsScript } from './no-lib-review-page.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'no-lib-review-page.mjs');
 const OLD = ['lib', 'review-page'].join('/'); // built, so this file does not name the old path itself
@@ -83,5 +83,19 @@ describe('no-lib-review-page', () => {
     assert.equal(r.code, 1);
     assert.deepEqual(r.json, { ok: false, hits: [{ file: 'a.md', line: 1 }] });
     assert.match(r.err, /^a\.md:1 names /);
+  });
+
+  // NoLib / edge
+  it('should skip a tracked file when it is gone from the disk', () => {
+    const root = repo({ 'gone.md': `${OLD}\n`, 'kept.md': `${OLD}\n` });
+    rmSync(join(root, 'gone.md'));
+    assert.deepEqual(findLibRefs(root), [{ file: 'kept.md', line: 1 }]);
+  });
+
+  // NoLib / edge
+  it('should say it started as a script only when the path is this file', () => {
+    assert.equal(startedAsScript(CLI), true);
+    assert.equal(startedAsScript(join(tmpdir(), 'no-such-file.mjs')), false);
+    assert.equal(startedAsScript(undefined), false);
   });
 });

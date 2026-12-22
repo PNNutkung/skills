@@ -29,8 +29,11 @@ import { SECTIONS, headingsOf, keyOf, whyModule } from './why-sources.mjs';
 import { sources } from './sources.mjs';
 
 // The page language (ADR 0026) comes from the shared lib at the plugin root; installed alone, the report stays English.
-let reviewPage = null;
-try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
+/** The module at href, or null when it is not there (this skill installed without the review-page skill). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 

@@ -31,8 +31,11 @@ import { runCommand } from './runner.mjs';
 import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
 // The shared page renderer at the plugin root (ADR 0025); installed alone, verify writes no page and says so.
-let reviewPage = null;
-try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
+/** The module at href, or null when it is not there (this skill installed without the review-page skill). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 /** The verify doc's page in the run folder: { page } | { pageWarning } | {} when VERIFY_REVIEW_HTML_ENABLED is false or no doc. */
 function verifyPage(deps, file, run) {
   if (!deps.reviewHtml || !file || !existsSync(file)) return {};

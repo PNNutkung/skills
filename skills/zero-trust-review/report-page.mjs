@@ -9,8 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { FlagError, enabled } from './flags.mjs';
 
 export const REVIEW_HTML_ENV = 'ZT_REVIEW_HTML_ENABLED';
-let reviewPage = null;
-try { reviewPage = await import('../review-page/page.mjs'); } catch { /* installed alone */ }
+/** The module at href, or null when it is not there (this skill installed without the review-page skill). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 
 /** -> { code, out } or { code, error } for the CLI arguments (after the script path). */
 export function main(argv, env = process.env) {

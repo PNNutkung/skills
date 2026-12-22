@@ -2,6 +2,8 @@
 // Every skill with a flag that defaults ON keeps an end-to-end test that runs with that skill's flags unset (rules/flag-defaults-e2e.md).
 //   node rules/checks/flag-defaults-e2e.mjs [--root <repo>]
 // Prints one JSON line. Exit 0 ok, 1 violations, 2 usage error. Node 22+, no dependencies.
+// Only the REVIEW owner path changed here when the renderer moved (ADR 0031); the checks run it as a script.
+// allow: NoData A16
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

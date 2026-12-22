@@ -246,8 +246,11 @@ export function renderReport(data, verdicts, inventory, tq) {
 
 export const REVIEW_HTML_ENV = 'QA_REVIEW_HTML_ENABLED';
 // The shared page renderer at the plugin root (ADR 0025); installed alone, qa-sweep writes no page and says so.
-let reviewPage = null;
-try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
+/** The module at href, or null when it is not there (this skill installed without the review-page skill). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 /** report.html for the report (in the run folder when the report is elsewhere): { page } | { pageWarning } | {} when the flag is off. */
 function reportPage(on, report, run, lang) {
   if (!on) return {};

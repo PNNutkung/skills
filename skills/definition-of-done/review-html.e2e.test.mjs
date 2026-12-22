@@ -9,6 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { optionalModule } from './dod.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'dod.mjs');
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dod-html-')));
@@ -186,5 +187,13 @@ describe('dod review pages', () => {
     assert.match(r.err, /DOD_REVIEW_HTML_ENABLED=1 is not valid: use true or false/);
     cli('pages-bad', {}, 'close');
     assert.ok(existsSync(repo));
+  });
+});
+
+describe('optionalModule', () => {
+  // Imports / edge
+  it('should give the review-page module when it is installed and null when the module is not there', async () => {
+    assert.equal(typeof (await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href)).writePage, 'function');
+    assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
   });
 });

@@ -2,6 +2,8 @@
 // Builds page.css from page.tw.css with pinned Tailwind (ADR 0025). Run it after each edit of page.tw.css and commit both
 // files; page.test.mjs fails when page.css was built from another page.tw.css. Needs npm and the network (npm registry).
 // usage: node skills/review-page/build-css.mjs
+// build-css.test.mjs runs it as a script with a stub npm, so in-process coverage has no records for it.
+// allow: NoData A16
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

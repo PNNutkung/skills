@@ -56,6 +56,7 @@ describe('qa-sweep review page', () => {
   });
 
   // Alone / fail
+  // allow: Blank Imports
   it('should warn and write no page when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'qa-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });

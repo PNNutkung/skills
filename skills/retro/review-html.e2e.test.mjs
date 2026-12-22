@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseApprovals } from './approvals.mjs';
+import { optionalModule } from './retro.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -56,6 +57,7 @@ describe('retro review page', () => {
   });
 
   // Alone / fail
+  // allow: Blank Imports
   it('should warn and write no page when the skill is installed without the review-page skill', () => {
     const alone = mkdtempSync(join(tmpdir(), 'retro-alone-'));
     cpSync(join(HERE, '..'), join(alone, 'skills'), { recursive: true });
@@ -111,5 +113,13 @@ describe('retro review page', () => {
     assert.equal(r.code, 2);
     assert.match(JSON.stringify(r.out) + r.err, /REVIEW_PAGE_LANGUAGE=\\"\\" is not valid/);
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
+  });
+});
+
+describe('optionalModule', () => {
+  // Imports / edge
+  it('should give the review-page module when it is installed and null when the module is not there', async () => {
+    assert.equal(typeof (await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href)).writePage, 'function');
+    assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
   });
 });

@@ -6,6 +6,8 @@
 // The host NEVER writes into a tree that tested code has run in: a test can swap a file or a directory for a symlink, and a host-side restore would follow it out of
 // the tree. So a mutant is applied AND undone by the command the runner runs (where such a write is refused); a tree whose run did not end cleanly (timeout, kill,
 // no stamp) is deleted and extracted again instead of repaired.
+// ADR 0031 changed only the touchedLines call (renames, A18); its own tests are in mutants.renames.test.mjs.
+// allow: NoData A18
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';

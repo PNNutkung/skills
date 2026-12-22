@@ -235,6 +235,7 @@ describe('page style', () => {
   });
 
   // Static / edge
+  // allow: Blank Move
   it('should keep page.css built from the current page.tw.css when the style source changes', () => {
     const dir = new URL('.', import.meta.url).pathname;
     const css = readFileSync(join(dir, 'page.css'), 'utf8');

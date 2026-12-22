@@ -48,10 +48,11 @@ export function main(argv) {
   return { code: hits.length ? 1 : 0, out: { ok: !hits.length, hits }, errors: hits.map(h => `${h.file}:${h.line} names ${OLD}: point it to skills/review-page (ADR 0031)`) };
 }
 
-function startedAsScript() {
-  try { return !!process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
+/** True when argv1 (node's process.argv[1]) is this file; false for a missing or other path. */
+export function startedAsScript(argv1) {
+  try { return realpathSync(argv1) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
 }
-if (startedAsScript()) {
+if (startedAsScript(process.argv[1])) {
   const { code, out, errors } = main(process.argv.slice(2));
   for (const e of errors) process.stderr.write(`${e}\n`);
   if (out) process.stdout.write(`${JSON.stringify(out)}\n`);

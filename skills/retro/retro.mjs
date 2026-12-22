@@ -19,8 +19,11 @@ import { HITS_FILE, RulesFileError, addHits, isUnenforced, levelErrors, markRepe
 
 const COMMANDS = ['collect', 'check', 'applied-check', 'log'];
 // The shared page renderer at the plugin root (ADR 0025); installed alone, retro writes no page and says so.
-let reviewPage = null;
-try { reviewPage = await import('../review-page/page.mjs'); } catch { /* not installed */ }
+/** The module at href, or null when it is not there (this skill installed without the review-page skill). */
+export async function optionalModule(href) {
+  try { return await import(href); } catch { return null; }
+}
+const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 
 /** Picker items for report.html: one per proposal, its options as letters (with labels), the recommended letter preselected (else the first apply) with its reason. */
 export function proposalPicker(proposals) {
