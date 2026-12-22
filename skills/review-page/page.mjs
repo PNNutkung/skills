@@ -202,7 +202,7 @@ export function parseQuestions(md) {
 export function answerLine(items) {
   return items.map(it => {
     const note = String(it.note || '').trim();
-    const said = /^"|[,;\n][ \t]*[Qq]\d/.test(note) ? JSON.stringify(note) : note;
+    const said = /^"|[,;\r\n][ \t]*[Qq]\d/.test(note) ? JSON.stringify(note) : note;
     return `${it.id} ${it.pick || '?'}${it.code ? ` #${it.code}` : ''}${said ? `: ${said}` : ''}`;
   }).join(', ');
 }
@@ -405,7 +405,8 @@ function staleCopy(dir, src, md, copy) {
   return stale;
 }
 
-function gitTree(dir) {
+/** The git working tree dir is in, or null. */
+export function gitTree(dir) {
   for (let p = resolve(dir); ; p = dirname(p)) {
     if (existsSync(join(p, '.git'))) return p;
     if (dirname(p) === p) return null;

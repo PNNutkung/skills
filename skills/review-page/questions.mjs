@@ -63,6 +63,8 @@ export function readQuestions(text, format) {
 
 const NEEDS = { source: 'where the question comes from', doing: 'what we will do', why: 'why this must be decided now', gain: 'what the user gets once it is answered' };
 
+const filled = list => list.filter(s => s.trim()).length;
+
 function questionErrors(q, seen) {
   const errors = [];
   if (!ID.test(q.id)) errors.push(`question id ${JSON.stringify(q.id)} must be Q<number>`);
@@ -77,7 +79,7 @@ function questionErrors(q, seen) {
     if (letters.has(o.letter)) errors.push(`${q.id} (${o.letter}) is there twice`);
     letters.add(o.letter);
     if (!o.text.trim()) errors.push(`${q.id} (${o.letter}) needs a text`);
-    if (!o.pros.length || !o.cons.length) errors.push(`${q.id} (${o.letter}) needs at least one pro and one con`);
+    if (!filled(o.pros) || !filled(o.cons)) errors.push(`${q.id} (${o.letter}) needs at least one pro and one con`);
   }
   if (!q.recommended || !q.reason.trim()) errors.push(`${q.id} needs recommended: <letter>, <why this option>`);
   else if (!letters.has(q.recommended)) errors.push(`${q.id} recommends ${q.recommended}, which is not an option`);
@@ -95,16 +97,41 @@ export function checkQuestions({ brief, questions, errors }) {
   ];
 }
 
+/** What saving an answer needs: questions with one id each, and options with one letter each; the page was sent already. -> errors */
+export function checkAnswerable({ questions, errors }) {
+  if (errors.length) return errors;
+  const twice = list => list.filter((x, i) => list.indexOf(x) !== i);
+  return [
+    ...(questions.length ? [] : ['no question found: write Q1: <question>']),
+    ...twice(questions.map(q => q.id)).map(id => `${id} is there twice`),
+    ...questions.flatMap(q => twice(q.options.map(o => o.letter)).map(l => `${q.id} (${l}) is there twice`)),
+  ];
+}
+
 const ids = doc => doc.questions.map(q => q.id).join(', ');
 const letters = q => q.options.map(o => o.letter).join(', ');
 
-/** A translated copy asks the same questions with the same letters as its source, so a picked letter means the same. -> errors */
+const TEXTS = ['title', 'source', 'context', 'doing', 'why', 'gain', 'reason'];
+
+/** What the source tells the reader and the copy leaves out: the reader sees only the copy. */
+function leftOut(q, c) {
+  return [
+    ...TEXTS.filter(k => q[k].trim() && !c[k].trim()).map(k => `${q.id}: the copy has no ${k}`),
+    ...q.options.flatMap((o, i) => [
+      ...(o.text.trim() && !c.options[i].text.trim() ? [`${q.id} (${o.letter}): the copy has no text`] : []),
+      ...['pros', 'cons'].filter(k => filled(o[k]) !== filled(c.options[i][k])).map(k => `${q.id} (${o.letter}): the copy has ${filled(c.options[i][k])} ${k} but the source has ${filled(o[k])}`),
+    ]),
+  ];
+}
+
+/** A translated copy asks the same questions with the same letters as its source, and leaves no part out. -> errors */
 export function sameShape(doc, copy) {
+  if (doc.brief && !copy.brief) return ['the copy has no brief'];
   if (ids(doc) !== ids(copy)) return [`the copy has questions ${ids(copy)} but the source has ${ids(doc)}`];
   return doc.questions.flatMap((q, i) => {
     const c = copy.questions[i];
     return [
-      ...(letters(c) === letters(q) ? [] : [`${q.id}: the copy has options ${letters(c)} but the source has ${letters(q)}`]),
+      ...(letters(c) === letters(q) ? leftOut(q, c) : [`${q.id}: the copy has options ${letters(c)} but the source has ${letters(q)}`]),
       ...(c.recommended === q.recommended ? [] : [`${q.id}: the copy recommends ${c.recommended} but the source recommends ${q.recommended}`]),
     ];
   });

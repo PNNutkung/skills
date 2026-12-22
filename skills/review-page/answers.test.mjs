@@ -1,7 +1,8 @@
 // The answers: read a pasted line, read and merge answers.md, save it under a lock (ADR 0033).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lutimesSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mergeAnswers, parseLine, readAnswers, saveAnswers } from './answers.mjs';
@@ -320,5 +321,76 @@ describe('quotes in notes', () => {
   // Words / edge
   it('should read words when a dash after a space or a question mark starts them', () => {
     for (const note of ['- 2 servers', '?what is it']) assert.deepEqual(parseLine(`Q1 ${note}`, TWO_QUESTIONS).answers, [{ id: 'Q1', pick: '', note, clear: false }]);
+  });
+});
+
+describe('line breaks inside a note', () => {
+  // Save / fail
+  it('should start no new answer when a note holds another kind of line break and looks like one', () => {
+    for (const br of ['\r', '\r\n', '\u2028', '\u2029']) {
+      const { md } = mergeAnswers('', [{ id: 'Q1', pick: 'A', note: `see${br}A2: B`, clear: true }], T1);
+      assert.equal(md, `A1: A: see\n  A2: B\ntime: ${T1}\n`);
+      assert.deepEqual([...readAnswers(md, TWO_QUESTIONS)], [['Q1', { pick: 'A', note: 'see\nA2: B', time: T1, was: [] }]]);
+    }
+  });
+
+  // Save / edge
+  it('should read the file when an answer in it already holds a line separator', () => {
+    const md = `A1: A: one\u2028A2: two\ntime: ${T1}\nwas: B: x\u2028y (${T2})\n`;
+    assert.deepEqual([...readAnswers(md, TWO_QUESTIONS)], [['Q1', { pick: 'A', note: 'one\u2028A2: two', time: T1, was: [{ text: 'B: x\u2028y', time: T2 }] }]]);
+  });
+});
+
+describe('answer in words', () => {
+  // Words / happy
+  it('should save the words as the user wrote them when they start with an option letter', () => {
+    const { answers } = parseLine('Q1 A and B together, Q2 B: my note', TWO_QUESTIONS);
+    const { md, saved } = mergeAnswers('', answers, T1);
+    assert.equal(md, `A1: A and B together\ntime: ${T1}\n\nA2: B: my note\ntime: ${T1}\n`);
+    assert.deepEqual(saved, [{ id: 'Q1', pick: 'A', note: 'and B together' }, { id: 'Q2', pick: 'B', note: 'my note' }]);
+    assert.equal(readAnswers(md, TWO_QUESTIONS).get('Q1').note, 'and B together');
+  });
+
+  // Save / edge
+  it('should keep both answers when a quote inside a note opens after another colon', () => {
+    const got = parseLine('Q1 A: name it: "Save, Q2 B: screen is 15"', TWO_QUESTIONS);
+    assert.deepEqual(got, { answers: [{ id: 'Q1', pick: 'A', note: 'name it: "Save', clear: true }, { id: 'Q2', pick: 'B', note: 'screen is 15"', clear: true }], errors: [] });
+  });
+});
+
+describe('sessions that save together', () => {
+  const HERE = new URL('./answers.mjs', import.meta.url).href;
+  /** Many processes save to one file at the same moment; an old lock is there first. -> [{ id, result }] */
+  const together = (file, ids) => Promise.all(ids.map(id => new Promise((done, fail) => {
+    const code = `import { saveAnswers } from ${JSON.stringify(HERE)};
+      process.stdin.once('data', () => { console.log(JSON.stringify(saveAnswers(${JSON.stringify(file)}, [{ id: '${id}', pick: 'A', note: '', clear: true }], '${T1}'))); process.exit(); }); console.log('ready');`;
+    const p = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'inherit'] });
+    let out = '';
+    p.stdout.on('data', d => { out += d; if (out === 'ready\n') { ready.push(p); if (ready.length === ids.length) for (const c of ready.splice(0)) c.stdin.write('go'); } });
+    p.on('error', fail).on('close', () => done({ id, result: JSON.parse(out.split('\n')[1]) }));
+  })));
+  const ready = [];
+
+  // Save / edge
+  it('should have every answer it called saved in the file when sessions race for an old lock', async () => {
+    for (let round = 0; round < 5; round++) {
+      const file = join(folder(), 'answers.md'), old = Date.now() / 1000 - 60;
+      writeFileSync(`${file}.lock`, '');
+      utimesSync(`${file}.lock`, old, old);
+      const results = await together(file, ['Q1', 'Q2', 'Q3', 'Q4']);
+      const md = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      const saved = results.filter(r => r.result.saved).map(r => r.id);
+      assert.deepEqual([...readAnswers(md, []).keys()].sort(), saved, JSON.stringify(results));
+      assert.ok(results.every(r => r.result.saved || /run the command again$/.test(r.result.error)));
+    }
+  });
+
+  // Save / edge
+  it('should save when the old lock is a link to nothing', () => {
+    const dir = folder(), file = join(dir, 'answers.md'), old = Date.now() / 1000 - 60;
+    symlinkSync(join(dir, 'gone'), `${file}.lock`);
+    lutimesSync(`${file}.lock`, old, old);
+    assert.deepEqual(saveAnswers(file, [clear('Q1', 'B')], T2), { saved: [{ id: 'Q1', pick: 'B', note: '' }] });
+    assert.deepEqual(readdirSync(dir), ['answers.md']);
   });
 });

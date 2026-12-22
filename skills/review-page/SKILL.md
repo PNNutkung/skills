@@ -15,7 +15,7 @@ Asks questions on a page and saves the answers ([ADR 0033](../../docs/adr/0033-q
 export RP=${RP:-$HOME/.claude/skills/review-page}   # this skill's folder, absolute (the skill loader prints it)
 node "$RP/review-page.mjs" check questions.md                              # every part a reader needs is there
 node "$RP/review-page.mjs" page questions.md                               # writes questions.html next to it
-node "$RP/review-page.mjs" answers questions.md --line "Q1 A, Q2 B: note"  # saves answers.md, then writes the page again
+node "$RP/review-page.mjs" answers questions.md --line 'Q1 A, Q2 B: note'  # saves answers.md, then writes the page again
 ```
 
 1. Write the question file in a folder outside any git repo (`page` and `answers` take `--out DIR` for the page, `--answers FILE` for the answers). The user may know nothing about the work, so the brief and each source must stand alone:
@@ -39,7 +39,7 @@ node "$RP/review-page.mjs" answers questions.md --line "Q1 A, Q2 B: note"  # sav
 
    `context:` is optional. The same as `questions.json`: `{"brief": "", "questions": [{"id": "Q1", "title": "", "source": "", "context": "", "doing": "", "why": "", "gain": "", "options": [{"letter": "A", "text": "", "pros": [""], "cons": [""]}], "recommended": "B", "reason": ""}]}`; an unknown key is an error.
 2. Run `page`. Exit 3 means it waits for the copy in the reader's language: write the file `translate` names (same ids, letters and recommended option), then run it again. Send the user the page, as an Artifact when the host has one, else the file.
-3. The user copies one line and sends it. Save it word for word with `answers` (`--line -` reads stdin). An unknown question or letter, or one question twice, saves nothing. `confirm` lists answers in words: tell the user how you read them. A changed answer keeps the old one as `was:`.
+3. The user copies one line and sends it. Save it word for word with `answers` (`--line - <<'EOF'` when it holds a quote). An unknown question or letter, or one question twice, saves nothing; `saved` in the output means they are in the file. `confirm` lists answers in words: tell the user how you read them. A changed answer keeps the old one as `was:`.
 4. For a new round add questions to the same file and run `page` again: answered questions are folded, new ones are marked, and Copy takes only the new ones.
 
 Every command prints one JSON line. Exit 0 ok, 1 the check failed (`errors` lists all of it), 2 a usage or flag error, 3 the page waits for its copy.

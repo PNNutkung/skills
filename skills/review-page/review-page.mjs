@@ -5,7 +5,8 @@
 //   page FILE [--answers FILE] [--out DIR]           write <name>.html: answered questions folded, new ones open, Copy takes only the open ones
 //   answers FILE --line TEXT [--answers FILE] [--out DIR]
 //                                                    save the line the user copied ("Q1 A, Q2 B: note"; - reads stdin), then write the page again;
-//                                                    any unknown question or letter saves nothing. Tell the user how you read each id in `confirm`
+//                                                    any unknown question or letter saves nothing; `saved` in the output means the answers are
+//                                                    in the file, whatever the exit code says about the page. Tell the user how you read each id in `confirm`
 // answers default to answers.md next to FILE. The page is in REVIEW_PAGE_LANGUAGE (default th).
 // Exit: 0 ok; 1 the check failed; 2 usage or flag error; 3 the page waits for the translated copy that `translate` names.
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -13,8 +14,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseLine, readAnswers, saveAnswers } from './answers.mjs';
-import { labels, pageLanguage, writePage } from './page.mjs';
-import { checkQuestions, readQuestions, sameShape } from './questions.mjs';
+import { gitTree, labels, pageLanguage, writePage } from './page.mjs';
+import { checkAnswerable, checkQuestions, readQuestions, sameShape } from './questions.mjs';
 
 const USAGE = 'usage: review-page.mjs check FILE | page FILE [--answers FILE] [--out DIR] | answers FILE --line TEXT [--answers FILE] [--out DIR]';
 const COMMANDS = ['check', 'page', 'answers'];
@@ -43,7 +44,6 @@ export function questionPage(file, { answersFile = join(dirname(file), 'answers.
   const r = writePage(file, { outDir, lang, compose: (text, { lang: pageLang }) => {
     const copy = readQuestions(text, format);
     const errors = copy.errors.length ? copy.errors : sameShape(doc, copy);
-    if (doc.brief && !copy.brief) errors.push('the copy has no brief');
     if (errors.length) return { errors };
     return { title: labels(pageLang).questions, picker: { brief: copy.brief, round, items: copy.questions.map(q => ({ ...q, answered: saved.get(q.id) })) } };
   } });
@@ -78,12 +78,14 @@ export function main(argv, { env = process.env, stdin = () => readFileSync(0, 'u
     try { lang = pageLanguage(env); } catch (e) { throw new Usage(e.message); }
     let text;
     try { text = readFileSync(file, 'utf8'); } catch (e) { return { code: 1, out: { ok: false, errors: [`cannot read ${file}: ${e.message}`] } }; }
-    const doc = readQuestions(text, formatOf(file)), errors = checkQuestions(doc);
+    const doc = readQuestions(text, formatOf(file)), errors = (cmd === 'answers' ? checkAnswerable : checkQuestions)(doc);
     if (errors.length) return { code: 1, out: { ok: false, errors } };
     if (cmd === 'check') return { code: 0, out: { ok: true, questions: doc.questions.length } };
     if (cmd === 'page') return result({ ok: true }, questionPage(file, { answersFile, outDir, lang }));
     const read = parseLine(line === '-' ? stdin() : line, doc.questions);
     if (read.errors.length) return { code: 1, out: { ok: false, errors: read.errors } };
+    const inRepo = [...new Set([dirname(answersFile), outDir ?? dirname(file)])].filter(gitTree);
+    if (inRepo.length) return { code: 1, out: { ok: false, errors: inRepo.map(d => `${d} is inside a git working tree (${gitTree(d)}): keep the answers and the page outside the repo`) } };
     const done = saveAnswers(answersFile, read.answers, new Date().toISOString());
     if (done.error) return { code: 1, out: { ok: false, errors: [done.error] } };
     const confirm = read.answers.filter(a => !a.clear).map(a => a.id);

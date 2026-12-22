@@ -179,7 +179,7 @@ describe('ticket approval line', () => {
     const page = ticket(s);
     const denied = s.hook(post(s.run));
     assert.equal(denied.permissionDecision, 'deny');
-    assert.match(denied.permissionDecisionReason, /Show the user the run's ticket\.html .* approval --line "<their line>"; or they run: node ".*dod\.mjs" approve/);
+    assert.match(denied.permissionDecisionReason, /Show the user the run's ticket\.html .* approval --line '<their line>'; or they run: node ".*dod\.mjs" approve/);
     assert.deepEqual(s.cli('approval', { line: `  ${lineOf(page, 'A')}\n` }), { ok: true, what: 'ticket', approved: true, note: '' });
     assert.equal(s.hook(post(s.run)).permissionDecision, 'allow');
     assert.equal(statSync(join(s.run, 'approvals.md')).mode & 0o077, 0, 'private to the user');
@@ -247,5 +247,41 @@ describe('ticket approval line', () => {
     const line = lineOf(ticket(s), 'A');
     assert.equal(approval({ session: s.session, env: s.env, run: s.run, line, adr: '', now: new Date('2026-12-22T00:00:00Z') }).ok, true);
     assert.equal(read(join(s.run, 'approvals.md')), `${line}\ntime: 2026-12-22T00:00:00.000Z\n\n`);
+  });
+});
+
+describe('approval that is not plain', () => {
+  // TicketOk / fail
+  it('should approve nothing when the approve line carries a note', () => {
+    const s = setup(), line = `${lineOf(ticket(s), 'A')}: but drop line 3`;
+    assert.deepEqual(s.cli('approval', { line }), { ok: false, errors: ['Ticket A has a note, so it is not a plain approval: read the note, then change the text and send the new page, or ask the user for the line without the note'] });
+    assert.equal(s.hook(post(s.run)).permissionDecision, 'deny');
+    assert.ok(!existsSync(join(s.run, 'approvals.md')));
+  });
+
+  // Interface / fail
+  it('should approve no Interface when there is no Interface text yet', () => {
+    const s = setup(), line = `Interface A #${codeOf('')}`;
+    assert.equal(s.cli('approval', { line }).ok, false);
+    assert.equal(s.cli('adr', { dod: s.file }).ok, true);
+    assert.equal(s.cli('approval', { line }).ok, false);
+  });
+
+  // Interface / edge
+  it('should approve the Interface of the page when the session was opened with another slug', () => {
+    const s = setup();
+    writeFileSync(s.file, JSON.stringify({ ...DOD, slug: 'export-csv' }));
+    const { adr } = s.cli('adr', { dod: s.file });
+    writeFileSync(adr, read(adr).replace(/^## Interface\n/m, '## Interface\n\n`export()` returns a CSV.\n'));
+    const { page } = s.cli('adr-check', { dod: s.file });
+    assert.deepEqual(s.cli('approval', { line: lineOf(page, 'A') }), { ok: true, what: 'interface', approved: true, note: '' });
+  });
+
+  // TicketOk / edge
+  it('should keep every sign of the note when the line comes on stdin', () => {
+    const s = setup(), line = `${lineOf(ticket(s), 'B')}: cap is $100, use \`date\` and "x"`;
+    const r = spawnSync(process.execPath, [join(HERE, 'dod.mjs'), 'approval', '--line', '-'], { input: `${line}\n`, env: s.env, encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(r.stdout), { ok: true, what: 'ticket', approved: false, note: 'cap is $100, use `date` and "x"' });
+    assert.ok(read(join(s.run, 'approvals.md')).startsWith(`${line}\ntime: `));
   });
 });

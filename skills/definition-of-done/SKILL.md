@@ -77,7 +77,7 @@ Map the request as a design tree. The **frontier** is every question whose prere
   time: <ISO time>
   ```
   Above `Q1:` put `brief:`: what the work is, why, and the ticket link; the user has not read the ticket. Then run `node "$SK/dod.mjs" questions` (needs the [review-page](../review-page/SKILL.md) skill): it lists what a question misses (`adr` and `check` check only the options). Fix it before you send the round. It writes `<run>/questions.html`: answered questions folded, new ones open, a picker that copies the answer line. Send the user that page, as an Artifact when the host has one. `page` in any output names a page to send (ADR 0025); `DOD_REVIEW_HTML_ENABLED=false` writes none.
-- Save the user's line word for word: `node "$SK/../review-page/review-page.mjs" answers <run>/questions.md --line "Q4 B: note"`. It writes `A4: B: note` and `time:`, keeps a changed answer as `was:`, and refuses an unknown id or letter. Tell the user how you read each id in `confirm`.
+- Save the user's line word for word: `node "$SK/../review-page/review-page.mjs" answers <run>/questions.md --line 'Q4 B: note'` (a line with a quote: `--line - <<'EOF'`). It writes `A4: B: note` and `time:`, keeps a changed answer as `was:`, and refuses an unknown id or letter. Tell the user how you read each id in `confirm`.
 - Ask which paths the change covers; the confirmed globs go in the DoD's `touches` (`["src/reports/**"]`). They let later work find this ADR by file. A new flag prefix (`BRANCH_`, `QA_`...) also needs its owner in `rules/checks/flag-defaults-e2e.mjs` (`OWNERS`), so list that file too.
 - An answer that opens new questions moves the frontier: ask the next round. Stop only when the frontier is empty, then ask the user to confirm the shared understanding.
 - If the user stops early, every open question goes to `unconfirmed`; `check` fails until each is answered or accepted. There is no shortcut.
@@ -122,7 +122,7 @@ Update only the ticket the work is linked to; never create one. `node "$SK/dod.m
 
 1. `node "$SK/dod.mjs" render --dod <dod> --lang th|en` writes `<run>/ticket-new.md`: Why, Expected outcome, If we do nothing and How we know first, then the DoD as a checklist, the required sections, and every original sentence under "previous notes". Reorganize it with the Edit tool (move sentences into a goal section, merge duplicates), never drop one.
 2. `ticket-check --dod <dod>` must pass: every original sentence kept, every item on the checklist, the 4 sections filled in.
-3. Send the user the page it writes (`ticket.html`). Only the user approves: save the line they send word for word, `node "$SK/dod.mjs" approval --line "Ticket A #<code>"` (never write that line yourself), or they run `approve` in their own terminal. It covers that exact text; any change needs a new one.
+3. Send the user the page it writes (`ticket.html`). Only the user approves: save the line they send word for word, `node "$SK/dod.mjs" approval --line 'Ticket A #<code>'` (never write that line yourself), or they run `approve` in their own terminal. It covers that exact text; any change needs a new one.
 4. Post it, read it back to a file in `<run>`, and run `ticket-check --posted <file>`. A difference means someone edited the ticket: report it, never pull it back. The repo file is the source; ticking the checklist belongs to the verify step.
 
 ## 7. The ADR (or export) and close

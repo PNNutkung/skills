@@ -7,8 +7,8 @@
 //   questions                            the review-page skill's check of questions.md, then questions.html with the answers so far (ADR 0033; exit 1
 //                                        without that skill): a brief, and per question a source, doing, why, gain, two options with pros and cons,
 //                                        a reason; every answer has its question ($DOD_QUESTIONS_CHECK_ENABLED=false: only the options)
-//   check --dod FILE                     the gate: every item and required section quoted, no open question, questions.md as `questions` checks it
-//                                        and every answer's question ($DOD_QUESTIONS_CHECK_ENABLED=false: neither); on pass writes docs/dod/<slug>.md
+//   check --dod FILE                     the gate: every item and required section quoted, no open question, two options or more with a pro and a
+//                                        con per question in questions.md, and every answer's question ($DOD_QUESTIONS_CHECK_ENABLED=false: neither); on pass writes docs/dod/<slug>.md
 //                                        an item with a time target needs its measured floor ($DOD_TIME_FLOOR_CHECK_ENABLED=false: no)
 //                                        (<slug>.md next to FILE when FILE is in the run folder: the ADR path, nothing of the DoD in the repo)
 //                                        why / outcomes / costOfInaction quoted and complete, required in a session this version opened (ADR 0012;
@@ -30,12 +30,12 @@
 //   adrs [--repo DIR] --sync [--staged]  follow staged renames in every ADR's touches and the index (--staged: git add them; the pre-commit hook)
 //   adrs [--repo DIR] --install-hook     install the pre-commit hook (never over a hook it did not write)
 //   approve                              USER ONLY: approve the rendered ticket text as it is now
-//   approval --line TEXT                 the line the user copied from ticket.html or interface.html and sent, word for word: `Ticket A #<code>`
-//                                        approves that exact ticket text, `Ticket B #<code>: note` takes it back; kept in <run>/approvals.md (ADR 0033)
+//   approval --line TEXT|-               the line the user copied from ticket.html or interface.html and sent, word for word: `Ticket A #<code>`
+//                                        (- reads stdin) approves that exact ticket text, `Ticket B #<code>: note` takes it back; kept in <run>/approvals.md (ADR 0033)
 //   trust --cli NAME                     USER ONLY: trust a third-party ticket CLI on this machine
 //   close                                end the session (the run folder stays)
 // Options for all: --session ID (default $CLAUDE_CODE_SESSION_ID). The run folder holds ticket.md and answers.md (qa-sweep's format).
-// Exit: 0 ok; 1 the check failed or an error; 2 usage error, no session id or no open session.
+// Exit: 0 ok; 1 the check failed or an error; 2 usage error, no session id or no open session; 3 the page waits for the copy that `translate` names.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -81,6 +81,7 @@ function pageLang(env) {
 }
 const PR_TOP_FILE = 'pr-top.md';
 const TICKET_LANG_FILE = 'ticket-lang.txt';
+const INTERFACE_SLUG_FILE = 'interface-slug.txt'; // the DoD's slug, which may differ from the session's
 const USAGE = `usage: dod.mjs ${COMMANDS.join(' | ')} [--session ID]; see the header of dod.mjs`;
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -123,8 +124,8 @@ export function run(cmd, v, env = process.env) {
   touch({ session, env });
   if (cmd === 'approve') return approve({ session, env });
   if (cmd === 'approval') {
-    const target = adrTarget(active.repo, active.slug);
-    return approval({ session, env, run: active.run, line: v.line, adr: target.existing ? readFileSync(join(active.repo, target.file), 'utf8') : '' });
+    const target = adrTarget(active.repo, readOr(join(active.run, INTERFACE_SLUG_FILE), active.slug));
+    return approval({ session, env, run: active.run, line: v.line === '-' ? readFileSync(0, 'utf8') : v.line, adr: target.existing ? readFileSync(join(active.repo, target.file), 'utf8') : '' });
   }
 
   const dod = loadDod(v.dod), ctx = context(active);
@@ -178,7 +179,9 @@ export function run(cmd, v, env = process.env) {
     if (!target.existing) return { ok: false, errors: ['no ADR for this DoD yet: run adr first'] };
     const adr = readFileSync(join(active.repo, target.file), 'utf8');
     const errs = checkAdrSources(adr, { dod, ...ctx });
-    return errs.length ? { ok: false, errors: errs } : { ok: true, adr: join(active.repo, target.file), ...interfacePage(env, active.run, dod.slug, interfaceOf(adr)) };
+    if (errs.length) return { ok: false, errors: errs };
+    writeFileSync(join(active.run, INTERFACE_SLUG_FILE), dod.slug, { mode: 0o600 });
+    return { ok: true, adr: join(active.repo, target.file), ...interfacePage(env, active.run, dod.slug, interfaceOf(adr)) };
   }
   // export
   const out = resolve(v.out);

@@ -1,7 +1,7 @@
 // The question rules: read Markdown and JSON, check them, compare a translated copy with its source (ADR 0033).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkQuestions, readQuestions, sameShape } from './questions.mjs';
+import { checkAnswerable, checkQuestions, readQuestions, sameShape } from './questions.mjs';
 
 const option = (letter, over = {}) => ({ letter, text: `option ${letter}`, pros: ['fast'], cons: ['big'], ...over });
 const question = (id, over = {}) => ({
@@ -245,5 +245,44 @@ describe('comparing a translated copy', () => {
     assert.deepEqual(sameShape(source, doc(question('Q1'), question('Q2', { recommended: 'B' }))), ['Q2: the copy recommends B but the source recommends A']);
     assert.deepEqual(sameShape(source, doc(question('Q1', { options: [option('B')], recommended: 'B' }), question('Q2'))),
       ['Q1: the copy has options B but the source has A, B', 'Q1: the copy recommends B but the source recommends A']);
+  });
+});
+
+describe('parts of a copy', () => {
+  // Lang / fail
+  it('should name each part the source has when the copy leaves it out', () => {
+    const empty = question('Q1', { title: ' ', source: '', context: '', doing: '', why: '', gain: '', reason: '', options: [option('A', { text: '', pros: [' '] }), option('B', { cons: ['big', 'slow'] })] });
+    assert.deepEqual(sameShape(doc(question('Q1')), doc(empty)), [
+      ...['title', 'source', 'context', 'doing', 'why', 'gain', 'reason'].map(k => `Q1: the copy has no ${k}`),
+      'Q1 (A): the copy has no text', 'Q1 (A): the copy has 0 pros but the source has 1', 'Q1 (B): the copy has 2 cons but the source has 1']);
+    assert.deepEqual(sameShape(doc(question('Q1')), { ...doc(question('Q1')), brief: '' }), ['the copy has no brief']);
+  });
+
+  // Lang / edge
+  it('should ask for no part when the source does not have it either', () => {
+    const bare = question('Q1', { title: '', source: '', context: '', doing: '', why: '', gain: '', reason: '', options: [option('A', { text: '', pros: [], cons: [] })] });
+    assert.deepEqual(sameShape({ ...doc(bare), brief: '' }, { ...doc(bare), brief: '' }), []);
+  });
+});
+
+describe('blank list entries', () => {
+  // Json / fail
+  it('should ask for a pro and a con when every entry is blank', () => {
+    const need = 'Q1 (A) needs at least one pro and one con';
+    for (const over of [{ pros: [''] }, { cons: ['  '] }]) assert.deepEqual(checkQuestions(doc(question('Q1', { options: [option('A', over), option('B')] }))), [need]);
+  });
+});
+
+describe('question file of a page that was sent', () => {
+  // OldFiles / happy
+  it('should give no error when a question has only its id and letters', () => {
+    assert.deepEqual(checkAnswerable(readQuestions('Q1: x\n(A) a\n(B) b\nQ2: y\n', 'md')), []);
+  });
+
+  // Save / fail
+  it('should name what makes an answer unclear when an id or a letter is there twice or nothing is asked', () => {
+    assert.deepEqual(checkAnswerable(doc(question('Q1', { options: [option('A'), option('A')] }), question('Q2'), question('Q2'))), ['Q2 is there twice', 'Q1 (A) is there twice']);
+    assert.deepEqual(checkAnswerable(doc()), ['no question found: write Q1: <question>']);
+    assert.deepEqual(checkAnswerable(readQuestions('[]', 'json')), checkQuestions(readQuestions('[]', 'json')));
   });
 });

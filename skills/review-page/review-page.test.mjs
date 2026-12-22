@@ -286,10 +286,20 @@ describe('answers command', () => {
 
   // Save / fail
   it('should save nothing when the line is empty or the question file is wrong', async () => {
-    const good = setup(), wrong = setup(doc(question('Q1', { why: '' })));
+    const good = setup(), wrong = setup(doc(question('Q1'), question('Q1')));
     assert.deepEqual(await run(['answers', good.file, '--line', '']), { code: 1, out: { ok: false, errors: ['no answer found: write a line such as Q1 A, Q2 B: note'] } });
-    assert.deepEqual(await run(['answers', wrong.file, '--line', 'Q1 A']), { code: 1, out: { ok: false, errors: ['Q1 needs why: why this must be decided now'] } });
+    assert.deepEqual(await run(['answers', wrong.file, '--line', 'Q1 A']), { code: 1, out: { ok: false, errors: ['Q1 is there twice'] } });
     assert.ok(!existsSync(good.at('answers.md')) && !existsSync(wrong.at('answers.md')));
+  });
+
+  // OldFiles / edge
+  it('should save the answer when the question file is an old one with no brief and source', async () => {
+    const { at, file } = setup();
+    writeFileSync(file, 'Q1: Which?\n(A) one\n(B) two\n');
+    const r = await run(['answers', file, '--line', 'Q1 B']);
+    assert.deepEqual([r.code, r.out.saved, r.out.answered], [0, [{ id: 'Q1', pick: 'B', note: '' }], ['Q1']]);
+    assert.match(text(at('answers.md')), /^A1: B\n/);
+    assert.equal((await run(['page', file])).code, 1, 'a new page still needs them');
   });
 
   // Save / fail
@@ -391,14 +401,22 @@ describe('running the CLI', () => {
 
 describe('page that cannot be written', () => {
   // Commands / fail
-  it('should exit 1 with the reason and still save the answers when the page folder is inside a git tree', () => {
-    const { dir, at, file } = setup(), repo = at('repo');
+  it('should exit 1 and save nothing when the page or the answers folder is inside a git tree', () => {
+    const { at, file } = setup(), repo = at('repo');
     mkdirSync(join(repo, '.git'), { recursive: true });
     const error = `${repo} is inside a git working tree (${repo}): pass an outDir outside the repo`;
     assert.deepEqual(run(['page', file, '--out', repo]), { code: 1, out: { ok: false, errors: [error] } });
-    const saved = run(['answers', file, '--line', 'Q1 A', '--out', repo]);
-    assert.deepEqual(saved, { code: 1, out: { ok: false, answers: join(dir, 'answers.md'), saved: [{ id: 'Q1', pick: 'A', note: '' }], confirm: [], errors: [error] } });
-    assert.match(text(at('answers.md')), /^A1: A\n/);
+    const refused = { code: 1, out: { ok: false, errors: [`${repo} is inside a git working tree (${repo}): keep the answers and the page outside the repo`] } };
+    assert.deepEqual(run(['answers', file, '--line', 'Q1 A', '--out', repo]), refused);
+    assert.deepEqual(run(['answers', file, '--line', 'Q1 A', '--answers', join(repo, 'answers.md')]), refused);
+    assert.ok(!existsSync(at('answers.md')) && !existsSync(join(repo, 'answers.md')));
+  });
+
+  // Lang / edge
+  it('should say the answers are saved when only the page fails', () => {
+    const { dir, file } = setup(TWO, { files: { 'q.th.md': toMd(doc(question('Q1'))) } });
+    assert.deepEqual(run(['answers', file, '--line', 'Q1 A'], {}), { code: 1, out: { ok: false, answers: join(dir, 'answers.md'), saved: [{ id: 'Q1', pick: 'A', note: '' }], confirm: [],
+      errors: ['the copy has questions Q1 but the source has Q1, Q2'] } });
   });
 
   // Commands / fail
@@ -451,7 +469,7 @@ describe('docs of the question loop', () => {
   it('should send the agent to the new commands when the other skills describe their pages', () => {
     const dod = at('skills/definition-of-done/SKILL.md'), flow = at('skills/dev-workflow/SKILL.md');
     assert.match(dod, /review-page\.mjs" answers <run>\/questions\.md --line/);
-    assert.match(dod, /approval --line "Ticket A #<code>"/);
+    assert.match(dod, /approval --line 'Ticket A #<code>'/);
     assert.match(flow, /board\.<lang>\.json/);
     assert.match(flow, /interface\.html/);
   });

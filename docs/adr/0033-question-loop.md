@@ -446,17 +446,17 @@ One JSON line on stdout. Exit 0 ok, 1 the check failed, 2 usage or flag error, 3
 | Command | Input | Output | Errors |
 |---|---|---|---|
 | `check FILE` | `.md` or `.json` questions | `{ ok, questions: n }` | exit 1 `{ ok: false, errors }`: each names the question and the missing part (brief, source, doing, why, gain, option, pro, con, reason), a repeated id, an unknown JSON key |
-| `page FILE [--answers FILE]` | as `check`; answers default to `answers.md` next to FILE | `{ ok, page, round, answered: [ids], open: [ids] }` | as `check`; exit 3 `{ translate }`; exit 1 when the copy has other ids or letters |
-| `answers FILE --line TEXT [--answers FILE]` | the pasted line; `--line -` reads stdin | `{ ok, saved: [{ id, pick, note, was? }], confirm: [ids], page }` | exit 1 and nothing saved: an unknown id or letter, an id twice in one line, an empty line |
+| `page FILE [--answers FILE]` | as `check`; answers default to `answers.md` next to FILE | `{ ok, page, round, answered: [ids], open: [ids] }` | as `check`; exit 3 `{ translate }`; exit 1 when the copy has other ids or letters, or leaves out a part the source has |
+| `answers FILE --line TEXT [--answers FILE]` | the pasted line; `--line -` reads stdin | `{ ok, saved: [{ id, pick, note, was? }], confirm: [ids], page }` | exit 1 and nothing saved: an unknown id or letter, an id twice in one line, an empty line, a folder inside a git tree. With `saved` in the output the answers are in the file and only the page failed. An old file with no brief or source is accepted |
 
-`confirm` lists the answers with words and no letter: the agent tells the user how it read them. `answers.md` is written to a temp file and renamed, under a lock, so a crash or two sessions never leave half a file.
+`confirm` lists the answers with words and no letter: the agent tells the user how it read them. `answers.md` is written to a temp file and renamed, under a lock, so a crash or two sessions never leave half a file, and an answer is called saved only when it is in the file.
 
 ### Modules in `skills/review-page/`
 
 | Module | Exports |
 |---|---|
-| `questions.mjs` (pure) | `readQuestions(text, 'md'\|'json') -> { brief, questions }`; `checkQuestions(doc) -> errors`; `sameShape(doc, copy) -> errors` |
-| `answers.mjs` (pure, plus `saveAnswers`) | `parseLine(text, questions) -> { answers, errors }`; `readAnswers(md) -> Map id -> { pick, note, time, was }`; `mergeAnswers(md, answers, time) -> md`; `saveAnswers(file, answers, time)` |
+| `questions.mjs` (pure) | `readQuestions(text, 'md'\|'json') -> { brief, questions, errors }`; `checkQuestions(doc) -> errors`; `checkAnswerable(doc) -> errors` (what saving needs); `sameShape(doc, copy) -> errors` |
+| `answers.mjs` (pure, plus `saveAnswers`) | `parseLine(text, questions) -> { answers, errors }`; `readAnswers(md, questions) -> Map id -> { pick, note, time, was }`; `mergeAnswers(md, answers, time) -> { md, saved }`; `saveAnswers(file, answers, time)` |
 | `page.mjs` | today's exports; `parseQuestions` also returns `source`; picker takes `brief`, `answered`, `round` |
 
 File formats: Markdown gets `brief:` before `Q1:` and `source:` in each question. JSON is `{ "brief": "", "questions": [{ "id", "title", "source", "context", "doing", "why", "gain", "options": [{ "letter", "text", "pros": [], "cons": [] }], "recommended", "reason" }] }`. An answer is `A4: B: note`, then `time: <ISO>`, then `was: A (<ISO>)` for each earlier answer.
@@ -469,7 +469,7 @@ File formats: Markdown gets `brief:` before `Q1:` and `source:` in each question
 | `dod.mjs check`, `adr` | unchanged, and still read old files; `was:` lines are not part of the answer text |
 | `dod.mjs adr-check` | also writes `<run>/interface.html`: the Interface section, the diagram, and a picker with id `Interface` |
 | `dod.mjs ticket-check` | also writes `<run>/ticket.html`: the new ticket, the exact text to post with the changed lines marked, and a picker with id `Ticket` |
-| `dod.mjs approval --line TEXT` (new) | takes `Interface A #<hash>` or `Ticket A #<hash>`, or `B` with a note; saves the line word for word in `<run>/approvals.md`. `Ticket A` with the hash of the current text writes `.ticket-ok`; another hash is refused, exit 1. `Ticket B` removes `.ticket-ok` |
+| `dod.mjs approval --line TEXT` (new; `-` reads stdin) | takes `Interface A #<hash>` or `Ticket A #<hash>`, or `B` with a note; saves the line word for word in `<run>/approvals.md`. `Ticket A` with the hash of the current text writes `.ticket-ok`; another hash, or an `A` with a note, is refused, exit 1. `Ticket B` removes `.ticket-ok` |
 | `hooks/dod-guard.mjs` | `approve` and `trust` stay for the user only; the deny text names the ticket page too |
 | `workflow.mjs board` | the page shows the concept, the diagram and the picker; the variants appear once, from `board.<lang>.json` |
 

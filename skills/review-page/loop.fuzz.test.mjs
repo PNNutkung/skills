@@ -32,7 +32,7 @@ const FILE_TOKENS = ['Q1:', 'Q2: title', 'Q1', '(A)', '(B) text', '(a)', '+', ' 
   'context: c', 'recommended: A, r', 'recommended:', '\n', '\n', '\n', '\r\n', ' ', '\t', 'ก็', '😀', '\u0000', '\ud800', '{', '}', '[', ']', '"', ':', ',', 'null', '{"brief":"b","questions":['];
 const LINE_TOKENS = ['Q1', 'Q2', 'q3', 'Q9', 'Q1-Q3', 'Q2–3', 'Q', ' A', ' B', ' D', ' a', ':', ': note', ', ', ',', '; ', '\n', ' ', '?', ' ?:', '"', '\\', ' both', 'ก็', '😀', '\u0000', '-'];
 const MD_TOKENS = ['A1: B', 'A2: words', 'A9: A', 'A1:', 'time: x', `time: ${TIME}`, 'was: A (x)', 'was:', '  more', '\n', '\n', '\n', '\n\n', '\r\n', '# title', 'ก็', ' '];
-const NOTE_TOKENS = ['word', 'Q3 A', 'Q1', 'q2 b', ', ', ', Q3 A', '; Q2 B: x', ',Q1-Q2', '"', '\\', '\\"', ':', '(x)', 'A5: x', 'time: x', 'was: x (y)', '?', '-', 'ก็', '😀', '  '];
+const NOTE_TOKENS = ['word', 'Q3 A', 'Q1', 'q2 b', ', ', ', Q3 A', '; Q2 B: x', ',Q1-Q2', '"', '\\', '\\"', ':', '(x)', 'A5: x', 'time: x', 'was: x (y)', '?', '-', 'ก็', '😀', '  ', '\r', '\u2028A2: B', '\u2029'];
 const junk = (r, tokens, max = 40) => r.many(max, () => r.pick(tokens)).join('');
 
 const QUESTIONS = ['Q1', 'Q2', 'Q3'].map(id => ({ id, title: id, source: 's', context: '', doing: 'd', why: 'w', gain: 'g', recommended: 'A', reason: 'r',
@@ -46,6 +46,8 @@ function answers(r, tokens) {
   });
 }
 const plain = list => list.map(({ id, pick, note }) => ({ id, pick, note }));
+/** The same answers with every kind of line break as \n, which is how they are saved. */
+const breaks = list => plain(list).map(a => ({ ...a, note: a.note.replace(/\r\n?|[\u2028\u2029]/g, '\n').trim() }));
 
 describe('random question files', () => {
   // Fuzz / happy
@@ -104,7 +106,7 @@ describe('random answer lines', () => {
       if (!pick && !note) return; // nothing is answered, so there is nothing to read back
       const line = answerLine([{ id, pick, note }]), got = parseLine(line, QUESTIONS);
       assert.deepEqual(got.errors, [], `${where}: ${line}`);
-      assert.deepEqual(plain(got.answers), [{ id, pick, note }], `${where}: ${line}`);
+      assert.deepEqual(breaks(got.answers), breaks([{ id, pick, note }]), `${where}: ${line}`);
     });
   });
 
@@ -115,7 +117,7 @@ describe('random answer lines', () => {
       if (!items.length) return;
       const line = answerLine(items), got = parseLine(line, QUESTIONS);
       assert.deepEqual(got.errors, [], `${where}: ${line}`);
-      assert.deepEqual(plain(got.answers), plain(items), `${where}: ${line}`);
+      assert.deepEqual(breaks(got.answers), breaks(items), `${where}: ${line}`);
     });
   });
 
@@ -136,7 +138,7 @@ describe('random answers files', () => {
       const md = junk(r, MD_TOKENS), list = answers(r, [...NOTE_TOKENS, '\n', '\n  ', '\n\n']);
       const merged = mergeAnswers(md, list, TIME), map = readAnswers(merged.md, QUESTIONS), at = `${where}: ${JSON.stringify({ md, list })}`;
       assert.deepEqual(plain(merged.saved), plain(list), at);
-      assert.deepEqual(list.map(({ id }) => ({ id, pick: map.get(id)?.pick, note: map.get(id)?.note })), plain(list), at);
+      assert.deepEqual(list.map(({ id }) => ({ id, pick: map.get(id)?.pick, note: map.get(id)?.note })), breaks(list), at);
       assert.equal(mergeAnswers(merged.md, list, '2027-01-01T00:00:00.000Z').md, merged.md, at);
     });
   });

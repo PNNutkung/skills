@@ -25,8 +25,9 @@ export function approval({ session, env, run, line, adr, now = new Date() }) {
   if (!m) return { ok: false, errors: ['not an approval line: copy it from the page, as in Ticket A #1a2b3c4d5e6f, or Ticket B #1a2b3c4d5e6f: what to change'] };
   const [, what, pick, code, note = ''] = m;
   if (pick === 'B' && !note) return { ok: false, errors: [`${what} B needs a note: say what to change after a colon`] };
+  if (pick === 'A' && note) return { ok: false, errors: [`${what} A has a note, so it is not a plain approval: read the note, then change the text and send the new page, or ask the user for the line without the note`] };
   if (pick === 'A') {
-    const same = what === 'Ticket' ? approve({ session, env, code }).approved : codeOf(interfaceOf(adr)) === code;
+    const same = what === 'Ticket' ? approve({ session, env, code }).approved : interfaceOf(adr) !== '' && codeOf(interfaceOf(adr)) === code;
     if (!same) return { ok: false, errors: [`#${code} is not the ${what} text as it is now: send the user the new page, they approve that one`] };
   } else if (what === 'Ticket') rmSync(join(run, APPROVAL_FILE), { force: true });
   appendFileSync(join(run, APPROVALS_LOG), `${said}\ntime: ${now.toISOString()}\n\n`, { mode: 0o600 });

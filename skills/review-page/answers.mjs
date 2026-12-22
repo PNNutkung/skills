@@ -1,7 +1,7 @@
 // The answers of a question file (ADR 0033): the line the user copies from the page -> answers.md, which definition-of-done, qa-sweep
 // and dev-workflow read (`A<n>: text`, then `time:`). A changed answer keeps the old one under it as `was:` (A21).
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 const LOCK_STALE_MS = 10_000; // a save takes milliseconds: an older lock was left by a run that died
 const PART = /(?:^|[,;\n])[ \t]*(?=[Qq]\d+\b)/;
@@ -28,15 +28,15 @@ function unquote(note) {
     return typeof s === 'string' && QUOTED.test(s) ? s : note;
   } catch { return note; }
 }
-const QUOTED = /^"|[,;\n][ \t]*[Qq]\d/;
+const QUOTED = /^"|[,;\r\n][ \t]*[Qq]\d/;
 
 /** Splits the line at each `Q<n>` after a comma, a semicolon or a new line, but not inside a quoted note. -> [head, ...parts] */
 function split(text) {
   const held = [];
-  const safe = text.replace(/:[ \t]*("(?:[^"\\\n]|\\.)*")(?=[ \t]*(?:[,;\n]|$))/g, (all, q) => {
+  const safe = text.replace(/((?:^|[,;\n])[ \t]*[Qq]\d+[ \t]*[A-Za-z?]?[ \t]*:[ \t]*)("(?:[^"\\\n]|\\.)*")(?=[ \t]*(?:[,;\n]|$))/g, (all, start, q) => {
     if (unquote(q) === q) return all;
     held.push(q);
-    return `: \0${held.length - 1}\0`;
+    return `${start}\0${held.length - 1}\0`;
   });
   return safe.split(PART).map(p => p.replace(/\0(\d+)\0/g, (_, n) => held[Number(n)]));
 }
@@ -67,17 +67,18 @@ export function parseLine(text, questions) {
   return errors.length ? { answers: [], errors } : { answers, errors };
 }
 
-const BLOCK = /^(?=A\d+: )/m;
+const BLOCK = /(?<![^\n])(?=A\d+: )/; // only \n ends a line here: with the m flag ^ also matches after U+2028, inside a note
 const oneLine = s => s.replace(/\s*\n\s*/g, ' ');
-const textOf = ({ pick, note }) => [pick, note].filter(Boolean).join(': ');
+/** The answer as it is saved. Words that only start with a letter ("A and B together") stay as the user wrote them (A22). */
+const textOf = ({ pick, note, clear }) => [pick, note].filter(Boolean).join(clear === false ? ' ' : ': ').replace(/\r\n?|[\u2028\u2029]/g, '\n');
 
 /** One block of answers.md -> { n, text, time, was, tail }; tail: other lines after the answer, kept as they are. */
 function readBlock(block) {
   const [first, ...rest] = block.replace(/\r\n?/g, '\n').split('\n');
-  const [, n, start] = /^A(\d+): (.*)$/.exec(first);
+  const [, n, start] = /^A(\d+): ([^]*)$/.exec(first);
   const out = { n, text: [start], time: '', was: [], tail: [] };
   for (const l of rest) {
-    const m = /^(time|was): ?(.*)$/.exec(l);
+    const m = /^(time|was): ?([^]*)$/.exec(l);
     if (m?.[1] === 'time' && !out.time) out.time = m[2].trim();
     else if (m) { const w = /^([\s\S]*?)(?: \((\d{4}-[^()]*)\))?$/.exec(m[2]); out.was.push({ text: w[1], time: w[2] ?? '' }); }
     else (out.time ? out.tail : out.text).push(l);
@@ -104,8 +105,8 @@ export function readAnswers(md, questions) {
 /** New answers into answers.md's text (pure) -> { md, saved: [{ id, pick, note, was? }] }. */
 export function mergeAnswers(md, answers, time) {
   const list = blocks(md), saved = [];
-  for (const { id, pick, note } of answers) {
-    const text = textOf({ pick, note }), n = id.slice(1);
+  for (const { id, pick, note, clear } of answers) {
+    const text = textOf({ pick, note, clear }), n = id.slice(1);
     const lines = (stamp, was, tail = []) => [`A${n}: ${text.replace(/\n/g, '\n  ')}`, `time: ${stamp}`, ...was.map(w => `was: ${oneLine(w.text)}${w.time ? ` (${w.time})` : ''}`), ...tail].join('\n');
     const at = list.find(b => b.id === n);
     const old = at && readBlock(at.text);
@@ -125,22 +126,42 @@ export function mergeAnswers(md, answers, time) {
   return { md: list.map(b => b.text).join(''), saved };
 }
 
-/** Merges the answers into the file under a lock, through a temp file, so a crash or a second session never leaves half a file. */
+/** The age of the lock itself (a link too), or null when it is gone. */
+function lockAge(lock) {
+  try { return Date.now() - lstatSync(lock).mtimeMs; } catch { return null; }
+}
+
+/**
+ * Moves a lock that a dead run left out of the way. Two sessions may both see it as old: the second then moves the first one's new lock,
+ * sees that it is new, and puts it back (never over another lock).
+ */
+function clearStale(lock, mine) {
+  if (!(lockAge(lock) > LOCK_STALE_MS)) return;
+  const aside = `${lock}.${mine}`;
+  try { renameSync(lock, aside); } catch { return; }
+  try { if (!(lockAge(aside) > LOCK_STALE_MS)) linkSync(aside, lock); } catch { /* another session holds the lock now */ }
+  rmSync(aside, { force: true });
+}
+
+/** Merges the answers into the file under a lock, through a temp file: no half file after a crash, no lost answer when two sessions save. */
 export function saveAnswers(file, answers, time) {
-  const lock = `${file}.lock`;
-  if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { force: true });
-  try { writeFileSync(lock, '', { flag: 'wx', mode: 0o600 }); } catch (e) {
+  const lock = `${file}.lock`, mine = randomBytes(8).toString('hex');
+  const busy = { error: `another session is saving answers to ${file}: run the command again` };
+  const held = () => { try { return readFileSync(lock, 'utf8') === mine; } catch { return false; } };
+  clearStale(lock, mine);
+  try { writeFileSync(lock, mine, { flag: 'wx', mode: 0o600 }); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    return { error: `another session is saving answers to ${file}: run the command again` };
+    return busy;
   }
-  const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+  const tmp = `${file}.${mine}.tmp`;
   try {
     const { md, saved } = mergeAnswers(existsSync(file) ? readFileSync(file, 'utf8') : '', answers, time);
     writeFileSync(tmp, md, { mode: 0o600 });
+    if (!held()) return busy;
     renameSync(tmp, file);
     return { saved };
   } finally {
     rmSync(tmp, { force: true });
-    rmSync(lock, { force: true });
+    if (held()) rmSync(lock, { force: true });
   }
 }
