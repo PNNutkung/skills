@@ -120,7 +120,7 @@ export function checkSource({ source }, ctx) {
   if (kind === 'user') {
     const m = /^A(\d+)$/.exec(String(ref ?? ''));
     const block = m && ctx.answers?.split(/^(?=A\d+: )/m).find(b => b.startsWith(`A${m[1]}: `));
-    return block && has(block.slice(m[0].length + 1), quote) ? ok() : bad(`quote not found in answer ${ref}`);
+    return block && has(block.slice(m[0].length + 1).replace(/^was: .*$/gm, ''), quote) ? ok() : bad(`quote not found in answer ${ref}`);
   }
   return bad(`unknown source kind ${kind}`);
 }

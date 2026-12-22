@@ -79,6 +79,14 @@ test('a user answer is a source only with its exact words', () => {
   assert.equal(checkSource(src('no'), ctx).ok, false, 'A2 words are not A1');
 });
 
+// Change / fail
+test('should refuse the quote when it is only in an answer the user changed', () => {
+  const src = quote => ({ source: { kind: 'user', ref: 'A1', quote } });
+  const ctx = { answers: 'A1: B: keep it\nwas: A: drop the table (2026-12-20T10:00:00.000Z)\ntime: 2026-12-21T10:00:00.000Z\n' };
+  assert.deepEqual(checkSource(src('keep it'), ctx), { ok: true });
+  assert.deepEqual(checkSource(src('drop the table'), ctx), { ok: false, reason: 'quote not found in answer A1' });
+});
+
 test('an e2e gap may be proven by a coverage run that names the implementing file', () => {
   const { ctx } = fixture();
   const cov = { mode: 'executed', ref: 'r4', exit: 0, quote: 'src/a.py 0%', coverage: true };

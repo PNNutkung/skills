@@ -1,13 +1,48 @@
 ---
 name: review-page
-description: "Renders review documents (definition of done, grill questions with an answer picker and a Copy answers line, concept board, ADR, verify, retro, QA and review reports) as one static HTML page in the reader's language (REVIEW_PAGE_LANGUAGE, default th), with a light and dark theme and zoomable mermaid diagrams. The shared renderer that definition-of-done, dev-workflow, verify, retro, qa-sweep, zero-trust-review and branch-summary call; install it next to them. Use for 'make this review doc a page', 'show the questions as HTML'."
+description: "Asks the user questions on one static HTML page and saves the answers, with no other skill needed: check a question file (Markdown or JSON), make the page (what the work is, where each question comes from, options with pros and cons, a picker with a Copy answers line, answered questions folded), and save the pasted line to answers.md. Also the shared renderer of the review documents (definition of done, concept board, ADR, verify, retro, QA and review reports) that definition-of-done, dev-workflow, verify, retro, qa-sweep, zero-trust-review and branch-summary call; install it next to them. Pages are in REVIEW_PAGE_LANGUAGE (default th), light and dark, with zoomable mermaid diagrams. Use for 'ask me on a page', 'show the questions as HTML', 'make a question page', 'make this review doc a page'."
 ---
 
 # review-page
 
-The page renderer of the review documents (design: [ADR 0025](../../docs/adr/0025-review-html.md), language: [ADR 0026](../../docs/adr/0026-page-language.md), a skill of its own since [ADR 0031](../../docs/adr/0031-question-page.md)). No npm dependency; Node 22+.
+Asks questions on a page and saves the answers ([ADR 0033](../../docs/adr/0033-question-loop.md)), and renders the review documents (design: [ADR 0025](../../docs/adr/0025-review-html.md), language: [ADR 0026](../../docs/adr/0026-page-language.md), a skill of its own since [ADR 0031](../../docs/adr/0031-question-page.md)). No npm dependency; Node 22+.
 
 **Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences ([rule](../../rules/reply-style.md)).
+
+## Ask questions and save the answers
+
+```bash
+export RP=${RP:-$HOME/.claude/skills/review-page}   # this skill's folder, absolute (the skill loader prints it)
+node "$RP/review-page.mjs" check questions.md                              # every part a reader needs is there
+node "$RP/review-page.mjs" page questions.md                               # writes questions.html next to it
+node "$RP/review-page.mjs" answers questions.md --line "Q1 A, Q2 B: note"  # saves answers.md, then writes the page again
+```
+
+1. Write the question file in a folder outside any git repo (`page` and `answers` take `--out DIR` for the page, `--answers FILE` for the answers). The user may know nothing about the work, so the brief and each source must stand alone:
+
+   ```
+   brief: We add a CSV export to the report pages, because staff retype reports into Excel. Ticket: https://example.com/42
+
+   Q1: Over 10,000 rows?
+   source: the ticket does not say (line 3)
+   doing: set what the export does with a big report
+   why: the code has no limit, and a big export can hang the server
+   gain: exports finish, and the user knows what a big report gives
+   (A) export all, streamed
+     + nothing is lost
+     - a long request can time out
+   (B) cap at 10,000 and warn
+     + fast and predictable
+     - big reports get a partial file
+   recommended: B, a long request would time out
+   ```
+
+   `context:` is optional. The same as `questions.json`: `{"brief": "", "questions": [{"id": "Q1", "title": "", "source": "", "context": "", "doing": "", "why": "", "gain": "", "options": [{"letter": "A", "text": "", "pros": [""], "cons": [""]}], "recommended": "B", "reason": ""}]}`; an unknown key is an error.
+2. Run `page`. Exit 3 means it waits for the copy in the reader's language: write the file `translate` names (same ids, letters and recommended option), then run it again. Send the user the page, as an Artifact when the host has one, else the file.
+3. The user copies one line and sends it. Save it word for word with `answers` (`--line -` reads stdin). An unknown question or letter, or one question twice, saves nothing. `confirm` lists answers in words: tell the user how you read them. A changed answer keeps the old one as `was:`.
+4. For a new round add questions to the same file and run `page` again: answered questions are folded, new ones are marked, and Copy takes only the new ones.
+
+Every command prints one JSON line. Exit 0 ok, 1 the check failed (`errors` lists all of it), 2 a usage or flag error, 3 the page waits for its copy.
 
 ## Install
 
@@ -17,7 +52,7 @@ The skills that write pages import `../review-page/page.mjs`, so this folder mus
 npx skills add PNNutkung/skills --skill review-page
 ```
 
-The plugin install has it already. Without it each of those skills still does its work and prints `pageWarning: review-page skill not installed: npx skills add PNNutkung/skills --skill review-page`.
+The plugin install has it already. Without it `dod.mjs questions` stops with that install line; each other command still does its work and prints `pageWarning: review-page skill not installed: npx skills add PNNutkung/skills --skill review-page`.
 
 ## Use from a script
 
@@ -29,8 +64,9 @@ const r = page.writePage('/abs/run/questions.md', { picker: 'questions', lang })
 ```
 
 - `writePage(md, { outDir, title, picker, lang })` writes `<name>.html` next to the Markdown (or in `outDir`). It never throws: an error becomes `{ pageWarning }`.
-- `picker: 'questions'` reads the grill format of [definition-of-done](../definition-of-done/SKILL.md) (`Q1:`, `context:`, `doing:`, `why:`, `gain:`, `(A)` options with `+` and `-` lines, `recommended: A reason`) and shows only the answer picker; the reader copies a line such as `Q1 A, Q2 B: note`.
+- `picker: 'questions'` reads the grill format of [definition-of-done](../definition-of-done/SKILL.md) (`Q1:`, `source:`, `context:`, `doing:`, `why:`, `gain:`, `(A)` options with `+` and `-` lines, `recommended: A reason`) and shows only the answer picker; the reader copies a line such as `Q1 A, Q2 B: note`.
 - `renderPage({ title, markdown, lang, picker })` returns the HTML string; `pageFor(on, md, opts)` is `writePage` behind a skill's own page flag.
+- `writePage(file, { name, compose })` takes a `.json` document too: `compose(text, { lang, source })` returns the `renderPage` options from the reader's copy, or `{ errors }`. `approvalItem(id, code, lang)` is the approve or change picker of one exact text.
 - Markdown is untrusted: raw HTML shows as text, only http and https links are live, and the page's CSP allows no network except one pinned mermaid file when a diagram is there.
 
 ## Change the look

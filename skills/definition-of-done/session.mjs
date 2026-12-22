@@ -124,13 +124,17 @@ export function close({ session, env = process.env } = {}) {
   return { closed };
 }
 
-/** The user approves the rendered ticket text as it is now. hooks/dod-guard.mjs denies the agent running this. */
-export function approve({ session, env = process.env } = {}) {
+/**
+ * The user approves the rendered ticket text as it is now. hooks/dod-guard.mjs denies the agent running `dod.mjs approve`. code: the start
+ * of the text's sha256 from the line the user copied (approval.mjs): another text is not approved -> { approved: null }.
+ */
+export function approve({ session, env = process.env, code = '' } = {}) {
   const active = readActive({ session, env });
   if (!active) throw new Error('no active run: dod.mjs open first');
   const rendered = join(active.run, RENDERED_FILE);
   if (!existsSync(rendered)) throw new Error('nothing to approve: render first');
   const digest = sha256(readFileSync(rendered));
+  if (!digest.startsWith(code)) return { approved: null };
   const f = join(active.run, APPROVAL_FILE);
   rmSync(f, { force: true });
   writeFileSync(f, digest + '\n', { mode: 0o600, flag: 'wx' });

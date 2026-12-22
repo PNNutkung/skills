@@ -68,13 +68,13 @@ Write `<run>/board.json` and save the board question to the DoD's `questions.md`
  "recommended": "A"}
 ```
 
-At least two variants, each with a pro and a con, one recommended. `node "$SK/workflow.mjs" board` writes `<run>/board.md` and one concise HTML page `<run>/board.html` (ADR 0025): the concept, a mermaid diagram when the content can be drawn (zoom buttons), the variants side by side, and a picker that copies the answer line. When it prints `subagent: true` (`WORKFLOW_BOARD_HTML_ENABLED=false`, or the page lib is missing), a subagent writes the page instead. Publish it as an Artifact when the host has one, else give the file. Save the user's answer word for word to the DoD's `answers.md` next to the DoD JSON (`A24: A` then `time: <ISO>`), so the ADR keeps the choice; its first word must be a variant id. Then `next`.
+At least two variants, each with a pro and a con, one recommended. `node "$SK/workflow.mjs" board` writes `<run>/board.md` and one concise HTML page `<run>/board.html` (ADR 0025, 0033): the concept, the diagram, and the variants once, in a picker that copies the answer line. Its copy is `board.<lang>.json`, same ids. Add `source`, `doing`, `why`, `gain` and `reason` to say where the question comes from. When it prints `subagent: true` (`WORKFLOW_BOARD_HTML_ENABLED=false`, or the page lib is missing), a subagent writes the page instead. Publish it as an Artifact when the host has one, else give the file. Save the user's answer word for word to the DoD's `answers.md` next to the DoD JSON (`A24: A` then `time: <ISO>`), so the ADR keeps the choice; its first word must be a variant id. Then `next`.
 
 **Short path** (small work): only this step may be skipped, and only when the user said so with a reason. Save it (`A5: skip the board, one-line fix`), then `node "$SK/workflow.mjs" skip --answer A5`. DoD, verify and retro are never skipped.
 
 ## 3. Lock
 
-Before `dod.mjs adr`, look at the open pull requests (`gh pr list`, then their files): take the next ADR number and plugin version none of them already claims. Once: `dod.mjs adr`, the ADR prose, the `## Interface` section (`dod.mjs adr` writes the empty heading): the names, inputs, outputs and errors of every new or changed module, CLI or API, and a mermaid diagram of how they connect, for the user to approve before TDD; then `adr-check`, the ticket rewrite the user approves, then commit the ADR. `next` checks the ADR whose front matter says `dod: <slug>`. Close the DoD session.
+Before `dod.mjs adr`, look at the open pull requests (`gh pr list`, then their files): take the next ADR number and plugin version none of them already claims. Once: `dod.mjs adr`, the ADR prose, the `## Interface` section (`dod.mjs adr` writes the empty heading): the names, inputs, outputs and errors of every new or changed module, CLI or API, and a mermaid diagram of how they connect; then `adr-check`, whose `interface.html` the user approves before TDD (`dod.mjs approval`), the ticket rewrite the user approves, then commit the ADR. `next` checks the ADR whose front matter says `dod: <slug>`. Close the DoD session.
 
 ## 4. TDD
 

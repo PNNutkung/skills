@@ -4,8 +4,9 @@
 //   open --repo DIR --slug SLUG --resume [OLD_RUN]
 //                                        continue an expired run (ADR 0020): OLD_RUN, or the newest run of this slug and repo; copies its files
 //                                        except .ticket-ok, and its whyFields and adrFiles ($DOD_RESUME_ENABLED=false: a usage error)
-//   questions                            questions.md as adr will read it: every question has two options or more, each with a pro and a con, and doing:, why:, gain: and a reason after recommended: (run it after each save)
-//                                        and every answer in answers.md has its question saved ($DOD_QUESTIONS_CHECK_ENABLED=false: not the answers)
+//   questions                            the review-page skill's check of questions.md, then questions.html with the answers so far (ADR 0033; exit 1
+//                                        without that skill): a brief, and per question a source, doing, why, gain, two options with pros and cons,
+//                                        a reason; every answer has its question ($DOD_QUESTIONS_CHECK_ENABLED=false: only the options)
 //   check --dod FILE                     the gate: every item and required section quoted, no open question, questions.md as `questions` checks it
 //                                        and every answer's question ($DOD_QUESTIONS_CHECK_ENABLED=false: neither); on pass writes docs/dod/<slug>.md
 //                                        an item with a time target needs its measured floor ($DOD_TIME_FLOOR_CHECK_ENABLED=false: no)
@@ -29,6 +30,8 @@
 //   adrs [--repo DIR] --sync [--staged]  follow staged renames in every ADR's touches and the index (--staged: git add them; the pre-commit hook)
 //   adrs [--repo DIR] --install-hook     install the pre-commit hook (never over a hook it did not write)
 //   approve                              USER ONLY: approve the rendered ticket text as it is now
+//   approval --line TEXT                 the line the user copied from ticket.html or interface.html and sent, word for word: `Ticket A #<code>`
+//                                        approves that exact ticket text, `Ticket B #<code>: note` takes it back; kept in <run>/approvals.md (ADR 0033)
 //   trust --cli NAME                     USER ONLY: trust a third-party ticket CLI on this machine
 //   close                                end the session (the run folder stays)
 // Options for all: --session ID (default $CLAUDE_CODE_SESSION_ID). The run folder holds ticket.md and answers.md (qa-sweep's format).
@@ -38,15 +41,16 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { checkAdrSources, checkAnswersHaveQuestions, checkExplained, checkQuestions, renderAdr } from './adr.mjs';
+import { checkAdrSources, checkAnswersHaveQuestions, checkQuestions, renderAdr } from './adr.mjs';
+import { approval, codeOf, interfaceOf } from './approval.mjs';
 import { FlagError, enabled } from './flags.mjs';
 import { HOOK_ENV, adrTarget, findAdrsFor, installHook, repoFiles, stagedRenames, syncRepo, topLevel, writeIndex } from './adrio.mjs';
 import { checkDod, checkTimeFloors, checkWhy, exportPtdd, exportQa, renderMarkdown, renderPrTop, renderTicket, sectionsAvailable, ticketCheck, verifyStates } from './dodcheck.mjs';
 import { ResumeError, listRuns, pickRun, readOld } from './resume.mjs';
 import { IDLE_MS, RENDERED_FILE, approve, close, expiredRun, open, readActive, recordAdr, toolFor, touch, trust } from './session.mjs';
 
-const COMMANDS = ['open', 'questions', 'check', 'render', 'ticket-check', 'tools', 'export', 'adr', 'adr-check', 'adrs', 'approve', 'trust', 'close'];
-const NEEDS_RUN = new Set(['questions', 'check', 'render', 'ticket-check', 'export', 'adr', 'adr-check', 'approve']);
+const COMMANDS = ['open', 'questions', 'check', 'render', 'ticket-check', 'tools', 'export', 'adr', 'adr-check', 'adrs', 'approve', 'approval', 'trust', 'close'];
+const NEEDS_RUN = new Set(['questions', 'check', 'render', 'ticket-check', 'export', 'adr', 'adr-check', 'approve', 'approval']);
 const DOD_MJS = fileURLToPath(import.meta.url);
 const QUESTIONS_ENV = 'DOD_QUESTIONS_CHECK_ENABLED';
 const TIME_FLOOR_ENV = 'DOD_TIME_FLOOR_CHECK_ENABLED';
@@ -59,6 +63,8 @@ export async function optionalModule(href) {
   try { return await import(href); } catch { return null; }
 }
 const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
+const reviewLoop = await optionalModule(new URL('../review-page/review-page.mjs', import.meta.url).href);
+const INSTALL = 'npx skills add PNNutkung/skills --skill review-page';
 /** The review page of mdPath as output fields: { page } or { pageWarning }; {} when DOD_REVIEW_HTML_ENABLED is false. */
 function page(env, mdPath, opts = {}) {
   if (!enabled(env, REVIEW_HTML_ENV, true)) return {};
@@ -74,6 +80,7 @@ function pageLang(env) {
   try { return reviewPage.pageLanguage(env); } catch (e) { throw new FlagError(e.message); }
 }
 const PR_TOP_FILE = 'pr-top.md';
+const TICKET_LANG_FILE = 'ticket-lang.txt';
 const USAGE = `usage: dod.mjs ${COMMANDS.join(' | ')} [--session ID]; see the header of dod.mjs`;
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -107,18 +114,18 @@ export function run(cmd, v, env = process.env) {
   if (cmd === 'questions') {
     const active = readActive({ session, env });
     if (!active) throw noRun(session, env);
-    const questions = readOr(join(active.run, 'questions.md'));
-    const errors = checkQuestions(questions);
-    if (enabled(env, QUESTIONS_ENV, true)) errors.push(...checkExplained(questions), ...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), questions));
-    if (errors.length) return { ok: false, errors };
-    const file = join(active.run, 'questions.md');
-    return { ok: true, questions: file, ...(existsSync(file) ? page(env, file, { picker: 'questions', title: `Questions: ${active.slug ?? ''}`.trim() }) : {}) };
+    return questionsCmd(active, env);
   }
-  if (cmd !== 'approve' && !v.dod) throw new Usage(`${cmd} needs --dod FILE`);
+  if (cmd === 'approval' && !v.line) throw new Usage('approval needs --line TEXT: the line the user copied from the page');
+  if (!['approve', 'approval'].includes(cmd) && !v.dod) throw new Usage(`${cmd} needs --dod FILE`);
   const active = NEEDS_RUN.has(cmd) ? readActive({ session, env }) : null;
   if (!active) throw noRun(session, env);
   touch({ session, env });
   if (cmd === 'approve') return approve({ session, env });
+  if (cmd === 'approval') {
+    const target = adrTarget(active.repo, active.slug);
+    return approval({ session, env, run: active.run, line: v.line, adr: target.existing ? readFileSync(join(active.repo, target.file), 'utf8') : '' });
+  }
 
   const dod = loadDod(v.dod), ctx = context(active);
   const why = enabled(env, TICKET_WHY_ENV, true); // false: every command as before ADR 0012
@@ -151,6 +158,7 @@ export function run(cmd, v, env = process.env) {
   if (cmd === 'render') {
     const text = renderTicket(dod, ctx.ticket, { lang: v.lang, sections: why });
     writeFileSync(rendered, text, { mode: 0o600 });
+    writeFileSync(join(active.run, TICKET_LANG_FILE), v.lang ?? 'en', { mode: 0o600 }); // ticket-check needs no copy when the ticket is in the page's language
     const out = { ok: true, rendered, ...page(env, rendered, { sourceLang: v.lang ?? 'en' }) };
     if (v.fallback) { out.fallback = join(active.repo, 'docs', 'dod', `${dod.slug}.ticket.md`); mkdirSync(dirname(out.fallback), { recursive: true }); writeFileSync(out.fallback, text); }
     return out;
@@ -161,14 +169,16 @@ export function run(cmd, v, env = process.env) {
     const r = ticketCheck(ctx.ticket, text, dod, { sections: why });
     const errs = [...r.missing.map(s => `original sentence dropped: ${s}`), ...r.missingItems.map(id => `${id} has no checklist line`), ...r.sections];
     if (v.posted && norm(readFileSync(v.posted, 'utf8')) !== norm(text)) errs.push('the posted ticket differs from the approved text (someone edited it, or the post changed it); show the user the difference');
-    return errs.length ? { ok: false, errors: errs } : { ok: true };
+    if (errs.length) return { ok: false, errors: errs };
+    return { ok: true, ...(v.posted ? {} : ticketPage(env, rendered, ctx.ticket, readOr(join(active.run, TICKET_LANG_FILE), 'en'))) };
   }
   if (cmd === 'adr') return writeAdr(dod, ctx, active, session, env, why);
   if (cmd === 'adr-check') {
     const target = adrTarget(active.repo, dod.slug);
     if (!target.existing) return { ok: false, errors: ['no ADR for this DoD yet: run adr first'] };
-    const errs = checkAdrSources(readFileSync(join(active.repo, target.file), 'utf8'), { dod, ...ctx });
-    return errs.length ? { ok: false, errors: errs } : { ok: true, adr: join(active.repo, target.file) };
+    const adr = readFileSync(join(active.repo, target.file), 'utf8');
+    const errs = checkAdrSources(adr, { dod, ...ctx });
+    return errs.length ? { ok: false, errors: errs } : { ok: true, adr: join(active.repo, target.file), ...interfacePage(env, active.run, dod.slug, interfaceOf(adr)) };
   }
   // export
   const out = resolve(v.out);
@@ -185,6 +195,34 @@ export function run(cmd, v, env = process.env) {
   writeFileSync(join(out, 'ticket.md'), ctx.ticket);
   return { ok: true, requirements: join(out, 'requirements.json'), answers: join(out, 'answers.md'), ticket: join(out, 'ticket.md') };
 }
+
+/** questions: the review-page skill owns the rules and the page (ADR 0033, A24), so without it there is no way to ask (A19). */
+function questionsCmd(active, env) {
+  if (!reviewLoop) return { ok: false, errors: [`questions needs the review-page skill: ${INSTALL}`] };
+  const file = join(active.run, 'questions.md'), text = readOr(file);
+  const errors = [];
+  if (!enabled(env, QUESTIONS_ENV, true)) errors.push(...checkQuestions(text));
+  else if (text) errors.push(...reviewLoop.checkText(text), ...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), text));
+  if (errors.length) return { ok: false, errors };
+  const shown = text && enabled(env, REVIEW_HTML_ENV, true) ? reviewLoop.questionPage(file, { lang: pageLang(env) }) : {};
+  return shown.errors ? { ok: false, errors: shown.errors } : { ok: true, questions: file, ...shown };
+}
+
+/** <run>/interface.html: the Interface section with its diagram, and an approve or change picker bound to that text (ADR 0033). */
+function interfacePage(env, run, slug, text) {
+  if (!enabled(env, REVIEW_HTML_ENV, true)) return {};
+  if (!text) return { pageWarning: 'the ## Interface section is empty: no page to approve yet' };
+  const file = join(run, 'interface.md');
+  writeFileSync(file, `# Interface: ${slug}\n\n${text}\n`, { mode: 0o600 });
+  return page(env, file, { compose: (md, { lang }) => approvePage(md, 'Interface', codeOf(text), lang) });
+}
+
+/** <run>/ticket.html: the new ticket to read, the exact text to post with its changes marked, and the same picker (ADR 0033). */
+function ticketPage(env, rendered, before, lang) {
+  return page(env, rendered, { name: 'ticket', sourceLang: lang, compose: (md, { lang: shown, source }) => (
+    { ...approvePage(md, 'Ticket', codeOf(readFileSync(rendered)), shown), changes: reviewLoop.lineDiff(before.trimEnd(), source.trimEnd()) }) });
+}
+const approvePage = (markdown, id, code, lang) => ({ title: id, markdown, picker: { items: [reviewPage.approvalItem(id, code, lang)] } });
 
 function openCmd(v, session, env) {
   if (!v.repo || !v.slug) throw new Usage('open needs --repo DIR --slug SLUG');
@@ -254,7 +292,7 @@ function adrs(v, env) {
 function main(argv) {
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['session', 'repo', 'slug', 'dod', 'to', 'out', 'lang', 'posted', 'system', 'cli', 'ticket-url'].map(k => [k, { type: 'string' }]).concat(['fallback', 'pr', 'touches', 'sync', 'staged', 'install-hook', 'resume'].map(k => [k, { type: 'boolean' }]))) });
+    parsed = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['session', 'repo', 'slug', 'dod', 'to', 'out', 'lang', 'posted', 'system', 'cli', 'ticket-url', 'line'].map(k => [k, { type: 'string' }]).concat(['fallback', 'pr', 'touches', 'sync', 'staged', 'install-hook', 'resume'].map(k => [k, { type: 'boolean' }]))) });
   } catch (e) { process.stderr.write(`dod: ${e.message}\n${USAGE}\n`); process.exit(2); }
   try {
     const result = run(parsed.positionals[0], { ...parsed.values, files: parsed.positionals.slice(1) });

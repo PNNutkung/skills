@@ -34,7 +34,7 @@ export function answerText(answers, ref) {
   const m = ANSWER_REF.exec(String(ref ?? ''));
   if (!m || typeof answers !== 'string') return null;
   const block = answers.split(/^(?=A\d+: )/m).find(b => b.startsWith(`A${m[1]}: `));
-  return block ? block.slice(m[0].length + 2).replace(/^time:.*$/m, '') : null;
+  return block ? block.slice(m[0].length + 2).replace(/^time:.*$/m, '').replace(/^was: .*$/gm, '') : null; // was: an answer the user changed (ADR 0033)
 }
 
 /** -> null when the source checks out, else the reason. */

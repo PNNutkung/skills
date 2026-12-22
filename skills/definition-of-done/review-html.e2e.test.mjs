@@ -29,7 +29,7 @@ const cliAt = (path, session, extra, ...args) => {
 };
 const cli = (session, extra, ...args) => cliAt(CLI, session, extra, ...args);
 
-const Q = n => `Q${n}: question ${n}?\ncontext: seen at a.js:1\n(A) yes\n  + a\n  - b\n(B) no\n  + c\n  - d\ndoing: d\nwhy: w\ngain: g\nrecommended: B, r\ntime: t\n\n`;
+const Q = n => `${n === 1 ? 'brief: what the work is\n\n' : ''}Q${n}: question ${n}?\nsource: chat\ncontext: seen at a.js:1\n(A) yes\n  + a\n  - b\n(B) no\n  + c\n  - d\ndoing: d\nwhy: w\ngain: g\nrecommended: B, r\ntime: t\n\n`;
 const u = (ref, question) => ({ kind: 'user', ref, quote: 'B', question });
 const DOD = slug => ({
   slug, ticket: { system: 'chat', ref: 'chat' }, touches: ['a.js'],
@@ -53,19 +53,24 @@ describe('dod review pages', () => {
   // Picker / happy
   it('should write questions.html with a picker that preselects the recommended answers when questions pass', () => {
     const run = session('pages-q');
+    writeFileSync(join(run, 'answers.md'), 'A1: B: my note\ntime: t\n');
     const r = cli('pages-q', {}, 'questions');
     assert.equal(r.code, 0, r.err);
     assert.equal(r.json.page, join(run, 'questions.html'));
     const html = readFileSync(r.json.page, 'utf8');
     assert.ok(html.includes('<input type="radio" name="Q2" value="B" checked>'));
-    assert.ok(html.includes('data-note="Q1"'));
+    // the answered question is folded with its answer, and Copy takes only the new one
+    assert.match(html, /<details class="item done" data-done="Q1">[^]*<p class="said">my note<\/p>/);
+    assert.ok(html.includes('data-item="Q2"') && !html.includes('data-item="Q1"'));
+    assert.deepEqual([r.json.round, r.json.answered, r.json.open], [2, ['Q1'], ['Q2']]);
     cli('pages-q', {}, 'close');
   });
 
   // Lang / happy
   it('should render the thai copy of the questions when questions.th.md is in the run folder', () => {
     const run = session('pages-th');
-    writeFileSync(join(run, 'questions.th.md'), Q(1).replace('question 1?', 'คำถามที่ 1?'));
+    writeFileSync(join(run, 'answers.md'), '');
+    writeFileSync(join(run, 'questions.th.md'), Q(1).replace('question 1?', 'คำถามที่ 1?') + Q(2));
     const html = readFileSync(cli('pages-th', { REVIEW_PAGE_LANGUAGE: undefined }, 'questions').json.page, 'utf8');
     assert.ok(html.includes('คำถามที่ 1?') && html.includes('แนะนำ'));
     cli('pages-th', {}, 'close');
@@ -100,15 +105,16 @@ describe('dod review pages', () => {
     cli('pages-off', {}, 'close');
   });
 
-  // Alone / fail
-  it('should warn and write no page when the skill is installed without the review-page skill', () => {
+  // NeedSkill / fail
+  it('should stop questions with the install line and keep check working when the review-page skill is not installed', () => {
     const alone = mkdtempSync(join(tmpdir(), 'dod-alone-'));
     cpSync(join(dirname(CLI), '..'), join(alone, 'skills'), { recursive: true });
     rmSync(join(alone, 'skills', 'review-page'), { recursive: true, force: true }); // the skills CLI copies only the named skill folders
-    const run = session('pages-alone');
-    const r = cliAt(join(alone, 'skills', 'definition-of-done', 'dod.mjs'), 'pages-alone', {}, 'questions');
-    assert.equal(r.code, 0, r.err);
-    assert.equal(r.json.pageWarning, 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page');
+    const run = session('pages-alone'), at = join(alone, 'skills', 'definition-of-done', 'dod.mjs');
+    const r = cliAt(at, 'pages-alone', {}, 'questions');
+    assert.deepEqual([r.code, r.json], [1, { ok: false, errors: ['questions needs the review-page skill: npx skills add PNNutkung/skills --skill review-page'] }]);
+    const check = cliAt(at, 'pages-alone', {}, 'check', '--dod', join(run, 'dod.json'));
+    assert.deepEqual([check.code, check.json.ok, check.json.pageWarning], [0, true, 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page']);
     assert.ok(!readdirSync(run).some(f => f.endsWith('.html')));
     cli('pages-alone', {}, 'close');
   });
@@ -162,7 +168,7 @@ describe('dod review pages', () => {
   // AllSkills / happy
   it('should render english with no warning when REVIEW_PAGE_LANGUAGE is en even with a thai copy', () => {
     const run = session('pages-lang-en');
-    writeFileSync(join(run, 'questions.th.md'), Q(1).replace('question 1?', 'คำถามที่ 1?'));
+    writeFileSync(join(run, 'questions.th.md'), Q(1).replace('question 1?', 'คำถามที่ 1?') + Q(2));
     const r = cli('pages-lang-en', { REVIEW_PAGE_LANGUAGE: 'en' }, 'questions');
     assert.equal(r.json.pageWarning, undefined);
     assert.ok(!readFileSync(r.json.page, 'utf8').includes('คำถามที่ 1?'));

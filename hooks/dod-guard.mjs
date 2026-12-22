@@ -127,7 +127,7 @@ export function bashVerdict(command, ctx) {
     if (!t) continue;
     if (t.action === 'create') return `${t.prog} would create a ticket; the definition-of-done skill never creates tickets, it only updates the one the work is linked to`;
     if (THIRD_PARTY.has(t.prog) && !ctx.trusted(t.prog)) return `${t.prog} is a third-party CLI the user has not trusted on this machine. Ask the user; to trust it they run: node "${DOD_MJS}" trust --cli ${t.prog}`;
-    if (!ctx.approved) return `${t.prog} would write to the ticket, and the user has not approved the rendered text. Show the user the run's ticket-new.md; to approve, they run: node "${DOD_MJS}" approve`;
+    if (!ctx.approved) return `${t.prog} would write to the ticket, and the user has not approved the rendered text. Show the user the run's ticket.html (dod.mjs ticket-check writes it) and save the line they send: node "${DOD_MJS}" approval --line "<their line>"; or they run: node "${DOD_MJS}" approve`;
   }
   for (const p of writeTargets(command)) {
     const abs = realPathLoose(isAbsolute(p) ? p : join(ctx.cwd ?? process.cwd(), p));
@@ -142,7 +142,7 @@ export function mcpVerdict(name, input, ctx) {
   if (!n.startsWith('mcp__') || !MCP_SYSTEM_RE.test(n) || !MCP_WRITE_RE.test(n)) return null;
   const mode = input && typeof input === 'object' ? String(input.method ?? input.action ?? '').toLowerCase() : '';
   if (/create/i.test(n) || mode === 'create') return `${n} would create a ticket or item; the definition-of-done skill never creates tickets, it only updates the one the work is linked to`;
-  if (!ctx.approved) return `${n} would write to the ticket, and the user has not approved the rendered text. Show the user the run's ticket-new.md; to approve, they run: node "${DOD_MJS}" approve`;
+  if (!ctx.approved) return `${n} would write to the ticket, and the user has not approved the rendered text. Show the user the run's ticket.html (dod.mjs ticket-check writes it) and save the line they send: node "${DOD_MJS}" approval --line "<their line>"; or they run: node "${DOD_MJS}" approve`;
   return null;
 }
 

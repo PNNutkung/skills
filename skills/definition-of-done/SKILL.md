@@ -63,7 +63,7 @@ Map the request as a design tree. The **frontier** is every question whose prere
 - Save each question when you ask it, whole, to `<run>/questions.md`: your analysis at that moment, read back into the ADR later and never rewritten (`dod.mjs questions` and `check` name an answer whose question is missing). Every option needs at least one pro and one con:
   ```
   Q4: Over 10,000 rows?
-  context: the ticket does not say (src/reports/export.ts:40)
+  source: ticket line 3 does not say; no cap today (src/reports/export.ts:40)
   doing: set what the export does with a big report
   why: the code has no limit, and a big export can hang the server
   gain: exports finish, and the user knows what a big report gives
@@ -76,8 +76,8 @@ Map the request as a design tree. The **frontier** is every question whose prere
   recommended: B, a long request would time out
   time: <ISO time>
   ```
-  `doing:`, `why:` and `gain:` say what we will do, why it must be decided now and what the user gets; `recommended:` gives the letter, then why. The user must see where each question comes from. Then run `node "$SK/dod.mjs" questions`: it lists any question with fewer than two options, an option with no pro or no con, or a missing `doing:`, `why:`, `gain:` or reason (`adr` and `check` check only the options). Fix it before you send the round. It also writes `<run>/questions.html` with a picker that copies the answer line (`Q1 A, Q2 B`); send the user that page, as an Artifact when the host has one. `check`, `render` and `adr` write a page of their document too; `page` in the output names it (ADR 0025). `DOD_REVIEW_HTML_ENABLED=false` writes no page.
-- Save each answer word for word with the Write tool, `A<n>` answering `Q<n>`, in qa-sweep's format: `A4: B` then `time: <ISO time>`.
+  Above `Q1:` put `brief:`: what the work is, why, and the ticket link; the user has not read the ticket. Then run `node "$SK/dod.mjs" questions` (needs the [review-page](../review-page/SKILL.md) skill): it lists what a question misses (`adr` and `check` check only the options). Fix it before you send the round. It writes `<run>/questions.html`: answered questions folded, new ones open, a picker that copies the answer line. Send the user that page, as an Artifact when the host has one. `page` in any output names a page to send (ADR 0025); `DOD_REVIEW_HTML_ENABLED=false` writes none.
+- Save the user's line word for word: `node "$SK/../review-page/review-page.mjs" answers <run>/questions.md --line "Q4 B: note"`. It writes `A4: B: note` and `time:`, keeps a changed answer as `was:`, and refuses an unknown id or letter. Tell the user how you read each id in `confirm`.
 - Ask which paths the change covers; the confirmed globs go in the DoD's `touches` (`["src/reports/**"]`). They let later work find this ADR by file. A new flag prefix (`BRANCH_`, `QA_`...) also needs its owner in `rules/checks/flag-defaults-e2e.mjs` (`OWNERS`), so list that file too.
 - An answer that opens new questions moves the frontier: ask the next round. Stop only when the frontier is empty, then ask the user to confirm the shared understanding.
 - If the user stops early, every open question goes to `unconfirmed`; `check` fails until each is answered or accepted. There is no shortcut.
@@ -122,7 +122,7 @@ Update only the ticket the work is linked to; never create one. `node "$SK/dod.m
 
 1. `node "$SK/dod.mjs" render --dod <dod> --lang th|en` writes `<run>/ticket-new.md`: Why, Expected outcome, If we do nothing and How we know first, then the DoD as a checklist, the required sections, and every original sentence under "previous notes". Reorganize it with the Edit tool (move sentences into a goal section, merge duplicates), never drop one.
 2. `ticket-check --dod <dod>` must pass: every original sentence kept, every item on the checklist, the 4 sections filled in.
-3. Show the user the whole new description. Only the user approves: `node "$SK/dod.mjs" approve` in their own terminal or with the `!` prefix. The approval covers that exact text; any change needs a new one.
+3. Send the user the page it writes (`ticket.html`). Only the user approves: save the line they send word for word, `node "$SK/dod.mjs" approval --line "Ticket A #<code>"` (never write that line yourself), or they run `approve` in their own terminal. It covers that exact text; any change needs a new one.
 4. Post it, read it back to a file in `<run>`, and run `ticket-check --posted <file>`. A difference means someone edited the ticket: report it, never pull it back. The repo file is the source; ticking the checklist belongs to the verify step.
 
 ## 7. The ADR (or export) and close
@@ -130,7 +130,7 @@ Update only the ticket the work is linked to; never create one. `node "$SK/dod.m
 **ADR** (the default): the DoD becomes a decision record that stays in git; the run folder does not.
 1. `node "$SK/dod.mjs" adr --dod <dod>` writes the draft in English, quotes word for word, in the repo's ADR folder (`.adr-dir`, `docs/adr`, `docs/decisions`...) as the next `NNNN-<slug>.md`, or over this slug's own file when the DoD changed. A rewrite keeps the filled `## Interface` body and any extra `## ` section (output `kept`); the rest comes from the run again. It refreshes the index in that folder's `README.md` and installs a git pre-commit hook that follows file moves in `touches` (`DOD_ADR_PRECOMMIT_HOOK_ENABLED=false`: no hook; default `true`; it never replaces a hook it did not write, and with husky or lefthook it prints the line to add).
 2. Reorganize the Context, Decision and Consequences prose with the Edit tool. Do not edit the `## Definition of done` section: code writes it and a hash catches a hand edit. Keep every quote, option, pro, con and answer. The draft has an empty `## Interface` heading (between Decision and Consequences, outside the hashed section): the design step (dev-workflow step 3) fills it with names, inputs, outputs, errors and a diagram. Fill that heading; never add a second `## Interface` (a rewrite keeps only the first filled one).
-3. `node "$SK/dod.mjs" adr-check --dod <dod>` must pass. Show the user the ADR; commit only the ADR and the index.
+3. `node "$SK/dod.mjs" adr-check --dod <dod>` must pass. Send the user `interface.html` (same `approval` command); commit only the ADR and the index.
 4. Hand-off: `plan.json` and `findings.json` take `"dodFile": "docs/adr/NNNN-<slug>.md"`, or leave both `dod[]` and `dodFile` out and the ADR whose `touches` match the files is found.
 
 Finding decisions later: `node "$SK/dod.mjs" adrs --touches <file>...` lists the ADRs that cover those files; read the index, then only those ADRs.

@@ -4,7 +4,7 @@
 // diagram is there. writePage never throws: an error becomes { pageWarning }, so the caller's work goes on.
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = s => String(s).replace(/[&<>"']/g, c => ESC[c]);
@@ -167,7 +167,7 @@ export function renderMarkdown(md) {
   return out.join('\n');
 }
 
-/** definition-of-done questions.md -> [{ id, title, context, doing, why, gain, options: [{ letter, text, pros, cons }], recommended, reason }] (pure). */
+/** A question file in Markdown -> [{ id, title, source, context, doing, why, gain, options: [{ letter, text, pros, cons }], recommended, reason }] (pure). */
 export function parseQuestions(md) {
   const out = [];
   let q = null, opt = null;
@@ -175,7 +175,7 @@ export function parseQuestions(md) {
     const line = raw.trim();
     let m;
     if ((m = /^(Q\d+):[ \t]*(.*)$/.exec(line))) {
-      q = { id: m[1], title: m[2], context: '', doing: '', why: '', gain: '', recommended: '', reason: '', options: [] };
+      q = { id: m[1], title: m[2], source: '', context: '', doing: '', why: '', gain: '', recommended: '', reason: '', options: [] };
       opt = null;
       out.push(q);
     } else if (!q) {
@@ -185,9 +185,7 @@ export function parseQuestions(md) {
       q.options.push(opt);
     } else if (opt && (m = /^([+-])[ \t]+(.*)$/.exec(line))) {
       opt[m[1] === '+' ? 'pros' : 'cons'].push(m[2]);
-    } else if ((m = /^context:[ \t]*(.*)$/.exec(line))) {
-      q.context = m[1];
-    } else if ((m = /^(doing|why|gain):[ \t]*(.*)$/.exec(line))) {
+    } else if ((m = /^(source|context|doing|why|gain):[ \t]*(.*)$/.exec(line))) {
       q[m[1]] = m[2];
     } else if ((m = /^recommended:[ \t]*([A-Z])\b[,:;]?[ \t]*(.*)$/.exec(line))) {
       q.recommended = m[1];
@@ -197,11 +195,15 @@ export function parseQuestions(md) {
   return out;
 }
 
-/** [{ id, pick, note }] -> "Q1 A, Q8 B: note". Also runs in the page (its source is put in the inline script). */
+/**
+ * [{ id, pick, note, code? }] -> "Q1 A, Q8 B: note". A note that holds ", Q3" or starts with a quote goes in quotes, so it is not read as another answer; code
+ * ties an approval to one exact text ("Ticket A #1a2b3c4d5e6f"). Also runs in the page (its source is put in the inline script).
+ */
 export function answerLine(items) {
   return items.map(it => {
     const note = String(it.note || '').trim();
-    return `${it.id} ${it.pick || '?'}${note ? `: ${note}` : ''}`;
+    const said = /^"|[,;\n][ \t]*[Qq]\d/.test(note) ? JSON.stringify(note) : note;
+    return `${it.id} ${it.pick || '?'}${it.code ? ` #${it.code}` : ''}${said ? `: ${said}` : ''}`;
   }).join(', ');
 }
 
@@ -213,10 +215,12 @@ const ICON = {
   copy: svg('i-copy', 'M9 9h11v11H9zM5 15H4V4h11v1'),
   check: svg('i-check', 'M5 12.5l4.5 4.5L19 7.5'),
 };
+/** The page's words per language; en for a language with no entry. */
+export const labels = lang => LABELS[lang] ?? LABELS.en;
 const LABELS = {
   // Material writing: sentence case, short common words, a verb on each button, no text cut off
-  en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomReset: 'Actual size', zoomFit: 'Fit to width', recommended: 'Recommended', note: 'Note (optional)', copy: 'Copy answers', copied: 'Copied', select: 'Select the answers and copy them', empty: 'This document has no content.', answers: 'Your answers', dark: 'Dark theme', doing: 'What we will do', why: 'Why decide now', gain: 'What you get', reason: 'Why we recommend' },
-  th: { zoomIn: 'ขยาย', zoomOut: 'ย่อ', zoomReset: 'ขนาดจริง', zoomFit: 'พอดีความกว้าง', recommended: 'แนะนำ', note: 'หมายเหตุ (ไม่บังคับ)', copy: 'คัดลอกคำตอบ', copied: 'คัดลอกแล้ว', select: 'เลือกคำตอบแล้วคัดลอกเอง', empty: 'เอกสารนี้ไม่มีเนื้อหา', answers: 'คำตอบของคุณ', dark: 'ธีมมืด', doing: 'จะทำอะไร', why: 'ทำไมต้องตัดสินใจตอนนี้', gain: 'ทำแล้วได้อะไร', reason: 'เหตุผลที่แนะนำ' },
+  en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomReset: 'Actual size', zoomFit: 'Fit to width', recommended: 'Recommended', note: 'Note (optional)', copy: 'Copy answers', copied: 'Copied', select: 'Select the answers and copy them', empty: 'This document has no content.', answers: 'Your answers', dark: 'Dark theme', doing: 'What we will do', why: 'Why decide now', gain: 'What you get', reason: 'Why we recommend', source: 'Where this comes from', brief: 'What this work is', questions: 'Questions', round: 'Round', isNew: 'New', answered: 'Answered', inWords: 'answered in words', was: 'before', allDone: 'All questions are answered.', approve: 'Approve as it is', change: 'Ask for a change (write it in the note)', exact: 'The exact text to post, with the changes marked', added: 'added', dropped: 'removed', board: 'Concept board', choose: 'Which option do you choose?', agree: 'Do you approve this text?' },
+  th: { zoomIn: 'ขยาย', zoomOut: 'ย่อ', zoomReset: 'ขนาดจริง', zoomFit: 'พอดีความกว้าง', recommended: 'แนะนำ', note: 'หมายเหตุ (ไม่บังคับ)', copy: 'คัดลอกคำตอบ', copied: 'คัดลอกแล้ว', select: 'เลือกคำตอบแล้วคัดลอกเอง', empty: 'เอกสารนี้ไม่มีเนื้อหา', answers: 'คำตอบของคุณ', dark: 'ธีมมืด', doing: 'จะทำอะไร', why: 'ทำไมต้องตัดสินใจตอนนี้', gain: 'ทำแล้วได้อะไร', reason: 'เหตุผลที่แนะนำ', source: 'ที่มา', brief: 'งานนี้คืออะไร', questions: 'คำถาม', round: 'รอบที่', isNew: 'ใหม่', answered: 'ตอบแล้ว', inWords: 'ตอบเป็นข้อความ', was: 'เดิม', allDone: 'ตอบครบทุกข้อแล้ว', approve: 'อนุมัติตามนี้', change: 'ขอแก้ (เขียนในหมายเหตุ)', exact: 'ข้อความจริงที่จะโพสต์ และจุดที่เปลี่ยน', added: 'เพิ่ม', dropped: 'ลบ', board: 'เลือกแบบ', choose: 'คุณเลือกแบบไหน?', agree: 'คุณอนุมัติข้อความนี้ไหม?' },
 };
 
 // The page's only inline script, constant text so its CSP hash is stable. It wires the answer picker when the page
@@ -225,7 +229,7 @@ export const SCRIPT = `{
 const answerLine = ${answerLine.toString()};
 const out = document.getElementById('out'), btn = document.getElementById('copy');
 if (out && btn) {
-  const items = () => [...document.querySelectorAll('[data-item]')].map(s => ({ id: s.dataset.item,
+  const items = () => [...document.querySelectorAll('[data-item]')].map(s => ({ id: s.dataset.item, code: s.dataset.code,
     pick: (s.querySelector('input[type=radio]:checked') || {}).value || '', note: s.querySelector('[data-note]').value }));
   const show = () => { out.textContent = answerLine(items()); };
   document.addEventListener('change', show);
@@ -282,27 +286,63 @@ if (theme) theme.addEventListener('click', () => {
 }`;
 const SCRIPT_HASH = createHash('sha256').update(SCRIPT, 'utf8').digest('base64');
 
-function pickerHtml(items, L) {
-  return items.map(it => `<section class="item" data-item="${esc(it.id)}"><h2><span class="id">${esc(it.id)}</span> ${inline(it.title)}</h2>`
-    + (it.doing || it.why || it.gain ? `<dl class="why">${['doing', 'why', 'gain'].filter(k => it[k]).map(k => `<dt>${L[k]}</dt><dd>${inline(it[k])}</dd>`).join('')}</dl>` : '')
-    + (it.context ? `<p class="ctx">${inline(it.context)}</p>` : '')
+const whyHtml = (it, L) => {
+  const rows = ['source', 'doing', 'why', 'gain'].filter(k => it[k]);
+  return (rows.length ? `<dl class="why">${rows.map(k => `<dt>${L[k]}</dt><dd>${inline(it[k])}</dd>`).join('')}</dl>` : '')
+    + (it.context ? `<p class="ctx">${inline(it.context)}</p>` : '');
+};
+const prosCons = o => `<ul>${(o.pros ?? []).map(p => `<li class="pro">${inline(p)}</li>`).join('')}${(o.cons ?? []).map(c => `<li class="con">${inline(c)}</li>`).join('')}</ul>`;
+
+/** An answered question: folded, with the answer in its summary line and no input, so Copy never takes it (A13). */
+function doneHtml(it, L) {
+  const { pick, note, was = [] } = it.answered;
+  return `<details class="item done" data-done="${esc(it.id)}"><summary><span class="id">${esc(it.id)}</span> ${inline(it.title)} <span class="status ok">${L.answered}: ${pick ? esc(pick) : L.inWords}</span></summary>`
+    + (note ? `<p class="said">${inline(note)}</p>` : '')
+    + was.map(w => `<p class="ctx">${L.was}: ${inline(w.text)}</p>`).join('')
+    + whyHtml(it, L)
+    + `<div class="opts">${it.options.map(o => `<div class="opt${o.letter === pick ? ' picked' : ''}"><span class="ot"><b>${esc(o.letter)}</b> ${inline(o.text)}</span>${prosCons(o)}</div>`).join('')}</div></details>`;
+}
+
+function openHtml(it, L, isNew) {
+  return `<section class="item" data-item="${esc(it.id)}"${it.code ? ` data-code="${esc(it.code)}"` : ''}><h2><span class="id">${esc(it.id)}</span> ${inline(it.title)}${isNew ? ` <span class="new">${L.isNew}</span>` : ''}</h2>`
+    + whyHtml(it, L)
     + `<div class="opts">${it.options.map(o => `<label class="opt"><input type="radio" name="${esc(it.id)}" value="${esc(o.letter)}"${o.letter === it.recommended ? ' checked' : ''}>`
-      + `<span class="ot"><b>${esc(o.letter)}</b> ${inline(o.text)}${o.letter === it.recommended ? ` <span class="rec">${L.recommended}</span>` : ''}</span>`
-      + `<ul>${o.pros.map(p => `<li class="pro">${inline(p)}</li>`).join('')}${o.cons.map(c => `<li class="con">${inline(c)}</li>`).join('')}</ul></label>`).join('')}</div>`
+      + `<span class="ot"><b>${esc(o.letter)}</b> ${inline(o.text)}${o.letter === it.recommended ? ` <span class="rec">${L.recommended}</span>` : ''}</span>${prosCons(o)}</label>`).join('')}</div>`
     + (it.recommended && it.reason ? `<p class="reason"><b>${L.reason} (${esc(it.recommended)}):</b> ${inline(it.reason)}</p>` : '')
-    + `<input class="note" data-note="${esc(it.id)}" placeholder="${L.note}" aria-label="${L.note} ${esc(it.id)}"></section>`).join('\n')
-    + `\n<div class="bar"><output id="out" aria-label="${L.answers}"></output><button id="copy" class="icon-btn" type="button" aria-label="${L.copy}" title="${L.copy}" data-copy="${L.copy}" data-copied="${L.copied}" data-select="${L.select}">${ICON.copy}${ICON.check}</button></div>`;
+    + `<input class="note" data-note="${esc(it.id)}" placeholder="${L.note}" aria-label="${L.note} ${esc(it.id)}"></section>`;
+}
+
+function pickerHtml(items, L) {
+  const done = items.filter(it => it.answered), open = items.filter(it => !it.answered);
+  return [...done.map(it => doneHtml(it, L)), ...open.map(it => openHtml(it, L, done.length > 0))].join('\n')
+    + (open.length ? `\n<div class="bar"><output id="out" aria-label="${L.answers}"></output><button id="copy" class="icon-btn" type="button" aria-label="${L.copy}" title="${L.copy}" data-copy="${L.copy}" data-copied="${L.copied}" data-select="${L.select}">${ICON.copy}${ICON.check}</button></div>`
+      : `\n<p class="empty">${L.allDone}</p>`);
+}
+
+/** The approve / change picker of a text the user must agree to; code ties the copied line to that exact text (A23). */
+export function approvalItem(id, code, lang) {
+  const L = labels(lang);
+  return { id, title: L.agree, code, options: [{ letter: 'A', text: L.approve }, { letter: 'B', text: L.change }], recommended: '' };
+}
+
+/** lineDiff's result as a block with the added and the removed lines marked. */
+function changesHtml(changes, L) {
+  const line = ({ kind, text }) => (kind === 'same' ? esc(text) : kind === 'new' ? `<ins title="${L.added}">+ ${esc(text)}</ins>` : `<del title="${L.dropped}">\u2212 ${esc(text)}</del>`);
+  return `<section class="changes"><h2>${L.exact}</h2><pre>${changes.map(line).join('\n')}</pre></section>`;
 }
 
 // the page's CSS, kept in page.css: plain presentation, checked by eye on the sample pages, not by unit tests
 const STYLE = readFileSync(new URL('./page.css', import.meta.url), 'utf8').trim();
 
-/** A whole HTML document (pure). picker = { items: [{ id, title, context?, options: [{ letter, text, pros, cons }], recommended }] }. */
-export function renderPage({ title, markdown = '', lang = 'en', picker } = {}) {
-  const L = LABELS[lang] ?? LABELS.en;
+/**
+ * A whole HTML document (pure). picker = { items: [{ id, title, source?, context?, options: [{ letter, text, pros, cons }], recommended,
+ * code?, answered?: { pick, note, was } }], brief?, round? }; changes: lineDiff's result, shown between the text and the picker.
+ */
+export function renderPage({ title, markdown = '', lang = 'en', picker, changes } = {}) {
+  const L = labels(lang);
   const items = picker?.items ?? [];
-  const body = renderMarkdown(markdown);
-  const mermaid = body.includes('<pre class="mermaid">');
+  const body = renderMarkdown(markdown), brief = picker?.brief ? renderMarkdown(picker.brief) : '';
+  const mermaid = (body + brief).includes('<pre class="mermaid">');
   const scripts = [mermaid ? CDN : '', `'sha256-${SCRIPT_HASH}'`].filter(Boolean); // the theme button needs the script on every page
   const csp = `default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; script-src ${scripts.join(' ')}`;
   // the Markdown gets Tailwind typography (page.tw.css); the picker keeps its own classes outside the article
@@ -314,7 +354,7 @@ export function renderPage({ title, markdown = '', lang = 'en', picker } = {}) {
 <style>${STYLE}</style></head><body><main>
 <div class="tools"><button id="theme" class="icon-btn" type="button" aria-pressed="false" aria-label="${L.dark}" title="${L.dark}">${ICON.moon}${ICON.sun}</button></div>
 ${main}
-${items.length ? pickerHtml(items, L) : ''}
+${brief ? `<h1 class="top">${esc(title)}${picker.round ? ` <span class="round">${L.round} ${picker.round}</span>` : ''}</h1><section class="brief"><h2>${L.brief}</h2><div class="prose prose-slate dark:prose-invert max-w-none">${brief}</div></section>\n` : ''}${changes ? `${changesHtml(changes, L)}\n` : ''}${items.length ? pickerHtml(items, L) : ''}
 </main>${mermaid ? `<script src="${MERMAID_SRC}" integrity="${MERMAID_SRI}" crossorigin="anonymous"></script>` : ''}<script>${SCRIPT}</script></body></html>
 `;
 }
@@ -341,10 +381,11 @@ export function pageLanguage(env) {
  * Only a copy that uid (default: this process's user) owns counts: a shared folder such as /tmp lets other users add files.
  */
 export function pickSource(mdPath, { lang, copyDir, uid = process.getuid?.() } = {}) {
-  const dir = copyDir ?? dirname(mdPath), base = basename(mdPath).replace(/\.md$/i, '');
+  const ext = /\.json$/i.test(mdPath) ? '.json' : '.md';
+  const dir = copyDir ?? dirname(mdPath), base = basename(mdPath, extname(mdPath));
   const mine = f => { try { return uid === undefined || statSync(join(dir, f)).uid === uid; } catch { return false; } };
-  if (lang) return mine(`${base}.${lang}.md`) ? join(dir, `${base}.${lang}.md`) : mdPath;
-  const copies = readdirSync(dir).filter(f => f.startsWith(`${base}.`) && f.endsWith('.md') && LANG.test(f.slice(base.length + 1, -3)) && mine(f));
+  if (lang) return mine(`${base}.${lang}${ext}`) ? join(dir, `${base}.${lang}${ext}`) : mdPath;
+  const copies = readdirSync(dir).filter(f => f.startsWith(`${base}.`) && f.endsWith(ext) && LANG.test(f.slice(base.length + 1, -ext.length)) && mine(f));
   return copies.length === 1 ? join(dir, copies[0]) : mdPath;
 }
 
@@ -377,18 +418,20 @@ function gitTree(dir) {
  * picker: an object as renderPage takes, or 'questions' to build it from the rendered file (then only the picker is shown).
  * lang (ADR 0026): the reader's language; <base>.<lang>.md when it is there, else the Markdown with a warning. sourceLang: the
  * language the Markdown itself is written in (default en); when it equals lang the Markdown is the page, with no warning.
+ * name: the page's file name when it is not the document's. compose(text, { lang, source }): renderPage's options built from the text
+ * to show and the original (a .json document needs it); { errors } from it means no page.
  */
-export function writePage(mdPath, { outDir, title, picker, lang, sourceLang = 'en' } = {}) {
+export function writePage(mdPath, { outDir, title, picker, lang, sourceLang = 'en', name: pageName, compose } = {}) {
   let tmp = null;
   try {
     const dir = outDir ?? dirname(mdPath);
     const repo = gitTree(dir);
     if (repo) return { pageWarning: `${dir} is inside a git working tree (${repo}): pass an outDir outside the repo` };
-    const name = basename(mdPath).replace(/\.md$/i, '');
-    const page = join(dir, `${name}.html`);
+    const ext = /\.json$/i.test(mdPath) ? '.json' : '.md', name = basename(mdPath, extname(mdPath));
+    const page = join(dir, `${pageName ?? name}.html`);
     let src = lang === sourceLang ? mdPath : pickSource(mdPath, { lang, copyDir: dir }), md = readFileSync(src, 'utf8'), warning;
     // ADR 0026 (amended): with a language asked for, the page is in that language or there is none; never an English stand-in.
-    const wanted = lang && lang !== sourceLang ? join(dir, `${name}.${lang}.md`) : null;
+    const wanted = lang && lang !== sourceLang ? join(dir, `${name}.${lang}${ext}`) : null;
     const ask = why => { rmSync(page, { force: true }); return { translate: wanted, pageWarning: why }; };
     if (wanted && src === mdPath) return ask(`no page yet: write ${wanted} in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again`);
     if (src !== mdPath) {
@@ -399,10 +442,12 @@ export function writePage(mdPath, { outDir, title, picker, lang, sourceLang = 'e
         src = mdPath; md = english;
       }
     }
-    const pageLang = src === mdPath ? sourceLang : basename(src).slice(name.length + 1, -3);
+    const pageLang = src === mdPath ? sourceLang : basename(src).slice(name.length + 1, -ext.length);
+    const made = compose?.(md, { lang: pageLang, source: readFileSync(mdPath, 'utf8') });
+    if (made?.errors) { rmSync(page, { force: true }); return { errors: made.errors }; }
     const items = picker === 'questions' ? { items: parseQuestions(md) } : picker;
     const firstHeading = md.split('\n').map(heading).find(Boolean);
-    const html = renderPage({ title: title ?? firstHeading?.[1] ?? name, markdown: picker === 'questions' ? '' : md, lang: pageLang, picker: items });
+    const html = renderPage(made ? { lang: pageLang, ...made } : { title: title ?? firstHeading?.[1] ?? name, markdown: picker === 'questions' ? '' : md, lang: pageLang, picker: items });
     tmp = join(dir, `.${name}.html.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
     writeFileSync(tmp, html, { mode: 0o600 });
     renameSync(tmp, page);
