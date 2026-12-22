@@ -9,6 +9,7 @@ describe('docs of the question loop', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url)), at = name => readFileSync(join(root, name), 'utf8');
 
   // Docs / fail
+  // allow: Blank Docs
   it('should send the agent to the new commands when the other skills describe their pages', () => {
     const dod = at('skills/definition-of-done/SKILL.md'), flow = at('skills/dev-workflow/SKILL.md');
     assert.match(dod, /review-page\.mjs" answers <run>\/questions\.md --line/);
@@ -18,11 +19,13 @@ describe('docs of the question loop', () => {
   });
 
   // Docs / edge
+  // allow: Blank Docs
   it('should say that the skill works alone when README lists it', () => {
     assert.match(at('README.md'), /^\| \[`review-page`\][^\n]*saves the answers, alone, with no DoD session/m);
   });
 
   // Rule / happy
+  // allow: Blank Rule
   it('should ask for a page when the reply rule speaks of a question round', () => {
     const lines = at('rules/reply-style.md').split('\n').filter(l => l.includes('rule: reply-style/question-page'));
     assert.equal(lines.length, 1, 'one line');
@@ -30,11 +33,13 @@ describe('docs of the question loop', () => {
   });
 
   // Rule / fail
+  // allow: Blank Rule
   it('should name what checks the rule when the enforcer list covers it', () => {
     assert.deepEqual(JSON.parse(at('rules/enforcers.json'))['reply-style/question-page'].status, 'partial');
   });
 
   // Rule / edge
+  // allow: Blank Rule
   it('should point to a file that is there when the rule names the command', () => {
     assert.ok(existsSync(join(root, 'skills/review-page/review-page.mjs')));
   });
