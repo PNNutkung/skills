@@ -375,6 +375,7 @@ Trade-offs we accepted:
 - A15: two more page kinds to test
 - A16: two rounds of verify and retro; the features wait for PR 1
 - A17: a later change needs an ADR edit
+- After PR 1, 6 of the 7 page scripts write a page on an npx install; `verify` still crashes on load there because of `lib/outcome` (issue #116)
 
 ## Definition of done
 

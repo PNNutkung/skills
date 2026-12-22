@@ -23,16 +23,9 @@
       "hooks/retro-collect.mjs": 1
     },
     "optional-import": {
-      "skills/branch-summary/build-report.mjs": 1,
       "skills/branch-summary/why-sources.mjs": 2,
       "skills/definition-of-done/adr.mjs": 1,
-      "skills/definition-of-done/dod.mjs": 1,
-      "skills/dev-workflow/io.mjs": 1,
-      "skills/dev-workflow/workflow.mjs": 1,
-      "skills/qa-sweep/findings.mjs": 1,
-      "skills/retro/retro.mjs": 1,
-      "skills/verify/verify.mjs": 1,
-      "skills/zero-trust-review/report-page.mjs": 1
+      "skills/dev-workflow/io.mjs": 1
     },
     "path-relative": {
       "hooks/dod-adr-sync.mjs": 1,

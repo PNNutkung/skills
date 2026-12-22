@@ -717,3 +717,7 @@ expect: exit 0; regex /^9 of 9 jobs green$/m
 | Metric | Today | Target | Proven by | Result |
 |---|---|---|---|---|
 | scripts that write a page when the skills are installed with npx (skill folders only) | 0 of 7 | 7 of 7 | NpxAlone, Imports | met |
+
+## Correction (2026-12-22)
+
+The `met` in the table above follows from the item results only; NpxAlone runs one script (`dod.mjs`), not seven. A later check copied each page skill with only `review-page` and its documented sibling skills into an empty folder and ran its page tests there. 6 of 7 scripts write a page. `verify` crashes on load, because `lib/outcome` is not in any skill folder. So the target of 7 of 7 is **not met** in this pull request; issue #116 covers the rest.
