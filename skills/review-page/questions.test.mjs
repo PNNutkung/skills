@@ -273,6 +273,14 @@ describe('blank list entries', () => {
   });
 });
 
+describe('lists in JSON', () => {
+  // Json / edge
+  it('should read a list with a wrong entry as empty when it names the error', () => {
+    const got = json({ questions: [{ id: 'Q1', options: [{ letter: 'A', pros: [1], cons: 'x' }] }] });
+    assert.deepEqual([got.questions[0].options[0].pros, got.questions[0].options[0].cons, got.errors.length], [[], [], 2]);
+  });
+});
+
 describe('question file of a page that was sent', () => {
   // OldFiles / happy
   it('should give no error when a question has only its id and letters', () => {

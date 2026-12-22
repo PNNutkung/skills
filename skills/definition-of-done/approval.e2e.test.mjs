@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { approval, codeOf, interfaceOf } from './approval.mjs';
-import { run as dod } from './dod.mjs';
+import { questionsCmd, run as dod } from './dod.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOOK = join(HERE, '..', '..', 'hooks', 'dod-guard.mjs');
@@ -283,5 +283,30 @@ describe('approval that is not plain', () => {
     const r = spawnSync(process.execPath, [join(HERE, 'dod.mjs'), 'approval', '--line', '-'], { input: `${line}\n`, env: s.env, encoding: 'utf8' });
     assert.deepEqual(JSON.parse(r.stdout), { ok: true, what: 'ticket', approved: false, note: 'cap is $100, use `date` and "x"' });
     assert.ok(read(join(s.run, 'approvals.md')).startsWith(`${line}\ntime: `));
+  });
+});
+
+describe('questions with the review-page skill', () => {
+  // NeedSkill / fail
+  it('should stop with the install line when the skill is not there', () => {
+    assert.deepEqual(questionsCmd({ run: setup().run }, {}, null), { ok: false, errors: ['questions needs the review-page skill: npx skills add PNNutkung/skills --skill review-page'] });
+  });
+
+  // Lang / fail
+  it('should list what is wrong in the copy when questions finds another letter there', () => {
+    const s = setup({ REVIEW_PAGE_LANGUAGE: 'th' });
+    writeFileSync(join(s.run, 'questions.th.md'), QUESTIONS.replace('(B) sales', '(C) sales'));
+    const r = s.cli('questions');
+    assert.equal(r.ok, false);
+    assert.equal(r.errors[0], 'Q1: the copy has options A, C but the source has A, B');
+  });
+
+  // Interface / fail
+  it('should write no Interface page when the draft lost an answer', () => {
+    const s = setup(), { adr } = s.cli('adr', { dod: s.file });
+    writeFileSync(adr, read(adr).replaceAll('Which pages?', 'What?'));
+    const r = s.cli('adr-check', { dod: s.file });
+    assert.equal(r.ok, false);
+    assert.ok(r.errors.length > 0 && !existsSync(join(s.run, 'interface.html')));
   });
 });

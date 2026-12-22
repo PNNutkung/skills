@@ -84,6 +84,7 @@ test('should refuse the quote when it is only in an answer the user changed', ()
   const src = quote => ({ source: { kind: 'user', ref: 'A1', quote } });
   const ctx = { answers: 'A1: B: keep it\nwas: A: drop the table (2026-12-20T10:00:00.000Z)\ntime: 2026-12-21T10:00:00.000Z\n' };
   assert.deepEqual(checkSource(src('keep it'), ctx), { ok: true });
+  assert.equal(checkSource(src(': B'), ctx).ok, false, 'the A1: in front is not the answer');
   assert.deepEqual(checkSource(src('drop the table'), ctx), { ok: false, reason: 'quote not found in answer A1' });
 });
 

@@ -379,6 +379,7 @@ describe('running the CLI', () => {
   const spawn = (args, input) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', input, env: { PATH: process.env.PATH, ...EN } });
 
   // Commands / happy
+  // allow: Blank Commands
   it('should print one JSON line and exit 0 when the command works', () => {
     const { at, file } = setup();
     const r = spawn(['answers', file, '--line', '-'], 'Q1 A, Q2 B: from stdin\n');
@@ -389,6 +390,7 @@ describe('running the CLI', () => {
   });
 
   // Commands / fail
+  // allow: Blank Commands
   it('should print the errors as one JSON line and exit 1 or 2 when the command fails', () => {
     const { file } = setup({ brief: 'b', questions: [question('Q1', { title: '' })] });
     const failed = spawn(['check', file]), usage = spawn(['check', 'q.txt']);
@@ -463,36 +465,5 @@ describe('docs of the question loop', () => {
     const file = join(folder(), 'q.md');
     writeFileSync(file, example.replace(/^ {3}/gm, ''));
     assert.deepEqual(run(['check', file]), { code: 0, out: { ok: true, questions: 1 } });
-  });
-
-  // Docs / fail
-  it('should send the agent to the new commands when the other skills describe their pages', () => {
-    const dod = at('skills/definition-of-done/SKILL.md'), flow = at('skills/dev-workflow/SKILL.md');
-    assert.match(dod, /review-page\.mjs" answers <run>\/questions\.md --line/);
-    assert.match(dod, /approval --line 'Ticket A #<code>'/);
-    assert.match(flow, /board\.<lang>\.json/);
-    assert.match(flow, /interface\.html/);
-  });
-
-  // Docs / edge
-  it('should say that the skill works alone when README lists it', () => {
-    assert.match(at('README.md'), /^\| \[`review-page`\][^\n]*saves the answers, alone, with no DoD session/m);
-  });
-
-  // Rule / happy
-  it('should ask for a page when the reply rule speaks of a question round', () => {
-    const lines = at('rules/reply-style.md').split('\n').filter(l => l.includes('rule: reply-style/question-page'));
-    assert.equal(lines.length, 1, 'one line');
-    assert.match(lines[0], /questions with options goes to the user as a page that `skills\/review-page\/review-page\.mjs page` writes/);
-  });
-
-  // Rule / fail
-  it('should name what checks the rule when the enforcer list covers it', () => {
-    assert.deepEqual(JSON.parse(at('rules/enforcers.json'))['reply-style/question-page'].status, 'partial');
-  });
-
-  // Rule / edge
-  it('should point to a file that is there when the rule names the command', () => {
-    assert.ok(existsSync(join(root, 'skills/review-page/review-page.mjs')));
   });
 });

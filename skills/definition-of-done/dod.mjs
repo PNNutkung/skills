@@ -200,14 +200,14 @@ export function run(cmd, v, env = process.env) {
 }
 
 /** questions: the review-page skill owns the rules and the page (ADR 0033, A24), so without it there is no way to ask (A19). */
-function questionsCmd(active, env) {
-  if (!reviewLoop) return { ok: false, errors: [`questions needs the review-page skill: ${INSTALL}`] };
+export function questionsCmd(active, env, loop = reviewLoop) {
+  if (!loop) return { ok: false, errors: [`questions needs the review-page skill: ${INSTALL}`] };
   const file = join(active.run, 'questions.md'), text = readOr(file);
   const errors = [];
   if (!enabled(env, QUESTIONS_ENV, true)) errors.push(...checkQuestions(text));
-  else if (text) errors.push(...reviewLoop.checkText(text), ...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), text));
+  else if (text) errors.push(...loop.checkText(text), ...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), text));
   if (errors.length) return { ok: false, errors };
-  const shown = text && enabled(env, REVIEW_HTML_ENV, true) ? reviewLoop.questionPage(file, { lang: pageLang(env) }) : {};
+  const shown = text && enabled(env, REVIEW_HTML_ENV, true) ? loop.questionPage(file, { lang: pageLang(env) }) : {};
   return shown.errors ? { ok: false, errors: shown.errors } : { ok: true, questions: file, ...shown };
 }
 

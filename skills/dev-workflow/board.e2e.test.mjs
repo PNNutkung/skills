@@ -46,6 +46,7 @@ function setup(board = BOARD, cliPath = CLI) {
 
 describe('concept board page', () => {
   // Board / happy
+  // allow: Blank Board
   it('should write board.html with the concept, the diagram and a picker over the variants when board.json is valid', () => {
     const { run, cli } = setup();
     const r = cli(['board']);
@@ -100,6 +101,7 @@ describe('concept board page', () => {
   });
 
   // Lang / fail
+  // allow: Blank Board
   it('should write no page and ask for the thai copy again with exit 3 when the board changed after it was translated', () => {
     const { run, cli } = setup();
     const th = { REVIEW_PAGE_LANGUAGE: undefined };
@@ -115,6 +117,7 @@ describe('concept board page', () => {
   });
 
   // Board / fail
+  // allow: Blank Board
   it('should refuse the copy and write no page when its variants, question or recommendation differ from board.json', () => {
     const { run, cli } = setup();
     const th = { REVIEW_PAGE_LANGUAGE: undefined }, copy = c => writeFileSync(join(run, 'board.th.json'), typeof c === 'string' ? c : JSON.stringify(c));
@@ -163,6 +166,7 @@ describe('concept board page', () => {
     assert.match(JSON.stringify(r.out), /WORKFLOW_BOARD_HTML_ENABLED=y is not valid/);
   });
   // AllSkills / happy
+  // allow: Blank Board
   it('should exit 3 naming board.th.json with no page, then render the thai copy, when REVIEW_PAGE_LANGUAGE is unset', () => {
     const { run, cli } = setup();
     const th = { REVIEW_PAGE_LANGUAGE: undefined };

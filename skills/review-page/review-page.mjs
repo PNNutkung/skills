@@ -96,8 +96,7 @@ export function main(argv, { env = process.env, stdin = () => readFileSync(0, 'u
   }
 }
 
-const direct = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
-if (direct) {
+if (existsSync(String(process.argv[1])) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { code, out } = main(process.argv.slice(2));
   process.stdout.write(`${JSON.stringify(out)}\n`);
   process.exitCode = code;

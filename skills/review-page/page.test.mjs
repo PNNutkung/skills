@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SCRIPT as PAGE_SCRIPT, answerLine, pageFor, parseQuestions, pickSource, renderMarkdown, renderPage, writePage } from './page.mjs';
+import { SCRIPT as PAGE_SCRIPT, answerLine, labels, pageFor, parseQuestions, pickSource, renderMarkdown, renderPage, writePage } from './page.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'review-page-'));
 const SCRIPT = /<script>([\s\S]*?)<\/script>/g;
@@ -543,5 +543,25 @@ describe('review page parts', () => {
     const html = readFileSync(r.page, 'utf8');
     assert.ok(html.includes('<input type="radio" name="Q7" value="B" checked>'));
     assert.ok(html.includes('<title>Board title</title>'));
+  });
+});
+
+describe('approval page parts', () => {
+  // TicketOk / happy
+  it('should put the code in the line and a question mark when nothing is picked', () => {
+    assert.equal(answerLine([{ id: 'Ticket', pick: '', code: 'abc', note: '' }]), 'Ticket ? #abc');
+    assert.equal(answerLine([{ id: 'Q1', pick: 'A' }]), 'Q1 A');
+  });
+
+  // Ticket / happy
+  it('should mark the added and the removed lines when the page has changes', () => {
+    const html = renderPage({ title: 'T', markdown: 'x', lang: 'en', changes: [{ kind: 'same', text: 'a <b>' }, { kind: 'old', text: 'was' }, { kind: 'new', text: 'is' }] });
+    assert.match(html, /<pre>a &lt;b&gt;\n<del title="[^"]+">\u2212 was<\/del>\n<ins title="[^"]+">\+ is<\/ins><\/pre>/);
+  });
+
+  // Lang / edge
+  it('should use the English words when the language has none', () => {
+    assert.equal(labels('xx'), labels('en'));
+    assert.notEqual(labels('th'), labels('en'));
   });
 });

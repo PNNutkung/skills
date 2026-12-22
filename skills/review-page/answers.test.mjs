@@ -1,11 +1,11 @@
 // The answers: read a pasted line, read and merge answers.md, save it under a lock (ADR 0033).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lutimesSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lutimesSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mergeAnswers, parseLine, readAnswers, saveAnswers } from './answers.mjs';
+import { clearOld, isOld, mergeAnswers, parseLine, readAnswers, saveAnswers } from './answers.mjs';
 import { answerLine } from './page.mjs';
 
 const T1 = '2026-12-20T10:00:00.000Z', T2 = '2026-12-21T10:00:00.000Z', T3 = '2026-12-22T10:00:00.000Z';
@@ -312,6 +312,11 @@ describe('quotes in notes', () => {
     assert.equal(readAnswers(md, TWO_QUESTIONS).get('Q1').note, '"see, Q3 A"');
   });
 
+  // Save / edge
+  it('should drop a null character when the line holds one', () => {
+    assert.deepEqual(parseLine('Q1 A: a\0\u0001b', TWO_QUESTIONS).answers, [{ id: 'Q1', pick: 'A', note: 'a\u0001b', clear: true }]);
+  });
+
   // Words / edge
   it('should take the option when no option was picked and the note is one letter', () => {
     assert.deepEqual(parseLine('Q1 ?: A', TWO_QUESTIONS), { answers: [{ id: 'Q1', pick: 'A', note: '', clear: true }], errors: [] });
@@ -382,6 +387,46 @@ describe('sessions that save together', () => {
       const saved = results.filter(r => r.result.saved).map(r => r.id);
       assert.deepEqual([...readAnswers(md, []).keys()].sort(), saved, JSON.stringify(results));
       assert.ok(results.every(r => r.result.saved || /run the command again$/.test(r.result.error)));
+    }
+  });
+
+  // Save / edge
+  it('should call a lock old only when it is there for more than ten seconds', () => {
+    const lock = join(folder(), 'x.lock');
+    assert.ok(!isOld(lock), 'gone');
+    writeFileSync(lock, '');
+    utimesSync(lock, 1000, 1000);
+    assert.equal(isOld(lock, 1_010_000), false);
+    assert.equal(isOld(lock, 1_010_001), true);
+  });
+
+  // Save / fail
+  it('should put the lock back when another session made it new in between', () => {
+    const dir = folder(), lock = join(dir, 'x.lock'), says = [true, false];
+    writeFileSync(lock, 'theirs');
+    clearOld(lock, 'me', () => says.shift());
+    assert.equal(readFileSync(lock, 'utf8'), 'theirs');
+    assert.deepEqual(readdirSync(dir), ['x.lock']);
+  });
+
+  // Save / fail
+  it('should leave the third lock alone when it cannot put the second one back', () => {
+    const dir = folder(), lock = join(dir, 'x.lock');
+    writeFileSync(lock, 'second');
+    clearOld(lock, 'me', path => { if (path === lock) return true; writeFileSync(lock, 'third'); return false; });
+    assert.equal(readFileSync(lock, 'utf8'), 'third');
+    assert.deepEqual(readdirSync(dir), ['x.lock']);
+  });
+
+  // Save / fail
+  it('should change nothing and not say saved when its lock is lost while it works', () => {
+    for (const next of [null, 'theirs']) {
+      const dir = folder(), file = join(dir, 'answers.md'), lock = `${file}.lock`;
+      writeFileSync(file, 'A1: A\n');
+      const slow = { * [Symbol.iterator]() { rmSync(lock); if (next) writeFileSync(lock, next); yield clear('Q1', 'B'); } };
+      assert.deepEqual(saveAnswers(file, slow, T2), { error: `another session is saving answers to ${file}: run the command again` });
+      assert.equal(readFileSync(file, 'utf8'), 'A1: A\n');
+      assert.deepEqual(readdirSync(dir).sort(), next ? ['answers.md', 'answers.md.lock'] : ['answers.md']);
     }
   });
 

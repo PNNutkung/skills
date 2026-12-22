@@ -30,6 +30,7 @@ const block = n => [`Q${n}: Title ${n}`, `source: message ${n}`, 'doing: build',
 
 describe('the skill folder alone', () => {
   // Alone / happy
+  // allow: Blank Alone
   it('should check, ask, save and ask again when only the skill folder is installed', () => {
     const { root, work, home, run } = install(), file = join(work, 'q.md'), page = join(work, 'q.html');
     writeFileSync(file, `brief: The work.\n\n${block(1)}\n${block(2)}`);
@@ -50,6 +51,7 @@ describe('the skill folder alone', () => {
   });
 
   // Alone / fail
+  // allow: Blank Alone
   it('should save nothing when the line names an unknown question', () => {
     const { work, run } = install(), file = join(work, 'q.md');
     writeFileSync(file, `brief: The work.\n\n${block(1)}`);
@@ -58,6 +60,7 @@ describe('the skill folder alone', () => {
   });
 
   // Alone / edge
+  // allow: Blank Alone
   it('should ask and save when the questions are JSON', () => {
     const { work, run } = install(), file = join(work, 'q.json');
     const options = ['A', 'B'].map(letter => ({ letter, text: letter, pros: ['p'], cons: ['c'] }));

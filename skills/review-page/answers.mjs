@@ -1,7 +1,7 @@
 // The answers of a question file (ADR 0033): the line the user copies from the page -> answers.md, which definition-of-done, qa-sweep
 // and dev-workflow read (`A<n>: text`, then `time:`). A changed answer keeps the old one under it as `was:` (A21).
-import { randomBytes } from 'node:crypto';
-import { existsSync, linkSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, linkSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 
 const LOCK_STALE_MS = 10_000; // a save takes milliseconds: an older lock was left by a run that died
 const PART = /(?:^|[,;\n])[ \t]*(?=[Qq]\d+\b)/;
@@ -126,34 +126,37 @@ export function mergeAnswers(md, answers, time) {
   return { md: list.map(b => b.text).join(''), saved };
 }
 
-/** The age of the lock itself (a link too), or null when it is gone. */
-function lockAge(lock) {
-  try { return Date.now() - lstatSync(lock).mtimeMs; } catch { return null; }
+/** Is it a lock that a dead run left? The lock itself counts, not what a link points to; a lock that is gone is not old. */
+export function isOld(lock, now = Date.now()) {
+  try { return now - lstatSync(lock).mtimeMs > LOCK_STALE_MS; } catch { /* gone */ }
 }
 
+const drop = file => { try { unlinkSync(file); } catch { /* gone already */ } };
+
 /**
- * Moves a lock that a dead run left out of the way. Two sessions may both see it as old: the second then moves the first one's new lock,
- * sees that it is new, and puts it back (never over another lock).
+ * Moves an old lock out of the way. Two sessions may both see it as old: the second then moves the first one's new lock, sees that it is
+ * new, and puts it back (never over another lock).
  */
-function clearStale(lock, mine) {
-  if (!(lockAge(lock) > LOCK_STALE_MS)) return;
+export function clearOld(lock, mine, old = isOld) {
+  if (!old(lock)) return;
   const aside = `${lock}.${mine}`;
-  try { renameSync(lock, aside); } catch { return; }
-  try { if (!(lockAge(aside) > LOCK_STALE_MS)) linkSync(aside, lock); } catch { /* another session holds the lock now */ }
-  rmSync(aside, { force: true });
+  try {
+    renameSync(lock, aside);
+    if (!old(aside)) linkSync(aside, lock);
+  } catch { /* another session was faster */ }
+  drop(aside);
 }
 
 /** Merges the answers into the file under a lock, through a temp file: no half file after a crash, no lost answer when two sessions save. */
 export function saveAnswers(file, answers, time) {
-  const lock = `${file}.lock`, mine = randomBytes(8).toString('hex');
+  const lock = `${file}.lock`, mine = randomUUID(), tmp = `${file}.${mine}.tmp`;
   const busy = { error: `another session is saving answers to ${file}: run the command again` };
-  const held = () => { try { return readFileSync(lock, 'utf8') === mine; } catch { return false; } };
-  clearStale(lock, mine);
+  const held = () => { try { return readFileSync(lock, 'utf8') === mine; } catch { /* gone: not ours */ } };
+  clearOld(lock, mine);
   try { writeFileSync(lock, mine, { flag: 'wx', mode: 0o600 }); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
     return busy;
   }
-  const tmp = `${file}.${mine}.tmp`;
   try {
     const { md, saved } = mergeAnswers(existsSync(file) ? readFileSync(file, 'utf8') : '', answers, time);
     writeFileSync(tmp, md, { mode: 0o600 });
@@ -161,7 +164,7 @@ export function saveAnswers(file, answers, time) {
     renameSync(tmp, file);
     return { saved };
   } finally {
-    rmSync(tmp, { force: true });
-    if (held()) rmSync(lock, { force: true });
+    drop(tmp);
+    if (held()) drop(lock);
   }
 }
