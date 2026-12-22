@@ -1,4 +1,6 @@
 // Pure pass/fail rules for one run (ADR 0009 A4, A14): the exit code, the runner presets and the agent's expect, plus the lint of a weak expect.
+// An entry's number check (ADR 0032) is judged here too, so run, remote and perf runs all check it the same way.
+import { checkNumber, describeNumber } from './number.mjs';
 const REGEX_FORM_RE = /^\/(.*)\/([a-z]*)$/s;
 export const BARE_WORDS = new Set(['ok', 'pass', 'passed', 'done', 'success', 'true', '✔']);
 const TEST_LIKE_RE = /test|spec|e2e|check/i;
@@ -110,6 +112,8 @@ export function describeExpect(entry, { tags = false } = {}) {
   const e = parseExpect(entry?.expect);
   if (e.kind === 'text') parts.push(`text "${e.text}"`);
   if (e.kind === 'regex') parts.push(`regex ${entry.expect}`);
+  const n = entry?.number;
+  if (n !== null && typeof n === 'object' && !Array.isArray(n)) parts.push(describeNumber(n));
   return parts.join('; ');
 }
 
@@ -123,8 +127,9 @@ export function lastVerdict(output) {
 }
 
 /** -> { pass, why[] } for one run: { code, output, timedOut, seconds }; an output with `verdict:` lines also needs its last one to say pass.
- * `titles`: the Set of tagged test titles for entry.id (ADR 0024); absent = only the id in a name credits. go ignores it. */
-export function judge(entry, { code, output, timedOut, seconds } = {}, { titles } = {}) {
+ * `titles`: the Set of tagged test titles for entry.id (ADR 0024); absent = only the id in a name credits. go ignores it.
+ * With entry.number (ADR 0032) also { numberLine, numberValue }; `baseline` ({ value } | { error }) is the read baseline, absent = the plan number. */
+export function judge(entry, { code, output, timedOut, seconds } = {}, { titles, baseline } = {}) {
   const out = String(output ?? '');
   if (timedOut) return { pass: false, why: [`timeout after ${seconds}s`] };
   const why = [];
@@ -135,9 +140,11 @@ export function judge(entry, { code, output, timedOut, seconds } = {}, { titles 
   if (e.error) why.push(e.error);
   else if (e.kind === 'text' && !out.includes(e.text)) why.push(`output does not contain "${e.text}"`);
   else if (e.kind === 'regex' && !matches(e.re, out)) why.push(`output does not match ${entry.expect}`);
+  const n = entry?.number === undefined ? null : checkNumber(entry.number, out, { baseline });
+  if (n) why.push(...n.why);
   const last = lastVerdict(out);
   if (last !== null && last !== 'pass') why.push(`the last verdict: line says "${last}": an older pass does not count`);
-  return { pass: why.length === 0, why };
+  return n ? { pass: why.length === 0, why, numberLine: n.line, numberValue: n.value } : { pass: why.length === 0, why };
 }
 
 // a runner's own result line: its text is the test title, which can name anything, so it never shows the product's flag error

@@ -12,6 +12,7 @@ const ROOT = join(HERE, '..', '..');
 const read = f => readFileSync(join(HERE, f), 'utf8');
 const root = f => readFileSync(join(ROOT, f), 'utf8');
 const skill = read('SKILL.md');
+const reference = read('reference.md');
 const CLI_COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'seen', 'status', 'close'];
 const STEP5_SENTENCE = 'Use the verify skill to run the items and write this file when it is installed; else write it by hand.';
 
@@ -99,14 +100,46 @@ describe('Docs', () => {
     for (const name of [FLAG.perfCheck, FLAG.runsMin, FLAG.pMax]) assert.match(skill, new RegExp(`^\\| \`${name}\` \\|`, 'm'), name);
   });
 
+  // a docs check: it reads SKILL.md and reference.md, not code (ADR 0032 A1)
+  // allow: Blank A1
   test('should document the perf entry fields, rules and section lines when SKILL.md describes the plan', () => {
     const plan = skill.slice(skill.indexOf('## 2. Plan'), skill.indexOf('## 3. Ask'));
-    assert.match(plan, /\*\*Perf\.\*\*/);
-    for (const word of ['target', 'claim', 'faster', 'notSlower', 'base', 'before', 'runs', 'limiter', 'matters', 'warm-up', 'Mann-Whitney', 'no measurable difference', 'worktree']) assert.ok(plan.includes(word), word);
+    assert.match(plan, /\*\*Perf\.\*\*.*\(\.\/reference\.md#perf\)/);
+    const perf = reference.slice(reference.indexOf('## Perf'));
+    for (const word of ['target', 'claim', 'faster', 'notSlower', 'base', 'before', 'runs', 'limiter', 'matters', 'warm-up', 'Mann-Whitney', 'no measurable difference', 'worktree']) assert.ok(perf.includes(word), word);
   });
 
   test('should take version 2.13.0 or later when the plugin ships the perf entry', () => {
     const [major, minor] = JSON.parse(root('.claude-plugin/plugin.json')).version.split('.').map(Number);
     assert.ok(major > 2 || (major === 2 && minor >= 13));
   });
+});
+
+describe('slim SKILL.md', () => {
+  const anchor = heading => heading.toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
+
+  // a docs check: it reads SKILL.md and reference.md, not code
+  // allow: Blank Slim
+  // Slim / happy
+  test('should leave 2,000 B of room and link each moved part to a reference.md heading when the image seen and perf text moves', () => {
+    assert.ok(Buffer.byteLength(skill, 'utf8') <= 16000 - 2000, `SKILL.md is ${Buffer.byteLength(skill, 'utf8')} B`);
+    const anchors = new Set([...reference.matchAll(/^## (.+)$/gm)].map(([, h]) => anchor(h)));
+    const links = [...skill.matchAll(/\(\.\/reference\.md#([\w-]+)\)/g)].map(([, a]) => a);
+    for (const a of ['image-seen', 'perf', 'presets']) assert.ok(links.includes(a), a);
+    for (const a of links) assert.ok(anchors.has(a), a);
+    for (const [, link] of reference.matchAll(/\]\((\.\.?\/[^)#]+)\)/g)) assert.ok(existsSync(join(HERE, link)), link);
+    assert.match(reference, /needsSeen/);
+    assert.match(reference, /--text/);
+  });
+});
+
+// a docs check: it reads SKILL.md and reference.md, not code (ADR 0032 A15)
+// allow: Blank A15
+test('should describe the number field in SKILL.md and its detail in reference.md when the numeric expect ships', () => {
+  const plan = skill.slice(skill.indexOf('## 2. Plan'), skill.indexOf('## 3. Ask'));
+  assert.match(plan, /\*\*Number\.\*\*.*\(\.\/reference\.md#number/);
+  const number = reference.slice(reference.indexOf('## Number'));
+  for (const word of ['from', 'min', 'max', 'baseline', 'dropMaxPercent', 'riseMaxPercent', 'why', 'last match', '3 times', 'before side counts differ', 'not a number']) assert.ok(number.includes(word), word);
+  const [major, minor] = JSON.parse(root('.claude-plugin/plugin.json')).version.split('.').map(Number);
+  assert.ok(major > 2 || (major === 2 && minor >= 32), 'the numeric expect ships in 2.32.0');
 });

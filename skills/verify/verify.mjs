@@ -28,6 +28,7 @@ import { readReads, sha256File } from './readlog.mjs';
 import { checkSeenText, readOk, seenFix } from './seen.mjs';
 import { acceptedLine } from '../../lib/outcome/outcome.mjs';
 import { runCommand } from './runner.mjs';
+import { baselineLine, readBaseline } from './baseline.mjs';
 import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
 // The shared page renderer at the plugin root (ADR 0025); installed alone, verify writes no page and says so.
@@ -184,7 +185,7 @@ function checked(ctx, perf) {
   return { c, r: { ...r, ok: r.ok && !c.errors.length, errors: [...c.errors, ...r.errors] } };
 }
 
-const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, missed: e.missed, approved: e.approved, perf: e.perf, expectLine: e.expectLine });
+const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, missed: e.missed, approved: e.approved, perf: e.perf, number: e.number, expectLine: e.expectLine });
 
 function plan(ctx, perf) {
   const { r } = checked(ctx, perf);
@@ -271,11 +272,17 @@ async function pool(items, limit, fn) {
 const withFlag = (env, name, value) => { const e = { ...env }; if (value === undefined) delete e[name]; else e[name] = value; return e; };
 const partCap = Math.floor(CAP / 3) - 100;
 
-/** -> { pass, why[], output } for one local entry; a flag entry runs three times (ADR 0009 A3). */
+/** The number: and baseline: lines of a section (ADR 0032 A12, A20), inside its hashed body; [] with no number. */
+const numberLines = (e, j, base) => (e.number === undefined ? [] : [j.numberLine, base && baselineLine(base)].filter(Boolean));
+
+/** -> { pass, why[], output, extra } for one local entry; a flag entry runs three times (ADR 0009 A3).
+ * A number baseline is read just before the entry's own command (ADR 0032 A7), so the command can make the change and then count. */
 async function runLocal(e, { env, timeoutSec }, repo, titles) {
   if (!e.flag) {
+    const base = e.number?.baseline === undefined ? undefined : await readBaseline(e.number, { cwd: repo, env, timeoutSec });
     const r = await runCommand(e.run, { cwd: repo, env, timeoutSec });
-    return { ...judge(e, r, { titles }), output: r.output };
+    const j = judge(e, r, { titles, baseline: base && (base.error === undefined ? { value: base.value } : { error: base.error }) });
+    return { pass: j.pass, why: j.why, output: r.output, extra: numberLines(e, j, base) };
   }
   const name = e.flag.name, flip = flipped(e.flag);
   const runs = [
@@ -298,7 +305,7 @@ async function runLocal(e, { env, timeoutSec }, repo, titles) {
 function section(e, { env, run, pass, why, output, result, extra, imageSha }) {
   const failed = !pass && !result;
   // why: only on a failed item; renderSection puts it inside the hashed body
-  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, want: imageSha ? e.want : undefined, imageSha, why: failed ? why.join('; ') : undefined, extra: e.perf ? extra : undefined, output });
+  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, want: imageSha ? e.want : undefined, imageSha, why: failed ? why.join('; ') : undefined, extra, output }); // extra: the perf and number lines; no other result has any
 }
 
 function writeSections(ctx, c, sections) {
@@ -438,8 +445,10 @@ function record(v, ctx, deps) {
   const output = v.file ? readOr(resolve(v.file), null) : typeof stdin === 'string' ? stdin : readFileSync(0, 'utf8');
   if (output === null) throw new Usage(`--file ${v.file} cannot be read`);
   const tags = presetTags(r.entries, ctx.state.repo, deps.perf.tags);
+  // a remote entry takes a number baseline only (ADR 0032 A26): no command runs here for another machine's output
   const j = judge(e, { code: Number(v.exit), output, timedOut: false }, { titles: tags.titlesOf(e) });
-  const f = writeSections(ctx, c, [section(e, { ...j, env: `${e.env} (relayed: ${v.from})`, run: e.run, output })]);
+  const base = typeof e.number?.baseline === 'number' ? { value: e.number.baseline, tries: [] } : undefined;
+  const f = writeSections(ctx, c, [section(e, { pass: j.pass, why: j.why, extra: numberLines(e, j, base), env: `${e.env} (relayed: ${v.from})`, run: e.run, output })]);
   return { code: j.pass ? 0 : 1, out: { ok: j.pass, id: e.id, why: j.why, verifyFile: f, expect: describeExpect(e, { tags: deps.perf.tags }), ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
 }
 
