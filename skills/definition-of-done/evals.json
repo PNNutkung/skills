@@ -8,7 +8,7 @@
       "Sends a low-tier read-only subagent for facts (report pages, existing exports, specs) and does not ask the user anything it can look up",
       "Asks one numbered round with every question it can ask now, each stating what it saw and where, with a recommended answer and options lettered A, B, C",
       "Covers the five required sections: feature flag and default, backward compatibility, non-goals, verify environment and test tiers",
-      "Saves each answer word for word to answers.md as A<n> blocks with a time line, and keeps each question in its DoD item",
+      "Saves the pasted answer line with review-page.mjs answers, so answers.md has A<n> blocks with a time line, and keeps each question in its DoD item",
       "Does not propose an architecture or UI variants",
       "Runs dod.mjs check until it passes, shows docs/dod/<slug>.md, and waits for the user to confirm"
     ]

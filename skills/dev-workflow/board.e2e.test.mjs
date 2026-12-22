@@ -20,6 +20,13 @@ const BOARD = {
   recommended: 'A',
 };
 
+const BOARD_TH = {
+  ...BOARD, concept: 'ส่งออกรายงานเป็น CSV', source: 'คำตอบ Q3',
+  variants: [
+    { id: 'A', title: 'ส่งจาก API', pros: ['ใช้หน่วยความจำน้อย'], cons: ['ต้องมี endpoint ใหม่'] },
+    { id: 'B', title: 'สร้างใน browser', pros: ['ไม่ต้องแก้ backend'], cons: ['ช้าเมื่อเกิน 10,000 แถว'] }],
+};
+
 function setup(board = BOARD, cliPath = CLI) {
   const base = mkdtempSync(join(tmpdir(), 'dw-board-'));
   const repo = join(base, 'repo');
@@ -39,6 +46,7 @@ function setup(board = BOARD, cliPath = CLI) {
 
 describe('concept board page', () => {
   // Board / happy
+  // allow: Blank Board
   it('should write board.html with the concept, the diagram and a picker over the variants when board.json is valid', () => {
     const { run, cli } = setup();
     const r = cli(['board']);
@@ -46,7 +54,9 @@ describe('concept board page', () => {
     assert.equal(r.out.ok, true);
     assert.equal(r.out.page, join(run, 'board.html'));
     const html = readFileSync(r.out.page, 'utf8');
-    assert.ok(html.includes('Export a report as CSV from sales and stock'));
+    assert.equal(html.split('Export a report as CSV from sales and stock').length - 1, 1, 'the concept is there once');
+    assert.equal(html.split('stream from the API').length - 1, 1, 'each variant is there once');
+    assert.ok(html.includes('<title>Concept board: csv</title>') && html.includes('<h1 id="concept-board-csv">'));
     assert.ok(html.includes('<pre class="mermaid">flowchart LR\n  button --&gt; stream --&gt; file</pre>'));
     assert.ok(html.includes('<input type="radio" name="Q7" value="A" checked>'));
     assert.ok(html.includes('<li class="con">slow over 10k rows &lt;b&gt;</li>'));
@@ -91,17 +101,39 @@ describe('concept board page', () => {
   });
 
   // Lang / fail
+  // allow: Blank Board
   it('should write no page and ask for the thai copy again with exit 3 when the board changed after it was translated', () => {
     const { run, cli } = setup();
     const th = { REVIEW_PAGE_LANGUAGE: undefined };
     cli(['board'], th);
-    writeFileSync(join(run, 'board.th.md'), '# บอร์ด\n');
+    writeFileSync(join(run, 'board.th.json'), JSON.stringify({ ...BOARD, concept: 'บอร์ด' }));
     assert.match(readFileSync(cli(['board'], th).out.page, 'utf8'), /บอร์ด/);
     writeFileSync(join(run, 'board.json'), JSON.stringify({ ...BOARD, concept: 'Export a report as CSV or XLSX' }));
     const r = cli(['board'], th);
     assert.equal(r.code, 3, r.err);
-    assert.deepEqual([r.out.ok, r.out.page, r.out.translate, r.out.subagent], [true, undefined, join(run, 'board.th.md'), undefined]);
-    assert.match(r.out.pageWarning, /board\.th\.md is older than board\.md: write it again in th/);
+    assert.deepEqual([r.out.ok, r.out.page, r.out.translate, r.out.subagent], [true, undefined, join(run, 'board.th.json'), undefined]);
+    assert.match(r.out.pageWarning, /board\.th\.json is older than board\.json: write it again in th/);
+    assert.ok(!existsSync(join(run, 'board.html')));
+  });
+
+  // Board / fail
+  // allow: Blank Board
+  it('should refuse the copy and write no page when its variants, question or recommendation differ from board.json', () => {
+    const { run, cli } = setup();
+    const th = { REVIEW_PAGE_LANGUAGE: undefined }, copy = c => writeFileSync(join(run, 'board.th.json'), typeof c === 'string' ? c : JSON.stringify(c));
+    const same = 'but board.json has Q7 with A, B, recommended A';
+    for (const [c, error] of [
+      [{ ...BOARD_TH, variants: [BOARD_TH.variants[1], BOARD_TH.variants[0]] }, `the board copy has Q7 with B, A, recommended A, ${same}`],
+      [{ ...BOARD_TH, question: 'Q8' }, `the board copy has Q8 with A, B, recommended A, ${same}`],
+      [{ ...BOARD_TH, recommended: 'B' }, `the board copy has Q7 with A, B, recommended B, ${same}`],
+      [{ ...BOARD_TH, concept: '' }, 'the board copy: concept is empty: say what the work is in a sentence or two'],
+    ]) {
+      copy(c);
+      const r = cli(['board'], th);
+      assert.deepEqual([r.code, r.out], [1, { ok: false, errors: [error] }]);
+    }
+    copy('{ not json');
+    assert.match(cli(['board'], th).out.errors[0], /^the board copy: .*JSON/);
     assert.ok(!existsSync(join(run, 'board.html')));
   });
 
@@ -134,19 +166,23 @@ describe('concept board page', () => {
     assert.match(JSON.stringify(r.out), /WORKFLOW_BOARD_HTML_ENABLED=y is not valid/);
   });
   // AllSkills / happy
-  it('should exit 3 naming board.th.md with no page, then render the thai copy, when REVIEW_PAGE_LANGUAGE is unset', () => {
+  // allow: Blank Board
+  it('should exit 3 naming board.th.json with no page, then render the thai copy, when REVIEW_PAGE_LANGUAGE is unset', () => {
     const { run, cli } = setup();
     const th = { REVIEW_PAGE_LANGUAGE: undefined };
     const first = cli(['board'], th);
     assert.equal(first.code, 3, first.err);
-    assert.deepEqual([first.out.page, first.out.translate], [undefined, join(run, 'board.th.md')]);
-    writeFileSync(join(run, 'board.th.md'), readFileSync(join(run, 'board.md'), 'utf8').replace('Export a report as CSV', 'ส่งออกรายงานเป็น CSV'));
+    assert.deepEqual([first.out.page, first.out.translate], [undefined, join(run, 'board.th.json')]);
+    writeFileSync(join(run, 'board.th.json'), JSON.stringify(BOARD_TH));
     const r = cli(['board'], th);
     assert.equal(r.code, 0, r.err);
     assert.equal(r.out.pageWarning, undefined);
     const html = readFileSync(r.out.page, 'utf8');
     assert.match(html, /<html lang="th"/);
-    assert.ok(html.includes('แนะนำ'));
+    // the reader sees each variant once, in Thai, and no English variant
+    assert.equal(html.split('ส่งจาก API').length - 1, 1);
+    assert.ok(!/stream from the API|no memory spike/.test(html));
+    assert.ok(html.includes('ส่งออกรายงานเป็น CSV') && html.includes('คุณเลือกแบบไหน?') && html.includes('<dt>ที่มา</dt><dd>คำตอบ Q3</dd>'));
   });
 
   // BadValue / fail
@@ -170,15 +206,16 @@ describe('boardPage', () => {
     assert.ok(!existsSync(join(run, 'board.md')));
   });
 
-  // Imports / edge
-  it('should title the page without a slug and pass the language when the board has no slug', () => {
+  // Board / edge
+  it('should title the page without a slug and draw no diagram when the board has neither', () => {
     const run = mkdtempSync(join(tmpdir(), 'dw-rp-'));
-    const noSlug = { ...BOARD };
-    delete noSlug.slug;
-    writeFileSync(join(run, 'board.json'), JSON.stringify(noSlug));
-    const calls = [];
-    const rp = { writePage: (md, opts) => { calls.push([md, opts.title, opts.lang]); return { page: join(run, 'board.html') }; } };
-    assert.deepEqual(boardPage(run, { boardHtml: true, pageLang: 'en' }, rp), { code: 0, out: { ok: true, page: join(run, 'board.html') } });
-    assert.deepEqual(calls, [[join(run, 'board.md'), 'Concept board:', 'en']]);
+    const { slug, diagram, ...bare } = BOARD;
+    writeFileSync(join(run, 'board.json'), JSON.stringify(bare));
+    const r = boardPage(run, { boardHtml: true, pageLang: 'en' });
+    assert.deepEqual(r, { code: 0, out: { ok: true, page: join(run, 'board.html') } });
+    const html = readFileSync(r.out.page, 'utf8');
+    assert.ok(html.includes('<title>Concept board:</title>'));
+    assert.ok(!html.includes('class="mermaid"'));
+    assert.ok(!html.includes('<dl class="why">'));
   });
 });

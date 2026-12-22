@@ -13,7 +13,7 @@
 //                                   (kept in the run); every finding keeps the run at tdd; the result is RUN/test-quality.json
 //   skip [--slug S] --answer A<n>   skip the current step on the user's saved answer (never dod, verify, retro)
 //   tick [--slug S]                 DoD items whose real run passed in verify.md: tick these on the ticket without asking
-//   board [--slug S]                render RUN/board.json into RUN/board.md and RUN/board.html (a picker over the variants; ADR 0025);
+//   board [--slug S]                render RUN/board.json into RUN/board.md and RUN/board.html (the variants once, in a picker; ADR 0025, 0033);
 //                                   WORKFLOW_BOARD_HTML_ENABLED=false prints {"page": null, "subagent": true}: a subagent makes the page as before
 //   close [--slug S]                end the run
 // Exit 0 ok, 1 gate closed or refused, 2 usage or flag error. Node 22+, no dependencies.
@@ -39,7 +39,7 @@ export async function optionalModule(href) {
 const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 const testTime = await optionalModule(new URL('../../rules/checks/test-time.mjs', import.meta.url).href);
 
-/** board.json -> the Markdown of the concept board (the page renders it, with a picker built from the same variants). */
+/** board.json -> the Markdown of the concept board (for the agents; the page shows the variants once, in its picker). */
 export function boardMarkdown(b) {
   const lines = [`# Concept board: ${b.slug ?? ''}`.trim(), '', b.concept, ''];
   if (b.diagram) lines.push('```mermaid', b.diagram, '```', '');
@@ -48,6 +48,23 @@ export function boardMarkdown(b) {
     lines.push(`### ${v.id}: ${v.title}${v.id === b.recommended ? ' (recommended)' : ''}`, '', ...v.pros.map(p => `- + ${p}`), ...v.cons.map(c => `- - ${c}`), '');
   }
   return lines.join('\n');
+}
+
+const WHY_KEYS = ['source', 'doing', 'why', 'gain', 'reason'];
+
+/** What the page shows (ADR 0033, Board): the concept and the diagram, then the variants once, in the picker; all from the copy the reader gets. */
+function boardView(b, copyText, L) {
+  let c;
+  try { c = JSON.parse(copyText); } catch (e) { return { errors: [`the board copy: ${e.message}`] }; }
+  const checked = checkBoard(c);
+  if (!checked.ok) return { errors: checked.errors.map(e => `the board copy: ${e}`) };
+  const shape = x => `${x.question} with ${x.variants.map(v => v.id).join(', ')}, recommended ${x.recommended}`;
+  if (shape(c) !== shape(b)) return { errors: [`the board copy has ${shape(c)}, but board.json has ${shape(b)}`] };
+  const title = `${L.board}: ${b.slug ?? ''}`.trim();
+  const markdown = [`# ${title}`, c.concept, ...(c.diagram ? [`\`\`\`mermaid\n${c.diagram}\n\`\`\``] : [])].join('\n\n');
+  const item = { id: c.question, title: L.choose, options: c.variants.map(v => ({ letter: v.id, text: v.title, pros: v.pros, cons: v.cons })), recommended: c.recommended };
+  for (const k of WHY_KEYS) item[k] = c[k];
+  return { title, markdown, picker: { items: [item] } };
 }
 
 /** The concept board page of the run; rp is the review-page module, null when that skill is not installed. */
@@ -60,10 +77,9 @@ export function boardPage(run, flags, rp = reviewPage) {
   const checked = checkBoard(b);
   if (!checked.ok) return { code: 1, out: { ok: false, errors: checked.errors } };
   if (!rp) return { code: 0, out: { ok: true, page: null, subagent: true, pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' } };
-  const md = join(run, 'board.md');
-  writeFileSync(md, boardMarkdown(b), { mode: 0o600 });
-  const picker = { items: [{ id: b.question, title: b.concept, options: b.variants.map(v => ({ letter: v.id, text: v.title, pros: v.pros, cons: v.cons })), recommended: b.recommended ?? '' }] };
-  const r = rp.writePage(md, { title: `Concept board: ${b.slug ?? ''}`.trim(), picker, lang: flags.pageLang });
+  writeFileSync(join(run, 'board.md'), boardMarkdown(b), { mode: 0o600 });
+  const r = rp.writePage(file, { lang: flags.pageLang, compose: (text, { lang }) => boardView(b, text, rp.labels(lang)) });
+  if (r.errors) return { code: 1, out: { ok: false, errors: r.errors } };
   if (r.translate) return { code: 0, out: { ok: true, ...r } }; // the page waits for its copy in REVIEW_PAGE_LANGUAGE: write it, run board again (ADR 0026)
   return { code: 0, out: { ok: Boolean(r.page), ...r, ...(r.page ? {} : { page: null, subagent: true }) } }; // no lang asked for: a stale translation still gives a page
 }

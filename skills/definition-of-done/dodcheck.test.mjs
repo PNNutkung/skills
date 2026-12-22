@@ -1,7 +1,7 @@
 // Unit and fuzz tests for the pure DoD checks. Run: node --test skills/definition-of-done/dodcheck.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REQUIRED, checkDod, checkTimeFloors, exportPtdd, exportQa, renderMarkdown, renderTicket, sentences, ticketCheck, timeTargets } from './dodcheck.mjs';
+import { REQUIRED, answerText, checkDod, checkTimeFloors, exportPtdd, exportQa, renderMarkdown, renderTicket, sentences, ticketCheck, timeTargets } from './dodcheck.mjs';
 
 const ANSWERS = 'A1: A\ntime: 2026-11-21T13:20:04Z\nA2: B\ntime: 2026-11-21T13:20:04Z\nA3: REPORT_CSV_EXPORT, default off\ntime: t\nA4: ไม่เปลี่ยน API เดิม\ntime: t\nA5: ไม่ทำ xlsx\ntime: t\nA6: staging\ntime: t\nA7: unit, integration, e2e\ntime: t\nA8: accept AC9\ntime: t\n';
 const TICKET = 'title: Export reports\nผู้ใช้อยาก export รายงานเป็น CSV\nเพื่อเอาไปเปิดใน Excel\n-- comment --\nต้องมีชื่อคอลัมน์ภาษาไทยด้วยนะ\n';
@@ -279,4 +279,14 @@ test('should pass an older plugin version when the item source quotes that versi
 test('should not compare versions when backwardCompat names no plugin version', () => {
   const d = goodDod(); d.items[0].text = 'Same output as plugin 1.0.0';
   assert.deepEqual(checkDod(d, ctx()), []);
+});
+
+// Change / fail
+test('should refuse the quote when it is only in the answer the user changed', () => {
+  const dod = goodDod();
+  dod.items[0].source = user('A1', 'both pages', 'Q1 where is the button? (A) both (B) sales');
+  const answers = ANSWERS.replace('A1: A\n', 'A1: B\nwas: A: both pages (2026-11-20T13:20:04Z)\n');
+  assert.deepEqual(checkDod(dod, ctx({ answers })), ['AC1: quote not found in answer A1']);
+  assert.deepEqual(checkDod(dod, ctx({ answers: ANSWERS.replace('A1: A\n', 'A1: A: both pages\n') })), []);
+  assert.equal(answerText(answers, 'A1'), 'B\n\n\n');
 });

@@ -43,6 +43,7 @@
  "reply-style/english-plain": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/first-use": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
  "reply-style/code-names": {"status": "judgment", "enforcers": [], "reason": "nothing checks a reply (ADR 0010)"},
+ "reply-style/question-page": {"status": "partial", "enforcers": ["skills/review-page/review-page.test.mjs"], "reason": "the page refuses a file with no brief or source; nothing checks that the agent sends the page (ADR 0033)"},
  "reply-style/page-by-hand": {"status": "judgment", "enforcers": [], "reason": "a page made by hand is not in the repo, so no check sees it; skills/review-page/page.test.mjs tests the pages writePage makes"},
  "reply-style/page-writing": {"status": "partial", "enforcers": ["skills/review-page/page.test.mjs"], "reason": "the page labels are tested; the document text is the agent's judgment (ADR 0025)"},
  "reply-style/page-language": {"status": "partial", "enforcers": ["skills/review-page/language.test.mjs"], "reason": "a missing copy gives a pageWarning that names it (ADR 0026); the translation and the term style are the agent's judgment"},

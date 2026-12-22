@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SCRIPT as PAGE_SCRIPT, answerLine, pageFor, parseQuestions, pickSource, renderMarkdown, renderPage, writePage } from './page.mjs';
+import { SCRIPT as PAGE_SCRIPT, answerLine, labels, pageFor, parseQuestions, pickSource, renderMarkdown, renderPage, writePage } from './page.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'review-page-'));
 const SCRIPT = /<script>([\s\S]*?)<\/script>/g;
@@ -53,17 +53,17 @@ describe('markdown to html', () => {
 
 describe('questions file', () => {
   const QS = [
-    'Q1: Which pages?', 'context: the ticket does not say', 'doing: add the button', 'why: staff retype reports', 'gain: no retyping', '(A) both', '  + nothing lost', '  - more work', '(B) sales only', '  + small', '  - stock left out',
+    'Q1: Which pages?', 'source: ticket line 2', 'context: the ticket does not say', 'doing: add the button', 'why: staff retype reports', 'gain: no retyping', '(A) both', '  + nothing lost', '  - more work', '(B) sales only', '  + small', '  - stock left out',
     'recommended: B, small first', 'time: 2026-12-08T09:00:00Z', 'Q12: Flag?', '(A) yes', '  + safe', '  - one more flag', '(B) no', '  + simple', '  - no way back', 'recommended: A',
   ].join('\n');
 
   // Picker / happy
   it('should read each question with options, pros, cons and the recommended letter when the file is in the dod format', () => {
     assert.deepEqual(parseQuestions(QS), [
-      { id: 'Q1', title: 'Which pages?', context: 'the ticket does not say', doing: 'add the button', why: 'staff retype reports', gain: 'no retyping', recommended: 'B', reason: 'small first', options: [
+      { id: 'Q1', title: 'Which pages?', source: 'ticket line 2', context: 'the ticket does not say', doing: 'add the button', why: 'staff retype reports', gain: 'no retyping', recommended: 'B', reason: 'small first', options: [
         { letter: 'A', text: 'both', pros: ['nothing lost'], cons: ['more work'] },
         { letter: 'B', text: 'sales only', pros: ['small'], cons: ['stock left out'] }] },
-      { id: 'Q12', title: 'Flag?', context: '', doing: '', why: '', gain: '', recommended: 'A', reason: '', options: [
+      { id: 'Q12', title: 'Flag?', source: '', context: '', doing: '', why: '', gain: '', recommended: 'A', reason: '', options: [
         { letter: 'A', text: 'yes', pros: ['safe'], cons: ['one more flag'] },
         { letter: 'B', text: 'no', pros: ['simple'], cons: ['no way back'] }] },
     ]);
@@ -73,7 +73,7 @@ describe('questions file', () => {
   it('should show what, why, gain and the reason for the recommendation when a question has them', () => {
     const html = renderPage({ markdown: '# Q', picker: { items: parseQuestions(QS) }, lang: 'th' });
     const q1 = html.slice(html.indexOf('data-item="Q1"'), html.indexOf('data-item="Q12"'));
-    assert.match(q1, /<dl class="why"><dt>จะทำอะไร<\/dt><dd>add the button<\/dd><dt>ทำไมต้องตัดสินใจตอนนี้<\/dt><dd>staff retype reports<\/dd><dt>ทำแล้วได้อะไร<\/dt><dd>no retyping<\/dd><\/dl>/);
+    assert.match(q1, /<dl class="why"><dt>ที่มา<\/dt><dd>ticket line 2<\/dd><dt>จะทำอะไร<\/dt><dd>add the button<\/dd><dt>ทำไมต้องตัดสินใจตอนนี้<\/dt><dd>staff retype reports<\/dd><dt>ทำแล้วได้อะไร<\/dt><dd>no retyping<\/dd><\/dl>/);
     assert.match(q1, /<p class="reason"><b>เหตุผลที่แนะนำ \(B\):<\/b> small first<\/p>/);
     const q12 = html.slice(html.indexOf('data-item="Q12"'));
     assert.ok(!q12.includes('class="why"') && !q12.includes('class="reason"'), 'a question without them shows no empty box');
@@ -543,5 +543,25 @@ describe('review page parts', () => {
     const html = readFileSync(r.page, 'utf8');
     assert.ok(html.includes('<input type="radio" name="Q7" value="B" checked>'));
     assert.ok(html.includes('<title>Board title</title>'));
+  });
+});
+
+describe('approval page parts', () => {
+  // TicketOk / happy
+  it('should put the code in the line and a question mark when nothing is picked', () => {
+    assert.equal(answerLine([{ id: 'Ticket', pick: '', code: 'abc', note: '' }]), 'Ticket ? #abc');
+    assert.equal(answerLine([{ id: 'Q1', pick: 'A' }]), 'Q1 A');
+  });
+
+  // Ticket / happy
+  it('should mark the added and the removed lines when the page has changes', () => {
+    const html = renderPage({ title: 'T', markdown: 'x', lang: 'en', changes: [{ kind: 'same', text: 'a <b>' }, { kind: 'old', text: 'was' }, { kind: 'new', text: 'is' }] });
+    assert.match(html, /<pre>a &lt;b&gt;\n<del title="[^"]+">\u2212 was<\/del>\n<ins title="[^"]+">\+ is<\/ins><\/pre>/);
+  });
+
+  // Lang / edge
+  it('should use the English words when the language has none', () => {
+    assert.equal(labels('xx'), labels('en'));
+    assert.notEqual(labels('th'), labels('en'));
   });
 });
