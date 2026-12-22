@@ -11,7 +11,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { applyMarks, readMarks } from './equivalent.mjs';
-import { changedLines, fileRanges, generateMutants, sample } from './mutants.mjs';
+import { fileRanges, generateMutants, sample, touchedLines } from './mutants.mjs';
 import { DOC, NO_SANDBOX, TEST, TIMEOUT, changes, clear, editableRoots, extract, gitOut, isSource, pool, readBaseline, rel, runIdentity, runIn, shq } from './proc.mjs';
 import { scoreOf } from './score.mjs';
 import { testsFor } from './select.mjs';
@@ -202,7 +202,7 @@ export async function runMutation(opts = {}) {
     tests ??= changed.filter(c => c.status !== 'D' && TEST.test(c.path) && !DOC.test(c.path)).map(c => c.path);
     if (!tests.length) return finish({ reason: 'no changed test files' });
     if (!sources.length) return finish({ reason: 'no changed source files' });
-    touched = changedLines(gitOut(o.repo, ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', `${o.base}...${o.head}`, '--', ...sources]).toString('utf8'));
+    touched = touchedLines(o.repo, o.base, o.head, sources); // a moved file counts only its edits (ADR 0031 A18)
   }
   const all = [...touched.keys()].sort().flatMap(p => generateMutants(p, gitOut(o.repo, ['show', `${o.head}:${p}`]).toString('utf8'), touched.get(p)));
   if (!all.length) return finish({ reason: 'no mutable changed lines (only python, javascript/typescript and c-like sources are mutated)' });

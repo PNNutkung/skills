@@ -168,7 +168,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   if (!existsSync(join(mutDir, 'engine.mjs'))) return { errors: [`the mutation skill is not at ${mutDir} (set MUTATION_DIR)`] };
   if (!existsSync(runner)) return { errors: [`the paired-agent-tdd runner is not at ${runner}`] };
   const mimp = f => import(pathToFileURL(join(mutDir, f)).href);
-  const [{ runMutation, UsageError }, proc, { testsFor }, { changedLines, generateMutants }, { readMarks }] = await Promise.all(['engine.mjs', 'proc.mjs', 'select.mjs', 'mutants.mjs', 'equivalent.mjs'].map(mimp));
+  const [{ runMutation, UsageError }, proc, { testsFor }, { generateMutants, touchedLines }, { readMarks }] = await Promise.all(['engine.mjs', 'proc.mjs', 'select.mjs', 'mutants.mjs', 'equivalent.mjs'].map(mimp));
 
   const base = baseRef(root);
   if (!base) return { errors: [`no default branch to take the merge base against: none of ${BASE_REFS.join(', ')} exists`] };
@@ -194,7 +194,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   let r;
   if (!tests.length) {
     // nothing can kill a mutant: the gate is closed only when the change has mutants at all (a file with 0 mutants is ignored)
-    const touched = changedLines(gitText(root, ['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', `${base}...HEAD`, '--', ...sources]));
+    const touched = touchedLines(root, base, 'HEAD', sources); // a moved file counts only its edits (ADR 0031 A18)
     const count = [...touched.keys()].reduce((n, p) => n + generateMutants(p, gitText(root, ['show', `HEAD:${p}`]), touched.get(p)).length, 0);
     r = { available: count, mutants: [], score: null, pass: !count, reason: count ? 'no test file reaches the changed sources' : 'no mutable changed lines', tests: { run: [], notUsable: [] } };
     writeJson(run, MUTATION_FILE, { ...r, base });

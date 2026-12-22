@@ -1,5 +1,6 @@
 ---
 touches:
+  - "lib/review-page/**"
   - "skills/review-page/**"
   - "skills/definition-of-done/dod.mjs"
   - "skills/dev-workflow/workflow.mjs"
@@ -16,11 +17,14 @@ touches:
   - ".ratchet.json"
   - "docs/adr/**"
   - ".github/**"
+  - "skills/mutation/mutants.mjs"
+  - "skills/mutation/engine.mjs"
+  - "skills/test-quality/select.mjs"
 dod: question-page
 ---
 # 31. Review page as its own skill
 
-Date: 2026-12-21
+Date: 2026-12-22
 Status: Accepted
 
 ## Context
@@ -288,6 +292,37 @@ Recommended: B, the move touches 7 scripts, so a pure move first makes the featu
 Answer: B (PR 1: move lib to skills/review-page with no behavior change; PR 2: the new features (Q3, Q11-Q15))
 Trade-off accepted: two rounds of verify and retro; the features wait for PR 1
 
+### A17: Approve the Interface of ADR 0031?
+
+Context: source: dev-workflow step 3. The Interface table and diagram of PR 1 (interface page).
+Options considered (the agent's analysis when the question was asked):
+- (A) approve as it is
+  - pro: TDD starts at once
+  - con: a later change needs an ADR edit
+- (B) ask for a change (in the note)
+  - pro: the Interface is as Nut wants before work starts
+  - con: one more round
+Recommended: A, it matches the answers to Q1, Q2, Q7 and Q16
+Answer: A (approve as it is)
+Trade-off accepted: a later change needs an ADR edit
+
+### A18: How should the gates treat code that PR 1 only moved?
+
+Context: source: the mutation gate run on PR #113. skills/mutation/engine.mjs:205, skills/dev-workflow/workflow.mjs:197 and skills/test-quality/select.mjs:74 call git diff --no-renames, so a moved file looks all new: about 60 test-quality findings and 200 mutants on code that did not change.
+Options considered (the agent's analysis when the question was asked):
+- (A) gates follow renames, in PR 1: mutation and test-quality read git renames; a moved file counts only its changed lines
+  - pro: fixes the cause; PR 2 and future moves need it too
+  - con: one new DoD item and tests; PR 1 grows a little
+- (B) accept the moved code's findings for PR 1 and open an issue for A
+  - pro: PR 1 stays a pure move
+  - con: the gap stays for the next move
+- (C) add tests for all moved code until it passes as new code
+  - pro: more tests on old code
+  - con: a much bigger PR 1 that is no longer a move
+Recommended: A, it fixes the cause, and PR 2 and future moves need it too
+Answer: A: ย้าย code ย้าย test ตามไปด้วยกันก็พอ ไม่ต้อง gate เรื่องชื่อ file (moving the code and its tests together is enough; do not gate on the file name)
+Trade-off accepted: none recorded (the answer picks no single option)
+
 ## Interface
 
 PR 1 of 2 (A16 B): a move with no new behavior. PR 2 adds the commands, the brief, JSON input, the answered state, the board fix and the Interface and ticket pages.
@@ -300,6 +335,7 @@ PR 1 of 2 (A16 B): a move with no new behavior. PR 2 adds the commands, the brie
 | 7 callers | `import('../../lib/review-page/page.mjs')` | `import('../review-page/page.mjs')` (the sibling skill folder, as the skills CLI and the plugin both lay it out) |
 | Missing renderer | `pageWarning: 'lib/review-page not installed'` | `pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page'` (same exit codes, same stderr prefix per script) |
 | CI check | none | `rules/checks/no-lib-review-page.mjs [--root DIR]`: prints one JSON line `{ ok, hits: [{ file, line }] }`; exit 0 none, 1 a tracked file (outside `docs/adr`, `docs/verify`) names `lib/review-page`, 2 a bad argument |
+| Changed lines of a move (A18) | `git diff --no-renames` in skills/mutation/engine.mjs, skills/dev-workflow/workflow.mjs (no-test path) and skills/test-quality/select.mjs: a moved file is all new | `touchedLines(repo, base, head, paths)` in skills/mutation/mutants.mjs (`git diff -U0 -M`, whole tree, kept for `paths`) for both mutation callers, and `-M` in select.mjs: a pure move has no changed line; an edit after a move counts its own lines. `changes()` keeps `--no-renames`, since `restore()` needs the old and the new path as a delete and an add |
 | Flag owner | `REVIEW_PAGE_LANGUAGE` owned by `lib/review-page` (`rules/checks/flag-defaults-e2e.mjs` OWNERS) | owned by `review-page` |
 
 ```mermaid
@@ -337,10 +373,11 @@ Trade-offs we accepted:
 - A14: one more translated file per board
 - A15: two more page kinds to test
 - A16: two rounds of verify and retro; the features wait for PR 1
+- A17: a later change needs an ADR edit
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:5bc0f057d88debe7 -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:f7c804eb701eb98f -->
 
 - [ ] Move (happy, fail, edge): lib/review-page (page.mjs, page.css, page.tw.css, build-css.mjs and its 3 test files) moves to skills/review-page with git mv; the code inside is unchanged except paths; lib/review-page no longer exists (A1)
 - [ ] Skill (happy, fail, edge): skills/review-page/SKILL.md has name review-page and a description that says it renders review documents and question pages as HTML for the other skills; rules/checks/skill-size.mjs passes (A2)
@@ -349,6 +386,7 @@ Trade-offs we accepted:
 - [ ] NpxAlone (happy, fail, edge): an e2e test copies only skills/definition-of-done and skills/review-page into an empty skills folder, as the skills CLI does, and dod.mjs questions writes questions.html there; the same copy without review-page gives the pageWarning with the install line (A9)
 - [ ] Same (happy, fail, edge): every page the 7 scripts wrote before the move is byte for byte the same after it, for the existing fixtures (the existing review-html e2e tests pass with only path changes) (A16)
 - [ ] Docs (happy, fail, edge): README (install table, flags table text), plugin.json description and version, ADR index and the rules that name lib/review-page point to skills/review-page; ADR 0025 and 0026 keep their text and get a note that ADR 0031 moved the code (A16)
+- [ ] Renames (happy, fail, edge): the mutation gate (skills/mutation engine and dev-workflow next) and the test-quality check read the branch diff with git rename detection: a file moved with no change gives no mutants and no test-quality findings; a moved file with edits counts only its edited lines; an added file counts every line as before (A18)
 - [ ] Ci (happy, fail, edge): CI is green on the pull request on every job (A10)
 
 - feature flag: none: no new flag; the 6 per-skill page flags stay as they are (A6)
