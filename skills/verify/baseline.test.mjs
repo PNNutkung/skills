@@ -42,9 +42,10 @@ describe('read the baseline', () => {
 describe('retry the baseline command', () => {
   // Retry / happy
   it('should try again and list every try when a try exits non-zero, times out or has no match', async () => {
-    const r = scripted({ code: 1, output: 'db down' }, { code: null, timedOut: true, output: '' }, ok('6,348'));
+    const r = scripted({ code: 1, output: 'nodes: 5 (stale)' }, { code: null, timedOut: true, output: '' }, ok('6,348'));
     const b = await readBaseline(spec({ run: CMD }), { run: r.run });
     assert.equal(b.value, 6348);
+    assert.deepEqual(b.tries[0], { exit: 1, timedOut: false, text: null });
     assert.equal(r.calls.length, TRIES_MAX);
     assert.equal(baselineLine(b), 'baseline: try 1 exit 1; try 2 timeout; try 3 6,348');
     const m = scripted({ code: 0, output: 'starting' }, ok(7));

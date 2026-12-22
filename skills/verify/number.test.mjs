@@ -88,6 +88,7 @@ describe('check the number', () => {
     const bad = checkNumber(spec({ from: '/total: (\\S+)/' }), 'total: 55.8M');
     assert.deepEqual(bad, { value: null, why: ['number: "55.8M" is not a number'], line: 'number: "55.8M" is not a number' });
     assert.deepEqual(checkNumber({ ...spec(), min: 5, max: 5 }, 'total: 5').why, []);
+    assert.equal(checkNumber({ from: '/n: (\\S+)/', min: 0, why: WHY }, 'n: 0.1234567').line, 'number: 0.123457');
   });
 
   // Change / happy
