@@ -393,5 +393,5 @@ Trade-offs we accepted:
 - feature flag: none: no new flag; the 6 per-skill page flags stay as they are (A6)
 - backward compat: lib/review-page is removed with no shim; only files in this repo imported it; every page stays byte for byte the same (A7)
 - non-goals: any new behavior: the commands check/page/answers, the brief and source lines, JSON input, the answered state, the board fix and the Interface and ticket pages are PR 2, a new page look, native Windows (A16)
-- verify env: [cloud] copy skill folders alone into a temp skills dir and run the 7 scripts' page paths; [ci] CI green (the [nut-app] look at a sample page is in PR 2, since PR 1 changes no page) (A10)
+- verify env: [cloud] copy skill folders alone into a temp skills dir and run the 7 scripts' page paths; [ci] CI green (the look at a sample page in the Claude app is in PR 2, since PR 1 changes no page) (A10)
 - test tiers: unit, e2e (A10)
