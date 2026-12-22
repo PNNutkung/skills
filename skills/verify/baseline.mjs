@@ -1,6 +1,6 @@
 // The baseline of a numeric expect (ADR 0032 A6, A9, A20): a plan number as it is, or a command whose output is read with the same `from`.
 // A command is tried up to 3 times in total, again only after a non-zero exit, a timeout or no match; a 0 or a text that is not a number gives the same every time, so it is never tried again.
-import { fmt, lastCapture, parseNumber } from './number.mjs';
+import { captureNumber, fmt, lastCapture } from './number.mjs';
 import { runCommand } from './runner.mjs';
 
 export const TRIES_MAX = 3;
@@ -23,11 +23,12 @@ export async function readBaseline(spec, { run = runCommand, cwd, env, timeoutSe
   while (tries.length < TRIES_MAX) {
     const r = await run(b.run, { cwd, env, timeoutSec });
     const t = { exit: r.code, timedOut: Boolean(r.timedOut), text: null };
-    if (!t.timedOut && t.exit === 0) t.text = lastCapture(spec.from, r.output)?.text ?? null;
+    const cap = !t.timedOut && t.exit === 0 ? lastCapture(spec.from, r.output) : null;
+    if (cap) t.text = cap.text;
     tries.push(t);
     problem = tryProblem(t, spec.from, r.seconds);
     if (problem) continue;
-    const p = parseNumber(t.text);
+    const p = captureNumber(cap);
     return p.error ? { error: p.error, tries } : { value: p.value, tries };
   }
   return { error: `${problem} (${TRIES_MAX} tries)`, tries };

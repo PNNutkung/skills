@@ -30,6 +30,14 @@ describe('read the baseline', () => {
     assert.equal(r.calls.length, 1);
   });
 
+  // Baseline / fail
+  it('should fail and try once when the command prints a longer number than from captures', async () => {
+    const r = scripted(ok('6,348'));
+    const b = await readBaseline({ ...spec({ run: CMD }), from: '/nodes: (\\d+)/' }, { run: r.run });
+    assert.equal(b.error, 'captured "6" is only a part of "6,348": make from capture the whole number');
+    assert.equal(r.calls.length, 1);
+  });
+
   // Baseline / edge
   it('should take a plan number as it is and run nothing when the baseline is a number', async () => {
     const r = scripted(ok(1));

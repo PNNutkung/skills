@@ -22,7 +22,7 @@ describe('read the number', () => {
 
   // Parse / fail
   it('should name the text as not a number when it has a unit, bad groups or junk', () => {
-    for (const t of ['55.8M', '1,23', '12,3456', '1,234_567', '1.2.3', 'abc', '', '-', '1e', '.5', '1,,234', 'NaN', 'Infinity', '0x10']) {
+    for (const t of ['55.8M', '1,23', '12,3456', '1,234_567', '1.2.3', 'abc', '', '-', '1e', '.5', '1,,234', '0,123', 'NaN', 'Infinity', '0x10']) {
       assert.deepEqual(parseNumber(t), { error: `"${t}" is not a number` }, t);
     }
   });
@@ -53,11 +53,63 @@ describe('read the number', () => {
   });
 
   // Last / edge
-  it('should skip a last match whose group did not take part, and honour the flags, when matches differ', () => {
-    assert.deepEqual(lastCapture('/n=(\\d+)|end/', 'n=4 n=5 end'), { text: '5' });
+  it('should give an empty text when the group of the last match did not take part, and honour the flags, when matches differ', () => {
+    assert.deepEqual(lastCapture('/n=(\\d+)|end/', 'n=4 n=5 end'), { text: '' });
+    assert.deepEqual(checkNumber({ from: '/total: (?:(\\d+)|n\\/a)/', min: 1, why: WHY }, 'total: 55\ntotal: n/a').why, ['number: "" is not a number']);
     assert.deepEqual(lastCapture('/^rows: (\\d+)$/m', 'rows: 10\nrows: 20 old\n'), { text: '10' });
     assert.deepEqual(lastCapture('/ROWS: (\\d+)/i', 'rows: 8'), { text: '8' });
     assert.deepEqual(lastCapture('/(\\d*)/', 'ab'), { text: '' });
+  });
+});
+
+describe('refuse a captured part of a longer number', () => {
+  const part = (from, out) => checkNumber({ from, max: 1e12, why: WHY }, out).why;
+  const says = (text, whole) => [`number: captured "${text}" is only a part of "${whole}": make from capture the whole number`];
+
+  // Parse / fail
+  it('should fail and name both texts when the capture stops inside the number', () => {
+    assert.deepEqual(part('/total: (\\d+)/', 'total: 1,234'), says('1', '1,234'));
+    assert.deepEqual(part('/total: (\\d+).*/', 'total: 587_000 rows'), says('587', '587_000'));
+    assert.deepEqual(part('/total: ([\\d,]+)/', 'total: 55.8M'), says('55', '55.8'));
+    assert.deepEqual(part('/total: ([\\d,]+)/', 'total: 1,234.5.'), says('1,234', '1,234.5'));
+    assert.deepEqual(part('/total: (\\d,\\d+)/', 'total: 1,234,567'), says('1,234', '1,234,567'));
+    assert.deepEqual(part('/rate: ([\\d.]+)/', 'rate: 1.2e6'), says('1.2', '1.2e6'));
+    assert.deepEqual(part('/rate: ([\\d.]+)/', 'rate: 5E-3'), says('5', '5E-3'));
+    assert.deepEqual(part('/n: (\\d\\d)/', 'n: 1234'), says('12', '1234'));
+  });
+
+  // Parse / fail
+  it('should fail and name both texts when the capture starts inside the number', () => {
+    assert.deepEqual(part('/delta: \\D*(\\d+)/', 'delta: -500'), says('500', '-500'));
+    assert.deepEqual(part('/^\\D*(\\d+)/', '-5'), says('5', '-5'));
+    assert.deepEqual(part('/delta: \\D*(\\d+)/', 'delta: -$500'), says('500', '-$500'));
+    assert.deepEqual(part('/(\\d+) rows/', '1,234 rows'), says('234', '1,234'));
+    assert.deepEqual(part('/(\\d+) rows/', '1,234,567 rows'), says('567', '1,234,567'));
+    assert.deepEqual(part('/(\\d+)M/', '55.8M'), says('8', '55.8'));
+    assert.deepEqual(part('/n: \\D*(\\d+)/', 'n: .5'), says('5', '.5'));
+    assert.deepEqual(part('/(\\d)$/', 'n: 1.2e6'), says('6', '1.2e6'));
+    assert.deepEqual(part('/(\\d)$/', 'n: 2e-6'), says('6', '2e-6'));
+    assert.deepEqual(part('/(\\d)$/', 'n: 47'), says('7', '47'));
+  });
+
+  // Parse / happy
+  it('should read the capture when the text beside it is not part of the number', () => {
+    const value = (from, out) => checkNumber({ from, max: 1e12, why: WHY }, out).value;
+    assert.equal(value('/took (\\d+)/', 'took 12ms'), 12);
+    assert.equal(value('/total: ([\\d.]+)/', 'total: 55.8M'), 55.8);
+    assert.equal(value('/rows: (\\d+)/', 'rows: 5. Next, 6'), 5);
+    assert.equal(value('/rows: (\\d+)/', 'rows: 5, 600'), 5);
+    assert.equal(value('/^kpi,(\\d+)/', 'kpi,646418,300'), 646418);
+    assert.equal(value('/^kpi,(\\d+)/', 'kpi,5,3000'), 5);
+    assert.equal(value('/,(\\d+)$/', 'kpi,6464,300'), 300);
+    assert.equal(value('/,(\\d+)$/', 'kpi,5,3000'), 3000);
+    assert.equal(value('/-(\\d+)$/', 'day 2026-12-22'), 22);
+    assert.equal(value('/-(\\d+)$/', 'build-22'), 22);
+    assert.equal(value('/- (\\d+)/', '- 22 rows'), 22);
+    assert.equal(value('/\\.(\\d+)/', 'rows...22'), 22);
+    assert.equal(value('/e(\\d+)/', 'node7 e2'), 2);
+    assert.equal(value('/n=(\\d+)/', 'n=5else'), 5);
+    assert.equal(value('/(-\\d+)/', 'n: -5'), -5);
   });
 });
 
@@ -79,6 +131,13 @@ describe('check the number', () => {
     assert.deepEqual(checkNumber(spec(), 'total: 60,000,001').why, ['number 60,000,001 is outside [50,000,000, 60,000,000]']);
     assert.deepEqual(checkNumber(spec({ max: undefined }), 'total: 49,999,999.5').why, ['number 49,999,999.5 is outside >= 50,000,000']);
     assert.deepEqual(checkNumber(spec({ min: undefined }), 'total: 70,000,000').why, ['number 70,000,000 is outside <= 60,000,000']);
+  });
+
+  // Section / edge
+  it('should cut the captured text when it is long and not a number', () => {
+    const s = n => checkNumber({ from: '/(a+)/', min: 0, why: WHY }, 'a'.repeat(n)).line;
+    assert.equal(s(80), `number: "${'a'.repeat(80)}" is not a number`);
+    assert.equal(s(300000), `number: "${'a'.repeat(80)}..." is not a number`);
   });
 
   // Bounds / edge
@@ -110,6 +169,23 @@ describe('check the number', () => {
     assert.equal(drop.line, 'number: 587; baseline 6,348; change -90.75%');
     assert.deepEqual(checkNumber(s, 'nodes: 111', { baseline: { value: 100 } }).why, ['number 111 is 11% above baseline 100 (rise limit 10%)']);
     assert.deepEqual(checkNumber(s, 'nodes: 94', { baseline: { value: 100 } }).why, ['number 94 is 6% below baseline 100 (drop limit 5%)']);
+  });
+
+  // Change / edge
+  it('should pass when the change is exactly the limit and fail when it is just past it', () => {
+    const why = (value, baseline, limits) => checkNumber({ from: '/n: (\\S+)/', baseline, why: WHY, ...limits }, `n: ${value}`).why.length;
+    assert.equal(why(930, 1000, { dropMaxPercent: 7 }), 0);
+    assert.equal(why(929, 1000, { dropMaxPercent: 7 }), 1);
+    assert.equal(why(1.1, 1, { riseMaxPercent: 10 }), 0);
+    assert.equal(why(1.100001, 1, { riseMaxPercent: 10 }), 1);
+    assert.equal(why(999999999999, 1000000000000, { dropMaxPercent: 0 }), 1);
+    assert.equal(why(1000000000001, 1000000000000, { riseMaxPercent: 0 }), 1);
+    for (const p of [1, 5, 7, 10, 14]) {
+      for (let b = 100; b <= 2000; b += 100) {
+        assert.equal(why(b - (b / 100) * p, b, { dropMaxPercent: p }), 0, `${b} -${p}%`);
+        assert.equal(why(b + (b / 100) * p, b, { riseMaxPercent: p }), 0, `${b} +${p}%`);
+      }
+    }
   });
 
   // Change / edge
@@ -195,6 +271,9 @@ describe('describe and lint the number', () => {
     assert.deepEqual(lint(spec({ why: 42 })), ['N1: number.why is missing: say where the expected size comes from (one sentence)']);
     assert.deepEqual(lint(spec({ why: ' ok ' })), ['N1: number.why "ok" is a bare word: say where the expected size comes from (one sentence)']);
     assert.deepEqual(lint(spec({ why: 'about 55M' })), []);
+    assert.deepEqual(lint(spec({ why: 'สามเดือนวันละประมาณหกแสนแถว' })), []);
+    assert.deepEqual(lint(spec({ why: 'x'.repeat(20) })), []);
+    assert.equal(lint(spec({ why: 'x'.repeat(19) })).length, 1);
   });
 
   // Kinds / happy
@@ -250,6 +329,12 @@ describe('describe and lint the number', () => {
     assert.deepEqual(one({ from: 'n: 5', min: 1 }), ['N1: number.from "n: 5" must be a /regex/ with one capture group']);
     assert.deepEqual(one({ from: '/n: \\d+/', min: 1 }), ['N1: number.from /n: \\d+/ has no capture group: wrap the number in ( )']);
     assert.match(one({ from: '/n: (/', min: 1 })[0], /^N1: number.from \/n: \(\/ is not a valid regex: /);
+    assert.deepEqual(one({ from: '/(\\d+) of (\\d+)/', min: 1 }), ['N1: number.from /(\\d+) of (\\d+)/ has 2 capture groups: keep one, and use (?: ) for the rest']);
+    assert.deepEqual(one({ min: 1, dropMaxPercentage: 5, Max: 3 }), [
+      'N1: number.dropMaxPercentage is not a known field: use from, min, max, baseline, dropMaxPercent, riseMaxPercent, why',
+      'N1: number.Max is not a known field: use from, min, max, baseline, dropMaxPercent, riseMaxPercent, why',
+    ]);
+    assert.deepEqual(one({ baseline: { run: 'x', from: '/a/' }, dropMaxPercent: 1 }), ['N1: number.baseline.from is not a known field: use run']);
     assert.deepEqual(one({}), ['N1: number has no bound: give min, max, or a baseline with dropMaxPercent or riseMaxPercent']);
     assert.deepEqual(one({ min: 5, max: 4 }), ['N1: number.min 5 is above number.max 4']);
     assert.deepEqual(one({ dropMaxPercent: 5 }), ['N1: number.dropMaxPercent needs a baseline (a number or { "run": "<command>" })']);

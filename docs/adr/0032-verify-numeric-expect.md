@@ -462,8 +462,9 @@ New pure module `skills/verify/number.mjs` (no IO):
 | Name | Input | Output | Errors |
 |---|---|---|---|
 | `parseNumber(text)` | captured text | `{ value }` | `{ error: '"<text>" is not a number' }` for anything but sign, digits with `,`/`_` between groups of three, `.` decimals, exponent |
-| `lastCapture(from, output)` | `/regex/flags` string, output | `{ text }` of the last match's group 1, or `null` | - |
-| `lintNumber(entry, kind)` | plan entry, its kind | `[error]` (A13 list; refuses `number` on flag, ci and accepted entries; `baseline.run` on a remote entry) | - |
+| `lastCapture(from, output)` | `/regex/flags` string, output | `{ text }` of the last match's group 1, or `null`; `{ text, whole }` when the text is only a part of a longer number (`1` of `1,234`) | - |
+| `captureNumber({ text, whole })` | the result above | `{ value }` | `{ error }` when the text is not a number or only a part of one |
+| `lintNumber(entry, kind)` | plan entry, its kind | `[error]` (A13 list; refuses more than one capture group and unknown fields; refuses `number` on flag, ci and accepted entries; `baseline.run` on a remote entry) | - |
 | `checkNumber(spec, output, { baseline })` | `entry.number`, output, `{ value }` / `{ error }` / undefined | `{ value, why[], line }`; `line` is the `number:` line | never throws |
 | `describeNumber(spec)` | `entry.number` | text for the `expect:` line (`number /…/ in [min, max]; drop <= 5% vs baseline`) | - |
 | `sameValues(values)` | before-side values of a perf entry | `{ value }` or `{ error: 'before side counts differ: a, b' }` | - |

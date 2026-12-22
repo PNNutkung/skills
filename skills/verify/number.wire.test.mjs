@@ -163,6 +163,14 @@ describe('perf runs with a number', () => {
   });
 
   // PerfBase / fail
+  it('should fail the item when only one counted after run in the middle drops past the limit', async () => {
+    const spec = { from: NODES.from, dropMaxPercent: 2, why: WHY };
+    // the first value is the warm-up, then five counted runs
+    const r = await perfWith(perfEntry(spec, { claim: 'faster', before: BEFORE }), { before: [6348], after: [6348, 6348, 6348, 587, 6348, 6348] }).result;
+    assert.deepEqual(r.why, ['after: number 587 is 90.75% below baseline 6,348 (drop limit 2%)']);
+  });
+
+  // PerfBase / fail
   it('should fail with before side counts differ and the values when the before side counts move', async () => {
     const spec = { from: NODES.from, dropMaxPercent: 2, why: WHY };
     const { result } = perfWith(perfEntry(spec, { claim: 'faster', before: BEFORE }), { before: [6348, 6348, 6350], after: [6348] });
