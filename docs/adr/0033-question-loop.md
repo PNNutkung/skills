@@ -402,6 +402,20 @@ Recommended: A, you chose in Q19 B that dod.mjs questions needs review-page, so 
 Answer: A (review-page owns the rules and the answers; dod.mjs questions calls it)
 Trade-off accepted: dod.mjs check and adr keep a small reader of their own for old files, so 2 readers of the format stay
 
+### A25: Do you approve the Interface of ADR 0033?
+
+Context: source: dev-workflow step 3. The Interface is the list of commands, inputs and outputs that PR 2 will build.
+Options considered (the agent's analysis when the question was asked):
+- (A) approve as it is
+  - pro: tests and code start at once
+  - con: a later change needs an ADR edit
+- (B) ask for a change, in the note
+  - pro: the Interface is as you want before work starts
+  - con: one more round before the code
+Recommended: A, it follows your answers to Q3, Q11 to Q15 and Q19 to Q24
+Answer: A (approve as it is)
+Trade-off accepted: a later change needs an ADR edit
+
 ## Interface
 
 review-page owns the question rules and the answers (A24). `dod.mjs questions` calls it.
@@ -483,6 +497,7 @@ Trade-offs we accepted:
 - A22: the agent must still interpret the words
 - A23: the agent saves the approval, so the guard must trust the agent to copy your words
 - A24: dod.mjs check and adr keep a small reader of their own for old files, so 2 readers of the format stay
+- A25: a later change needs an ADR edit
 
 ## Definition of done
 
