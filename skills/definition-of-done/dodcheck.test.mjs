@@ -286,7 +286,7 @@ test('should refuse the quote when it is only in the answer the user changed', (
   const dod = goodDod();
   dod.items[0].source = user('A1', 'both pages', 'Q1 where is the button? (A) both (B) sales');
   const answers = ANSWERS.replace('A1: A\n', 'A1: B\nwas: A: both pages (2026-11-20T13:20:04Z)\n');
-  assert.deepEqual(checkDod(dod, ctx({ answers })), ['item AC1: quote not found in answer A1']);
+  assert.deepEqual(checkDod(dod, ctx({ answers })), ['AC1: quote not found in answer A1']);
   assert.deepEqual(checkDod(dod, ctx({ answers: ANSWERS.replace('A1: A\n', 'A1: A: both pages\n') })), []);
   assert.equal(answerText(answers, 'A1').trim(), 'B');
 });

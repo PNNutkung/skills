@@ -1,10 +1,13 @@
 // The perf phase of verify.mjs run (ADR 0014): one perf entry at a time, a warm-up per side, then counted runs in ABBA order (before, after, after, before, ...).
 // The before side is a `before` command in the repo root, or the same command in a git worktree of a base ref in the run folder.
 // The statistics and the section lines come from perf.mjs; this file only times the runs and handles the worktree.
+// A number check (ADR 0032 A21, A22) judges every counted run on both sides; a claim with change limits and no baseline takes the before side's value.
 import { realpathSync, rmSync } from 'node:fs';
 import { join, sep } from 'node:path';
+import { baselineLine, readBaseline } from './baseline.mjs';
 import { judge } from './expect.mjs';
 import { git } from './io.mjs';
+import { checkNumber, fmt, sameValues } from './number.mjs';
 import { median, pText, perfLines, secs, targetMet, verdict } from './perf.mjs';
 import { runCommand } from './runner.mjs';
 
@@ -55,7 +58,42 @@ function addWorktree(repo, dir, ref) {
   try { git(repo, ['worktree', 'add', '--detach', dir, ref]); } catch (e) { throw new Error(`perf base: git worktree add of ${ref} failed: ${gitErr(e)}`); }
 }
 
-const side = (cmd, cwd) => ({ cmd, cwd, times: [], errors: 0, firstWhy: null });
+const side = (cmd, cwd) => ({ cmd, cwd, times: [], errors: 0, firstWhy: null, values: [], passed: [] });
+const LIMITS = ['dropMaxPercent', 'riseMaxPercent'];
+const span = v => (v.length ? `${fmt(Math.min(...v))}..${fmt(Math.max(...v))}` : 'none');
+
+/** The number plan of a perf entry: { judged, base, fromBefore }; judged is the entry each run is judged with. */
+async function numberPlan(e, comparison, { run, repo, env, timeoutSec }) {
+  const n = e.number;
+  if (n === undefined) return { judged: e };
+  if (n.baseline !== undefined) {
+    const base = await readBaseline(n, { run, cwd: repo, env, timeoutSec });
+    return { judged: e, base, baseline: base.error === undefined ? { value: base.value } : { error: base.error } };
+  }
+  const fromBefore = comparison && LIMITS.some(k => n[k] !== undefined);
+  if (!fromBefore) return { judged: e };
+  // each run checks the range; the change limits wait for the before side's value
+  const rangeOnly = Object.fromEntries(Object.entries(n).filter(([k]) => !LIMITS.includes(k)));
+  return { judged: { ...e, number: rangeOnly }, fromBefore };
+}
+
+/** -> { why[], lines[] } of the number check after every run of a perf entry. */
+function numberAfter(e, np, before, after) {
+  if (e.number === undefined) return { why: [], lines: [] };
+  const lines = [`number: ${before ? `before ${span(before.values)}; ` : ''}${before ? 'after' : 'runs'} ${span(after.values)}`];
+  const why = [];
+  if (np.base) lines.push(baselineLine(np.base));
+  if (np.fromBefore) {
+    const same = sameValues(before.values);
+    lines.push(`baseline: ${same.error ?? `before side ${fmt(same.value)}`}`);
+    if (same.error) why.push(same.error);
+    else {
+      const bad = after.passed.map(out => checkNumber(e.number, out, { baseline: same })).find(c => c.why.length);
+      if (bad) why.push(`after: ${bad.why.join('; ')}`);
+    }
+  }
+  return { why, lines };
+}
 
 function claimWhy(v, claim) {
   const what = v.direction ? `${v.direction} by ${secs(Math.abs(v.gapSec))} s` : 'no measurable difference';
@@ -68,7 +106,7 @@ export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir,
   const p = e.perf, comparison = p.claim !== undefined;
   const runs = Math.max(p.runs ?? runsMin, runsMin);
   const after = side(e.run, repo);
-  let before = null, worktree = null, output = '';
+  let before = null, worktree = null, output = '', np = { judged: e };
   const once = s => run(s.cmd, { cwd: s.cwd, env, timeoutSec });
   try {
     if (comparison && p.before !== undefined) before = side(p.before, repo);
@@ -77,6 +115,7 @@ export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir,
       addWorktree(repo, worktree, baseRef(repo, p));
       before = side(e.run, worktree);
     }
+    np = await numberPlan(e, comparison, { run, repo, env, timeoutSec });
     const order = before ? [before, after] : [after];
     for (let i = 0; i < WARMUP_RUNS; i++) for (const s of order) await once(s);
     for (let i = 0; i < runs; i++) {
@@ -84,8 +123,9 @@ export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir,
       const pair = i % 2 === 0 ? order : [...order].reverse();
       for (const s of pair) {
         const r = await once(s);
-        const j = judge(e, r, { titles });
-        if (j.pass) s.times.push(r.ms / MS_PER_SEC);
+        const j = judge(np.judged, r, { titles, baseline: np.baseline });
+        if (typeof j.numberValue === 'number') s.values.push(j.numberValue);
+        if (j.pass) { s.times.push(r.ms / MS_PER_SEC); if (np.fromBefore) s.passed.push(r.output); }
         else { s.errors++; s.firstWhy ??= `${s === before ? 'before' : 'after'}: ${j.why.join('; ')}`; }
         output = r.output;
       }
@@ -106,9 +146,11 @@ export async function runPerf(e, { env, timeoutSec, runsMin, pMax, repo, runDir,
     if (!v.pass) why.push(claimWhy(v, p.claim));
   }
   if (p.target !== undefined && after.times.length && !targetMet(after.times, p.target)) why.push(`median ${secs(median(after.times))} s above target ${p.target} s`);
-  const extra = perfLines({
+  const num = numberAfter(e, np, before, after);
+  why.push(...num.why);
+  const extra = [...perfLines({
     claim: p.claim, target: p.target, before: before?.times, after: after.times, v,
     warmup: WARMUP_RUNS, errors: { before: before?.errors, after: after.errors }, limiter: p.limiter, matters: p.matters,
-  });
+  }), ...num.lines];
   return { pass: why.length === 0, why, output, extra };
 }
