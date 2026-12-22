@@ -42,18 +42,6 @@ Quoted verbatim from the ticket and the specs this decision rests on:
 T1: No flag: a new optional field changes nothing for old plans.
 T2: Fuzz: random numbers and formats (`1,234`, `1.2e6`, negative) never crash the parser.
 
-## Summary
-
-A verify plan entry (`run`, `remote` or `perf`) may carry a `number` check. Code reads the last number its `from` regex captures, checks it against inclusive `min`/`max`, and against a baseline with `dropMaxPercent`/`riseMaxPercent`. The baseline is a number, a command run just before the entry (up to 3 tries, only after a non-zero exit, a timeout or no match), or, in a perf entry with a claim, the before side's counted runs. A required `why` sentence says where the expected size comes from. The value is shown in the verify file on pass and on fail. Issue #93 (move the image seen and perf text out of `skills/verify/SKILL.md`) is the first commit of the same pull request. No flag: the field is opt-in.
-
-Example plan entry:
-
-```json
-{"id": "Cases", "env": "cloud", "run": "node merge.mjs --count",
- "number": {"from": "/nodes: ([\\d,]+)/", "min": 6000, "baseline": {"run": "node source.mjs --count"}, "dropMaxPercent": 2,
-            "why": "the merge keeps every source node; the source has about 6,348"}}
-```
-
 ## Decision
 
 ### A1: Do we do issue #93 (slim verify SKILL.md) first, or inside this PR?
@@ -425,6 +413,48 @@ Recommended: A, it keeps one judge path for every kind of run and puts the new r
 Answer: A (new pure number.mjs (parse, lint, check, describe) called by judge; baseline.mjs runs the baseline command with retry)
 Trade-off accepted: two new files and wiring in verify.mjs and perfrun.mjs
 
+### A25: Do you approve the Interface section of ADR 0032?
+
+Context: docs/adr/0032-verify-numeric-expect.md `## Interface`: new pure number.mjs (parseNumber, lastCapture, lintNumber, checkNumber, describeNumber, sameValues), new baseline.mjs (readBaseline with up to 3 tries, baselineLine), and changes to judge, checkPlan, runLocal, record, runPerf and SKILL.md (move to reference.md).
+Options considered (the agent's analysis when the question was asked):
+- (A) approve as written
+  - pro: TDD can start now
+  - con: none found
+- (B) change it (say what)
+  - pro: the design fits your view
+  - con: one more round before TDD
+Recommended: A, it follows the board answer A24 and every DoD item has a place in it
+Answer: A (approve as written)
+Trade-off accepted: none found
+
+### A26: Can a remote entry use a baseline command?
+
+Context: a remote entry runs on another machine and its output is recorded with `verify.mjs record` (verify.mjs:424-440). A baseline command would run on this machine, not on the machine that made the output. The DoD (Kinds) allows number on remote entries but does not say where its baseline comes from.
+Options considered (the agent's analysis when the question was asked):
+- (A) a remote entry takes a number baseline only; plan refuses `baseline.run` on a remote entry
+  - pro: no wrong-machine reads; small
+  - con: the user types the remote baseline value
+- (B) `record` takes a second file: the baseline command's output from the same machine
+  - pro: a live baseline on the remote machine
+  - con: more to record by hand; more code
+Recommended: A, remote entries are rare and a typed baseline with the why sentence is reviewable
+Answer: A (a remote entry takes a number baseline only; plan refuses `baseline.run` on a remote entry)
+Trade-off accepted: the user types the remote baseline value
+
+### A27: How do we update issue #88 and #93?
+
+Context: the DoD skill rewrites the linked ticket with the DoD as a checklist (step 6). In #87 we posted a comment that links the ADR instead of a body rewrite (A19 of that thread). #93 is closed by the same PR (A1).
+Options considered (the agent's analysis when the question was asked):
+- (A) a comment on #88 that links ADR 0032 and lists the 21 items; a comment on #93 that says the move is the first commit of the #88 PR
+  - pro: the original issue text stays; quick
+  - con: the checklist is in a comment, not the body
+- (B) rewrite the #88 body with the DoD checklist (render, ticket-check, your approval of the exact text)
+  - pro: the body is the checklist
+  - con: one more approval step before TDD
+Recommended: A, it worked for #87 and keeps your original issue text
+Answer: A (a comment on #88 that links ADR 0032 and lists the 21 items; a comment on #93 that says the move is the first commit of the #88 PR)
+Trade-off accepted: the checklist is in a comment, not the body
+
 ## Interface
 
 New pure module `skills/verify/number.mjs` (no IO):
@@ -468,6 +498,18 @@ flowchart LR
   judge --> sec[section.mjs renderSection: expect, number, baseline lines]
 ```
 
+## Summary
+
+A verify plan entry (`run`, `remote` or `perf`) may carry a `number` check. Code reads the last number its `from` regex captures, checks it against inclusive `min`/`max`, and against a baseline with `dropMaxPercent`/`riseMaxPercent`. The baseline is a number, a command run just before the entry (up to 3 tries, only after a non-zero exit, a timeout or no match), or, in a perf entry with a claim, the before side's counted runs. A required `why` sentence says where the expected size comes from. The value is shown in the verify file on pass and on fail. Issue #93 (move the image seen and perf text out of `skills/verify/SKILL.md`) is the first commit of the same pull request. No flag: the field is opt-in.
+
+Example plan entry:
+
+```json
+{"id": "Cases", "env": "cloud", "run": "node merge.mjs --count",
+ "number": {"from": "/nodes: ([\\d,]+)/", "min": 6000, "baseline": {"run": "node source.mjs --count"}, "dropMaxPercent": 2,
+            "why": "the merge keeps every source node; the source has about 6,348"}}
+```
+
 ## Consequences
 
 Trade-offs we accepted:
@@ -494,10 +536,13 @@ Trade-offs we accepted:
 - A22: a before side whose count moves (live data) fails; then give a `baseline` instead
 - A23: none found
 - A24: two new files and wiring in verify.mjs and perfrun.mjs
+- A25: none found
+- A26: the user types the remote baseline value
+- A27: the checklist is in a comment, not the body
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:c4f25de55844efc4 -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:037db66215787c73 -->
 
 - [ ] Slim (happy): skills/verify/SKILL.md has at least 2,000 B of room under its cap: the image seen and perf sections move to a reference file linked from SKILL.md, in a first commit with no behavior change; docs.test.mjs link checks pass (A1)
 - [ ] Field (happy, fail, edge): a plan entry may have a number object: from (a /regex/ with one capture group), min/max, baseline, dropMaxPercent/riseMaxPercent and why; a run passes only when exit, expect and number all hold (A2)
@@ -511,6 +556,7 @@ Trade-offs we accepted:
 - [ ] Retry (happy, fail, edge): a baseline command is tried up to 3 times in total, again only after a non-zero exit, a timeout or no match; a 0 or non-number baseline is not retried; the section lists every try (A20)
 - [ ] Why (happy, fail, edge): number needs a why sentence on where the expected size comes from; plan refuses a missing why or a bare word, and prints the why with the bounds (A10)
 - [ ] Kinds (happy, fail, edge): number is allowed on run, remote and perf entries; plan refuses it on flag, ci and accepted entries (A11)
+- [ ] Remote (happy, fail, edge): a remote entry takes a number baseline only; plan refuses baseline.run on a remote entry, and record checks the recorded output against the number baseline (A26)
 - [ ] Perf (happy, fail, edge): in a perf entry every counted run on both sides is judged with number too, so a run out of bounds is a failed run that fails the item; the section shows the lowest and highest value per side (A21)
 - [ ] PerfBase (happy, fail, edge): a perf entry with a claim and change limits but no baseline uses the before side's counted runs as the baseline; when they do not all print the same value the item fails with why before side counts differ and the values (A22)
 - [ ] Section (happy, fail, edge): the expect: line names the number check (regex, range, change limits) and a number: line shows the value found, and the baseline and change in percent when there is a baseline, on pass and on fail (A12)
