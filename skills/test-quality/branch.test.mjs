@@ -94,6 +94,14 @@ describe('uncovered branches on changed lines', () => {
     const r = branchFindings({ lcov: LCOV, changed: changedOf({ 'src/a.mjs': [3, 4] }) });
     assert.deepEqual(r, { pct: 100, findings: [] });
   });
+
+  // Renames / edge
+  it('should read only the repo file when a test ran a copy of it from another folder', () => {
+    const copy = src('SF:src/c.mjs', 'BRDA:3,0,0,1', 'end_of_record', 'SF:../../tmp/alone-1/src/c.mjs', 'BRDA:3,0,0,0', 'end_of_record');
+    assert.deepEqual(branchFindings({ lcov: copy, changed: changedOf({ 'src/c.mjs': [3] }) }), { pct: 100, findings: [] });
+    const outside = src('SF:../../tmp/alone-1/src/c.mjs', 'BRDA:3,0,0,1', 'end_of_record');
+    assert.deepEqual(ids(branchFindings({ lcov: outside, changed: changedOf({ 'src/c.mjs': [3] }) })), [['NoData', 'src/c.mjs', 3]]);
+  });
 });
 
 describe('the branch target', () => {

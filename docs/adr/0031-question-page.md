@@ -20,6 +20,7 @@ touches:
   - "skills/mutation/mutants.mjs"
   - "skills/mutation/engine.mjs"
   - "skills/test-quality/select.mjs"
+  - "skills/test-quality/branch.mjs"
 dod: question-page
 ---
 # 31. Review page as its own skill
@@ -335,7 +336,7 @@ PR 1 of 2 (A16 B): a move with no new behavior. PR 2 adds the commands, the brie
 | 7 callers | `import('../../lib/review-page/page.mjs')` | `import('../review-page/page.mjs')` (the sibling skill folder, as the skills CLI and the plugin both lay it out) |
 | Missing renderer | `pageWarning: 'lib/review-page not installed'` | `pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page'` (same exit codes, same stderr prefix per script) |
 | CI check | none | `rules/checks/no-lib-review-page.mjs [--root DIR]`: prints one JSON line `{ ok, hits: [{ file, line }] }`; exit 0 none, 1 a tracked file (outside `docs/adr`, `docs/verify`) names `lib/review-page`, 2 a bad argument |
-| Changed lines of a move (A18) | `git diff --no-renames` in skills/mutation/engine.mjs, skills/dev-workflow/workflow.mjs (no-test path) and skills/test-quality/select.mjs: a moved file is all new | `touchedLines(repo, base, head, paths)` in skills/mutation/mutants.mjs (`git diff -U0 -M`, whole tree, kept for `paths`) for both mutation callers, and `-M` in select.mjs: a pure move has no changed line; an edit after a move counts its own lines. `changes()` keeps `--no-renames`, since `restore()` needs the old and the new path as a delete and an add |
+| Changed lines of a move (A18) | `git diff --no-renames` in skills/mutation/engine.mjs, skills/dev-workflow/workflow.mjs (no-test path) and skills/test-quality/select.mjs: a moved file is all new | `touchedLines(repo, base, head, paths)` in skills/mutation/mutants.mjs (`git diff -U0 -M`, whole tree, kept for `paths`) for both mutation callers, and `-M` in select.mjs: a pure move has no changed line; an edit after a move counts its own lines. `changes()` keeps `--no-renames`, since `restore()` needs the old and the new path as a delete and an add. The test-quality branch check reads only the repo's own file from lcov (an exact path wins; a `../` path is a copy a test ran elsewhere) |
 | Flag owner | `REVIEW_PAGE_LANGUAGE` owned by `lib/review-page` (`rules/checks/flag-defaults-e2e.mjs` OWNERS) | owned by `review-page` |
 
 ```mermaid

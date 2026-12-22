@@ -169,4 +169,16 @@ describe('boardPage', () => {
       { code: 0, out: { ok: true, page: null, subagent: true, pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' } });
     assert.ok(!existsSync(join(run, 'board.md')));
   });
+
+  // Imports / edge
+  it('should title the page without a slug and pass the language when the board has no slug', () => {
+    const run = mkdtempSync(join(tmpdir(), 'dw-rp-'));
+    const noSlug = { ...BOARD };
+    delete noSlug.slug;
+    writeFileSync(join(run, 'board.json'), JSON.stringify(noSlug));
+    const calls = [];
+    const rp = { writePage: (md, opts) => { calls.push([md, opts.title, opts.lang]); return { page: join(run, 'board.html') }; } };
+    assert.deepEqual(boardPage(run, { boardHtml: true, pageLang: 'en' }, rp), { code: 0, out: { ok: true, page: join(run, 'board.html') } });
+    assert.deepEqual(calls, [[join(run, 'board.md'), 'Concept board:', 'en']]);
+  });
 });
