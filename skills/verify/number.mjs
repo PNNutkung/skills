@@ -15,7 +15,7 @@ const nonEmpty = v => typeof v === 'string' && v.trim() !== '';
 const has = (o, k) => o?.[k] !== undefined;
 
 /** A number as the verify file shows it: en-US groups, up to 6 decimals. */
-export const fmt = v => v.toLocaleString('en-US', { maximumFractionDigits: NUM_DIGITS });
+export const fmt = v => (typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: NUM_DIGITS }) : show(v));
 const pct = v => Number(v.toFixed(PCT_DIGITS));
 
 /** -> { value } | { error: '"<text>" is not a number' } (A4). */

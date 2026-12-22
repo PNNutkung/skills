@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { judge, lintExpect } from './expect.mjs';
 import { markedSections, splitSections } from './marker.mjs';
 import { median, uTest, verdict } from './perf.mjs';
+import { checkNumber, lintNumber, parseNumber } from './number.mjs';
 import { checkPlan } from './plan.mjs';
 import { mergeSections, renderSection, sectionFields, withSeen, withoutSeen } from './section.mjs';
 import { BARE_WORDS, SEEN_MIN, checkImageEntry, checkSeenText, readOk } from './seen.mjs';
@@ -189,5 +190,66 @@ describe('image seen (ADR 0027)', () => {
       assert.equal(withoutSeen(passed), waiting);
       assert.equal(markedSections(withoutSeen(passed)).get(id).intact, true);
     }
+  });
+});
+
+// ---- the numeric expect (ADR 0032 T2): random numbers, formats and junk never crash the parser, plan or judge, and never pass out of bounds ----
+const NUM_PIECES = ['1', '2', '0', '9', '123', ',', '_', '.', 'e', 'E', '-', '+', ' ', 'M', 'k', '%', 'x', '1,234', '1_000', '1.2e6', '-2.5', 'NaN', 'Infinity', '\u0000', 'é'];
+const NUM_VALUES = [undefined, null, 0, -1, 5, 1e6, 6348, 1.5, -0, '5', 'x', NaN, {}, [], { run: 'echo 1' }, { run: '' }, true];
+const numberSpec = () => Object.fromEntries([
+  ['from', () => pick(['/n: (\\S+)/', '/n: ([\\d,._eE+-]+)/', '/n: \\S+/', '/(/', 'n', 5, undefined])],
+  ['min', () => pick(NUM_VALUES)], ['max', () => pick(NUM_VALUES)], ['baseline', () => pick(NUM_VALUES)],
+  ['dropMaxPercent', () => pick(NUM_VALUES)], ['riseMaxPercent', () => pick(NUM_VALUES)], ['why', () => pick(['about 55M a quarter', 'ok', '', undefined, 3])],
+].filter(() => rand() < 0.7).map(([k, f]) => [k, f()]));
+const small = () => Math.round((rand() - 0.5) * 2000) / pick([1, 1, 10]);
+/** A spec that passes lint about half the time: a good from, random bounds, a sentence why. */
+const goodSpec = () => {
+  const s = { from: '/n: (\\S+)/', why: 'about 55M a quarter' };
+  if (rand() < 0.7) s.min = small();
+  if (rand() < 0.7 || s.min === undefined) s.max = small();
+  return s;
+};
+/** A random number in one of the formats the parser reads, or junk. */
+const numText = () => {
+  if (rand() < 0.3) return text(NUM_PIECES, 6);
+  const v = small();
+  return pick([String(v), v.toLocaleString('en-US'), v.toLocaleString('en-US').replace(/,/g, '_'), v.toExponential(), `${v}x`]);
+};
+
+describe('numeric expect fuzz', () => {
+  // Fuzz / happy
+  it('should never throw and give a finite value or a not a number error when the captured text is random', () => {
+    for (let i = 0; i < RUNS; i++) {
+      const t = text(NUM_PIECES, 8);
+      const r = parseNumber(t);
+      if ('value' in r) {
+        assert.ok(Number.isFinite(r.value), t);
+        assert.match(t.trim(), /^[+-]?[\d,_]+(?:\.\d+)?(?:[eE][+-]?\d+)?$/);
+      } else assert.equal(r.error, `"${t.trim()}" is not a number`);
+    }
+  });
+
+  // Fuzz / edge
+  it('should never throw in plan or judge and never pass a value outside its bounds when number specs and outputs are random', () => {
+    let checked = 0;
+    for (let i = 0; i < RUNS; i++) {
+      const spec = rand() < 0.1 ? pick(NUM_VALUES) : rand() < 0.7 ? goodSpec() : numberSpec();
+      const e = { id: 'AC1', env: 'cloud', run: 'node count.mjs', expect: 'n:', number: spec };
+      const kind = pick(['run', 'run', 'remote', 'ci', 'accept']);
+      const lint = lintNumber(e, kind);
+      assert.ok(Array.isArray(lint));
+      checkPlan({ items: [e] }, { items: [{ id: 'AC1' }], booked: ['cloud'] });
+      const out = `n: ${numText()}\n`;
+      const baseline = pick([undefined, { value: pick([0, 100, -3, 6348]) }, { error: 'exit 1 (3 tries)' }]);
+      const j = judge(e, { code: 0, output: out, timedOut: false }, { baseline });
+      if (spec !== undefined && !lint.length && kind === 'run' && j.pass) {
+        const n = checkNumber(spec, out, { baseline });
+        assert.ok(Number.isFinite(n.value), out);
+        if (spec.min !== undefined) assert.ok(n.value >= spec.min, `${n.value} < ${spec.min}`);
+        if (spec.max !== undefined) assert.ok(n.value <= spec.max, `${n.value} > ${spec.max}`);
+        checked++;
+      }
+    }
+    assert.ok(checked >= 20, `${checked} random specs were clean and passed`); // else the fuzz checks almost nothing
   });
 });
