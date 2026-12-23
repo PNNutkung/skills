@@ -11,7 +11,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const read = f => readFileSync(join(HERE, f), 'utf8');
 const root = f => readFileSync(join(ROOT, f), 'utf8');
-const skill = read('SKILL.md');
+const skill = read('SKILL.md'), gates = read('gates.md');
 const CLI_COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'close', 'board'];
 
 test('should keep the dev-workflow name and a quoted description when SKILL.md changes', () => {
@@ -66,7 +66,9 @@ test('should require a mermaid diagram when it fits and two or more variants whe
 });
 
 test('should link files that exist when SKILL.md links a relative path', () => {
-  for (const [, link] of skill.matchAll(/\]\((\.\.?\/[^)#]+)\)/g)) assert.ok(existsSync(join(HERE, link)), link);
+  const links = [...`${skill}\n${gates}`.matchAll(/\]\(((?!https?:|#)[^)#]+)\)/g)].map(m => m[1]);
+  assert.ok(links.includes('gates.md'));
+  for (const link of links) assert.ok(existsSync(join(HERE, link)), link);
 });
 
 test('should document the flag in SKILL.md, the README Flags table and rules/README when flags change', () => {
@@ -130,9 +132,8 @@ test('should document next --test-cmd and the mutation gate when SKILL.md descri
   const tdd = section('## 4. TDD', '## 5. Review');
   assert.match(tdd, /--test-cmd/);
   assert.match(tdd, /\{file\}/);
-  assert.match(tdd, /mutation\.json/);
-  assert.match(tdd, /mutation-equivalent\.json/);
-  assert.match(tdd, /--ptdd-run/);
+  assert.match(tdd, /\[gates\.md\]\(gates\.md\) before the first `next` out of step 4 and when a gate shuts/);
+  for (const re of [/--test-cmd/, /--cover-cmd/, /mutation\.json/, /mutation-equivalent\.json/, /--ptdd-run/, /git archive/, /quick-checks\.json/, /test-quality\.json/]) assert.match(gates, re, String(re));
   assert.match(skill, /^- \[ \] 4 .*--test-cmd/m, 'the progress checklist line of step 4 gives the test command');
 });
 

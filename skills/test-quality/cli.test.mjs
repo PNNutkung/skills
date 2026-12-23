@@ -11,6 +11,7 @@ import { adrsFor, globRe, killTargets, main, parseArgs, reachesWith, sourceConst
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseTests } from './parse.mjs';
+import { loadMutation } from './kill.mjs';
 import { makeRepo } from './fixtures/gitrepo.mjs';
 
 const repos = [];
@@ -134,6 +135,13 @@ describe('the tests the kill stage runs', () => {
   it('should keep every test when no allow id is valid', () => {
     const k = killTargets(files, new Set());
     assert.deepEqual([k.added.length, k.notes], [3, []]);
+  });
+
+  // Kill / happy
+  it('should leave out an old test with a note when only its setup changed', () => {
+    const before = parseTests(SRC, 'mjs'), parsed = parseTests(SRC.replace("when read', () => { assert.equal(f(1)", "when read', () => { setup(); assert.equal(f(1)"), 'mjs');
+    const k = killTargets([{ file: 't/a.test.mjs', lines: new Set([5]), parsed, before }], new Set());
+    assert.deepEqual(k, { added: [], notes: ['t/a.test.mjs:5 should give two when read: an old test whose asserts did not change; not checked by Kill'] });
   });
 });
 
@@ -264,6 +272,24 @@ describe('main in this process', () => {
       const out = await main([...base, '--stage', 'static'], { cwd: link });
       assert.deepEqual(out.out.findings.map(f => f.file), ['test/a.test.mjs']);
     } finally { rmSync(join(link, '..'), { recursive: true, force: true }); }
+  });
+
+  // Kill / edge
+  it('should flag an added test and only note an old one when both run a mutant line and kill nothing', async () => {
+    const line = (name, setup = '') => `test('${name}', () => { ${setup}assert.equal(typeof total(1), 'number'); });\n`;
+    const head = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { total } from '../src/a.mjs';\n" + '// the text that lets git see the move\n'.repeat(9);
+    const r = repo({ 'src/a.mjs': 'export const total = n => n + 1;\n', 'test/old.test.mjs': head + line('should give a number when called') });
+    r.branch('feat');
+    r.git('mv', 'test/old.test.mjs', 'test/a.test.mjs');
+    r.write({ 'src/a.mjs': 'export const total = n => n + 2;\n', 'test/a.test.mjs': head + line('should give a number when called', 'total(3); ') + line('should be numeric when called') });
+    r.commit('edit');
+    const { mutants: { generateMutants } } = await loadMutation(fileURLToPath(new URL('../mutation', import.meta.url)));
+    const id = generateMutants('src/a.mjs', 'export const total = n => n + 2;\n', [1]).find(m => m.newLine.includes('n - 2')).id;
+    const file = join(r.dir, '.git', 'mutation.json');
+    writeFileSync(file, JSON.stringify({ mutants: [{ id, file: 'src/a.mjs', line: 1, result: 'killed', by: 'test/b.test.mjs' }] }));
+    const out = await main([...base, '--stage', 'kill', '--test-cmd', 'node --test {file}', '--mutation', file], { cwd: r.dir });
+    assert.deepEqual(out.out.findings.map(f => `${f.check} ${f.file}:${f.line}`), ['Kill test/a.test.mjs:14']);
+    assert.deepEqual(out.out.notes, ['test/a.test.mjs:13 should give a number when called: an old test whose asserts did not change; not checked by Kill']);
   });
 
   // Lang / happy

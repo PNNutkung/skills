@@ -56,8 +56,6 @@ test('should move from review to verify with survivors and no mutation run when 
   } finally { fx.done(); }
 });
 
-// flags.mjs did not change: only the step of the fixture did
-// allow: Kill Gate
 test('should exit 2 with the fix when a mutation flag value is not valid (flags: invalid) (Flags fail)', () => {
   for (const [name, value, fix] of [['WORKFLOW_MUTATION_CHECK_ENABLED', 'on', /use true or false/], ['WORKFLOW_MUTATION_SCORE_MIN', '-1', /use a whole number from 0 to 100/], ['WORKFLOW_MUTATION_SCORE_MIN', '99.5', /use a whole number from 0 to 100/]]) {
     const fx = atReview({ [CALC]: CALC_SRC, [CALC_TEST]: STRONG }, { [name]: value });

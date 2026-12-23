@@ -423,6 +423,12 @@ Trade-offs we accepted:
 
 Changed after the Interface was approved: a merge is read with `git merge-tree --write-tree` (git 2.38+), not `git show --remerge-diff`. The second one shows nothing when a conflict was closed by keeping one side whole (delete against change, a binary file), so such a choice went unreviewed (finding F1 of the review of this branch). Older git compares both sides with their merge base and can only ask for more review.
 
+Added after the retro of this branch (Nut: fix all of them in this pull request):
+
+- The quick checks run two times (A15), but the second time costs seconds when nothing changed: `next` keeps a clean result in `RUN/quick-checks.json` and uses it again while the commit, the merge base, the commands, the flags and the scripts of the checks are the same and the work tree is clean (`quick.mjs`).
+- The kill check leaves out an old test whose asserts the branch did not change; see ADR 0028.
+- The details of the quick checks and the mutation gate moved from SKILL.md to `skills/dev-workflow/gates.md`.
+
 ## Definition of done
 
 <!-- dod: written by dod.mjs adr; do not edit; sha256:8852208458351f99 -->

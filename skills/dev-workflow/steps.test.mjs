@@ -21,8 +21,6 @@ test('should move one step at a time when each gate has its evidence (Order, Gat
   assert.deepEqual(seen, STEPS.slice(1));
 });
 
-// no mutation operator edits the lines this test guards
-// allow: Kill Gate
 test('should refuse to move on and name the missing evidence when a gate has none (Gate)', () => {
   const want = { intake: /facts\.md/, dod: /no dod/, board: /no board/, lock: /ADR/, tdd: /pull request/, review: /no round/, verify: /no verify/, retro: /retro log/ };
   for (const [step, re] of Object.entries(want)) {

@@ -11,7 +11,8 @@
 //                                   equivalent marks of the ptdd run DIR (kept in the run) or RUN/mutation-equivalent.json; the result is RUN/mutation.json.
 //                                   The test-quality check (ADR 0028; WORKFLOW_TEST_QUALITY_CHECK_ENABLED, WORKFLOW_BRANCH_COVERAGE_MIN) runs through the
 //                                   sibling skill (TEST_QUALITY_DIR overrides): static, branch, blank before the mutation gate, kill after it; COVER writes lcov to {out}
-//                                   (kept in the run); every finding keeps the step; the result is RUN/test-quality.json
+//                                   (kept in the run); every finding keeps the step; the result is RUN/test-quality.json. A clean result of the quick checks
+//                                   is kept as RUN/quick-checks.json and used again while the commit and the files stay the same (quick.mjs)
 //   skip [--slug S] --answer A<n>   skip the current step on the user's saved answer (never dod, verify, retro; a review is skipped in RUN/review.json)
 //   tick [--slug S]                 DoD items whose real run passed in verify.md: tick these on the ticket without asking
 //   board [--slug S]                render RUN/board.json into RUN/board.md and RUN/board.html (the variants once, in a picker; ADR 0025, 0033);
@@ -25,6 +26,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BASE_REF_NAMES, baseRef } from './branch.mjs';
 import { FLAG, FlagError, readFlags } from './flags.mjs';
+import { QUICK_FILE, quickKey, readQuick } from './quick.mjs';
 import { SLUG_RE, currentBranch, evidence, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
 import { TEST_FILE } from './review.mjs';
 import { STEPS, advance, gate, inferStep, skip } from './steps.mjs';
@@ -40,7 +42,8 @@ export async function optionalModule(href) {
   try { return await import(href); } catch { return null; }
 }
 const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
-const testTime = await optionalModule(new URL('../../rules/checks/test-time.mjs', import.meta.url).href);
+const TEST_TIME = new URL('../../rules/checks/test-time.mjs', import.meta.url);
+const testTime = await optionalModule(TEST_TIME.href);
 
 /** board.json -> the Markdown of the concept board (for the agents; the page shows the variants once, in its picker). */
 export function boardMarkdown(b) {
@@ -238,14 +241,14 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
 // ---------------------------------------------------------------- the per-file time cap out of tdd and review (retro P3)
 const TIME_OFF = 'test time: not checked (rules/checks/test-time.mjs is not installed beside this skill)';
 
+const capsOf = (tt, env) => { try { return tt.readCaps(env); } catch (e) { throw new FlagError(e.message); } };
+
 /** Each test file the branch adds or changes (commits since the merge base, the work tree, new untracked files) runs once with the test command and is timed
  *  against the CI per-file cap (CHECKS_TEST_FILE_SECONDS_MAX; a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX). tt: the test-time module (null: not installed).
  *  -> { errors, notes } */
 export async function testTimeGate({ env, root, state, tt = testTime }) {
   if (!tt) return { errors: [], notes: [TIME_OFF] };
-  let caps;
-  try { caps = tt.readCaps(env); } catch (e) { throw new FlagError(e.message); }
-  const base = baseRef(root);
+  const caps = capsOf(tt, env), base = baseRef(root);
   if (!state.testCmd || !base || (caps.file === null && caps.fileWarn === null)) return { errors: [], notes: [] };
   const since = gitText(root, ['merge-base', base, 'HEAD']).trim(), list = args => gitText(root, args).split('\0');
   const files = [...new Set([...list(['diff', '--name-only', '-z', '--diff-filter=AMR', since]), ...list(['ls-files', '-z', '--others', '--exclude-standard'])])]
@@ -258,9 +261,11 @@ const TQ_FILE = 'test-quality.json';
 const COVER_EXAMPLE = 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}';
 const TQ_OFF = `test-quality: off (${FLAG.testQuality}=false)`;
 
+const testQualityDir = env => resolve(env.TEST_QUALITY_DIR || join(HERE, '..', 'test-quality'));
+
 /** the test-quality skill (TEST_QUALITY_DIR, else the sibling folder): -> { main } or { error } naming how to install it; a missing skill never skips the check */
 async function testQualitySkill(env) {
-  const dir = resolve(env.TEST_QUALITY_DIR || join(HERE, '..', 'test-quality'));
+  const dir = testQualityDir(env);
   if (!existsSync(join(dir, 'cli.mjs'))) return { error: `the test-quality skill is not at ${dir}: install it next to dev-workflow (npx skills add PNNutkung/skills --skill test-quality) or set TEST_QUALITY_DIR` };
   return { main: (await import(pathToFileURL(join(dir, 'cli.mjs')).href)).main };
 }
@@ -283,6 +288,28 @@ async function testQualityBefore({ env, root, state, branchMin }) {
   if (!base) return { errors: [`test-quality: no default branch to take the merge base against: none of ${BASE_REF_NAMES} exists`], report: null };
   const s = await tqStages(tq, { env, root, base, state, stages: ['static', 'branch', 'blank'], branchMin });
   return { ...s, report: s.result ? { ...s.result, base } : null, tq, base };
+}
+
+/** The quick checks of one `next`: time per test file (retro P3) and static, branch and blank of the test-quality check (ADR 0028). A clean result on a clean work tree
+ * is kept as RUN/quick-checks.json and used again while nothing it depends on changed (quick.mjs, retro of issue #55).
+ * -> { errors, notes, tq (null: the check is off), usage?, quickSha? (the hash of the result just kept, for the run state) } */
+async function quickChecks({ env, root, run, state, flags }) {
+  const on = flags.testQuality, base = baseRef(root);
+  const inputs = { testCmd: state.testCmd, on, caps: testTime && capsOf(testTime, env), ...(on && { coverCmd: state.coverCmd, branchMin: flags.branchMin }) };
+  const tools = [...(testTime ? [fileURLToPath(TEST_TIME)] : []), ...(on ? [testQualityDir(env)] : [])];
+  const keyNow = () => quickKey({ root, base, tools, inputs });
+  const now = keyNow(), kept = readQuick(run, state.quickSha, now);
+  if (kept) {
+    const notes = [...kept.notes, `quick checks: used the result of ${kept.at} again (the same commit ${kept.head.slice(0, 7)}, no changed file)`];
+    return { errors: [], notes, tq: on ? { errors: [], report: kept.report, tq: await testQualitySkill(env), base: kept.report.base } : null };
+  }
+  const timed = await testTimeGate({ env, root, state }); // the CI per-file cap before the push (retro P3)
+  const tq = on ? await testQualityBefore({ env, root, state, branchMin: flags.branchMin }) : null;
+  const r = { errors: [...timed.errors, ...(tq?.errors ?? [])], notes: [...timed.notes, ...(on ? [] : [TQ_OFF])], tq, usage: tq?.usage };
+  // a file changed while the checks ran: the result belongs to no commit
+  if (r.errors.length || !now || keyNow()?.key !== now.key) return r;
+  writeJson(run, QUICK_FILE, { ...now, at: new Date().toISOString(), notes: r.notes, report: tq?.report ?? null });
+  return { ...r, quickSha: fileSha(join(run, QUICK_FILE)) };
 }
 
 /** kill, after the mutation gate wrote RUN/mutation.json: its findings and notes join the report -> { errors }; a usage error of this call (the stages before
@@ -365,18 +392,17 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     // the agent sees all at once. The mutation engine (ADR 0011) and the kill check after it run only out of review, once all of these are clean (ADR 0034):
     // a full run takes hours on a large repo, and each fix of a review finding would make it run again.
     const gateErrors = [], notes = cmd === 'next' ? [...ev.review.notes] : [];
-    let mutationSha;
+    const hashes = {}; // of the results this tool wrote: a file an agent wrote has no such hash and is ignored
     if (cmd === 'next' && QUICK_CHECKED.includes(state.step)) {
-      const timed = await testTimeGate({ env, root, state }); // the CI per-file cap before the push (retro P3)
-      gateErrors.push(...timed.errors);
-      notes.push(...timed.notes);
-      let tq = null;
-      if (flags.testQuality) {
-        if (!state.coverCmd) throw new Usage(`the test-quality check needs the cover command once: next --cover-cmd '<command writing lcov to {out}>' (kept in the run), e.g. --cover-cmd '${COVER_EXAMPLE}'; ${FLAG.testQuality}=false turns the check off`);
-        tq = await testQualityBefore({ env, root, state, branchMin: flags.branchMin });
-        if (tq.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...tq.errors, ...r.errors] } };
-        gateErrors.push(...tq.errors);
-      } else notes.push(TQ_OFF);
+      if (flags.testQuality && !state.coverCmd) throw new Usage(`the test-quality check needs the cover command once: next --cover-cmd '<command writing lcov to {out}>' (kept in the run), e.g. --cover-cmd '${COVER_EXAMPLE}'; ${FLAG.testQuality}=false turns the check off`);
+      const quick = await quickChecks({ env, root, run, state, flags }), { tq } = quick;
+      if (quick.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...tq.errors, ...r.errors] } };
+      gateErrors.push(...quick.errors);
+      notes.push(...quick.notes);
+      if (quick.quickSha) {
+        hashes.quickSha = quick.quickSha;
+        writeState(run, { ...state, ...hashes }); // kept when the step stays too: the next run then has less to do
+      }
       const noted = notes.length ? { notes } : {};
       const saveTq = note => { if (tq?.report) { if (note) tq.report.notes.push(note); writeJson(run, TQ_FILE, tq.report); } };
       if (!flags.mutationCheck) saveTq(`kill: not run (${FLAG.mutationCheck}=false: no mutation result to check against)`);
@@ -388,8 +414,8 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors, MUTATION_WAITS], ...noted } };
       } else {
         const m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, ...mutationRunner ? { runner: mutationRunner } : {} });
-        mutationSha = m.mutationSha;
-        if (mutationSha) writeState(run, { ...state, mutationSha }); // kept when the gate is shut too: the next run skips the mutants this one killed
+        if (m.mutationSha) hashes.mutationSha = m.mutationSha;
+        writeState(run, { ...state, ...hashes }); // kept when the gate is shut too: the next run skips the mutants this one killed
         if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: m.errors } };
         gateErrors.push(...m.errors);
         if (tq?.report && m.written) gateErrors.push(...(await testQualityKill(tq, { env, root, run, state, branchMin: flags.branchMin })).errors);
@@ -399,7 +425,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     const noted = notes.length ? { notes } : {};
     if (gateErrors.length) return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors], ...noted } };
     if (!r.ok) return { code: 1, out: { ok: false, step: state.step, errors: r.errors, ...noted } };
-    writeState(run, mutationSha ? { ...r.state, mutationSha } : r.state);
+    writeState(run, { ...r.state, ...hashes });
     return { code: 0, out: { ok: true, from: state.step, step: r.state.step, ...noted } };
   } catch (e) {
     if (e instanceof Usage || e instanceof FlagError) return { code: 2, out: { ok: false, errors: [e.message] } };
