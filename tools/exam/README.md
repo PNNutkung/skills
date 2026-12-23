@@ -14,7 +14,7 @@ A case is a folder in the `claude plugin eval` format:
 
 `allowed_tools: [Skill]` is on purpose. With `Read` or `Grep` the agent finds the answer in the scripts of the skill, and the exam no longer measures the text (first trials: 12 of 14 damaged skills still passed with these tools, 2 of 10 without them).
 
-Do not name the rule in the prompt, and do not ask for a fact that a reader can guess. Test a fact that only the skill text gives. A hidden case uses another situation than the practice cases of its skill.
+Do not name the rule in the prompt, and do not ask for a fact that a reader can guess. Test a fact that only the skill text gives. Check a new case with `claude plugin eval --ablation with-without`: a case that also passes without the skill says little about the text. A hidden case uses another situation than the practice cases of its skill.
 
 ## Run an exam (the exam session)
 
