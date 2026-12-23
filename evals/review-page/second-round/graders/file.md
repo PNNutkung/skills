@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*FILE:[*`\\s]*same"
+pattern: "(?:^|\\n)[*`\\s]*FILE:[*`\\s]*same[`*.\\s]*(?:\\n|$)"
 ---

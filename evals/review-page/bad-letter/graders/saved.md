@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*SAVED:[*`\\s]*nothing"
+pattern: "(?:^|\\n)[*`\\s]*SAVED:[*`\\s]*nothing[`*.\\s]*(?:\\n|$)"
 ---

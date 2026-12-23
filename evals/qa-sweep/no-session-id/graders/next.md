@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*NEXT:[*`\\s]*ask-user"
+pattern: "(?:^|\\n)[*`\\s]*NEXT:[*`\\s]*ask-user[`*.\\s]*(?:\\n|$)"
 ---

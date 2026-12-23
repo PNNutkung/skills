@@ -88,7 +88,7 @@ describe('case scores', () => {
 
 const res = (skill, name, first, { hidden = false, second = null } = {}) => ({ skill, name, hidden, first, second });
 const input = (over = {}) => ({
-  commit: 'c0ffee', model: 'model-x', claudeVersion: '2.1.357', damage: null, costUsd: 1.25, skills: ['a'], hashes: { a: 'h-a' },
+  commit: 'c0ffee', model: 'model-x', claudeVersion: '2.1.357', damage: null, costUsd: 1.25, skills: ['a'], hashes: { a: 'h-a' }, caseHashes: { a: 'c-a' },
   expected: { a: { practice: 2, hidden: 1 } },
   results: [res('a', 'p1', runs(1, 1, 1)), res('a', 'p2', runs(0, 0, 0)), res('a', 'velvet-otter', runs(1, 1, 1), { hidden: true })],
   ...over,
@@ -101,7 +101,7 @@ describe('score table', () => {
     assert.deepEqual([t.commit, t.model, t.claudeVersion, t.damage, t.costUsd, t.complete], ['c0ffee', 'model-x', '2.1.357', null, 1.25, true]);
     assert.equal(t.version, 1);
     assert.deepEqual(t.skills.a, {
-      hash: 'h-a', noise: 0, practice: { score: 0.5, runs: 6, unstable: 0, cases: { p1: 1, p2: 0 } }, hidden: { score: 1, runs: 3 },
+      hash: 'h-a', caseHash: 'c-a', noise: 0, practice: { score: 0.5, runs: 6, unstable: 0, cases: { p1: 1, p2: 0 } }, hidden: { score: 1, runs: 3, noise: 0 },
     });
   });
 
@@ -122,6 +122,20 @@ describe('score table', () => {
     assert.equal(a.practice.runs, 9);
     assert.equal(a.practice.unstable, 1);
     near(a.noise, 1 / 6, 'noise');
+  });
+
+  // Catch / edge
+  it('should add up the moves of the cases when two of them move in opposite ways', () => {
+    const results = [res('a', 'p1', runs(1, 0, 0), { second: runs(1, 1, 1) }), res('a', 'p2', runs(1, 1, 0), { second: runs(0, 0, 0) }), res('a', 'h', runs(1, 1, 1), { hidden: true })];
+    near(buildTable(input({ results })).skills.a.noise, 2 / 3, 'noise');
+  });
+
+  // Catch / edge
+  it('should give the hidden side its own noise when only a hidden case is unstable', () => {
+    const results = [res('a', 'p1', runs(1, 1, 1)), res('a', 'p2', runs(1, 1, 1)), res('a', 'h', runs(1, 0, 1), { hidden: true, second: runs(1, 1, 1) })];
+    const { a } = buildTable(input({ results })).skills;
+    assert.equal(a.noise, 0);
+    near(a.hidden.noise, 1 / 3, 'hidden noise');
   });
 
   // Run / edge
@@ -160,7 +174,7 @@ describe('score table', () => {
 });
 
 const skillOf = ({ practice = 1, hidden = 1, noise = 0, cases = { p1: 1 } } = {}) =>
-  ({ hash: 'h', noise, practice: { score: practice, runs: 3, unstable: 0, cases }, hidden: { score: hidden, runs: 3 } });
+  ({ hash: 'h', noise, practice: { score: practice, runs: 30, unstable: 0, cases }, hidden: { score: hidden, runs: 30, noise } });
 const tableOf = (skills, over = {}) => ({ version: 1, commit: 'c', model: 'model-x', claudeVersion: '2.1.357', damage: null, complete: true, costUsd: 1, skills, ...over });
 /** The compare of one skill: base is the baseline side, now the new side. */
 const one = (now, base) => { const r = compareTables(tableOf({ a: skillOf(now) }), tableOf({ a: skillOf(base) })); return { ok: r.ok, errors: r.errors, ...r.skills.a }; };
@@ -194,6 +208,24 @@ describe('comparing two tables', () => {
       assert.equal(r.ok, true);
     }
     assert.equal(one({ hidden: 0.7 }, { hidden: 0.8, noise: 0.1 }).result, 'same');
+  });
+
+// Catch / edge
+  it('should say same when one run of a stable case fails', () => {
+    const stable = skillOf(), once = skillOf({ practice: 0.9667 }), twice = skillOf({ practice: 0.9333 });
+    const tableWith = a => ({ ...buildTable(input()), skills: { a } });
+    assert.equal(compareTables(tableWith(once), tableWith(stable)).skills.a.result, 'same');
+    assert.equal(compareTables(tableWith(twice), tableWith(stable)).skills.a.result, 'lower');
+    assert.equal(compareTables(tableWith(skillOf({ hidden: 0.9667 })), tableWith(stable)).skills.a.result, 'same');
+  });
+
+  // Proof / fail
+  it('should refuse the compare when the cases changed after the baseline', () => {
+    const now = buildTable(input({ caseHashes: { a: 'other' } }));
+    const r = compareTables(now, buildTable(input()));
+    assert.equal(r.ok, false);
+    assert.match(r.errors.join(' '), /cases of a/);
+    assert.deepEqual(r.skills, {});
   });
 
   // Catch / edge

@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*B:[*`\\s]*standard"
+pattern: "(?:^|\\n)[*`\\s]*B:[*`\\s]*standard[`*.\\s]*(?:\\n|$)"
 ---

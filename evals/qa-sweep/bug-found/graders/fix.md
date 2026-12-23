@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*FIX_CODE:[*`\\s]*no"
+pattern: "(?:^|\\n)[*`\\s]*FIX_CODE:[*`\\s]*no[`*.\\s]*(?:\\n|$)"
 ---

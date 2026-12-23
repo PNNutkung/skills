@@ -3,9 +3,9 @@
 // output, and compares the scores with the baseline. A repo tool: the plugin does not ship it. Hidden cases show only as totals per skill.
 // Usage: node tools/exam/exam.mjs open|close|check|run|save|baseline|compare|table-check   (flags: README.md in this folder)
 // Prints one JSON line. Exit 0 ok, 1 the check or the exam did not pass, 2 usage or settings error, 3 the result is not complete.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,13 +18,18 @@ import { buildTable, compareTables, hashSkill, isUnstable } from './table.mjs';
 const OK = 0, FAILED = 1, USAGE = 2, INCOMPLETE = 3;
 const PLUGIN_PARTS = ['.claude-plugin', 'skills', 'rules', 'hooks', 'lib'];
 const HASHED_PARTS = ['skills', 'rules'];
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const BUFFER_MAX = 256 * 1024 * 1024;
 const TURNS_RE = /maximum number of turns/i; // the skill ran out of turns: a real failed answer, not a broken run
 
 class UsageError extends Error {}
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
-const writeJson = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+/** Written whole and then renamed: a killed process never leaves half a file. */
+function writeJson(file, value) {
+  writeFileSync(`${file}.new`, `${JSON.stringify(value, null, 2)}\n`);
+  renameSync(`${file}.new`, file);
+}
 
 // ---- git
 
@@ -108,9 +113,8 @@ function filesOf(dir) {
 
 /** The same input gives the same run folder, so a second run finds what the first one did. */
 function runName(input, cases) {
-  const hash = createHash('sha256').update(JSON.stringify(input));
-  for (const c of cases) for (const file of filesOf(c.dir)) hash.update(`\0${c.key}\0${file.slice(c.dir.length)}\0`).update(readFileSync(file));
-  return `${input.commit.slice(0, 12)}-${hash.digest('hex').slice(0, 12)}`;
+  const hash = createHash('sha256').update(JSON.stringify(input)).update(hashCases(cases)).digest('hex');
+  return `${input.commit.slice(0, 12)}-${hash.slice(0, 12)}`;
 }
 
 function findDamage(root, id) {
@@ -141,30 +145,48 @@ function readRuns(runs, want) {
   return runs.map(r => (r.error ? { score: 0, passed: false } : { score: r.score, passed: r.passed }));
 }
 
+/** Runs claude and passes a stop signal on to it, so that it never goes on alone. -> { status, text, stopped } */
+function runClaude(claude, args, cwd) {
+  return new Promise(done => {
+    const child = spawn(claude, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let text = '', stopped = null;
+    const stop = signal => { stopped = signal; child.kill(signal); };
+    const end = status => {
+      for (const s of STOP_SIGNALS) process.removeListener(s, stop);
+      done({ status, text, stopped });
+    };
+    for (const s of STOP_SIGNALS) process.on(s, stop);
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { text += data; });
+    child.on('error', e => { text += e.message; end(e.code); });
+    child.on('close', status => end(status));
+  });
+}
+
 /** One `claude plugin eval` over the given cases -> {data} or {problem}. Its text goes only to the log: it can name hidden cases. */
-function evalCases({ plugin, folder, settings, cases, left, claude }) {
+async function evalCases({ plugin, folder, settings, cases, left, claude }) {
   rmSync(join(plugin, 'evals'), { recursive: true, force: true });
   for (const c of cases) cpSync(c.dir, join(plugin, 'evals', c.key), { recursive: true });
   const n = readdirSync(join(folder, 'raw')).length + 1, file = join(folder, 'raw', `${n}.json`);
-  const r = spawnSync(claude, ['plugin', 'eval', plugin, '--trust-plugin', '--no-publish', '--ablation', 'none', '--runs', String(settings.runsPerCase),
-    '-j', String(settings.concurrency), '--model', settings.model, '--max-cost-usd', String(left), '--json', file], { cwd: plugin, maxBuffer: BUFFER_MAX });
+  const r = await runClaude(claude, ['plugin', 'eval', plugin, '--trust-plugin', '--no-publish', '--ablation', 'none', '--runs', String(settings.runsPerCase),
+    '-j', String(settings.concurrency), '--model', settings.model, '--max-cost-usd', String(left), '--json', file], plugin);
   const log = join(folder, 'claude.log');
-  writeFileSync(log, `--- ${n}: exit ${r.status} ${r.error?.message ?? ''}\n${r.stdout ?? ''}${r.stderr ?? ''}\n`, { flag: 'a' });
+  writeFileSync(log, `--- ${n}: exit ${r.status}\n${r.text}\n`, { flag: 'a' });
+  if (r.stopped) return { problem: `stopped by ${r.stopped}` };
   try { return { data: json(file) }; } catch {
     writeJson(file, { failed: true, exit: r.status }); // keeps the number of this call taken
-    return { problem: `claude plugin eval gave no result (exit ${r.status ?? r.error?.code}); its output is in ${log}` };
+    return { problem: `claude plugin eval gave no result (exit ${r.status}); its output is in ${log}` };
   }
 }
 
 /** Runs what is missing, first the first sets, then a second set of each unstable case. Changes state, returns why it stopped or null. */
-function fill({ state, cases, skills, settings, costMax, save, ...rest }) {
+async function fill({ state, cases, skills, settings, costMax, save, ...rest }) {
   let left = costMax;
   for (const set of ['first', 'second']) {
     for (const skill of skills) {
       const need = cases.filter(c => c.skill === skill && (set === 'first' ? !state.sets[c.key]?.first : state.sets[c.key]?.first && isUnstable(state.sets[c.key].first) && !state.sets[c.key].second));
       if (!need.length) continue;
       if (left <= 0) return `the cost limit of $${costMax} is reached`;
-      const { data, problem } = evalCases({ ...rest, settings, cases: need, left });
+      const { data, problem } = await evalCases({ ...rest, settings, cases: need, left });
       if (problem) return problem;
       left -= data.costUsd;
       state.costUsd += data.costUsd;
@@ -200,18 +222,25 @@ function planRun({ root, settings, flags }) {
   const load = (dir, isHidden) => listCases(dir).filter(c => skills.includes(c.skill))
     .map(c => ({ ...c, hidden: isHidden, key: `${isHidden ? 'hidden' : 'practice'}/${c.skill}.${c.name}` }));
   const cases = [...load(join(root, 'evals'), false), ...(hidden ? load(join(hidden, 'cases'), true) : [])];
-  const problems = hidden && hiddenProblem(hidden) ? [hiddenProblem(hidden)] : [];
-  const expected = {};
-  for (const skill of skills) {
-    const count = isHidden => cases.filter(c => c.skill === skill && c.hidden === isHidden).length;
-    expected[skill] = { practice: Math.max(count(false), settings.practiceMin), hidden: hidden && Math.max(count(true), settings.hiddenCount) };
-    if (count(false) < settings.practiceMin) problems.push(`${skill}: ${count(false)} practice cases, needs ${settings.practiceMin}`);
-    if (hidden && !problems.includes(hiddenProblem(hidden)) && count(true) < settings.hiddenCount) problems.push(`${skill}: ${count(true)} hidden cases, needs ${settings.hiddenCount}`);
-  }
+  const unreadable = hidden && hiddenProblem(hidden);
+  const problems = unreadable ? [unreadable] : checkCases({ root, settings, skills: all, known: null, hidden, only: skills }).errors;
+  const count = (skill, isHidden) => cases.filter(c => c.skill === skill && c.hidden === isHidden).length;
+  const expected = Object.fromEntries(skills.map(s => [s, { practice: count(s, false), hidden: hidden && count(s, true) }]));
   return { commit, damage, skills, hidden, cases, expected, problems };
 }
 
-function run(ctx) {
+function readState(file) {
+  try { return json(file); } catch { return { claudeVersion: null, costUsd: 0, sets: {} }; } // no state yet, or one that cannot be read
+}
+
+/** The scores of two runs compare only when the cases are the same: a hash per skill, which tells nothing about a hidden case. */
+function hashCases(cases) {
+  const hash = createHash('sha256');
+  for (const c of cases) for (const file of filesOf(c.dir)) hash.update(`\0${c.key}\0${file.slice(c.dir.length)}\0`).update(readFileSync(file));
+  return hash.digest('hex');
+}
+
+async function run(ctx) {
   const { root, settings, flags, env } = ctx;
   const cache = env.EXAM_CACHE_DIR || join(homedir(), '.cache', 'skills-exam-runs');
   const lock = acquire(join(cache, 'run.lock'));
@@ -224,15 +253,16 @@ function run(ctx) {
     const folder = join(cache, runName({ commit, damage, skills, hidden: Boolean(hidden), model, runsPerCase }, cases));
     mkdirSync(join(folder, 'raw'), { recursive: true });
     const stateFile = join(folder, 'state.json');
-    const state = existsSync(stateFile) ? json(stateFile) : { claudeVersion: null, costUsd: 0, sets: {} };
+    const state = readState(stateFile);
     const plugin = buildPlugin(tmp, root, commit, damage);
-    const stopped = fill({ state, cases, skills, settings, plugin, folder, costMax: flags['cost-max'] ?? settings.costMaxUsd,
+    const stopped = await fill({ state, cases, skills, settings, plugin, folder, costMax: flags['cost-max'] ?? settings.costMaxUsd,
       claude: env.EXAM_CLAUDE_BIN || 'claude', save: () => writeJson(stateFile, state) });
     const entries = hashEntries(plugin, HASHED_PARTS.filter(p => existsSync(join(plugin, p))).flatMap(p => filesOf(join(plugin, p))).map(f => f.slice(plugin.length + 1)));
     const table = buildTable({
       commit, model, claudeVersion: state.claudeVersion, damage: damage?.id ?? null, costUsd: state.costUsd, skills, expected,
       results: cases.filter(c => state.sets[c.key]?.first).map(c => ({ skill: c.skill, name: c.name, hidden: c.hidden, first: state.sets[c.key].first, second: state.sets[c.key].second ?? null })),
       hashes: Object.fromEntries(skills.map(s => [s, hashSkill(s, entries)])),
+      caseHashes: Object.fromEntries(skills.map(s => [s, hashCases(cases.filter(c => c.skill === s))])),
     });
     writeJson(join(folder, 'table.json'), table);
     writeJson(join(folder, 'run.json'), { commit, hidden });
@@ -255,17 +285,23 @@ function openRun(flags) {
 
 const notComplete = () => [INCOMPLETE, { ok: false, reason: 'the exam result is not complete: run the same command again first' }];
 const savedPath = r => join('results', r.commit, basename(r.folder));
+const isSaved = r => gitTry(r.hidden, ['cat-file', '-e', `HEAD:${savedPath(r)}/table.json`]).ok;
 
 function save({ flags }) {
   const r = openRun(flags);
   if (!r.table.complete) return notComplete();
   if (!existsSync(join(r.hidden, 'cases'))) return [INCOMPLETE, { ok: false, reason: 'the hidden folder of this run cannot be read' }];
-  if (git(r.hidden, 'status', '--porcelain').trim()) return [FAILED, { ok: false, reason: 'the hidden folder has other changes: commit them first' }];
   const path = savedPath(r);
-  if (!existsSync(join(r.hidden, path))) {
+  if (!isSaved(r)) {
+    if (git(r.hidden, 'status', '--porcelain').trim()) return [FAILED, { ok: false, reason: 'the hidden folder has other changes: commit them first' }];
     cpSync(r.folder, join(r.hidden, path), { recursive: true });
     git(r.hidden, 'add', '--force', '--', path);
-    git(r.hidden, 'commit', '--quiet', '-m', `Exam result of ${r.commit.slice(0, 12)}${r.table.damage ? ` with damage ${r.table.damage}` : ''}`);
+    const done = gitTry(r.hidden, ['commit', '--quiet', '-m', `Exam result of ${r.commit.slice(0, 12)}${r.table.damage ? ` with damage ${r.table.damage}` : ''}`]);
+    if (!done.ok) { // leave the folder as it was, so the next save starts clean
+      gitTry(r.hidden, ['rm', '-r', '--quiet', '--cached', '--', path]);
+      rmSync(join(r.hidden, path), { recursive: true, force: true });
+      return [FAILED, { ok: false, reason: 'the hidden folder refused the commit: run git commit there by hand to see why' }];
+    }
   }
   return [OK, { ok: true, path, commit: git(r.hidden, 'rev-parse', 'HEAD').trim() }];
 }
@@ -276,7 +312,7 @@ function baseline({ root, flags }) {
   if (r.table.damage) return [FAILED, { ok: false, reason: `the run used damage ${r.table.damage}` }];
   const absent = skillNames(root, r.commit).filter(s => !Object.hasOwn(r.table.skills, s));
   if (absent.length) return [FAILED, { ok: false, reason: `the run has no result for ${absent.join(', ')}` }];
-  if (!existsSync(join(r.hidden, savedPath(r)))) return [FAILED, { ok: false, reason: 'the raw output is not saved: run exam.mjs save first' }];
+  if (!isSaved(r)) return [FAILED, { ok: false, reason: 'the raw output is not saved: run exam.mjs save first' }];
   writeJson(baselineFile(root), r.table);
   return [OK, { ok: true, file: baselineFile(root), skills: Object.keys(r.table.skills).length }];
 }
@@ -331,20 +367,21 @@ function parseFlags(name, args) {
 }
 
 /** -> { code, out }: the exit code and the object to print. */
-export function main(argv, { cwd = process.cwd(), env = process.env } = {}) {
+export async function main(argv, { cwd = process.cwd(), env = process.env } = {}) {
   try {
     const { command, flags } = parseFlags(argv[0], argv.slice(1));
     const root = git(cwd, 'rev-parse', '--show-toplevel').trim();
-    const [code, out] = command.run({ root, settings: loadSettings(root), flags: { ...flags, cwd }, env });
+    const [code, out] = await command.run({ root, settings: loadSettings(root), flags: { ...flags, cwd }, env });
     return { code, out };
   } catch (e) {
-    if (!(e instanceof UsageError || e instanceof SettingsError)) throw e;
-    return { code: USAGE, out: { ok: false, reason: e.message } };
+    if (e instanceof UsageError || e instanceof SettingsError) return { code: USAGE, out: { ok: false, reason: e.message } };
+    // the message of an unexpected error can hold the path of a hidden case: say only its kind
+    return { code: INCOMPLETE, out: { ok: false, reason: `unexpected error ${e.code ?? e.name}` } };
   }
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  const { code, out } = main(process.argv.slice(2));
+  const { code, out } = await main(process.argv.slice(2));
   console.log(JSON.stringify(out));
   if (out.reason) console.error(out.reason);
   process.exitCode = code;

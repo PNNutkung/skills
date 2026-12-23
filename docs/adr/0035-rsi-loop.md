@@ -449,6 +449,20 @@ Recommended: A, it keeps the exam secret and makes the compare fair
 Answer: A (build a temporary folder for each run: the skill text from any commit, plus the practice and hidden cases, then run the exam there)
 Trade-off accepted: a little more code
 
+### A28: May the sample be in the text of the case, and not in a sample repo?
+
+Context: source: Q20 says "on a tiny sample repo". In 14 first trials the agent could read files, and 12 damaged skills still passed, because the agent found the answer in the scripts of the skill
+Options considered (the agent's analysis when the question was asked):
+- (A) the sample is in the prompt, and the case may use only the Skill tool
+  - pro: the score depends on the skill text only
+  - con: does not test how the agent reads a real repo
+- (B) keep a sample repo for each case
+  - pro: closer to real work
+  - con: the agent can read other files, so the score does not measure the skill text
+Recommended: A, with files to read the exam found only 2 of 14 damaged skills
+Answer: A (the sample is in the prompt, and the case may use only the Skill tool)
+Trade-off accepted: does not test how the agent reads a real repo
+
 ## Interface
 
 PR 1 adds a tool of this repo in `tools/exam/`. It is not in the plugin manifest. The gate of PR 2 and the loop of PR 3 call the same commands.
@@ -469,7 +483,7 @@ flowchart LR
 
 | Path | What it is |
 |---|---|
-| `evals/<skill>/<case>/` | practice cases in the `claude plugin eval` format (`prompt.md`, `graders/*.md`) |
+| `evals/<skill>/<case>/` | practice cases in the `claude plugin eval` format (`prompt.md`, `graders/*.md`); the sample is in the prompt, and the agent has only the Skill tool |
 | `tools/exam/settings.json` | `model`, `runsPerCase` 3, `maxTurns` 15, `practiceMin` 3, `hiddenCount` 2, `costMaxUsd` 20, `examRepo`, `judged` globs, `locked` globs |
 | `tools/exam/baseline.json` | the start scores |
 | `tools/exam/damage.json` | 5 damages: a skill file, the text to cut, and the id |
@@ -486,18 +500,18 @@ flowchart LR
 | `run --commit <sha> [--skill <name>] [--hidden <folder>] [--damage <id>] [--cost-max <usd>]` | any commit | a run folder and the score table. Hidden cases show as one total per skill | not complete (exit 3): cost limit, usage limit, run error, empty folder, hidden folder not readable. The next `run` with the same input does only the missing cases. Another run is open: refused with its process id; a lock of a dead process is taken over |
 | `save --run <folder>` | a complete run | copies the raw output to `skills-exam/results/<commit>/` and commits there | the hidden folder is missing or has other changes |
 | `baseline --run <folder>` | a complete run of all skills, saved | writes `baseline.json` | a skill is missing, or the run used a damage |
-| `compare --run <folder>` | a run and `baseline.json` | per skill `higher`, `same` or `lower`, and the noise used | another model or Claude Code minor version than the baseline |
+| `compare --run <folder>` | a run and `baseline.json` | per skill `higher`, `same` or `lower`, and the noise used | another model, Claude Code minor version or set of cases than the baseline |
 | `table-check --file <table.json>` | a table and the current files | `{ok, stale: [skill]}` | a skill hash is not the hash of the current text |
 
-**Score table (`table.json`)**: `{version, commit, model, claudeVersion, damage, complete, costUsd, skills: {<name>: {hash, practice: {score, runs, unstable}, hidden: {score, runs}}}}`. `hash` is a SHA-256 over the paths and bytes of the skill folder and `rules/*.md`, without tests, fixtures and `evals.json`.
+**Score table (`table.json`)**: `{version, commit, model, claudeVersion, damage, complete, costUsd, skills: {<name>: {hash, caseHash, noise, practice: {score, runs, unstable, cases}, hidden: {score, runs, noise}}}}`. `caseHash` covers the cases, and `compare` refuses two tables whose cases differ. `hash` is a SHA-256 over the paths and bytes of the skill folder and `rules/*.md`, without tests, fixtures and `evals.json`.
 
-**Noise**: a case is `unstable` when its 3 runs differ. `lower` means that the skill score fell by more than the noise of the baseline, or that a case that passed 3 of 3 now passes 0 or 1 of 3. The noise is the largest score change seen when the unstable cases ran a second time, and 0 when there are none.
+**Noise**: a case is `unstable` when its 3 runs differ. `lower` means that the practice or the hidden score fell by more than the noise of the baseline and by more than the weight of one run, or that a case that passed 3 of 3 now passes 0 or 1 of 3. The noise of a side is the mean change of its cases between the first and the second set, with no minus signs, and 0 when no case is unstable. The weight of one run is 1 / the number of runs: one failed run is never a proof.
 
 **Lock**
 
 | Part | Rule |
 |---|---|
-| `.claude/hooks/exam-guard.mjs` (PreToolUse, this repo only) | on a branch with no exam mark: deny an edit of a `locked` path. On an exam branch: deny an edit of a `judged` path. Without `open --hidden`: deny a clone, an attach or a read of skills-exam. Each deny names the allowed next step |
+| `.claude/hooks/exam-guard.mjs` (PreToolUse, this repo only) | on a branch with no exam mark: deny an edit of a `locked` path. On an exam branch: deny an edit of a `judged` path. Without `open --hidden`: deny a clone, an attach or a read of skills-exam. An edit in another work tree of this repo counts for the branch of that tree. Each deny names the allowed next step |
 | `tools/exam/lock.mjs` | pure: `verdict(files, settings) -> {ok, judged, locked}`; not ok when both lists have a file |
 | `.github/workflows/exam-lock.yml` | runs on `pull_request_target`, so GitHub takes the workflow and `lock.mjs` from main. It reads only the list of changed files, never checks out or runs code of the pull request, and has read permission only |
 
@@ -536,13 +550,14 @@ Trade-offs we accepted:
 - A25: a later change needs a new check of the list
 - A26: uses a visible part of your plan's limit once
 - A27: a little more code
+- A28: does not test how the agent reads a real repo
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:14bcd57a519a338f -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:6bdfd489eee6bf88 -->
 
 - [ ] Cases (happy, fail, edge): each of the 14 skills has at least 3 practice cases in evals/ that claude plugin eval loads; a check names each skill with fewer (A16)
-- [ ] Small (happy, fail, edge): each case tests one decision, has at most 15 turns and runs on a sample repo; the check refuses a case over 15 turns or with no grader (A20)
+- [ ] Small (happy, fail, edge): each case tests one decision, has at most 15 turns and holds its sample in the prompt, with only the Skill tool; the check refuses a case over 15 turns or with no grader (A28)
 - [ ] Hidden (happy, fail, edge): each skill has 2 hidden cases in the private repo PNNutkung/skills-exam, written by a separate session and approved by the user; no hidden text is in this repo, its pull requests or this thread (A18)
 - [ ] Run (happy, fail, edge): one command runs practice and hidden cases for one commit with claude plugin eval, 3 runs per case, and prints a score per skill; for hidden cases it prints totals only, never a case name or text (A3)
 - [ ] Model (happy, fail, edge): the exam model name is fixed in one settings file (claude-opus-5-6); each result records the model and the Claude Code version, and a compare with another model is refused (A19)

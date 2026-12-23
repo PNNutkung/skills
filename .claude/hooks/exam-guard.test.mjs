@@ -75,6 +75,7 @@ describe('writing with Bash', () => {
   it('should deny the command when it writes an exam file on a branch with no mark', () => {
     for (const command of writes('tools/exam/settings.json')) assert.match(bash(command, null) ?? 'allowed', /exam\.mjs open/, command);
     for (const command of ['rm -rf evals/alpha', 'rm -rf evals']) assert.match(bash(command, null) ?? 'allowed', /exam\.mjs open/, command);
+    assert.match(bash('cd tools/exam && echo x > settings.json', null) ?? 'allowed', /exam\.mjs open/, 'after a cd');
     assert.match(bash('echo x > settings.json', null, { cwd: join(ROOT, 'tools', 'exam') }) ?? 'allowed', /exam\.mjs open/, 'relative to the cwd');
   });
 
@@ -124,6 +125,30 @@ describe('the hidden cases', () => {
     assert.equal(ask('Read', { file_path: join(BASE, 'skills-exams-old', 'a') }), null);
   });
 
+  // LockHook / fail
+  it('should deny the read when the command walks to the hidden cases in steps', () => {
+    const steps = ['cd .. && cd skills-exam && ls', 'git -C ../skills-exam log', 'git -C skills-exam log', 'cd ~/.cache && ls skills-exam-runs', 'cat /tmp/skills-exam-Ab12Cd/plugin/evals/hidden/a.b/prompt.md',
+      'grep -r token ../skills-exam/cases', 'ls --directory=../skills-exam', 'echo $(cat ../skills-exam/a)', 'cat a > ../skills-exam/b'];
+    for (const command of steps) assert.match(bash(command, null) ?? 'allowed', /exam\.mjs open --hidden/, command);
+    assert.match(ask('Glob', { pattern: '../skills-exam/**' }) ?? 'allowed', /exam\.mjs open --hidden/);
+    for (const tool of ['Grep', 'Glob']) assert.match(ask(tool, { pattern: 'x', path: '..' }) ?? 'allowed', /exam\.mjs open --hidden/, tool);
+  });
+
+  // LockHook / edge
+  it('should allow the command when the names are in a message, a pattern or a heredoc', () => {
+    const fine = ['git commit -m "use PNNutkung/skills-exam"', "gh pr create --title 'x' --body 'see PNNutkung/skills-exam/cases'", 'grep -rn "PNNutkung/skills-exam" docs', "git grep -n 'PNNutkung/skills-exam'",
+      'git commit -m "move cases -> evals/ and test"', 'git commit -m "a; rm evals/x"', "git commit -F - <<'EOF'\nrm evals/x\ncat ../skills-exam/a\nEOF", 'npm test 2>&1 | tail -3'];
+    for (const command of fine) assert.equal(bash(command, null), null, command);
+    assert.match(bash("cat <<'EOF' > /tmp/a\nx\nEOF\nrm evals/x", null) ?? 'allowed', /exam\.mjs open/, 'a command after the heredoc');
+  });
+
+  // LockHook / edge
+  it('should answer in a short time when the command is very long', () => {
+    const start = process.cpuUsage().user;
+    for (const text of ['a/', '/', '<<a\n', "'", '\\', 'skills-exam ', '> ']) bash(`echo ${text.repeat(50000)}`, null);
+    assert.ok(process.cpuUsage().user - start < 5e6);
+  });
+
   // LockHook / edge
   it('should deny the read when a link leads to the hidden cases', () => {
     const link = join(ROOT, 'docs', 'plain');
@@ -154,6 +179,20 @@ describe('the hook as a program', () => {
     git('config', 'branch.feat/x.exam', 'cases');
     assert.equal(hook(call(join(ROOT, 'evals', 'x.md'))), null);
     assert.equal(hook(call(join(ROOT, 'skills', 'alpha', 'SKILL.md'))).permissionDecision, 'deny');
+    // another work tree of the repo has its own branch, so its own mark
+    git('config', 'user.name', 't');
+    git('config', 'user.email', 't@example.invalid');
+    git('add', 'tools', 'skills');
+    git('commit', '-q', '-m', 'x');
+    const tree = join(BASE, 'tree');
+    git('worktree', 'add', '-q', '-b', 'feat/y', tree);
+    assert.equal(hook(call(join(tree, 'tools', 'exam', 'settings.json'))).permissionDecision, 'deny');
+    assert.equal(hook(call(join(tree, 'skills', 'alpha', 'SKILL.md'))), null);
+    // a rebase detaches HEAD, and the branch keeps its mark
+    git('checkout', '-q', '--detach');
+    mkdirSync(join(ROOT, '.git', 'rebase-merge'));
+    writeFileSync(join(ROOT, '.git', 'rebase-merge', 'head-name'), 'refs/heads/feat/x\n');
+    assert.equal(hook(call(join(ROOT, 'evals', 'x.md'))), null);
     for (const bad of ['', '{', 'null', '{}', '{"tool_name":"Edit"}', JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: '/x' }, cwd: join(BASE, 'gone') })]) assert.equal(hook(bad), null, bad);
   });
 });

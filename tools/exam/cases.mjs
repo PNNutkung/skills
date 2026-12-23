@@ -42,19 +42,19 @@ function problems(c, { prompt, maxTurns, graders }, settings, skills) {
   return out;
 }
 
-export function checkCases({ root, settings, skills, known, hidden }) {
+export function checkCases({ root, settings, skills, known, hidden, only = null }) {
   const errors = [], warnings = [], seen = new Set();
   const sides = [{ dir: join(root, 'evals'), min: settings.practiceMin, kind: 'practice', label: c => `${c.skill}/${c.name}` }];
   if (hidden) sides.push({ dir: join(hidden, 'cases'), min: settings.hiddenCount, kind: 'hidden', label: c => `hidden case of ${c.skill}` });
   for (const { dir, min, kind, label } of sides) {
-    const cases = listCases(dir);
+    const cases = listCases(dir).filter(c => !only || only.includes(c.skill));
     for (const c of cases) {
       const read = readCase(c);
       for (const p of problems(c, read, settings, skills)) errors.push(`${label(c)}: ${p}`);
       if (read.prompt && seen.has(read.prompt)) errors.push(`${label(c)}: same prompt as another case`);
       seen.add(read.prompt);
     }
-    for (const skill of skills) {
+    for (const skill of only ?? skills) {
       const n = cases.filter(c => c.skill === skill).length;
       if (n < min) (known && !known.includes(skill) ? warnings : errors).push(`${skill}: ${n} ${kind} cases, needs ${min}`);
     }

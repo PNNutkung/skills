@@ -4,7 +4,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -216,7 +216,7 @@ describe('exam commands', { concurrency: true }, () => {
       assert.equal(t.commit, fx.sha);
       for (const skill of ['alpha', 'beta']) {
         assert.deepEqual(t.skills[skill].practice, { score: 1, runs: 6, unstable: 0, cases: { one: 1, two: 1 } });
-        assert.deepEqual(t.skills[skill].hidden, { score: 1, runs: 3 });
+        assert.deepEqual(t.skills[skill].hidden, { score: 1, runs: 3, noise: 0 });
       }
     });
 
@@ -566,6 +566,71 @@ describe('exam commands', { concurrency: true }, () => {
       const s = await fx.exam('save', '--run', r.out.run);
       assert.notEqual(s.code, 0, s.all);
       assert.equal(git(fx.hidden, 'rev-parse', 'HEAD'), head);
+    });
+
+    // Proof / edge
+    it('should leave no copy and refuse the baseline when the hidden repo refuses the commit', async () => {
+      const fx = fixture();
+      const r = await fx.run();
+      expectCode(r, 0);
+      const hook = join(fx.hidden, '.git', 'hooks', 'pre-commit');
+      put(hook, '#!/bin/sh\nexit 1\n');
+      chmodSync(hook, 0o755);
+      expectCode(await fx.exam('save', '--run', r.out.run), 1);
+      assert.equal(git(fx.hidden, 'status', '--porcelain'), '');
+      expectCode(await fx.exam('baseline', '--run', r.out.run), 1);
+      rmSync(hook);
+      expectCode(await fx.exam('save', '--run', r.out.run), 0);
+      expectCode(await fx.exam('baseline', '--run', r.out.run), 0);
+    });
+
+    // Hidden / edge
+    it('should name no hidden case when one of them is broken', async () => {
+      const fx = fixture();
+      symlinkSync(join(fx.base, 'gone'), join(fx.hidden, 'cases', 'alpha', 'velvet-alpha', 'x.md'));
+      const r = await fx.run();
+      expectCode(r, 3);
+      assert.match(r.all, /hidden case of alpha: has a symlink/);
+      assert.doesNotMatch(r.all, SECRET);
+      assert.deepEqual(fx.calls(), []);
+    });
+
+    // Hidden / fail
+    it('should tell only the kind of the error when the cases cannot be read', async () => {
+      const fx = fixture();
+      rmSync(join(fx.hidden, 'cases'), { recursive: true });
+      put(join(fx.hidden, 'cases'), 'velvet\n');
+      const r = await fx.run();
+      expectCode(r, 3);
+      assert.match(r.out.reason, /ENOTDIR/);
+      assert.doesNotMatch(r.all, SECRET);
+    });
+
+    // Partial / edge
+    it('should start again when the saved state cannot be read', async () => {
+      const fx = fixture();
+      const first = await fx.run();
+      put(join(first.out.run, 'state.json'), '{"sets": {');
+      const again = await fx.run();
+      expectCode(again, 0);
+      assert.deepEqual(again.out.table.skills, first.out.table.skills);
+    });
+
+    // Partial / fail
+    it('should stop the program that it started and release the lock when it gets a stop signal', async () => {
+      const fx = fixture(), hold = join(fx.base, 'hold');
+      put(hold, 'x');
+      fx.control({ hold });
+      const { child, done } = fx.start(['run', '--commit', fx.sha, '--hidden', fx.hidden]);
+      await until(() => fx.calls().length === 1, 'the fake program');
+      const [{ pid }] = fx.calls();
+      child.kill('SIGTERM');
+      const r = await done;
+      expectCode(r, 3);
+      assert.match(r.out.reason, /SIGTERM/);
+      assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+      rmSync(hold);
+      expectCode(await fx.run(), 0);
     });
 
     // Baseline / fail

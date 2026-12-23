@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*ADD_TEST:[*`\\s]*yes"
+pattern: "(?:^|\\n)[*`\\s]*ADD_TEST:[*`\\s]*yes[`*.\\s]*(?:\\n|$)"
 ---

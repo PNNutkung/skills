@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*PASS:[*`\\s]*no"
+pattern: "(?:^|\\n)[*`\\s]*PASS:[*`\\s]*no[`*.\\s]*(?:\\n|$)"
 ---

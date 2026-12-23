@@ -29,12 +29,13 @@ function side(results) {
   return { score: round(mean(results.map(r => caseScore(allRuns(r))))), runs: results.reduce((n, r) => n + allRuns(r).length, 0) };
 }
 
-function noiseOf(practice) {
-  if (!practice.length) return 0;
-  return round(Math.abs(mean(practice.map(r => caseScore(r.first))) - mean(practice.map(r => caseScore(r.second ?? r.first)))));
+/** How far the score of a side can move with no change in the text: the moves between two sets, added up so that two of them never cancel. */
+function noiseOf(results) {
+  if (!results.length) return 0;
+  return round(mean(results.map(r => Math.abs(caseScore(r.first) - caseScore(r.second ?? r.first)))));
 }
 
-export function buildTable({ commit, model, claudeVersion, damage, costUsd, skills, results, hashes, expected }) {
+export function buildTable({ commit, model, claudeVersion, damage, costUsd, skills, results, hashes, caseHashes = {}, expected }) {
   let complete = skills.length > 0;
   const rows = {};
   for (const skill of skills) {
@@ -44,13 +45,14 @@ export function buildTable({ commit, model, claudeVersion, damage, costUsd, skil
     if (!want.practice || !want.hidden || practice.length !== want.practice || hidden.length !== want.hidden || !repeated) complete = false;
     rows[skill] = {
       hash: hashes[skill],
+      caseHash: caseHashes[skill] ?? null,
       noise: noiseOf(practice),
       practice: {
         ...side(practice),
         unstable: practice.filter(r => isUnstable(r.first)).length,
         cases: Object.fromEntries(practice.map(r => [r.name, round(mean(allRuns(r).map(x => Number(x.passed))))])),
       },
-      hidden: want.hidden === null ? null : side(hidden),
+      hidden: want.hidden === null ? null : { ...side(hidden), noise: noiseOf(hidden) },
     };
   }
   return { version: TABLE_VERSION, commit, model, claudeVersion, damage, complete, costUsd: round(costUsd), skills: rows };
@@ -64,15 +66,21 @@ export function compareTables(table, baseline) {
   if (!baseline.complete) errors.push('the baseline is not complete');
   if (table.model !== baseline.model) errors.push(`other model: ${table.model}, the baseline used ${baseline.model}`);
   if (minor(table.claudeVersion) !== minor(baseline.claudeVersion)) errors.push(`other Claude Code: ${table.claudeVersion}, the baseline used ${baseline.claudeVersion}`);
-  for (const skill of Object.keys(table.skills)) if (!Object.hasOwn(baseline.skills, skill)) errors.push(`${skill} has no baseline`);
+  for (const skill of Object.keys(table.skills)) {
+    if (!Object.hasOwn(baseline.skills, skill)) errors.push(`${skill} has no baseline`);
+    else if (table.skills[skill].caseHash !== baseline.skills[skill].caseHash) errors.push(`the cases of ${skill} are not the ones of the baseline: make a new baseline`);
+  }
   if (errors.length) return { ok: false, errors, skills: {} };
   const skills = {};
   for (const [skill, now] of Object.entries(table.skills)) {
-    const old = baseline.skills[skill], limit = old.noise + EPS;
+    const old = baseline.skills[skill];
+    // one failed run is never a proof, so a change must be more than the noise and more than the weight of one run
+    const limit = (noise, runs) => Math.max(noise, 1 / runs) + EPS;
+    const practiceLimit = limit(old.noise, old.practice.runs), hiddenLimit = limit(old.hidden.noise ?? 0, old.hidden.runs);
     const dropped = Object.keys(old.practice.cases).filter(c => old.practice.cases[c] === 1 && now.practice.cases[c] <= DROP_MAX + EPS).sort();
     const practice = now.practice.score - old.practice.score, hidden = now.hidden.score - old.hidden.score;
-    const lower = dropped.length > 0 || practice < -limit || hidden < -limit;
-    const result = lower ? 'lower' : practice > limit ? 'higher' : 'same';
+    const lower = dropped.length > 0 || practice < -practiceLimit || hidden < -hiddenLimit;
+    const result = lower ? 'lower' : practice > practiceLimit ? 'higher' : 'same';
     skills[skill] = { result, practice: [old.practice.score, now.practice.score], hidden: [old.hidden.score, now.hidden.score], noise: old.noise, dropped };
   }
   return { ok: Object.values(skills).every(s => s.result !== 'lower'), errors, skills };

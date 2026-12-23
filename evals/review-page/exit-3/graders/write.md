@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*WRITE:[*`\\s]*/work/questions\\.th\\.md"
+pattern: "(?:^|\\n)[*`\\s]*WRITE:[*`\\s]*/work/questions\\.th\\.md[`*.\\s]*(?:\\n|$)"
 ---
