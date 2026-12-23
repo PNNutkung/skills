@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // The retro CLI. Every command prints one JSON line on stdout.
 //   collect       [--repo .] [--pr <n> | --base <ref> | --since 7d] [--session <id>...] [--lang th|en]   facts -> <run>/collect.json
-//   check         --run <run>        verify each finding's evidence (passed, not-passed, no-evidence), check proposals, write report.md
+//   check         --run <run>        verify each finding's evidence (passed, not-passed, no-evidence), check proposals, write report.md, report.json (the texts to translate) and report.html
 //   applied-check --run <run>        every file changed since collect is named by an approved proposal (answers.md: "P1 ok" or "P1 A")
 //   log           --run <run>        append one line to docs/retro/log.md
 // Exit: 0 ok, 1 the check did not pass (a bad proposal, an unapproved change, a letter answer no proposal offers), 2 usage error or a flag that is not valid.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_OPTIONS, OPTION, answerErrors, appliedCheck, checkProposals, parseApprovals } from './approvals.mjs';
@@ -14,7 +14,7 @@ import { collect } from './collect.mjs';
 import { verifyAll } from './evidence.mjs';
 import { FlagError, readFlags } from './flags.mjs';
 import { readBaseline, topLevel } from './ratchet-io.mjs';
-import { LOG_FILE, appendLog, renderReport } from './report.mjs';
+import { LOG_FILE, appendLog, copyErrors, renderReport, reportLabels, reportTexts, withTexts } from './report.mjs';
 import { HITS_FILE, RulesFileError, addHits, isUnenforced, levelErrors, markRepeats, readEnforcers, readHits } from './rules.mjs';
 
 const COMMANDS = ['collect', 'check', 'applied-check', 'log'];
@@ -26,22 +26,36 @@ export async function optionalModule(href) {
 const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
 
 /** Picker items for report.html: one per proposal, its options as letters (with labels), the recommended letter preselected (else the first apply) with its reason. */
-export function proposalPicker(proposals) {
+export function proposalPicker(proposals, lang = 'en') {
+  const t = reportLabels(lang);
   return { items: proposals.map(p => {
     const options = p.options ?? DEFAULT_OPTIONS;
     return { id: p.id, title: p.text ?? '', context: p.finding ? `${p.finding}: ${(p.files ?? []).join(', ')}` : '',
-      options: Object.entries(options).map(([letter, v]) => ({ letter, text: p.labels?.[letter] ? `${v}: ${p.labels[letter]}` : v, pros: [], cons: [] })),
+      options: Object.entries(options).map(([letter, v]) => ({ letter, text: p.labels?.[letter] ? `${t[v]}: ${p.labels[letter]}` : t[v], pros: [], cons: [] })),
       recommended: p.recommended ?? Object.keys(options).find(k => options[k] === OPTION.apply) ?? '', reason: p.reason ?? '' };
   }) };
 }
 
-function reportPage(flags, md, proposals, lang) {
+/** What the page shows: the findings, then each proposal once, as its answer card; every sentence from the copy the reader gets. */
+function reportView({ work, findings, proposals }, text, { lang, source }) {
+  let texts;
+  try { texts = JSON.parse(text); } catch (e) { return { errors: [`the report copy: ${e.message}`] }; }
+  const errors = copyErrors(JSON.parse(source), texts);
+  if (errors.length) return { errors };
+  const shown = withTexts({ findings, proposals }, texts);
+  return { title: `Retro: ${work}`, markdown: renderReport({ work, ...shown, lang, listProposals: false }),
+    picker: proposals.length ? proposalPicker(shown.proposals, lang) : undefined };
+}
+
+function reportPage(flags, run, report) {
   if (!flags.reviewHtml) return {};
   if (!reviewPage) {
     process.stderr.write('warning: no HTML page: review-page skill not installed: npx skills add PNNutkung/skills --skill review-page\n');
     return { pageWarning: 'review-page skill not installed: npx skills add PNNutkung/skills --skill review-page' };
   }
-  return reviewPage.pageFor(true, md, { lang, picker: proposals.length ? proposalPicker(proposals) : undefined });
+  const file = join(run, 'report.json');
+  writeFileSync(file, `${JSON.stringify(reportTexts(report.findings, report.proposals), null, 1)}\n`);
+  return reviewPage.pageFor(true, file, { lang: flags.pageLang, compose: (text, at) => reportView(report, text, at) });
 }
 const SELF = realpathSync(fileURLToPath(import.meta.url));
 const VALUE_OPTS = ['repo', 'pr', 'base', 'since', 'session', 'lang', 'run'];
@@ -100,10 +114,15 @@ function check(opts) {
     errors.push(...levelErrors(verified, proposals, entries));
   }
   writeFileSync(join(run, 'verified.json'), `${JSON.stringify(verified, null, 1)}\n`);
-  const shown = errors.length ? [] : proposals;
-  writeFileSync(join(run, 'report.md'), renderReport({ work: collected.work?.label ?? '', findings: verified, proposals: shown, lang: collected.lang }));
-  const page = reportPage(opts.flags, join(run, 'report.md'), shown, opts.flags.pageLang); // the English report, or its copy in the reader's language (ADR 0026)
-  return { code: errors.length ? 1 : 0, out: { ok: !errors.length, counts, errors, report: join(run, 'report.md'), ...page } };
+  const report = { work: collected.work?.label ?? '', findings: verified, proposals: errors.length ? [] : proposals };
+  writeFileSync(join(run, 'report.md'), renderReport({ ...report, lang: collected.lang }));
+  const out = { ok: !errors.length, counts, errors, report: join(run, 'report.md') };
+  if (errors.length) { // nothing to answer yet: no page, and none left from an earlier check
+    rmSync(join(run, 'report.html'), { force: true });
+    return { code: 1, out };
+  }
+  const { errors: copy = [], ...page } = reportPage(opts.flags, run, report); // in the reader's language (ADR 0026)
+  return { code: copy.length ? 1 : 0, out: { ...out, ok: !copy.length, errors: copy, ...page } };
 }
 
 function changedSince(repo, ref) {
