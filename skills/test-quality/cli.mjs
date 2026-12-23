@@ -13,9 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { tagsAt, validIds } from './allow.mjs';
 import { branchFindings, ignoreComments, noDataTags } from './branch.mjs';
 import { blankRun, dropTemp, inScope, isE2e, runShell, shq, tempDir } from './blank.mjs';
+import { keptTests } from './kept.mjs';
 import { killCheck, loadMutation, makeRunner } from './kill.mjs';
 import { parseTests } from './parse.mjs';
-import { editedLines, isSourceFile, langOf, selectChanges } from './select.mjs';
+import { baseTexts, editedLines, isSourceFile, langOf, selectChanges } from './select.mjs';
 import { checkStatic } from './static.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -142,13 +143,16 @@ async function branchStage({ repo, o, sel, allow, env }) {
 /** reaches(testFile, sourceFile) from the mutation skill's import graph (select.testsFor): whether the test file's imports reach the source. */
 export const reachesWith = (select, repo, cache = new Map()) => (test, src) => select.testsFor(src, [test], repo, cache).includes(test);
 
-/** The added tests the kill stage runs: a test with a valid `allow: Kill <id>` tag (A31) is left out with a note -> {added, notes}. */
+/** The added tests the kill stage runs -> {added, notes}. Left out with a note: a test with a valid `allow: Kill <id>` tag (A31), and an old test that
+ * checks the same as before (kept.mjs). files: [{file, parsed, lines, before}], before: parseTests of the file at the merge base (null or missing: a new file). */
 export function killTargets(files, allow) {
   const added = [], notes = [];
   for (const f of files) {
+    const kept = keptTests(f.before, f.parsed);
     for (const t of f.parsed.tests.filter(x => inScope(x, f.lines))) {
       const tag = tagsAt(f.parsed, t.start).find(g => g.check.toLowerCase() === 'kill' && allow.has(g.id));
       if (tag) notes.push(`${f.file}:${t.line} ${t.name}: not checked by Kill (allow: Kill ${tag.id})`);
+      else if (kept.has(t)) notes.push(`${f.file}:${t.line} ${t.name}: an old test that checks the same as before; not checked by Kill`);
       else added.push({ file: f.file, name: t.name, line: t.line });
     }
   }
@@ -159,13 +163,14 @@ async function killStage({ repo, o, files, env, mutationDir, allow }) {
   const mutation = await loadMutation(mutationDir);
   let result;
   try { result = JSON.parse(readFileSync(o.mutation, 'utf8')); } catch (e) { throw new UsageError(`--mutation ${o.mutation}: ${e.message}`); }
-  const { added, notes: allowNotes } = killTargets(files, allow);
+  const old = baseTexts({ repo, base: o.base, files: files.map(f => f.file) });
+  const { added, notes: leftOut } = killTargets(files.map(f => ({ ...f, before: old.has(f.file) ? parseTests(old.get(f.file), f.lang) : null })), allow);
   const cache = new Map();
   const reaches = reachesWith(mutation.select, repo, cache);
   const { runFile, runOne, close } = makeRunner({ repo, testCmd: o.testCmd, mutation, env });
   try {
     const k = await killCheck({ added, mutation: result, runFile, runOne, reaches });
-    return { ...k, notes: [...allowNotes, ...k.notes] };
+    return { ...k, notes: [...leftOut, ...k.notes] };
   } finally { await close(); }
 }
 

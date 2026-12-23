@@ -13,7 +13,7 @@
 //             test-cpu.txt holds "<user> <sys>" CPU seconds of the run (bash: TIMEFORMAT='%U %S'; time ...). Adds "cpu": <user+sys> to the JSON line and
 //             prints a GitHub notice `the test suite took W s wall, C CPU-s` (stderr), to follow CPU work over time (CpuTrend, ADR 0017). A missing or
 //             garbled file gives a note on stderr instead; it never changes the exit code.
-//   gate      timeFiles + gateLines (retro P3): dev-workflow's `next` out of tdd and paired-agent-tdd's final gate time each changed test file once and
+//   gate      timeFiles + gateLines (retro P3): dev-workflow's `next` out of tdd and review, and paired-agent-tdd's final gate time each changed test file once and
 //             refuse one over CHECKS_TEST_FILE_SECONDS_MAX (a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX), so the CI per-file cap fails before the push.
 import { readFileSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';

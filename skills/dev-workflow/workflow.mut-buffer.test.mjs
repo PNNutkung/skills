@@ -21,7 +21,8 @@ try {
   const call = argv => main(argv, { env, cwd: r.repo, gh: () => { throw new Error('no gh'); }, dodMjs: '/none' });
   const opened = await call(['open', '--slug', 'demo']);
   if (!opened.out.run) throw new Error(JSON.stringify(opened));
-  fx.toTdd(opened.out.run);
+  r.run = opened.out.run;
+  fx.toReview(r);
   await call(['next', '--pr', fx.PR, '--pr-body', r.body, '--test-cmd', fx.TEST_CMD]);
   console.log(JSON.stringify(seen.filter(s => s.args.includes('--verify') || s.args.includes('ls-tree') || s.args.includes('show') || s.args.includes('-U0'))));
 } finally { r.done(); }`;

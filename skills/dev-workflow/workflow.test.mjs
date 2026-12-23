@@ -19,7 +19,7 @@ export function fixture() {
   git(repo, 'init', '-q', '-b', 'feat/x');
   git(repo, 'config', 'user.email', 't@example.com'); git(repo, 'config', 'user.name', 't');
   writeFileSync(join(repo, 'a.js'), 'export const a = 1;\n');
-  git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'init');
+  git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'init'); git(repo, 'branch', 'main');
   const env = { PATH: process.env.PATH, HOME: base, REVIEW_PAGE_LANGUAGE: 'en', XDG_CACHE_HOME: join(base, 'cache'), DOD_MARKER_DIR: join(base, 'dodm'), DOD_RUN_BASE: join(base, 'dodr'), CLAUDE_CODE_SESSION_ID: 'sess-1', WORKFLOW_MUTATION_CHECK_ENABLED: 'false',
     // ADR 0028: these tests walk the steps of a repo with no test file at all, so the test-quality check out of tdd has nothing to read; it is off here
     WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false' };
@@ -62,7 +62,10 @@ test('should walk every step to done when each gate gets its evidence (Order, Ga
     assert.match((await call(['next'])).out.errors.join(), /pull request/);
     assert.match((await call(['next', '--pr', 'https://github.com/o/r/pull/9'])).out.errors.join(), /cannot read the body/, 'gh is down and no --pr-body (WorkflowPr)');
     writeFileSync(join(f.base, 'pr.md'), PR_BODY);
-    assert.equal((await call(['next', '--pr', 'https://github.com/o/r/pull/9', '--pr-body', join(f.base, 'pr.md')])).out.step, 'verify');
+    assert.equal((await call(['next', '--pr', 'https://github.com/o/r/pull/9', '--pr-body', join(f.base, 'pr.md')])).out.step, 'review');
+    const reviewed = await call(['next']); // this branch adds no commit of product code, so it needs no record (ADR 0034 A4)
+    assert.equal(reviewed.out.step, 'verify', JSON.stringify(reviewed.out));
+    assert.ok(reviewed.out.notes.includes('review: not needed (this branch has no commit that is not on the default branch)'), JSON.stringify(reviewed.out));
 
     mkdirSync(join(f.repo, 'docs', 'verify'), { recursive: true });
     writeFileSync(join(f.repo, 'docs', 'verify', 'demo.md'), VERIFY);
@@ -85,7 +88,7 @@ test('should resume at the step the repo shows when the run folder is gone (Resu
     writeFileSync(join(f.repo, 'docs', 'adr', '0002-demo.md'), ADR('demo'));
     const r = await main(['status', '--slug', 'demo'], { env: f.env, cwd: f.repo, gh: () => 'https://github.com/o/r/pull/3\n', dodMjs: '/none' });
     assert.equal(r.code, 0);
-    assert.equal(r.out.step, 'verify');
+    assert.equal(r.out.step, 'review');
     assert.equal(r.out.resumed, true);
     assert.equal(r.out.evidence.pr, 'https://github.com/o/r/pull/3');
   } finally { f.done(); }
@@ -205,7 +208,7 @@ test('should give the same run folder and dod path spawned and in-process when t
   } finally { f.done(); }
 });
 
-test('should refuse tdd -> verify and name the sections when the PR body lacks them, read through gh (WorkflowPr)', async () => {
+test('should refuse tdd -> review and name the sections when the PR body lacks them, read through gh (WorkflowPr)', async () => {
   const f = fixture();
   try {
     const call = (argv, gh, env = f.env) => main(argv, { env, cwd: f.repo, gh, dodMjs: '/none' });
@@ -219,7 +222,7 @@ test('should refuse tdd -> verify and name the sections when the PR body lacks t
     assert.equal(bad.code, 1);
     assert.match(bad.out.errors.join(), /PR body: missing section "Why"/);
     assert.ok(seen.some(a => a.startsWith('api repos/o/r/pulls/7')), seen.join('; '));
-    assert.equal((await call(['next'], ghBody(PR_BODY))).out.step, 'verify');
+    assert.equal((await call(['next'], ghBody(PR_BODY))).out.step, 'review');
   } finally { f.done(); }
 });
 
@@ -231,7 +234,7 @@ test('should move on without reading the body when WORKFLOW_PR_WHY_CHECK_ENABLED
     writeState(run, { ...readState(run), step: 'tdd' });
     mkdirSync(join(f.repo, 'docs', 'adr'), { recursive: true });
     writeFileSync(join(f.repo, 'docs', 'adr', '0001-demo.md'), ADR('demo'));
-    assert.equal((await main(['next', '--pr', 'https://github.com/o/r/pull/7'], { env, cwd: f.repo, gh: noGh, dodMjs: '/none' })).out.step, 'verify');
+    assert.equal((await main(['next', '--pr', 'https://github.com/o/r/pull/7'], { env, cwd: f.repo, gh: noGh, dodMjs: '/none' })).out.step, 'review');
     const bad = await main(['status'], { env: { ...f.env, WORKFLOW_PR_WHY_CHECK_ENABLED: 'on' }, cwd: f.repo, gh: noGh, dodMjs: '/none' });
     assert.equal(bad.code, 2);
     assert.match(bad.out.errors.join(), /WORKFLOW_PR_WHY_CHECK_ENABLED=on is not valid: use true or false/);

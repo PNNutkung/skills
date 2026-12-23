@@ -92,10 +92,23 @@ export function mrepo({ base = { 'README.md': 'x\n' }, branch = {} } = {}) {
   return { dir, repo, env, body, git: (...a) => git(repo, ...a), commit, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-/** the run's state file, moved to the tdd step (the earlier gates have their own tests), with the cover command kept as next --cover-cmd keeps it */
-export function toTdd(run) {
+/** the run's state file, moved to the tdd step or another one (the earlier gates have their own tests), with the cover command kept as next --cover-cmd keeps it */
+export function toTdd(run, step = 'tdd') {
   const f = join(run, 'state.json');
-  writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), step: 'tdd', coverCmd: COVER_CMD }, null, 2));
+  writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), step, coverCmd: COVER_CMD }, null, 2));
+}
+
+/** RUN/review.json (ADR 0034): one round that found nothing in the last commit of the fixture repo */
+export function reviewHead(fx) {
+  writeFileSync(join(fx.run, 'review.json'), JSON.stringify({ reviews: [{ commit: fx.git('rev-parse', 'HEAD'), reviewer: 'an independent reviewer', findings: [], noFindings: true }] }));
+}
+
+/** the run at the step review, whose way out runs the mutation gate, with a clean review of HEAD; a later fx.commit is reviewed too */
+export function toReview(fx) {
+  toTdd(fx.run, 'review');
+  reviewHead(fx);
+  const { commit } = fx;
+  fx.commit = files => { commit(files); reviewHead(fx); };
 }
 
 /** STRONG plus a test that asserts a test-local constant: a Taut finding of the test-quality check (ADR 0028) */

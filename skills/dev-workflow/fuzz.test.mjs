@@ -30,12 +30,12 @@ test('should open a gate only when its own evidence is there when the evidence i
   for (let i = 0; i < RUNS; i++) {
     const ev = {
       facts: bit(), measure: bit(), dod: { ok: bit(), errors: [] }, board: { ok: bit(), errors: [], choice: bit() ? 'A' : null },
-      adr: bit(), pr: bit() ? 'u' : null, verify: { ok: bit(), errors: [] }, retro: bit(),
+      adr: bit(), pr: bit() ? 'u' : null, review: { ok: bit(), errors: [] }, verify: { ok: bit(), errors: [] }, retro: bit(),
     };
     const step = pick(STEPS.slice(0, -1));
     const measure = bit();
     const r = advance({ step, measure, skipped: {} }, ev);
-    const want = { intake: ev.facts && (!measure || ev.measure), dod: ev.dod.ok, board: ev.board.ok && Boolean(ev.board.choice), lock: ev.adr, tdd: Boolean(ev.pr), verify: ev.verify.ok, retro: ev.retro }[step];
+    const want = { intake: ev.facts && (!measure || ev.measure), dod: ev.dod.ok, board: ev.board.ok && Boolean(ev.board.choice), lock: ev.adr, tdd: Boolean(ev.pr), review: Boolean(ev.pr) && ev.review.ok, verify: ev.verify.ok, retro: ev.retro }[step];
     assert.equal(r.ok, want, `${step} ${JSON.stringify(ev)}`);
     assert.equal(gate(step, ev, measure).length === 0, want);
     if (r.ok) assert.equal(STEPS.indexOf(r.state.step), STEPS.indexOf(step) + 1, 'one step at a time');

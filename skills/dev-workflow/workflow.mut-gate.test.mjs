@@ -1,4 +1,4 @@
-// Mutation-gate behaviour of `workflow.mjs next` out of tdd (ADR 0011 phase 3), pinned to the exact outcome: the source files that count, the test set,
+// Mutation-gate behaviour of `workflow.mjs next` out of review (ADR 0011 phase 3), pinned to the exact outcome: the source files that count, the test set,
 // the written RUN/mutation.json, the error texts and the exit codes. main() in-process on the small fixture repos of fixtures/mutation.mjs.
 // Run: node --test skills/dev-workflow/workflow.mut-gate.test.mjs
 import { test } from 'node:test';
@@ -7,30 +7,30 @@ import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closestTests, main } from './workflow.mjs';
-import { AGE, AGE_SRC, AGE_WEAK, BROKEN, CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, calcTest, mrepo, mutationJson, survivorsOf, toTdd } from './fixtures/mutation.mjs';
+import { AGE, AGE_SRC, AGE_WEAK, BROKEN, CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, calcTest, mrepo, mutationJson, survivorsOf, reviewHead, toReview } from './fixtures/mutation.mjs';
 
 const noGh = () => { throw new Error('no gh'); };
-// ADR 0028: the test-quality check is off only in the tests below that say why: they are about the mutation verdict, and their fixture holds no test or a
+// ADR 0028: the test-quality check is off only in tests about the mutation verdict whose fixture holds no test or a
 // test that is weak on purpose, which the check would flag before the mutation gate speaks
 const TQ_OFF = { WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false' };
 const errs = r => (r.out.errors ?? []).join('\n');
 const TRIVIAL_TEST = "import { test } from 'node:test';\ntest('trivial', () => {});\n";
 
-/** a fixture repo with a run at the tdd step: fx.call(argv, env), fx.next(extra, env) (next --pr with the body file) */
-async function atTdd(opts) {
+/** a fixture repo with a run at the review step: fx.call(argv, env), fx.next(extra, env) (next --pr with the body file) */
+async function atReview(opts) {
   const fx = mrepo(opts);
   fx.call = async (argv, env = {}) => main(argv, { env: { ...fx.env, ...env }, cwd: fx.repo, gh: noGh, dodMjs: '/none' });
   const opened = await fx.call(['open', '--slug', 'demo']);
   assert.equal(opened.code, 0, JSON.stringify(opened.out));
   fx.run = opened.out.run;
-  toTdd(fx.run);
-  fx.next = (extra = [], env = {}) => fx.call(['next', '--pr', PR, '--pr-body', fx.body, ...extra], env);
+  toReview(fx);
+  fx.next = (extra = [], env = {}) => (reviewHead(fx), fx.call(['next', '--pr', PR, '--pr-body', fx.body, ...extra], env));
   return fx;
 }
 
 // ---------------------------------------------------------------- which files count as source, which tests run
 test('should write the no-source result and open the gate when the branch changes only a test file', async () => {
-  const fx = await atTdd({ base: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG }, branch: { [CALC_TEST]: `${STRONG}// one more line\n` } });
+  const fx = await atReview({ base: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG }, branch: { [CALC_TEST]: `${STRONG}// one more line\n` } });
   try {
     const r = await fx.next(['--test-cmd', TEST_CMD]);
     assert.equal(r.code, 0, errs(r));
@@ -40,7 +40,7 @@ test('should write the no-source result and open the gate when the branch change
 });
 
 test('should run a changed test that imports nothing and leave out a deleted test when the branch changes a source', async () => {
-  const fx = await atTdd({ base: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG, 'test/old.test.mjs': TRIVIAL_TEST }, branch: { [CALC]: 'export const isBig = (n) => n >= 10;\n', 'test/unrelated.test.mjs': TRIVIAL_TEST } });
+  const fx = await atReview({ base: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG, 'test/old.test.mjs': TRIVIAL_TEST }, branch: { [CALC]: 'export const isBig = (n) => n >= 10;\n', 'test/unrelated.test.mjs': TRIVIAL_TEST } });
   try {
     fx.git('rm', '-q', 'test/old.test.mjs');
     fx.git('commit', '-qm', 'drop the old test');
@@ -52,9 +52,9 @@ test('should run a changed test that imports nothing and leave out a deleted tes
 });
 
 test('should find no test and name the mutants when an existing JavaScript test sits beside a changed python source', async () => {
-  const fx = await atTdd({ base: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG }, branch: { 'src/big.py': 'def big(n):\n    return n >= 10\n' } });
+  const fx = await atReview({ base: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG }, branch: { 'src/big.py': 'def big(n):\n    return n >= 10\n' } });
   try {
-    const r = await fx.next(['--test-cmd', TEST_CMD]);
+    const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF);
     assert.equal(r.code, 1, JSON.stringify(r.out));
     assert.match(errs(r), /mutation check: 3 mutant\(s\) on src\/big\.py and no test file reaches them: add tests/);
     assert.equal(mutationJson(fx.run).reason, 'no test file reaches the changed sources');
@@ -62,9 +62,9 @@ test('should find no test and name the mutants when an existing JavaScript test 
 });
 
 test('should find no test and name the mutants when an existing python test sits beside a changed JavaScript source', async () => {
-  const fx = await atTdd({ base: { 'test/test_big.py': 'def test_big():\n    assert True\n' }, branch: { [CALC]: CALC_SRC } });
+  const fx = await atReview({ base: { 'test/test_big.py': 'def test_big():\n    assert True\n' }, branch: { [CALC]: CALC_SRC } });
   try {
-    const r = await fx.next(['--test-cmd', TEST_CMD]);
+    const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF);
     assert.equal(r.code, 1, JSON.stringify(r.out));
     assert.match(errs(r), /mutation check: 2 mutant\(s\) on src\/calc\.mjs and no test file reaches them: add tests/);
     assert.deepEqual(mutationJson(fx.run).tests, { run: [], notUsable: [] });
@@ -72,7 +72,7 @@ test('should find no test and name the mutants when an existing python test sits
 });
 
 test('should run an existing .mjs test on a changed .js source when both are JavaScript', async () => {
-  const fx = await atTdd({
+  const fx = await atReview({
     base: { 'package.json': '{"type":"module"}\n', 'src/calc.js': CALC_SRC, [CALC_TEST]: STRONG.replace('calc.mjs', 'calc.js') },
     branch: { 'src/calc.js': 'export const isBig = (n) => n >= 10;\n' },
   });
@@ -87,7 +87,7 @@ test('should run an existing .mjs test on a changed .js source when both are Jav
 
 // ---------------------------------------------------------------- no test reaches the change
 test('should count every mutant of every changed source in the error and in RUN/mutation.json when no test reaches them', async () => {
-  const fx = await atTdd({ branch: { 'src/a.mjs': 'export const a = n => n >= 10;\n', 'src/b.mjs': 'export const b = n => n >= 20;\n' } });
+  const fx = await atReview({ branch: { 'src/a.mjs': 'export const a = n => n >= 10;\n', 'src/b.mjs': 'export const b = n => n >= 20;\n' } });
   try {
     const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF); // no test at all: the error is the mutation gate's
     assert.equal(r.code, 1, JSON.stringify(r.out));
@@ -98,7 +98,7 @@ test('should count every mutant of every changed source in the error and in RUN/
 });
 
 test('should open the gate and write a passing result when no test reaches a source with no mutable line', async () => {
-  const fx = await atTdd({ branch: { 'src/z.mjs': 'export default function z() {}\n' } });
+  const fx = await atReview({ branch: { 'src/z.mjs': 'export default function z() {}\n' } });
   try {
     const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF); // no test at all: this test is about the mutation result only
     assert.equal(r.code, 0, errs(r));
@@ -109,7 +109,7 @@ test('should open the gate and write a passing result when no test reaches a sou
 
 // ---------------------------------------------------------------- the verdict: pass, score and the error texts
 test('should write pass false and refuse when a mutant survives although the score is not under the minimum', async () => {
-  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
+  const fx = await atReview({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
   try {
     const r = await fx.next(['--test-cmd', TEST_CMD], { WORKFLOW_MUTATION_SCORE_MIN: '0', ...TQ_OFF }); // weak test on purpose; the errors counted are the survivors
     assert.equal(r.code, 1, JSON.stringify(r.out));
@@ -122,7 +122,7 @@ test('should write pass false and refuse when a mutant survives although the sco
 });
 
 test('should write pass false and name the unverifiable count when no mutant survives but the score is under the minimum', async () => {
-  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: BROKEN } });
+  const fx = await atReview({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: BROKEN } });
   try {
     const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF); // a broken test on purpose; the one error expected is the mutation score's
     assert.equal(r.code, 1, JSON.stringify(r.out));
@@ -135,7 +135,7 @@ test('should write pass false and name the unverifiable count when no mutant sur
 });
 
 test('should print the score rounded to one decimal when one of two mutants survives', async () => {
-  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([['10.5', true]]) } });
+  const fx = await atReview({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([['10.5', true]]) } });
   try {
     const r = await fx.next(['--test-cmd', TEST_CMD]);
     assert.equal(r.code, 1, JSON.stringify(r.out));
@@ -147,12 +147,12 @@ test('should print the score rounded to one decimal when one of two mutants surv
 });
 
 test('should not run the mutation gate and say so when the step errors close the gate', async () => {
-  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
+  const fx = await atReview({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
   try {
     const r = await fx.call(['next', '--test-cmd', TEST_CMD]);
     assert.equal(r.code, 1, JSON.stringify(r.out));
     assert.equal(r.out.ok, false);
-    assert.equal(r.out.step, 'tdd');
+    assert.equal(r.out.step, 'review');
     assert.match(r.out.errors[0], /pull request/);
     assert.match(r.out.errors.at(-1), /^mutation check: not run yet/);
     assert.ok(!r.out.errors.some(e => /^surviving mutant X-/.test(e)), errs(r));
@@ -161,7 +161,7 @@ test('should not run the mutation gate and say so when the step errors close the
 });
 
 test('should exit 2 with the missing test command and the not-run note when the step errors close the gate and no test command is kept', async () => {
-  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
+  const fx = await atReview({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
   try {
     const r = await fx.call(['next']);
     assert.equal(r.code, 2, JSON.stringify(r.out));
@@ -174,14 +174,14 @@ test('should exit 2 with the missing test command and the not-run note when the 
 });
 
 test('should exit 2 with the mutation error first when the step passes and the kept test command is not usable', async () => {
-  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
+  const fx = await atReview({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: STRONG } });
   try {
     const f = join(fx.run, 'state.json');
     writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), testCmd: 'node' }));
     const r = await fx.next([], TQ_OFF); // about the order of the mutation usage error; the check would refuse the same command first
     assert.equal(r.code, 2, JSON.stringify(r.out));
     assert.equal(r.out.ok, false);
-    assert.equal(r.out.step, 'tdd');
+    assert.equal(r.out.step, 'review');
     assert.match(r.out.errors[0], /^mutation check: cmd must be a command that contains \{file\}/);
   } finally { fx.done(); }
 });
@@ -192,7 +192,7 @@ const killedOf = m => (m?.mutants ?? []).filter(x => x.result === 'killed');
 const KILLS_AND_SURVIVORS = { [CALC]: CALC_SRC, [CALC_TEST]: STRONG, [AGE]: AGE_SRC, 'test/age.test.mjs': AGE_WEAK };
 
 test('should skip the mutants the earlier result killed when next runs again on the same bytes and the result is as next wrote it', async () => {
-  const fx = await atTdd({ branch: KILLS_AND_SURVIVORS });
+  const fx = await atReview({ branch: KILLS_AND_SURVIVORS });
   try {
     const first = await fx.next(['--test-cmd', TEST_CMD]);
     assert.equal(first.code, 1, errs(first));
@@ -211,7 +211,7 @@ test('should skip the mutants the earlier result killed when next runs again on 
 });
 
 test('should run every mutant again when the result file was changed after next wrote it', async () => {
-  const fx = await atTdd({ branch: KILLS_AND_SURVIVORS });
+  const fx = await atReview({ branch: KILLS_AND_SURVIVORS });
   try {
     const first = await fx.next(['--test-cmd', TEST_CMD]);
     assert.equal(first.code, 1, errs(first));
@@ -228,7 +228,7 @@ test('should run every mutant again when the result file was changed after next 
 });
 
 test('should run every mutant again when no earlier result has a hash in the run state', async () => {
-  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
+  const fx = await atReview({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
   try {
     const first = await fx.next(['--test-cmd', TEST_CMD]);
     assert.equal(first.code, 1, errs(first));
@@ -269,7 +269,7 @@ const launches = f => { try { return readFileSync(f, 'utf8').split('\n').filter(
 const stable = m => JSON.parse(JSON.stringify(m, (k, v) => (k === 'sec' || k === 'run' ? undefined : v)));
 
 test('should write the same RUN/mutation.json and start no runner process when the gate runs the built-in direct runner in process', async () => {
-  const fx = await atTdd({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
+  const fx = await atReview({ branch: { [CALC]: CALC_SRC, [CALC_TEST]: calcTest([[50, true], [1, false]]) } });
   try {
     const copy = join(fx.dir, 'direct-run.mjs'); // the same bytes at another real path: not the built-in runner, so the spawn path of today
     copyFileSync(BUILT_IN_RUNNER, copy);
