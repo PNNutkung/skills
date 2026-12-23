@@ -89,3 +89,14 @@ export function selectChanges({ repo, base }) {
   }
   return { tests, sources, notChecked };
 }
+
+/** The text of each file at the merge base of base and HEAD, read at its old path when the branch moved it: Map(file -> text); a file the branch adds is left out. */
+export function baseTexts({ repo, base, files }) {
+  const mergeBase = git(repo, ['merge-base', String(base), 'HEAD']).trim(), old = new Map(), wanted = new Set(files);
+  const parts = git(repo, ['diff', '--name-status', '-z', '--no-ext-diff', '--find-renames', '--diff-filter=MR', mergeBase, '--']).split('\0').filter(Boolean);
+  while (parts.length) {
+    const status = parts.shift(), from = parts.shift(), to = status.startsWith('R') ? parts.shift() : from;
+    if (wanted.has(to)) old.set(to, git(repo, ['show', `${mergeBase}:${from}`]));
+  }
+  return old;
+}

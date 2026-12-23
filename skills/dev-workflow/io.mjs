@@ -7,7 +7,9 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { adrItems, boardChoice, bookedEnvs, checkBoard, checkVerify, parseAnswers } from './check.mjs';
+import { BASE_REF_NAMES, baseRef, branchCommits } from './branch.mjs';
 import { readFlags } from './flags.mjs';
+import { REVIEW_FILE, judgeReview, parseReview } from './review.mjs';
 // ticket-writer is a sibling skill (ADR 0012). Installed alone (npx skills add), this skill still runs, without the 4 ticket sections.
 let tw = null;
 try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
@@ -136,6 +138,20 @@ export function prWhyEvidence(on, pr, body) {
 }
 const defaultGh = (args, cwd) => execFileSync('gh', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 });
 
+/** The review of this branch (ADR 0034): { ok, errors, notes }, ok null: not checked. Checked in the step review, and in verify for a run that came through it (A9). */
+function reviewEvidence(state, run, root, answers) {
+  if (state.step !== 'review' && !(state.step === 'verify' && state.reviewed)) return { ok: null, errors: [], notes: [] };
+  const refused = errors => ({ ok: false, errors, notes: [] });
+  const base = baseRef(root);
+  if (!base) return refused([`review: no default branch to compare with: none of ${BASE_REF_NAMES} exists`]);
+  let commits;
+  try { commits = branchCommits(root, base); } catch (e) { return refused([`review: cannot read the commits of this branch: ${e.message}`]); }
+  const { reviews, errors } = parseReview(readOr(join(run, REVIEW_FILE), null));
+  const judged = judgeReview({ reviews, commits, answers });
+  // a branch with no product code needs no record (A4); else a record that cannot be read says why, not only that it is not there
+  return errors.length && !judged.ok ? refused(errors) : judged;
+}
+
 /** Everything the gates read, for one run. */
 export function evidence(state, run, root, { env = process.env, dodMjs, gh } = {}) {
   // the DoD run's answers.md (next to the DoD JSON) holds the board choice and skips, so the ADR keeps them; the run's own file may add more
@@ -163,6 +179,7 @@ export function evidence(state, run, root, { env = process.env, dodMjs, gh } = {
     adr: Boolean(adr),
     pr,
     prWhy: prWhyEvidence(prOn, pr, prBody),
+    review: reviewEvidence(state, run, root, answers),
     verify,
     retro,
     answers,

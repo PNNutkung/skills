@@ -3,7 +3,7 @@
 //   node --test skills/test-quality/select.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedLines, deletionPoints, editedLines, isSourceFile, isTestFile, langOf, selectChanges } from './select.mjs';
+import { baseTexts, changedLines, deletionPoints, editedLines, isSourceFile, isTestFile, langOf, selectChanges } from './select.mjs';
 import { join } from 'node:path';
 import { makeRepo } from './fixtures/gitrepo.mjs';
 
@@ -172,5 +172,19 @@ describe('the change set of a branch', () => {
   it('should throw a usage error when the base ref does not exist', () => {
     const r = repo({ 'a.txt': 'x\n' });
     assert.throws(() => selectChanges({ repo: r.dir, base: 'nope' }), /base nope/);
+  });
+});
+
+describe('the texts at the merge base', () => {
+  // Renames / happy
+  it('should give the old text of an edited and of a moved file and leave out a new one when the branch changes them', () => {
+    const body = 'a\nb\nc\nd\n';
+    const r = repo({ 'test/a.test.mjs': body, 'test/b.test.mjs': `${body}e\nf\n`, 'test/c.test.mjs': 'x\n' });
+    r.branch('feat');
+    r.git('mv', 'test/b.test.mjs', 'test/moved.test.mjs');
+    r.write({ 'test/a.test.mjs': 'a\n', 'test/moved.test.mjs': `${body}e\ng\n`, 'test/new.test.mjs': 'n\n', 'test/c.test.mjs': 'y\n' });
+    r.commit('edit');
+    const got = baseTexts({ repo: r.dir, base: 'main', files: ['test/a.test.mjs', 'test/moved.test.mjs', 'test/new.test.mjs'] });
+    assert.deepEqual([...got], [['test/a.test.mjs', body], ['test/moved.test.mjs', `${body}e\nf\n`]]);
   });
 });

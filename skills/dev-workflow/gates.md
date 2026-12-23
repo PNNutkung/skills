@@ -1,0 +1,37 @@
+# The checks `next` runs out of steps 4 and 5
+
+Read this before the first `next` out of step 4, and when one of these checks shuts a gate. `RUN` is the run folder that `workflow.mjs open` printed. The quick checks run out of step 4 (TDD) and again out of step 5 (Review); the mutation gate and the kill check run only out of step 5, once the review record and the quick checks are clean (ADR 0034).
+
+| Check | Out of | Needs | Result |
+|---|---|---|---|
+| pull request body | 4 and 5 | `--pr <url>` or `--pr-body <file>` | an error for a missing section |
+| time per test file | 4 and 5 | `--test-cmd` | an error over the cap, a note over the warn level |
+| test quality: static, branch, blank | 4 and 5 | `--test-cmd`, `--cover-cmd` | `RUN/test-quality.json` |
+| mutation gate | 5 | `--test-cmd` | `RUN/mutation.json` |
+| test quality: kill | 5, after the mutation gate | `RUN/mutation.json` | joins `RUN/test-quality.json` |
+
+`next` keeps each command in the run, so give it once.
+
+## Quick checks
+
+**Test quality** (ADR 0028). `next` runs the sibling [test-quality](../test-quality/SKILL.md) skill (`TEST_QUALITY_DIR` overrides; a missing skill shuts the gate with the install command) on the tests the branch adds or edits. Give the cover command once, `next --cover-cmd 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}'`: it writes lcov with branch records to `{out}`, and `{files}` is the changed test files; without it `next` exits 2. Every finding (`TQ <check> <file>:<line> ...; fix: ...`) keeps the step. `WORKFLOW_BRANCH_COVERAGE_MIN` (0-100, default `100`) is the branch target. `WORKFLOW_TEST_QUALITY_CHECK_ENABLED=false` turns the check off, kill too.
+
+**Time per test file.** `next` runs each test file the branch adds or changes once with the test command. It refuses one over the CI per-file cap (`CHECKS_TEST_FILE_SECONDS_MAX`, 30 s) and notes one over `CHECKS_TEST_FILE_WARN_SECONDS_MAX` (20 s; [rules/checks/test-time.mjs](../../rules/checks/test-time.mjs)).
+
+**A result is used again.** These two checks take minutes on a large branch, so `next` keeps a clean result as `RUN/quick-checks.json` and uses it while nothing it depends on changed: the commit, the merge base, the commands, the flags and limits, the environment variables (not the ones of the shell, the terminal or Claude, nor one with `SESSION` in its name), the Node version, and the scripts of the checks. The note `quick checks: used the result of <time> again` says so. `next` runs them again when a file is not committed or is untracked, when git is told to ignore changes in a file (`assume-unchanged`, `skip-worktree`, so in a sparse checkout too), when the last result had a finding, or when the kept file is not the one `next` wrote. Files that git ignores (`node_modules`, `.env`) are not compared: after a change there, delete `RUN/quick-checks.json`.
+
+## Mutation gate
+
+`next` runs [mutation](../mutation/SKILL.md) (ADR 0011) on the branch's committed source changes since the merge base (against `origin/HEAD`, else `origin/main`, `main` or `master`), with the changed tests plus every existing test whose imports reach a changed source. The closest tests run first. It can take hours on a large repo.
+
+1. First run each changed test file in a `git archive` extract of HEAD. A file that fails there (it needs a git checkout, say) is not usable for the gate, and all its mutants survive: move the tests of the changed source into a file that needs no checkout.
+2. Give the test command once, `next --test-cmd 'node --test {file}'`: `{file}` is one test file; without it `next` exits 2.
+3. A surviving mutant always shuts the gate and is listed by id and `file:line`. Add a test that kills it, or have a judge (not the author) mark it equivalent with a reason in `mutation-equivalent.json`. `next --ptdd-run <ptdd RUN>` (kept too) reads that paired-agent-tdd run's `mutation-equivalent.json` when it has one, else `RUN/mutation-equivalent.json` of this run is read.
+
+The result is `RUN/mutation.json`, written by `next` only: the agent never supplies a score. A rerun skips the mutants that result killed, while the file is byte for byte as `next` wrote it (its hash is kept in the run state) and the mutated file and the killing test have the same bytes.
+
+`WORKFLOW_MUTATION_SCORE_MIN` (0-100, default `100`) only limits skipped, inconclusive and unverifiable mutants; a file with 0 mutants is ignored. `WORKFLOW_MUTATION_CHECK_ENABLED=false` turns the gate off, kill too.
+
+## Kill
+
+Each added test must fail on at least one killed mutant that it reaches. Left out with a note: a test that runs no line of a mutant, an old test that checks the same as before (only its name, its comments or the call that sets up its fixture changed; any other edit, a row in a table too, is checked), and a test with `// allow: Kill <id>`.

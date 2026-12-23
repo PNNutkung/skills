@@ -11,7 +11,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const read = f => readFileSync(join(HERE, f), 'utf8');
 const root = f => readFileSync(join(ROOT, f), 'utf8');
-const skill = read('SKILL.md');
+const skill = read('SKILL.md'), gates = read('gates.md');
 const CLI_COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'close', 'board'];
 
 test('should keep the dev-workflow name and a quoted description when SKILL.md changes', () => {
@@ -21,10 +21,10 @@ test('should keep the dev-workflow name and a quoted description when SKILL.md c
 // Workflow / happy
 // it reads SKILL.md, the text the DoD item names, not a module the test imports
 // allow: Blank Workflow
-test('should wait for a CI rerun with wait-for.mjs --ci in the background or PR events when step 5 needs several CI runs', () => {
-  const step5 = skill.slice(skill.indexOf('## 5. Verify and review'), skill.indexOf('## 6.'));
-  assert.match(step5, /wait-for\/wait-for\.mjs"? --ci <sha>`? in the background/);
-  assert.match(step5, /PR events/);
+test('should wait for a CI rerun with wait-for.mjs --ci in the background or PR events when step 6 needs several CI runs', () => {
+  const step6 = skill.slice(skill.indexOf('## 6. Verify'), skill.indexOf('## 7.'));
+  assert.match(step6, /wait-for\/wait-for\.mjs"? --ci <sha>`? in the background/);
+  assert.match(step6, /PR events/);
   assert.ok(existsSync(join(ROOT, 'lib', 'wait-for', 'wait-for.mjs')));
 });
 
@@ -45,11 +45,13 @@ test('should document every CLI command and name only commands that exist when S
   }
 });
 
+// SKILL.md is held to the number of steps and the never-skipped ones
+// allow: Pin Step
 test('should describe the steps in order with the never-skipped ones when SKILL.md lists them (Order, ShortPath)', () => {
-  const at = ['## 0. Intake', '## 1. Definition of done', '## 2. Concept board', '## 3. Lock', '## 4. TDD', '## 5. Verify and review', '## 6. Retro, then merge'].map(h => skill.indexOf(h));
+  const at = ['## 0. Intake', '## 1. Definition of done', '## 2. Concept board', '## 3. Lock', '## 4. TDD', '## 5. Review', '## 6. Verify', '## 7. Retro, then merge'].map(h => skill.indexOf(h));
   assert.ok(at.every(i => i > 0), String(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
-  assert.equal(STEPS.length, 8);
+  assert.equal(STEPS.length, 9);
   assert.match(skill, /DoD, verify and retro are never skipped/);
   assert.deepEqual(NEVER_SKIP, ['dod', 'verify', 'retro']);
 });
@@ -63,8 +65,12 @@ test('should require a mermaid diagram when it fits and two or more variants whe
   assert.match(skill, /At least two variants, each with a pro and a con, one recommended/);
 });
 
+// it reads SKILL.md and gates.md, the texts the DoD item names, not a module the test imports
+// allow: Blank Docs
 test('should link files that exist when SKILL.md links a relative path', () => {
-  for (const [, link] of skill.matchAll(/\]\((\.\.?\/[^)#]+)\)/g)) assert.ok(existsSync(join(HERE, link)), link);
+  const links = [...`${skill}\n${gates}`.matchAll(/\]\(((?!https?:|#)[^)#]+)\)/g)].map(m => m[1]);
+  assert.ok(links.includes('gates.md'));
+  for (const link of links) assert.ok(existsSync(join(HERE, link)), link);
 });
 
 test('should document the flag in SKILL.md, the README Flags table and rules/README when flags change', () => {
@@ -122,13 +128,14 @@ test('should tell the agent to write an Interface section with a diagram into th
   assert.match(skill, /^- \[ \] 3 lock:.*Interface/m, 'the progress checklist line of step 3 names the Interface section');
 });
 
+// it reads SKILL.md, the text the DoD item names, not a module the test imports
+// allow: Blank Docs
 test('should document next --test-cmd and the mutation gate when SKILL.md describes step 4 (WorkflowGate happy, WorkflowRuns happy)', () => {
-  const tdd = section('## 4. TDD', '## 5. Verify and review');
+  const tdd = section('## 4. TDD', '## 5. Review');
   assert.match(tdd, /--test-cmd/);
   assert.match(tdd, /\{file\}/);
-  assert.match(tdd, /mutation\.json/);
-  assert.match(tdd, /mutation-equivalent\.json/);
-  assert.match(tdd, /--ptdd-run/);
+  assert.match(tdd, /\[gates\.md\]\(gates\.md\) before the first `next` out of step 4 and when a gate shuts/);
+  for (const re of [/--test-cmd/, /--cover-cmd/, /mutation\.json/, /mutation-equivalent\.json/, /--ptdd-run/, /git archive/, /quick-checks\.json/, /test-quality\.json/]) assert.match(gates, re, String(re));
   assert.match(skill, /^- \[ \] 4 .*--test-cmd/m, 'the progress checklist line of step 4 gives the test command');
 });
 
@@ -137,4 +144,22 @@ test('should document both mutation flags with their defaults in SKILL.md and th
   for (const name of ['WORKFLOW_MUTATION_CHECK_ENABLED', 'WORKFLOW_MUTATION_SCORE_MIN']) assert.ok(skill.includes(name), `${name} in SKILL.md`);
   assert.match(readme, /\| `WORKFLOW_MUTATION_CHECK_ENABLED` \| `true` \\\| `false` \| `true` \|/);
   assert.match(readme, /\| `WORKFLOW_MUTATION_SCORE_MIN` \| [^|]*0[^|]*100[^|]* \| `100` \|/);
+});
+
+// Docs / happy
+// it reads SKILL.md and README.md, the text the DoD item names, not a module the test imports
+// allow: Blank Docs
+test('should document the review record, the skip and the later round when SKILL.md describes step 5', () => {
+  const review = section('## 5. Review', '## 6. Verify');
+  for (const re of [/RUN\/review\.json/, /did not write the code/, /noFindings/, /"skipped": "A21"/, /<last commit>\.\.HEAD/, /before the mutation gate, verify and CI rerun counts/]) assert.match(review, re, String(re));
+  for (const state of ['fixed', 'accepted', 'refuted', 'kept']) assert.ok(review.includes(`\`${state}\``), state);
+  assert.match(skill, /^- \[ \] 5 independent review;.*RUN\/review\.json; next/m);
+});
+
+// NoFlag / happy
+// it reads README.md and flags.mjs: the review step has no flag, and the README says how to turn it off
+// allow: Blank NoFlag
+test('should name an earlier plugin version and no flag when the README says how to turn the review step off', () => {
+  assert.match(root('README.md'), /There is no flag: to turn the step off, install a plugin version before 2\.34\.0/);
+  assert.deepEqual(Object.values(FLAG).filter(name => /REVIEW/.test(name)), []);
 });

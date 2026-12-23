@@ -1,7 +1,7 @@
 // The dev-workflow step table and its gates. Pure: callers gather the evidence (io.mjs) and pass it in.
-// evidence = { facts, measure, dod: {ok, errors}, board: {ok, errors, choice}, adr, pr, verify: {ok, errors}, retro }
+// evidence = { facts, measure, dod: {ok, errors}, board: {ok, errors, choice}, adr, pr, review: {ok, errors} (ok null: not checked), verify: {ok, errors}, retro }
 
-export const STEPS = ['intake', 'dod', 'board', 'lock', 'tdd', 'verify', 'retro', 'done'];
+export const STEPS = ['intake', 'dod', 'board', 'lock', 'tdd', 'review', 'verify', 'retro', 'done'];
 /** Steps no answer can skip: what "done" means, the proof it works, and the look back (A5). */
 export const NEVER_SKIP = ['dod', 'verify', 'retro'];
 /** The only step a user's answer may skip: the concept board, for small work (A5). */
@@ -20,7 +20,13 @@ const GATES = {
   },
   lock: ev => (ev.adr ? [] : ['no ADR for this slug: run dod.mjs adr, adr-check and commit the ADR (and update the ticket) once']),
   tdd: ev => (ev.pr ? (ev.prWhy?.errors ?? []) : ['no pull request yet: open a draft pull request for the branch (next --pr <url>)']),
-  verify: ev => (ev.verify?.ok ? [] : ev.verify?.errors?.length ? ev.verify.errors : ['verify.md is missing']),
+  // the pull request body again too: a fix of a finding can change it (ADR 0034 A15)
+  review: ev => [...GATES.tdd(ev), ...(ev.review?.ok ? [] : ev.review?.errors?.length ? ev.review.errors : ['review: no review yet'])],
+  // product code that changed after the review is refused here too (ADR 0034 A6); a run that never was in the step review has no errors here (A9)
+  verify: ev => [
+    ...(ev.verify?.ok ? [] : ev.verify?.errors?.length ? ev.verify.errors : ['verify.md is missing']),
+    ...(ev.review?.errors ?? []),
+  ],
   retro: ev => (ev.retro ? [] : ['no retro log line for this branch: run the retro skill (retro.mjs log) before merging']),
 };
 
@@ -37,13 +43,14 @@ const nextOf = step => STEPS[STEPS.indexOf(step) + 1];
 export function advance(state, evidence) {
   const errors = gate(state.step, evidence, state.measure);
   if (errors.length) return { ok: false, errors };
-  return { ok: true, errors: [], state: { ...state, step: nextOf(state.step) } };
+  return { ok: true, errors: [], state: { ...state, step: nextOf(state.step), ...(state.step === 'review' ? { reviewed: true } : {}) } };
 }
 
 /** Skip the current step on the user's answer (by id) that gives a reason; never DoD, verify or retro. */
 export function skip(state, answers, answerId) {
   const step = state.step;
   if (NEVER_SKIP.includes(step)) return { ok: false, errors: [`${step} is never skipped`] };
+  if (step === 'review') return { ok: false, errors: ['review is not skipped here: write a round {"commit": "<sha>", "skipped": "A<n>"} in RUN/review.json with the id of the user\'s answer that gives the reason'] };
   if (!SKIPPABLE.includes(step)) return { ok: false, errors: [`${step} cannot be skipped: only the concept board can, on the user's answer`] };
   const text = answers?.[answerId];
   if (typeof text !== 'string' || !text.trim()) return { ok: false, errors: [`${answerId} not in answers.md: save the user's answer word for word first`] };
@@ -56,7 +63,7 @@ export function inferStep(ev) {
   // a chain: a later piece of evidence counts only when every earlier one is there too
   if (!ev.adr) return 'intake';
   if (!ev.pr) return 'tdd';
-  if (!ev.verify?.ok) return 'verify';
+  if (!ev.verify?.ok) return 'review'; // the record was in the run folder: nothing shows that the review was done (ADR 0034 A17)
   if (!ev.retro) return 'retro';
   return 'done';
 }
