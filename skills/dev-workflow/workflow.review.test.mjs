@@ -63,3 +63,16 @@ test('should leave review on a skipped round when answers.md holds the reason of
   assert.equal((await fx.call(NEXT(fx.body))).out.step, 'verify');
   assert.equal(mutationJson(fx.run), null);
 }));
+
+// Late / fail
+test('should ask for a review of a later commit at verify when the run came through review, and not when it did not', () => atReview(async fx => {
+  assert.equal((await fx.call(NEXT(fx.body))).out.step, 'verify');
+  const reviewed = fx.git('rev-parse', 'HEAD');
+  const record = readFileSync(join(fx.run, 'review.json'), 'utf8');
+  fx.commit({ 'src/late.mjs': 'export const late = 1;\n' });
+  fx.record(record);
+  assert.match(await fx.needs(), new RegExp(`^review: commit [0-9a-f]{7} changes src/late\\.mjs and nobody reviewed it: review ${reviewed.slice(0, 7)}\\.\\.HEAD`));
+  const f = join(fx.run, 'state.json'), { reviewed: _, ...old } = JSON.parse(readFileSync(f, 'utf8'));
+  writeFileSync(f, JSON.stringify(old));
+  assert.equal(await fx.needs(), '', 'a run that was at verify before the update');
+}));

@@ -124,6 +124,8 @@ describe('the cover command', () => {
   });
 
   // Lcov / edge
+  // the argument check did not change: only the step of the fixture did
+  // allow: Kill Quick
   it('should exit 2 with the fix when --cover-cmd has no {out}', async () => {
     const fx = await atReview({ [CALC]: CALC_SRC, [CALC_TEST]: STRONG });
     try {

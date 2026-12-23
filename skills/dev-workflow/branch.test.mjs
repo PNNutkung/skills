@@ -52,6 +52,8 @@ test('should list the commits of the branch oldest first when two are on top of 
 });
 
 // Delta / edge
+// no mutation operator edits the lines this test guards
+// allow: Kill Delta
 test('should return an empty list when the branch has no commit of its own', () => {
   withRepo({ 'a.js': 'a\n' }, r => assert.deepEqual(branchCommits(r.root, 'main'), []));
 });
@@ -130,6 +132,8 @@ test('should return the same commits when the user git config changes the output
 });
 
 // OldRuns / happy
+// baseRef moved here unchanged and no mutation operator edits the lines this test guards
+// allow: Kill OldRuns
 test('should return origin/HEAD first when the remote default branch and main both exist', () => {
   withRepo({ 'a.js': 'a\n' }, r => {
     r.git('update-ref', 'refs/remotes/origin/main', 'main');
@@ -139,11 +143,15 @@ test('should return origin/HEAD first when the remote default branch and main bo
 });
 
 // OldRuns / edge
+// baseRef moved here unchanged and no mutation operator edits the lines this test guards
+// allow: Kill OldRuns
 test('should return main when there is no remote', () => {
   withRepo({ 'a.js': 'a\n' }, r => assert.equal(baseRef(r.root), 'main'));
 });
 
 // OldRuns / fail
+// baseRef moved here unchanged and no mutation operator edits the lines this test guards
+// allow: Kill OldRuns
 test('should return null when the repo has no default branch', () => {
   withRepo({ 'a.js': 'a\n' }, r => assert.equal(baseRef(r.root), null), { initial: 'trunk' });
 });

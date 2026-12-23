@@ -192,6 +192,8 @@ describe('review step', { concurrency: true }, () => {
   });
 
   // OldRuns / edge
+  // it proves that nothing is asked, so a mutant that stops a check does not fail it
+  // allow: Kill OldRuns
   test('should ask for no review when the run was already at retro', async () => {
     const fx = await atTdd();
     try {

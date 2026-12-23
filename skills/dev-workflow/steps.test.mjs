@@ -21,6 +21,8 @@ test('should move one step at a time when each gate has its evidence (Order, Gat
   assert.deepEqual(seen, STEPS.slice(1));
 });
 
+// no mutation operator edits the lines this test guards
+// allow: Kill Gate
 test('should refuse to move on and name the missing evidence when a gate has none (Gate)', () => {
   const want = { intake: /facts\.md/, dod: /no dod/, board: /no board/, lock: /ADR/, tdd: /pull request/, review: /no round/, verify: /no verify/, retro: /retro log/ };
   for (const [step, re] of Object.entries(want)) {
@@ -95,6 +97,8 @@ test('should mark the run reviewed when it leaves the step review and only then'
 });
 
 // Late / fail
+// no mutation operator edits the lines this test guards
+// allow: Kill Late
 test('should refuse to leave verify when the evidence holds a review error', () => {
   const late = { ok: false, errors: ['review: commit abc changes a.js'], notes: [] };
   assert.deepEqual(advance(at('verify'), { ...all, review: late }).errors, late.errors);
