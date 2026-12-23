@@ -72,9 +72,9 @@ describe('skill hash', () => {
 
 describe('case scores', () => {
   // Run / happy
-  it('should give the mean of the run scores when a case has several runs', () => {
+  it('should give the part of the runs that passed when some runs are only partly right', () => {
     near(caseScore(runs(1, 0, 1)), 2 / 3);
-    near(caseScore([{ score: 0.5, passed: false }, { score: 1, passed: true }]), 0.75);
+    near(caseScore([{ score: 0.5, passed: false }, { score: 1, passed: true }]), 0.5);
   });
 
   // Run / edge
@@ -229,6 +229,14 @@ describe('comparing two tables', () => {
     assert.equal(compareTables(tableWith(once), tableWith(stable)).skills.a.result, 'same');
     assert.equal(compareTables(tableWith(twice), tableWith(stable)).skills.a.result, 'lower');
     assert.equal(compareTables(tableWith(skillOf({ hidden: 0.9667 })), tableWith(stable)).skills.a.result, 'same');
+  });
+
+  // Catch / fail
+  it('should say lower when half of the runs of one case are only partly right', () => {
+    const table = p1 => buildTable(input({ expected: { a: { practice: 3, hidden: 1 } }, results: [p1, ...['p2', 'p3'].map(n => res('a', n, runs(1, 1, 1))), res('a', 'h', runs(1, 1, 1), { hidden: true })] }));
+    const part = { score: 2 / 3, passed: false }, pass = { score: 1, passed: true };
+    const now = table(res('a', 'p1', [part, pass, part], { second: [pass, part, pass] }));
+    assert.equal(compareTables(now, table(res('a', 'p1', runs(1, 1, 1)))).skills.a.result, 'lower');
   });
 
   // Proof / fail

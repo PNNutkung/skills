@@ -20,7 +20,8 @@ export function hashSkill(name, entries) {
   return hash.digest('hex');
 }
 
-export const caseScore = runs => mean(runs.map(r => r.score));
+/** The part of the runs that passed. A run that is only partly right did not pass, so it weighs as much as any other failed run. */
+export const caseScore = runs => mean(runs.map(r => Number(r.passed)));
 export const isUnstable = runs => new Set(runs.map(r => r.passed)).size > 1;
 const allRuns = r => [...r.first, ...(r.second ?? [])];
 
@@ -50,7 +51,7 @@ export function buildTable({ commit, model, claudeVersion, damage, costUsd, skil
       practice: {
         ...side(practice),
         unstable: practice.filter(r => isUnstable(r.first)).length,
-        cases: Object.fromEntries(practice.map(r => [r.name, round(mean(allRuns(r).map(x => Number(x.passed))))])),
+        cases: Object.fromEntries(practice.map(r => [r.name, round(caseScore(allRuns(r)))])),
       },
       hidden: want.hidden === null ? null : { ...side(hidden), noise: noiseOf(hidden) },
     };

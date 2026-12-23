@@ -30,6 +30,7 @@ node tools/exam/exam.mjs compare --run <run folder>         # higher, same or lo
 node tools/exam/exam.mjs close
 ```
 
+- The score of a case is the part of its runs that passed. A run that is only partly right counts as failed.
 - A score is `lower` or `higher` only when it moves by more than the noise of the baseline and by more than one failed run. Changed cases need a new baseline: `compare` refuses the old one.
 - Exit 0 ok, 1 not passed, 2 usage error, 3 not complete. After a 3 run the same command again: it does only the missing cases.
 - `run --skill <name>` runs one skill. `run --damage <id>` removes one text from one skill in a temporary copy ([`damage.json`](./damage.json)): the exam must then score that skill lower.

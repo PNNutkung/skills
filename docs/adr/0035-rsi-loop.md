@@ -463,6 +463,37 @@ Recommended: A, with files to read the exam found only 2 of 14 damaged skills
 Answer: A (the sample is in the prompt, and the case may use only the Skill tool)
 Trade-off accepted: does not test how the agent reads a real repo
 
+### A29: Does one failed run count as a worse skill?
+
+Context: source: the independent review of PR #122; 3 runs a case can differ by chance when the text did not change
+Options considered (the agent's analysis when the question was asked):
+- (A) a score must move by more than one failed run, and by more than the noise
+  - pro: no false alarm from one bad run
+  - con: a damage that fails only one run is not found
+- (B) any fall is worse
+  - pro: finds the smallest damage
+  - con: an unchanged skill can be called worse
+Recommended: A, one failed run happens by chance
+Answer: A (a score must move by more than one failed run, and by more than the noise)
+Trade-off accepted: a damage that fails only one run is not found
+
+### A30: Does the score count only the runs that passed?
+
+Context: source: the first real exam found 4 of 5 damaged skills; the damaged mutation skill failed half of the runs of one case and still got part of the points
+Options considered (the agent's analysis when the question was asked):
+- (A) count only the runs that passed; a run that is partly right is a failed run
+  - pro: the same unit as the rule of Q29, and the raw results stay valid
+  - con: does not show how much of an answer was right
+- (B) keep the points for partly right runs, and accept 4 of 5
+  - pro: nothing changes
+  - con: misses the target of 5 of 5
+- (C) use another damage in place of the fifth
+  - pro: quick
+  - con: the weak point of the score stays
+Recommended: A, it fits the rule that more than one failed run is worse
+Answer: A (count only the runs that passed; a run that is partly right is a failed run)
+Trade-off accepted: does not show how much of an answer was right
+
 ## Interface
 
 PR 1 adds a tool of this repo in `tools/exam/`. It is not in the plugin manifest. The gate of PR 2 and the loop of PR 3 call the same commands.
@@ -504,6 +535,8 @@ flowchart LR
 | `table-check --file <table.json>` | a table and the current files | `{ok, stale: [skill]}` | a skill hash is not the hash of the current text |
 
 **Score table (`table.json`)**: `{version, commit, model, claudeVersion, damage, complete, costUsd, skills: {<name>: {hash, caseHash, noise, practice: {score, runs, unstable, cases}, hidden: {score, runs, noise}}}}`. `caseHash` covers the cases, and `compare` refuses two tables whose cases differ. `hash` is a SHA-256 over the paths and bytes of the skill folder and `rules/*.md`, without tests, fixtures and `evals.json`.
+
+**Score**: the score of a case is the part of its runs that passed. A run that is only partly right did not pass. The score of a side is the mean of its cases.
 
 **Noise**: a case is `unstable` when its 3 runs differ. `lower` means that the practice or the hidden score fell by more than the noise of the baseline and by more than the weight of one run, or that a case that passed 3 of 3 now passes 0 or 1 of 3. The noise of a side is the mean change of its cases between the first and the second set, with no minus signs, and 0 when no case is unstable. The weight of one run is 1 / the number of runs: one failed run is never a proof.
 
@@ -551,6 +584,8 @@ Trade-offs we accepted:
 - A26: uses a visible part of your plan's limit once
 - A27: a little more code
 - A28: does not test how the agent reads a real repo
+- A29: a damage that fails only one run is not found
+- A30: does not show how much of an answer was right
 
 ## Definition of done
 
