@@ -600,7 +600,7 @@ Trade-offs we accepted:
 - A24: the most code and run time
 - A28: one more skill to install
 
-Changed later: the kill check leaves out, with a note, an old test whose asserts the branch did not change (only its setup, its comments or its name; `kept.mjs`). It is not an added test, and the branch of ADR 0034 needed five `allow: Kill` tags for such tests. The cost: a new row in a table that an unchanged assert reads is not checked by Kill.
+Changed later: the kill check leaves out, with a note, an old test that checks the same as before (only its name, its comments or the fixture it calls changed; `kept.mjs`). It is not an added test, and the branch of ADR 0034 needed `allow: Kill` tags for such tests. Any other edit is still checked: a changed value or guard can weaken a test while its assert text stays the same.
 
 Follow-ups:
 

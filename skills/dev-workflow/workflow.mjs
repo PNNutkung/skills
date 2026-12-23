@@ -26,7 +26,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BASE_REF_NAMES, baseRef } from './branch.mjs';
 import { FLAG, FlagError, readFlags } from './flags.mjs';
-import { QUICK_FILE, quickKey, readQuick } from './quick.mjs';
+import { QUICK_FILE, envSha, quickKey, readQuick } from './quick.mjs';
 import { SLUG_RE, currentBranch, evidence, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
 import { TEST_FILE } from './review.mjs';
 import { STEPS, advance, gate, inferStep, skip } from './steps.mjs';
@@ -295,7 +295,7 @@ async function testQualityBefore({ env, root, state, branchMin }) {
  * -> { errors, notes, tq (null: the check is off), usage?, quickSha? (the hash of the result just kept, for the run state) } */
 async function quickChecks({ env, root, run, state, flags }) {
   const on = flags.testQuality, base = baseRef(root);
-  const inputs = { testCmd: state.testCmd, on, caps: testTime && capsOf(testTime, env), ...(on && { coverCmd: state.coverCmd, branchMin: flags.branchMin }) };
+  const inputs = { testCmd: state.testCmd, on, env: envSha(env), caps: testTime && capsOf(testTime, env), ...(on && { coverCmd: state.coverCmd, branchMin: flags.branchMin }) };
   const tools = [...(testTime ? [fileURLToPath(TEST_TIME)] : []), ...(on ? [testQualityDir(env)] : [])];
   const keyNow = () => quickKey({ root, base, tools, inputs });
   const now = keyNow(), kept = readQuick(run, state.quickSha, now);

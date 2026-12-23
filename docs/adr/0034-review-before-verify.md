@@ -425,8 +425,8 @@ Changed after the Interface was approved: a merge is read with `git merge-tree -
 
 Added after the retro of this branch (Nut: fix all of them in this pull request):
 
-- The quick checks run two times (A15), but the second time costs seconds when nothing changed: `next` keeps a clean result in `RUN/quick-checks.json` and uses it again while the commit, the merge base, the commands, the flags and the scripts of the checks are the same and the work tree is clean (`quick.mjs`).
-- The kill check leaves out an old test whose asserts the branch did not change; see ADR 0028.
+- The quick checks run two times (A15), but the second time costs seconds when nothing changed: `next` keeps a clean result in `RUN/quick-checks.json` and uses it again while the commit, the merge base, the commands, the flags, the environment and the scripts of the checks are the same and the work tree is clean (`quick.mjs`).
+- The kill check leaves out an old test that checks the same as before; see ADR 0028.
 - The details of the quick checks and the mutation gate moved from SKILL.md to `skills/dev-workflow/gates.md`.
 
 ## Definition of done

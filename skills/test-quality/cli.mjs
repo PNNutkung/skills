@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { tagsAt, validIds } from './allow.mjs';
 import { branchFindings, ignoreComments, noDataTags } from './branch.mjs';
 import { blankRun, dropTemp, inScope, isE2e, runShell, shq, tempDir } from './blank.mjs';
-import { assertsKept } from './kept.mjs';
+import { keptTests } from './kept.mjs';
 import { killCheck, loadMutation, makeRunner } from './kill.mjs';
 import { parseTests } from './parse.mjs';
 import { baseTexts, editedLines, isSourceFile, langOf, selectChanges } from './select.mjs';
@@ -143,15 +143,16 @@ async function branchStage({ repo, o, sel, allow, env }) {
 /** reaches(testFile, sourceFile) from the mutation skill's import graph (select.testsFor): whether the test file's imports reach the source. */
 export const reachesWith = (select, repo, cache = new Map()) => (test, src) => select.testsFor(src, [test], repo, cache).includes(test);
 
-/** The added tests the kill stage runs -> {added, notes}. Left out with a note: a test with a valid `allow: Kill <id>` tag (A31), and an old test whose asserts did
- * not change (kept.mjs). files: [{file, parsed, lines, before}], before: parseTests of the file at the merge base (null or missing: a new file). */
+/** The added tests the kill stage runs -> {added, notes}. Left out with a note: a test with a valid `allow: Kill <id>` tag (A31), and an old test that
+ * checks the same as before (kept.mjs). files: [{file, parsed, lines, before}], before: parseTests of the file at the merge base (null or missing: a new file). */
 export function killTargets(files, allow) {
   const added = [], notes = [];
   for (const f of files) {
+    const kept = keptTests(f.before, f.parsed);
     for (const t of f.parsed.tests.filter(x => inScope(x, f.lines))) {
       const tag = tagsAt(f.parsed, t.start).find(g => g.check.toLowerCase() === 'kill' && allow.has(g.id));
       if (tag) notes.push(`${f.file}:${t.line} ${t.name}: not checked by Kill (allow: Kill ${tag.id})`);
-      else if (assertsKept(f.before, f.parsed, t)) notes.push(`${f.file}:${t.line} ${t.name}: an old test whose asserts did not change; not checked by Kill`);
+      else if (kept.has(t)) notes.push(`${f.file}:${t.line} ${t.name}: an old test that checks the same as before; not checked by Kill`);
       else added.push({ file: f.file, name: t.name, line: t.line });
     }
   }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { quickKey, readQuick, toolsSha } from './quick.mjs';
+import { envSha, quickKey, readQuick, toolsSha } from './quick.mjs';
 import { main } from './workflow.mjs';
 import { CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, mrepo, reviewHead, testQualityJson, toTdd } from './fixtures/mutation.mjs';
 
@@ -37,6 +37,24 @@ test('should give no key when a file is changed or untracked, even one the git c
   fx.git('add', '-A');
   assert.equal(keyOf(fx), null);
 }));
+
+// Quick / edge
+test('should give no key when git is told to hide the changes of a tracked file', () => using(fx => {
+  for (const [on, off] of [['--assume-unchanged', '--no-assume-unchanged'], ['--skip-worktree', '--no-skip-worktree']]) {
+    fx.git('update-index', on, CALC);
+    assert.equal(keyOf(fx), null, on);
+    fx.git('update-index', off, CALC);
+    assert.notEqual(keyOf(fx), null, off);
+  }
+}));
+
+// Quick / edge
+test('should give the same hash when only the order or a shell or session variable differs', () => {
+  const one = envSha({ A: '1', B: '2' });
+  assert.equal(envSha({ B: '2', PWD: '/x', _: 'y', CLAUDE_CODE_SESSION_ID: 'z', TERM: 'xterm', A: '1' }), one);
+  assert.notEqual(envSha({ A: '1', B: '3' }), one);
+  assert.notEqual(envSha({ A: '1', B: '2', MY_PWD: '/x' }), one);
+});
 
 // Quick / edge
 test('should read the scripts of a folder and a file given by its path when it hashes the tools, and no other file', () => using(fx => {
@@ -94,14 +112,15 @@ test('should use the result of tdd again out of review when no file changed, and
 }));
 
 // Quick / fail
-test('should run the checks again when a commit was added, a file is not committed or a flag changed', () => counted(async fx => {
+test('should run the checks again when a commit was added, a file is not committed, or a flag or a variable changed', () => counted(async fx => {
   await fx.next();
   fx.commit({ 'docs/a.md': 'x\n' });
   assert.equal(reused(await fx.next()), false);
   assert.equal(reused(await fx.next({ WORKFLOW_BRANCH_COVERAGE_MIN: '50' })), false);
+  assert.equal(reused(await fx.next({ WORKFLOW_BRANCH_COVERAGE_MIN: '50', NODE_OPTIONS: '--no-warnings' })), false);
   writeFileSync(join(fx.repo, 'docs/a.md'), 'y\n');
   assert.equal(reused(await fx.next({ WORKFLOW_BRANCH_COVERAGE_MIN: '50' })), false);
-  assert.deepEqual(fx.calls(), ['quick', 'quick', 'quick', 'quick']);
+  assert.deepEqual(fx.calls(), ['quick', 'quick', 'quick', 'quick', 'quick']);
 }));
 
 // Quick / fail

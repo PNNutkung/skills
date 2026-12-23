@@ -15,14 +15,21 @@ export function toolsSha(paths) {
   return sha(files.map(f => `${f}\n${sha(readFileSync(f))}`).join('\n'));
 }
 
+// variables that differ between two shells or sessions and say nothing about the tests
+const VOLATILE = /^(_|PWD|OLDPWD|SHLVL|COLUMNS|LINES|TERM.*|SSH_.*|CLAUDE.*|.*SESSION.*)$/;
+/** the environment the commands run in, without the volatile variables, as one hash: no value is written to disk */
+export const envSha = env => sha(JSON.stringify(Object.entries(env).filter(([k]) => !VOLATILE.test(k)).sort(([a], [b]) => (a < b ? -1 : 1))));
+
 /**
  * root: the repo; base: the default branch ref; tools: files and folders of the checks; inputs: the commands, limits and flags the checks take.
- * -> {key, head}, or null when a result cannot be tied to a commit: an uncommitted or untracked file, no merge base, a tools path that is missing.
+ * -> {key, head}, or null when a result cannot be tied to a commit: an uncommitted or untracked file, a file whose changes git is told to hide, no merge base, a tools path that is missing.
  */
 export function quickKey({ root, base, tools, inputs }) {
   try {
     // the flags win over the user's git config, which can hide untracked files and submodule changes
     if (git(root, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none')) return null;
+    // git status never lists a file marked assume-unchanged (a lowercase tag) or skip-worktree (S)
+    if (/^([a-z]|S) /m.test(git(root, 'ls-files', '-v'))) return null;
     const head = git(root, 'rev-parse', 'HEAD'), since = git(root, 'merge-base', base, 'HEAD');
     return { head, key: sha(JSON.stringify([head, base, since, process.version, toolsSha(tools), inputs])) };
   } catch { return null; }

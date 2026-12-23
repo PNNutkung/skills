@@ -138,10 +138,10 @@ describe('the tests the kill stage runs', () => {
   });
 
   // Kill / happy
-  it('should leave out an old test with a note when only its setup changed', () => {
-    const before = parseTests(SRC, 'mjs'), parsed = parseTests(SRC.replace("when read', () => { assert.equal(f(1)", "when read', () => { setup(); assert.equal(f(1)"), 'mjs');
-    const k = killTargets([{ file: 't/a.test.mjs', lines: new Set([5]), parsed, before }], new Set());
-    assert.deepEqual(k, { added: [], notes: ['t/a.test.mjs:5 should give two when read: an old test whose asserts did not change; not checked by Kill'] });
+  it('should leave out an old test with a note when only the fixture it calls changed', () => {
+    const src = name => SRC.replace("when read', () => { assert.equal(f(1)", `when read', () => { ${name}(); assert.equal(f(1)`) + 'function one() {}\nfunction two() {}\n';
+    const k = killTargets([{ file: 't/a.test.mjs', lines: new Set([5]), parsed: parseTests(src('two'), 'mjs'), before: parseTests(src('one'), 'mjs') }], new Set());
+    assert.deepEqual(k, { added: [], notes: ['t/a.test.mjs:5 should give two when read: an old test that checks the same as before; not checked by Kill'] });
   });
 });
 
@@ -281,7 +281,7 @@ describe('main in this process', () => {
     const r = repo({ 'src/a.mjs': 'export const total = n => n + 1;\n', 'test/old.test.mjs': head + line('should give a number when called') });
     r.branch('feat');
     r.git('mv', 'test/old.test.mjs', 'test/a.test.mjs');
-    r.write({ 'src/a.mjs': 'export const total = n => n + 2;\n', 'test/a.test.mjs': head + line('should give a number when called', 'total(3); ') + line('should be numeric when called') });
+    r.write({ 'src/a.mjs': 'export const total = n => n + 2;\n', 'test/a.test.mjs': head + line('should give a number when called').replace(' });', ' /* why */ });') + line('should be numeric when called') });
     r.commit('edit');
     const { mutants: { generateMutants } } = await loadMutation(fileURLToPath(new URL('../mutation', import.meta.url)));
     const id = generateMutants('src/a.mjs', 'export const total = n => n + 2;\n', [1]).find(m => m.newLine.includes('n - 2')).id;
@@ -289,7 +289,7 @@ describe('main in this process', () => {
     writeFileSync(file, JSON.stringify({ mutants: [{ id, file: 'src/a.mjs', line: 1, result: 'killed', by: 'test/b.test.mjs' }] }));
     const out = await main([...base, '--stage', 'kill', '--test-cmd', 'node --test {file}', '--mutation', file], { cwd: r.dir });
     assert.deepEqual(out.out.findings.map(f => `${f.check} ${f.file}:${f.line}`), ['Kill test/a.test.mjs:14']);
-    assert.deepEqual(out.out.notes, ['test/a.test.mjs:13 should give a number when called: an old test whose asserts did not change; not checked by Kill']);
+    assert.deepEqual(out.out.notes, ['test/a.test.mjs:13 should give a number when called: an old test that checks the same as before; not checked by Kill']);
   });
 
   // Lang / happy
