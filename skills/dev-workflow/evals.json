@@ -44,9 +44,11 @@
     "query": "Tests pass. Are we done?",
     "files": [],
     "expected_behavior": [
+      "Has an agent that did not write the code review the branch before the mutation gate and verify, and writes RUN/review.json",
+      "Fixes, refutes or brings to the user every finding, and reviews only <last commit>..HEAD when product code changed later",
       "Writes docs/verify/<slug>.md with env, run and output for every DoD item, or the user's accepted answer id",
       "Runs workflow.mjs tick and ticks only those items on the ticket without asking, reporting the rest",
-      "Runs zero-trust-review in a new session and the retro before merging"
+      "Runs the retro before merging"
     ]
   },
   {
