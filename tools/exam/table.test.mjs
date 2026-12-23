@@ -169,7 +169,19 @@ describe('score table', () => {
   it('should give a null score when a skill has no result', () => {
     const t = buildTable(input({ results: [] }));
     assert.equal(t.complete, false);
-    assert.equal(t.skills.a.practice.score, null);
+    assert.deepEqual(t.skills.a.practice, { score: null, runs: 0, unstable: 0, cases: {} });
+    assert.equal(t.skills.a.noise, 0);
+  });
+
+  // Partial / edge
+  it('should not be complete when there is no skill or a side of a skill has no case at all', () => {
+    const [practice, , hidden] = input().results;
+    const none = {
+      'no skill': { skills: [], results: [] },
+      'no practice case': { results: [hidden], expected: { a: { practice: 0, hidden: 1 } } },
+      'no hidden case': { results: [practice], expected: { a: { practice: 1, hidden: 0 } } },
+    };
+    for (const [what, over] of Object.entries(none)) assert.equal(buildTable(input(over)).complete, false, what);
   });
 });
 
@@ -210,7 +222,7 @@ describe('comparing two tables', () => {
     assert.equal(one({ hidden: 0.7 }, { hidden: 0.8, noise: 0.1 }).result, 'same');
   });
 
-// Catch / edge
+  // Catch / edge
   it('should say same when one run of a stable case fails', () => {
     const stable = skillOf(), once = skillOf({ practice: 0.9667 }), twice = skillOf({ practice: 0.9333 });
     const tableWith = a => ({ ...buildTable(input()), skills: { a } });
@@ -243,8 +255,8 @@ describe('comparing two tables', () => {
   });
 
   // Catch / edge
-  it('should not list a case when it still passes 2 of 3 or did not always pass before', () => {
-    const r = one({ practice: 0.9, cases: { p1: 0.6667, p2: 0 } }, { practice: 1, noise: 0.5, cases: { p1: 1, p2: 0.6667 } });
+  it('should not list a case when it still passes half of its runs or did not always pass before', () => {
+    const r = one({ practice: 0.9, cases: { p1: 0.5, p2: 0 } }, { practice: 1, noise: 0.5, cases: { p1: 1, p2: 0.6667 } });
     assert.equal(r.result, 'same');
     assert.deepEqual(r.dropped, []);
   });

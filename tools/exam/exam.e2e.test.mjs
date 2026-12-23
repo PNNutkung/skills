@@ -3,11 +3,11 @@
 // Run: node --test tools/exam/exam.e2e.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const EXAM = join(dirname(fileURLToPath(import.meta.url)), 'exam.mjs');
 const TEMP = [], CHILDREN = new Set();
@@ -28,7 +28,7 @@ const SETTINGS = {
   judged: ['skills/**', 'rules/*.md'], locked: ['evals/**', 'tools/exam/**'],
 };
 
-// The fake reads control.json next to it: flaky {<dir>: [score per run] of the first time}, error {<dir>: text}, skip [<dir>], hold: <file>.
+// The fake reads control.json next to it: flaky {<dir>: [score per run] of the first time}, error {<dir>: text}, skip [<dir>], hold: <file>, crash: <exit code>.
 // calls.jsonl gets one line per call. A flag that the contract does not name is an error.
 const FAKE = `#!/usr/bin/env node
 const fs = require('node:fs'), path = require('node:path');
@@ -53,6 +53,7 @@ const dirs = ['practice', 'hidden'].flatMap(k => {
 });
 if (!dirs.length) die('no eval cases');
 fs.appendFileSync(log, JSON.stringify({ dirs, flags: o, pid: process.pid, rules: fs.existsSync(path.join(plugin, 'rules', 'r.md')) }) + '\\n');
+if (control.crash) process.exit(control.crash);
 const runs = Number(o['--runs']), cases = [];
 let costUsd = 0, partial = false;
 for (const dir of dirs) {
@@ -142,7 +143,7 @@ function fixture() {
   const calls = () => (existsSync(join(fake, 'calls.jsonl')) ? readFileSync(join(fake, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
   const exam = (...args) => start(args).done;
   return {
-    base, repo, hidden, sha, cache, control, start, calls, exam,
+    base, repo, hidden, sha, cache, env, control, start, calls, exam,
     asked: (from = 0) => calls().slice(from).flatMap(c => c.dirs),
     run: (...args) => exam('run', '--commit', sha, '--hidden', hidden, ...args),
   };
@@ -205,12 +206,35 @@ describe('exam commands', { concurrency: true }, () => {
       assert.deepEqual(check.out.errors, []);
     });
 
+    // Cases / edge
+    it('should count the practice cases of each skill when the check has no hidden folder', async () => {
+      const fx = fixture();
+      putCase(join(fx.repo, 'evals'), 'alpha', 'extra', 'alpha-one');
+      const r = await fx.exam('check');
+      expectCode(r, 0);
+      assert.deepEqual(r.out.skills, { alpha: { practice: 3, hidden: null }, beta: { practice: 2, hidden: null } });
+    });
+
+    // Run / edge
+    it('should use the repo of the current folder when git variables name another one', async () => {
+      const fx = fixture();
+      fx.env.GIT_DIR = join(fx.base, 'nowhere');
+      expectCode(await fx.exam('check'), 0);
+    });
+
+    // Run / edge
+    it('should run nothing when another program imports the file', async () => {
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(EXAM).href)})`], { env: ENV, encoding: 'utf8' });
+      assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+    });
+
     // Run / happy
     it('should score every skill for the commit when all cases ran', async () => {
       const { run, fx } = await flow();
       expectCode(run, 0);
       assert.equal(run.out.ok, true);
       assert.equal(run.stdout.trim().split('\n').length, 1);
+      assert.deepEqual(readdirSync(join(run.out.run, 'raw')).sort(), ['1.json', '2.json']);
       const t = tableOf(run);
       assert.equal(t.complete, true);
       assert.equal(t.commit, fx.sha);
@@ -473,6 +497,31 @@ describe('exam commands', { concurrency: true }, () => {
       assert.equal(fx.calls().length, 1);
       assert.match(r.out.reason, /cost/i);
     });
+
+    // Partial / edge
+    it('should name the cost limit only when all of it is spent', async () => {
+      const spent = runs => Array.from({ length: runs }).reduce(n => n + RUN_USD, 0); // added up like the fake does, so nothing at all is left
+      const [whole, cut, early] = [fixture(), fixture(), fixture()];
+      for (const fx of [cut, early]) fx.control({ skip: [dirOf('practice', 'alpha/two')] });
+      const [w, c, e] = await Promise.all([whole.run('--cost-max', String(spent(9))), cut.run('--cost-max', String(spent(6))), early.run('--cost-max', '0.5')]);
+      for (const [fx, r, reason] of [[whole, w, /cost limit of .* is reached/], [cut, c, /cost limit of .* is reached/], [early, e, /stopped before the end/]]) {
+        expectCode(r, 3);
+        assert.match(r.out.reason, reason);
+        assert.equal(fx.calls().length, 1);
+      }
+    });
+
+    // Partial / fail
+    it('should give the exit code and go on later when the program ends with no result', async () => {
+      const fx = fixture();
+      fx.control({ crash: 7 });
+      const r = await fx.run();
+      expectCode(r, 3);
+      assert.match(r.out.reason, /gave no result \(exit 7\)/);
+      assert.doesNotMatch(r.all, SECRET);
+      fx.control({});
+      expectCode(await fx.run(), 0);
+    });
   });
 
   describe('two runs at the same time', { concurrency: true }, () => {
@@ -652,7 +701,10 @@ describe('exam commands', { concurrency: true }, () => {
       const fx = fixture(), broken = fixture();
       put(join(broken.repo, 'tools', 'exam', 'settings.json'), { ...SETTINGS, runsPerCase: 0 });
       const at = ['run', '--commit', fx.sha];
-      for (const args of [[], ['fly'], ['run'], ['run', '--commit', 'no-such-commit'], [...at, '--bogus'], [...at, '--cost-max', 'much'], [...at, '--skill', 'ghost']]) {
+      put(join(fx.repo, 'empty.json'), { skills: {} });
+      put(join(fx.repo, 'other.json'), {});
+      for (const args of [[], ['fly'], ['run'], ['run', '--commit', 'no-such-commit'], [...at, '--bogus'], [...at, '--skill', 'ghost'], [...at, '--bogus', 'x'], ['run', '--commit'], ['run', 'commit', fx.sha],
+        ...['much', '0', '-1', 'Infinity'].map(n => [...at, '--cost-max', n]), ...['none.json', 'empty.json', 'other.json'].map(f => ['table-check', '--file', f])]) {
         const r = await fx.exam(...args);
         assert.equal(r.code, 2, `${args.join(' ')}: ${r.all}`);
       }

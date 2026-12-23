@@ -10,6 +10,7 @@ export function isAlive(pid) {
 }
 
 const read = file => { try { return readFileSync(file, 'utf8'); } catch { return null; } };
+const drop = file => rmSync(file, { force: true });
 const parse = text => { try { return JSON.parse(text) ?? {}; } catch { return {}; } };
 
 /** True when the lock is ours. Only the holder of `<file>.claim` may replace a dead lock, so two sessions never take the same one over. */
@@ -27,9 +28,9 @@ function take(file, mine, isHeld) {
       if (!claim.ok) return claim;
       try {
         if (read(file) === text) { renameSync(fresh, file); return { ok: true }; }
-      } finally { rmSync(claimFile, { force: true }); }
+      } finally { drop(claimFile); }
     }
-  } finally { rmSync(fresh, { force: true }); }
+  } finally { drop(fresh); }
 }
 
 export function acquire(file, { pid = process.pid, now = Date.now(), alive = isAlive, maxAgeMs = MAX_AGE_MS } = {}) {
@@ -37,5 +38,5 @@ export function acquire(file, { pid = process.pid, now = Date.now(), alive = isA
   const mine = JSON.stringify({ pid, at: now, token: randomUUID() });
   const got = take(file, mine, held => Number.isInteger(held.pid) && alive(held.pid) && now - held.at <= maxAgeMs);
   if (!got.ok) return got;
-  return { ok: true, release() { if (read(file) === mine) rmSync(file, { force: true }); } };
+  return { ok: true, release() { if (read(file) === mine) drop(file); } };
 }

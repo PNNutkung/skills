@@ -30,21 +30,22 @@ function realLoose(path) {
 }
 
 function dropHeredocs(text) {
+  const kept = [];
   let end = null;
-  return text.split('\n').filter(line => {
-    if (end !== null) {
-      if (line.trim() === end) end = null;
-      return false;
-    }
-    end = HEREDOC_RE.exec(line)?.[2] ?? null;
-    return true;
-  }).join('\n');
+  for (const line of text.split('\n')) {
+    if (end === null) {
+      kept.push(line);
+      end = HEREDOC_RE.exec(line)?.[2] ?? null;
+    } else if (line.trim() === end) end = null;
+  }
+  return kept.join('\n');
 }
 
 /** Splits a shell command into parts: [{words: [{text, quoted}], writes: [path]}]. One pass, no evaluation; a heredoc body is left out. */
 export function shellParts(command) {
   const text = dropHeredocs(command), parts = [];
   let part = { words: [], writes: [] }, word = null, redirect = false;
+  const add = (text = '') => { word ??= { text: '', quoted: false }; word.text += text; };
   const endWord = () => {
     if (word === null) return;
     if (redirect) part.writes.push(word.text); else part.words.push(word);
@@ -55,23 +56,23 @@ export function shellParts(command) {
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '"' || c === "'") {
-      word ??= { text: '', quoted: false };
+      add();
       word.quoted = true;
-      for (i++; i < text.length && text[i] !== c; i++) {
+      for (i++; (text[i] ?? c) !== c; i++) {
         if (c === '"' && text[i] === '\\') i++;
-        word.text += text[i] ?? '';
+        add(text[i]);
       }
     } else if (c === '\\') {
       i++;
-      if (text[i] !== '\n') { word ??= { text: '', quoted: false }; word.text += text[i] ?? ''; }
+      if (text[i] !== '\n') add(text[i]);
     } else if (c === '>') {
       if (word && /^\d$/.test(word.text)) word = null; // the 2 of 2>
       endWord();
-      while (text[i + 1] === '>' || text[i + 1] === '|') i++;
+      if (text[i + 1] === '|') i++;
       if (text[i + 1] === '&') i++; else redirect = true; // 2>&1 writes no file
     } else if (';|&\n()'.includes(c)) endPart();
     else if (/\s/.test(c)) endWord();
-    else { word ??= { text: '', quoted: false }; word.text += c; }
+    else add(c);
   }
   endPart();
   return parts.filter(p => p.words.length || p.writes.length);

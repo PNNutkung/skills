@@ -5,7 +5,6 @@ export const TABLE_VERSION = 1;
 const LEAVE_OUT_RE = /(\.test\.(mjs|py)$)|(^|\/)fixtures\/|(^|\/)evals\.json$/;
 const RULE_RE = /^rules\/[^/]+\.md$/;
 const DROP_MAX = 1 / 3; // a case that always passed is dropped when at most 1 of 3 runs passes now
-const EPS = 1e-9;
 
 const round = n => Math.round(n * 1e4) / 1e4;
 const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
@@ -13,15 +12,16 @@ const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 /** What a reader of the skill gets: its files and the rules, with no tests, fixtures or old evals. */
 export function hashSkill(name, entries) {
   const hash = createHash('sha256');
-  const used = entries.filter(({ path }) => (path.startsWith(`skills/${name}/`) || RULE_RE.test(path)) && !LEAVE_OUT_RE.test(path));
-  for (const { path, data } of used.sort((a, b) => (a.path < b.path ? -1 : 1))) {
+  const used = new Map(entries.filter(({ path }) => (path.startsWith(`skills/${name}/`) || RULE_RE.test(path)) && !LEAVE_OUT_RE.test(path)).map(({ path, data }) => [path, data]));
+  for (const path of [...used.keys()].sort()) {
+    const data = used.get(path);
     hash.update(`${Buffer.byteLength(path)}:${path}:${data.length}:`).update(data);
   }
   return hash.digest('hex');
 }
 
 export const caseScore = runs => mean(runs.map(r => r.score));
-export const isUnstable = runs => runs.some(r => r.passed !== runs[0].passed);
+export const isUnstable = runs => new Set(runs.map(r => r.passed)).size > 1;
 const allRuns = r => [...r.first, ...(r.second ?? [])];
 
 function side(results) {
@@ -75,12 +75,12 @@ export function compareTables(table, baseline) {
   for (const [skill, now] of Object.entries(table.skills)) {
     const old = baseline.skills[skill];
     // one failed run is never a proof, so a change must be more than the noise and more than the weight of one run
-    const limit = (noise, runs) => Math.max(noise, 1 / runs) + EPS;
-    const practiceLimit = limit(old.noise, old.practice.runs), hiddenLimit = limit(old.hidden.noise ?? 0, old.hidden.runs);
-    const dropped = Object.keys(old.practice.cases).filter(c => old.practice.cases[c] === 1 && now.practice.cases[c] <= DROP_MAX + EPS).sort();
+    const isMove = (change, noise, runs) => round(change) > round(Math.max(noise, 1 / runs));
+    const practiceMove = change => isMove(change, old.noise, old.practice.runs);
+    const dropped = Object.keys(old.practice.cases).filter(c => old.practice.cases[c] === 1 && round(now.practice.cases[c]) <= round(DROP_MAX)).sort();
     const practice = now.practice.score - old.practice.score, hidden = now.hidden.score - old.hidden.score;
-    const lower = dropped.length > 0 || practice < -practiceLimit || hidden < -hiddenLimit;
-    const result = lower ? 'lower' : practice > practiceLimit ? 'higher' : 'same';
+    const lower = dropped.length > 0 || practiceMove(-practice) || isMove(-hidden, old.hidden.noise, old.hidden.runs);
+    const result = lower ? 'lower' : practiceMove(practice) ? 'higher' : 'same';
     skills[skill] = { result, practice: [old.practice.score, now.practice.score], hidden: [old.hidden.score, now.hidden.score], noise: old.noise, dropped };
   }
   return { ok: Object.values(skills).every(s => s.result !== 'lower'), errors, skills };

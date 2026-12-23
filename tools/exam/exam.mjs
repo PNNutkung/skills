@@ -19,7 +19,6 @@ const OK = 0, FAILED = 1, USAGE = 2, INCOMPLETE = 3;
 const PLUGIN_PARTS = ['.claude-plugin', 'skills', 'rules', 'hooks', 'lib'];
 const HASHED_PARTS = ['skills', 'rules'];
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-const BUFFER_MAX = 256 * 1024 * 1024;
 const TURNS_RE = /maximum number of turns/i; // the skill ran out of turns: a real failed answer, not a broken run
 
 class UsageError extends Error {}
@@ -35,7 +34,7 @@ function writeJson(file, value) {
 
 function gitTry(cwd, args) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  const r = spawnSync('git', args, { cwd, env, maxBuffer: BUFFER_MAX });
+  const r = spawnSync('git', args, { cwd, env, maxBuffer: Infinity });
   return { ok: r.status === 0, out: String(r.stdout ?? ''), err: String(r.stderr ?? r.error?.message ?? '').trim() };
 }
 
@@ -76,17 +75,17 @@ function hashEntries(dir, paths) {
 function open({ root, settings, flags }) {
   const branch = currentBranch(root);
   const judged = changedFiles(root).filter(f => matches(f, settings.judged));
-  if (judged.length) return [FAILED, { ok: false, branch, reason: 'this branch already changes a skill or rule: open the exam on its own branch', judged }];
+  if (judged.length) return [FAILED, { branch, reason: 'this branch already changes a skill or rule: open the exam on its own branch', judged }];
   const mark = flags.hidden ? 'hidden' : 'cases';
   git(root, 'config', `branch.${branch}.exam`, mark);
   if (flags.hidden) git(root, 'config', `branch.${branch}.examHidden`, resolve(flags.cwd, flags.hidden));
-  return [OK, { ok: true, branch, mark }];
+  return [OK, { branch, mark }];
 }
 
 function close({ root }) {
   const branch = currentBranch(root);
   for (const key of ['exam', 'examHidden']) gitTry(root, ['config', '--unset-all', `branch.${branch}.${key}`]);
-  return [OK, { ok: true, branch }];
+  return [OK, { branch }];
 }
 
 const baselineFile = root => join(root, 'tools', 'exam', 'baseline.json');
@@ -97,18 +96,17 @@ function check({ root, settings, flags }) {
   const skills = skillNames(root, null);
   const known = existsSync(baselineFile(root)) ? Object.keys(json(baselineFile(root)).skills) : null;
   const problem = hidden && hiddenProblem(hidden);
-  if (problem) return [INCOMPLETE, { ok: false, errors: [problem], warnings: [], skills: {} }];
+  if (problem) return [INCOMPLETE, { errors: [problem], warnings: [], skills: {} }];
   const { errors, warnings } = checkCases({ root, settings, skills, known, hidden });
   const count = (dir, skill) => listCases(dir).filter(c => c.skill === skill).length;
   const counts = Object.fromEntries(skills.map(s => [s, { practice: count(join(root, 'evals'), s), hidden: hidden && count(join(hidden, 'cases'), s) }]));
-  return [errors.length ? FAILED : OK, { ok: !errors.length, errors, warnings, skills: counts }];
+  return [errors.length ? FAILED : OK, { errors, warnings, skills: counts }];
 }
 
 // ---- run
 
 function filesOf(dir) {
-  return readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))
-    .flatMap(e => (e.isDirectory() ? filesOf(join(dir, e.name)) : [join(dir, e.name)]));
+  return readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? filesOf(join(dir, e.name)) : [join(dir, e.name)]));
 }
 
 /** The same input gives the same run folder, so a second run finds what the first one did. */
@@ -173,7 +171,7 @@ async function evalCases({ plugin, folder, settings, cases, left, claude }) {
   writeFileSync(log, `--- ${n}: exit ${r.status}\n${r.text}\n`, { flag: 'a' });
   if (r.stopped) return { problem: `stopped by ${r.stopped}` };
   try { return { data: json(file) }; } catch {
-    writeJson(file, { failed: true, exit: r.status }); // keeps the number of this call taken
+    writeJson(file, { exit: r.status }); // keeps the number of this call taken
     return { problem: `claude plugin eval gave no result (exit ${r.status}); its output is in ${log}` };
   }
 }
@@ -236,7 +234,7 @@ function readState(file) {
 /** The scores of two runs compare only when the cases are the same: a hash per skill, which tells nothing about a hidden case. */
 function hashCases(cases) {
   const hash = createHash('sha256');
-  for (const c of cases) for (const file of filesOf(c.dir)) hash.update(`\0${c.key}\0${file.slice(c.dir.length)}\0`).update(readFileSync(file));
+  for (const c of cases) for (const file of filesOf(c.dir).sort()) hash.update(`\0${c.key}\0${file.slice(c.dir.length)}\0`).update(readFileSync(file));
   return hash.digest('hex');
 }
 
@@ -244,11 +242,11 @@ async function run(ctx) {
   const { root, settings, flags, env } = ctx;
   const cache = env.EXAM_CACHE_DIR || join(homedir(), '.cache', 'skills-exam-runs');
   const lock = acquire(join(cache, 'run.lock'));
-  if (!lock.ok) return [INCOMPLETE, { ok: false, reason: `another exam run is open (process ${lock.pid}): wait for it to end, then run again` }];
+  if (!lock.ok) return [INCOMPLETE, { reason: `another exam run is open (process ${lock.pid}): wait for it to end, then run again` }];
   const tmp = mkdtempSync(join(tmpdir(), 'skills-exam-'));
   try {
     const plan = planRun(ctx), { commit, damage, skills, hidden, cases, expected, problems } = plan;
-    if (problems.length) return [INCOMPLETE, { ok: false, run: null, table: null, missing: missingOf(cases, { sets: {} }), reason: problems.join('; ') }];
+    if (problems.length) return [INCOMPLETE, { run: null, table: null, missing: missingOf(cases, { sets: {} }), reason: problems.join('; ') }];
     const { model, runsPerCase } = settings;
     const folder = join(cache, runName({ commit, damage, skills, hidden: Boolean(hidden), model, runsPerCase }, cases));
     mkdirSync(join(folder, 'raw'), { recursive: true });
@@ -267,7 +265,7 @@ async function run(ctx) {
     writeJson(join(folder, 'table.json'), table);
     writeJson(join(folder, 'run.json'), { commit, hidden });
     const reason = table.complete ? null : stopped ?? (hidden ? 'some cases have no full result: run the same command again' : 'the hidden cases were not run: give --hidden <folder>');
-    return [table.complete ? OK : INCOMPLETE, { ok: table.complete, run: folder, table, missing: missingOf(cases, state), reason }];
+    return [table.complete ? OK : INCOMPLETE, { run: folder, table, missing: missingOf(cases, state), reason }];
   } finally {
     rmSync(tmp, { recursive: true, force: true });
     lock.release();
@@ -283,38 +281,38 @@ function openRun(flags) {
   }
 }
 
-const notComplete = () => [INCOMPLETE, { ok: false, reason: 'the exam result is not complete: run the same command again first' }];
+const notComplete = () => [INCOMPLETE, { reason: 'the exam result is not complete: run the same command again first' }];
 const savedPath = r => join('results', r.commit, basename(r.folder));
 const isSaved = r => gitTry(r.hidden, ['cat-file', '-e', `HEAD:${savedPath(r)}/table.json`]).ok;
 
 function save({ flags }) {
   const r = openRun(flags);
   if (!r.table.complete) return notComplete();
-  if (!existsSync(join(r.hidden, 'cases'))) return [INCOMPLETE, { ok: false, reason: 'the hidden folder of this run cannot be read' }];
+  if (!existsSync(join(r.hidden, 'cases'))) return [INCOMPLETE, { reason: 'the hidden folder of this run cannot be read' }];
   const path = savedPath(r);
   if (!isSaved(r)) {
-    if (git(r.hidden, 'status', '--porcelain').trim()) return [FAILED, { ok: false, reason: 'the hidden folder has other changes: commit them first' }];
+    if (git(r.hidden, 'status', '--porcelain').trim()) return [FAILED, { reason: 'the hidden folder has other changes: commit them first' }];
     cpSync(r.folder, join(r.hidden, path), { recursive: true });
     git(r.hidden, 'add', '--force', '--', path);
     const done = gitTry(r.hidden, ['commit', '--quiet', '-m', `Exam result of ${r.commit.slice(0, 12)}${r.table.damage ? ` with damage ${r.table.damage}` : ''}`]);
     if (!done.ok) { // leave the folder as it was, so the next save starts clean
       gitTry(r.hidden, ['rm', '-r', '--quiet', '--cached', '--', path]);
       rmSync(join(r.hidden, path), { recursive: true, force: true });
-      return [FAILED, { ok: false, reason: 'the hidden folder refused the commit: run git commit there by hand to see why' }];
+      return [FAILED, { reason: 'the hidden folder refused the commit: run git commit there by hand to see why' }];
     }
   }
-  return [OK, { ok: true, path, commit: git(r.hidden, 'rev-parse', 'HEAD').trim() }];
+  return [OK, { path, commit: git(r.hidden, 'rev-parse', 'HEAD').trim() }];
 }
 
 function baseline({ root, flags }) {
   const r = openRun(flags);
   if (!r.table.complete) return notComplete();
-  if (r.table.damage) return [FAILED, { ok: false, reason: `the run used damage ${r.table.damage}` }];
+  if (r.table.damage) return [FAILED, { reason: `the run used damage ${r.table.damage}` }];
   const absent = skillNames(root, r.commit).filter(s => !Object.hasOwn(r.table.skills, s));
-  if (absent.length) return [FAILED, { ok: false, reason: `the run has no result for ${absent.join(', ')}` }];
-  if (!isSaved(r)) return [FAILED, { ok: false, reason: 'the raw output is not saved: run exam.mjs save first' }];
+  if (absent.length) return [FAILED, { reason: `the run has no result for ${absent.join(', ')}` }];
+  if (!isSaved(r)) return [FAILED, { reason: 'the raw output is not saved: run exam.mjs save first' }];
   writeJson(baselineFile(root), r.table);
-  return [OK, { ok: true, file: baselineFile(root), skills: Object.keys(r.table.skills).length }];
+  return [OK, { file: baselineFile(root), skills: Object.keys(r.table.skills).length }];
 }
 
 function compare({ root, flags }) {
@@ -331,8 +329,8 @@ function tableCheck({ root, flags }) {
   if (!table?.skills || !Object.keys(table.skills).length) throw new UsageError('the file is not a score table');
   const entries = hashEntries(root, lines(git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...HASHED_PARTS)));
   const stale = Object.keys(table.skills).filter(s => table.skills[s].hash !== hashSkill(s, entries)).sort();
-  if (stale.length) return [FAILED, { ok: false, stale }];
-  return table.complete ? [OK, { ok: true, stale }] : [INCOMPLETE, { ok: false, stale, reason: 'the table is not complete' }];
+  if (stale.length) return [FAILED, { stale }];
+  return table.complete ? [OK, { stale }] : [INCOMPLETE, { stale, reason: 'the table is not complete' }];
 }
 
 // ---- command line
@@ -366,18 +364,22 @@ function parseFlags(name, args) {
   return { command, flags };
 }
 
-/** -> { code, out }: the exit code and the object to print. */
-export async function main(argv, { cwd = process.cwd(), env = process.env } = {}) {
+async function answer(argv, { cwd = process.cwd(), env = process.env } = {}) {
   try {
     const { command, flags } = parseFlags(argv[0], argv.slice(1));
     const root = git(cwd, 'rev-parse', '--show-toplevel').trim();
-    const [code, out] = await command.run({ root, settings: loadSettings(root), flags: { ...flags, cwd }, env });
-    return { code, out };
+    return await command.run({ root, settings: loadSettings(root), flags: { ...flags, cwd }, env });
   } catch (e) {
-    if (e instanceof UsageError || e instanceof SettingsError) return { code: USAGE, out: { ok: false, reason: e.message } };
+    if (e instanceof UsageError || e instanceof SettingsError) return [USAGE, { reason: e.message }];
     // the message of an unexpected error can hold the path of a hidden case: say only its kind
-    return { code: INCOMPLETE, out: { ok: false, reason: `unexpected error ${e.code ?? e.name}` } };
+    return [INCOMPLETE, { reason: `unexpected error ${e.code ?? e.name}` }];
   }
+}
+
+/** -> { code, out }: the exit code and the object to print. */
+export async function main(...args) {
+  const [code, out] = await answer(...args);
+  return { code, out: { ok: code === OK, ...out } };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

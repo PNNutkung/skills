@@ -65,6 +65,8 @@ describe('reading case folders', () => {
     assert.equal(c.prompt.trim(), 'First line\n---\nafter a rule');
     assert.equal(c.maxTurns, 7);
     assert.equal(c.graders, 2);
+    rmSync(join(base, 'alpha', 'one', 'graders'), { recursive: true });
+    assert.equal(readCase(listCases(base)[0]).graders, 0);
   });
 
   // The 10 is the default of claude plugin eval itself, so it is a contract and not a choice of cases.mjs.

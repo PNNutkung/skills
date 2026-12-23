@@ -79,6 +79,7 @@ describe('a lock that was left behind', () => {
     acquire(file, { pid: 4242, now });
     assert.equal(acquire(file, { pid: 5151, now: now + 11 * HOUR_MS, alive: yes }).ok, false);
     assert.equal(acquire(file, { pid: 5151, now: now + 13 * HOUR_MS, alive: yes }).ok, true);
+    assert.equal(acquire(file, { pid: 6161, now: now + 25 * HOUR_MS, alive: yes }).ok, false, 'exactly the limit');
     const short = lockFile();
     acquire(short, { pid: 4242, now });
     assert.equal(acquire(short, { pid: 5151, now: now + 2 * HOUR_MS, alive: yes, maxAgeMs: HOUR_MS }).ok, true);

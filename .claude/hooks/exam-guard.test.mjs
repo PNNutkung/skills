@@ -84,6 +84,13 @@ describe('writing with Bash', () => {
     for (const command of writes('skills/alpha/SKILL.md')) assert.match(bash(command, 'cases') ?? 'allowed', /exam\.mjs close/, command);
   });
 
+  // LockHook / edge
+  it('should find the written file when quotes, escapes or joined redirects are in the command', () => {
+    const writing = ["echo 'a\\' > evals/x", 'rm ev\\als/x', 'rm \\\n evals/x', 'echo x >| evals/x', 'rm 2>&1 evals/x', "rm 'evals/x", 'echo x 2>>evals/x'];
+    for (const command of writing) assert.match(bash(command, null) ?? 'allowed', /exam\.mjs open/, command);
+    for (const command of ['echo "a\\" > evals/x"', 'git checkout evals -- docs/a']) assert.equal(bash(command, null), null, command);
+  });
+
   // LockHook / happy
   it('should allow the command when it only reads or writes the open side', () => {
     const reads = ['cat tools/exam/settings.json', 'node --test tools/exam/lock.test.mjs', 'cp tools/exam/settings.json /tmp/x', 'grep -r a evals > /tmp/out', 'git diff -- evals', 'ls evals 2>/dev/null', 'sed -n 1,5p evals/a.md', 'git checkout main', 'echo "rm evals/x"'];
@@ -128,7 +135,7 @@ describe('the hidden cases', () => {
   // LockHook / fail
   it('should deny the read when the command walks to the hidden cases in steps', () => {
     const steps = ['cd .. && cd skills-exam && ls', 'git -C ../skills-exam log', 'git -C skills-exam log', 'cd ~/.cache && ls skills-exam-runs', 'cat /tmp/skills-exam-Ab12Cd/plugin/evals/hidden/a.b/prompt.md',
-      'grep -r token ../skills-exam/cases', 'ls --directory=../skills-exam', 'echo $(cat ../skills-exam/a)', 'cat a > ../skills-exam/b'];
+      'grep -r token ../skills-exam/cases', 'ls --directory=../skills-exam', 'echo $(cat ../skills-exam/a)', 'cat a > ../skills-exam/b', 'git log ../skills-exam/cases'];
     for (const command of steps) assert.match(bash(command, null) ?? 'allowed', /exam\.mjs open --hidden/, command);
     assert.match(ask('Glob', { pattern: '../skills-exam/**' }) ?? 'allowed', /exam\.mjs open --hidden/);
     for (const tool of ['Grep', 'Glob']) assert.match(ask(tool, { pattern: 'x', path: '..' }) ?? 'allowed', /exam\.mjs open --hidden/, tool);
