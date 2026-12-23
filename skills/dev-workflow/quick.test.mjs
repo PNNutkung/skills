@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { envSha, quickKey, readQuick, toolsSha } from './quick.mjs';
-import { main } from './workflow.mjs';
+import { main, quickChecks } from './workflow.mjs';
 import { CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, mrepo, reviewHead, testQualityJson, toTdd } from './fixtures/mutation.mjs';
 
 const BRANCH = { [CALC]: CALC_SRC, [CALC_TEST]: STRONG };
@@ -148,6 +148,14 @@ test('should use the result again with the off note when the test-quality check 
   const r = await fx.next(env);
   assert.deepEqual([r.out.step, reused(r), r.out.notes.at(-2)], ['verify', true, 'test-quality: off (WORKFLOW_TEST_QUALITY_CHECK_ENABLED=false)']);
   assert.deepEqual([fx.calls(), testQualityJson(fx.run)], [[], null]);
+}));
+
+// Quick / edge
+test('should keep a result that says the time was not checked when the skill is installed alone', () => counted(async fx => {
+  const ask = quickSha => quickChecks({ env: fx.env, root: fx.repo, run: fx.run, state: { testCmd: TEST_CMD, quickSha }, flags: { testQuality: false }, tt: null });
+  const first = await ask();
+  assert.match(first.notes[0], /^test time: not checked/);
+  assert.deepEqual((await ask(first.quickSha)).notes.slice(0, 2), first.notes);
 }));
 
 // Quick / edge

@@ -292,18 +292,18 @@ async function testQualityBefore({ env, root, state, branchMin }) {
 
 /** The quick checks of one `next`: time per test file (retro P3) and static, branch and blank of the test-quality check (ADR 0028). A clean result on a clean work tree
  * is kept as RUN/quick-checks.json and used again while nothing it depends on changed (quick.mjs, retro of issue #55).
- * -> { errors, notes, tq (null: the check is off), usage?, quickSha? (the hash of the result just kept, for the run state) } */
-async function quickChecks({ env, root, run, state, flags }) {
+ * tt: the test-time module (null: not installed). -> { errors, notes, tq (null: the check is off), usage?, quickSha? (the hash of the result just kept, for the run state) } */
+export async function quickChecks({ env, root, run, state, flags, tt = testTime }) {
   const on = flags.testQuality, base = baseRef(root);
-  const inputs = { testCmd: state.testCmd, on, env: envSha(env), caps: testTime && capsOf(testTime, env), ...(on && { coverCmd: state.coverCmd, branchMin: flags.branchMin }) };
-  const tools = [...(testTime ? [fileURLToPath(TEST_TIME)] : []), ...(on ? [testQualityDir(env)] : [])];
+  const inputs = { testCmd: state.testCmd, on, env: envSha(env), caps: tt && capsOf(tt, env), ...(on && { coverCmd: state.coverCmd, branchMin: flags.branchMin }) };
+  const tools = [...(tt ? [fileURLToPath(TEST_TIME)] : []), ...(on ? [testQualityDir(env)] : [])];
   const keyNow = () => quickKey({ root, base, tools, inputs });
   const now = keyNow(), kept = readQuick(run, state.quickSha, now);
   if (kept) {
     const notes = [...kept.notes, `quick checks: used the result of ${kept.at} again (the same commit ${kept.head.slice(0, 7)}, no changed file)`];
     return { errors: [], notes, tq: on ? { errors: [], report: kept.report, tq: await testQualitySkill(env), base: kept.report.base } : null };
   }
-  const timed = await testTimeGate({ env, root, state }); // the CI per-file cap before the push (retro P3)
+  const timed = await testTimeGate({ env, root, state, tt }); // the CI per-file cap before the push (retro P3)
   const tq = on ? await testQualityBefore({ env, root, state, branchMin: flags.branchMin }) : null;
   const r = { errors: [...timed.errors, ...(tq?.errors ?? [])], notes: [...timed.notes, ...(on ? [] : [TQ_OFF])], tq, usage: tq?.usage };
   // a file changed while the checks ran: the result belongs to no commit

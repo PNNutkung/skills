@@ -65,6 +65,8 @@ test('should require a mermaid diagram when it fits and two or more variants whe
   assert.match(skill, /At least two variants, each with a pro and a con, one recommended/);
 });
 
+// it reads SKILL.md and gates.md, the texts the DoD item names, not a module the test imports
+// allow: Blank Docs
 test('should link files that exist when SKILL.md links a relative path', () => {
   const links = [...`${skill}\n${gates}`.matchAll(/\]\(((?!https?:|#)[^)#]+)\)/g)].map(m => m[1]);
   assert.ok(links.includes('gates.md'));
