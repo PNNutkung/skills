@@ -9,10 +9,9 @@ const fixturesOf = p => new Set([...p.helpers.map(h => h.name), ...p.imports.fil
 
 // the source text of each token on the lines of a test (a loop header on its first line too); in Python the first one of a line carries its indent, which is code
 function codeOf(parsed, t) {
-  const tokens = parsed.tokens.filter(k => k.line >= t.start && k.line <= t.end), { source, lang } = parsed;
-  const column = k => k.pos - source.lastIndexOf('\n', k.pos - 1), left = column(tokens[0]);
+  const tokens = parsed.tokens.filter(k => k.line >= t.start && k.line <= t.end), { source, lang } = parsed, lines = source.split('\n');
   return tokens.map((k, i) => {
-    const indent = lang === 'py' && k.t !== 'nl' && k.line !== tokens[i - 1]?.line ? `${column(k) - left}:` : '';
+    const indent = lang === 'py' && k.t !== 'nl' && k.line !== tokens[i - 1]?.line ? /^\s*/.exec(lines[k.line - 1]) : '';
     return indent + source.slice(k.pos, k.endPos);
   });
 }
@@ -20,7 +19,7 @@ function codeOf(parsed, t) {
 // the code of a test without its name; null when the name is no plain token (a template)
 function namelessOf(parsed, t) {
   const code = codeOf(parsed, t), at = code.findIndex(c => c === t.name || c.slice(1, -1) === t.name);
-  return at < 0 ? null : code.toSpliced(at, 1);
+  return code[at] === undefined ? null : code.toSpliced(at, 1);
 }
 const same = (a, b) => a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b);
 

@@ -2,6 +2,7 @@
 // Run: node --test skills/dev-workflow/quick.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { envSha, quickKey, readQuick, toolsSha } from './quick.mjs';
@@ -28,6 +29,8 @@ test('should give the same key when nothing changed and another one when the com
 }));
 
 // Quick / edge
+// no mutation operator edits the git flags this test guards
+// allow: Kill Quick
 test('should give no key when a file is changed or untracked, even one the git config hides, or a tool or the base is missing', () => using(fx => {
   assert.equal(keyOf(fx, { base: 'nope' }), null);
   assert.equal(keyOf(fx, { tools: [join(fx.dir, 'nope')] }), null);
@@ -61,7 +64,8 @@ test('should read the scripts of a folder and a file given by its path when it h
   const dir = join(fx.repo, 'src'), one = toolsSha([dir]), file = toolsSha([join(fx.repo, 'README.md')]);
   writeFileSync(join(dir, 'notes.md'), 'x');
   assert.equal(toolsSha([dir]), one);
-  writeFileSync(join(dir, 'stub.py'), 'x');
+  mkdirSync(join(dir, 'stub'));
+  writeFileSync(join(dir, 'stub', 'site.py'), 'x');
   assert.notEqual(toolsSha([dir]), one);
   writeFileSync(join(fx.repo, 'README.md'), 'changed');
   assert.notEqual(toolsSha([join(fx.repo, 'README.md')]), file);
@@ -69,7 +73,11 @@ test('should read the scripts of a folder and a file given by its path when it h
 
 // Quick / fail
 test('should give nothing when there is no key, no hash or no kept file', () => using(fx => {
-  assert.deepEqual([readQuick(fx.dir, 'abc', null), readQuick(fx.dir, undefined, { key: 'k' }), readQuick(fx.dir, 'abc', { key: 'k' })], [null, null, null]);
+  const now = { key: 'k' }, text = JSON.stringify(now), sha = createHash('sha256').update(text).digest('hex');
+  assert.equal(readQuick(fx.dir, sha, now), null, 'no file');
+  writeFileSync(join(fx.dir, 'quick-checks.json'), text);
+  assert.deepEqual([readQuick(fx.dir, sha, null), readQuick(fx.dir, undefined, now), readQuick(fx.dir, sha, { key: 'other' })], [null, null, null]);
+  assert.deepEqual(readQuick(fx.dir, sha, now), now);
 }));
 
 /** a run at tdd whose test-quality skill is a stub that writes one line per call to `calls`; findings: what its first stages report */
