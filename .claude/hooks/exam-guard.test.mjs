@@ -6,8 +6,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { verdict } from './exam-guard.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { main, verdict } from './exam-guard.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'exam-guard-')));
@@ -100,6 +100,25 @@ describe('writing with Bash', () => {
   });
 });
 
+describe('a call with a part missing', () => {
+  // LockHook / edge
+  it('should use the repo folder or allow the call when the cwd or the command is missing', () => {
+    const call = (tool_name, tool_input) => verdict({ tool_name, tool_input }, { root: ROOT, mark: null });
+    assert.match(call('Edit', { file_path: 'evals/x.md' }) ?? 'allowed', /exam\.mjs open/);
+    assert.equal(call('Bash', {}), null);
+    assert.equal(call('Bash', undefined), null);
+  });
+
+  // LockHook / edge
+  it('should guard nothing by itself when another program imports the hook', () => {
+    const code = `const m = await import(${JSON.stringify(pathToFileURL(join(HERE, 'exam-guard.mjs')).href)}); console.log(JSON.stringify(m.writtenPaths('rm a', '/x')));`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+    assert.deepEqual([r.status, r.stdout], [0, '["/x/a"]\n'], r.stderr);
+    const program = spawnSync(process.execPath, [join(HERE, 'exam-guard.mjs')], { input: '{}', encoding: 'utf8' });
+    assert.deepEqual([program.status, program.stdout], [0, ''], program.stderr);
+  });
+});
+
 describe('the hidden cases', () => {
   const CACHE = join(homedir(), '.cache', 'skills-exam-runs', 'x', 'raw.json');
   const touches = [
@@ -171,7 +190,9 @@ describe('the hook as a program', () => {
   const hook = input => {
     const r = spawnSync(process.execPath, [join(LINKED, '.claude', 'hooks', 'exam-guard.mjs')], { input, env: ENV, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null;
+    const out = r.stdout.trim() ? JSON.parse(r.stdout) : null;
+    assert.deepEqual(main(input, ROOT), out, 'the program prints what main() gives');
+    return out && out.hookSpecificOutput;
   };
 
   // LockHook / edge
@@ -197,6 +218,7 @@ describe('the hook as a program', () => {
     assert.equal(hook(call(join(tree, 'skills', 'alpha', 'SKILL.md'))), null);
     // a rebase detaches HEAD, and the branch keeps its mark
     git('checkout', '-q', '--detach');
+    assert.equal(hook(call(join(ROOT, 'evals', 'x.md'))).permissionDecision, 'deny', 'no branch, so no mark');
     mkdirSync(join(ROOT, '.git', 'rebase-merge'));
     writeFileSync(join(ROOT, '.git', 'rebase-merge', 'head-name'), 'refs/heads/feat/x\n');
     assert.equal(hook(call(join(ROOT, 'evals', 'x.md'))), null);

@@ -152,7 +152,7 @@ describe('checking one case', () => {
 
   // Small / fail
   it('should refuse a case when its turns are not a whole number from 1 to the limit', () => {
-    for (const turns of [SETTINGS.maxTurns + 1, 0, -3, 2.5, 'many']) {
+    for (const turns of [SETTINGS.maxTurns + 1, 0, -3, 2.5, 'many', '']) {
       const fx = good();
       putCase(fx.evals, 'alpha', 'long', { turns });
       oneError(check(fx), /long/, /turns/);

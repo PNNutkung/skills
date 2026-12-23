@@ -3,7 +3,7 @@
 // output, and compares the scores with the baseline. A repo tool: the plugin does not ship it. Hidden cases show only as totals per skill.
 // Usage: node tools/exam/exam.mjs open|close|check|run|save|baseline|compare|table-check   (flags: README.md in this folder)
 // Prints one JSON line. Exit 0 ok, 1 the check or the exam did not pass, 2 usage or settings error, 3 the result is not complete.
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -34,8 +34,9 @@ function writeJson(file, value) {
 
 function gitTry(cwd, args) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  const r = spawnSync('git', args, { cwd, env, maxBuffer: Infinity });
-  return { ok: r.status === 0, out: String(r.stdout ?? ''), err: String(r.stderr ?? r.error?.message ?? '').trim() };
+  try {
+    return { ok: true, out: execFileSync('git', args, { cwd, env, maxBuffer: Infinity, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) };
+  } catch (e) { return { ok: false, err: e.message.trim() }; }
 }
 
 function git(cwd, ...args) {
@@ -126,8 +127,7 @@ function buildPlugin(tmp, root, commit, damage) {
   const tar = join(tmp, 'commit.tar'), plugin = join(tmp, 'plugin');
   mkdirSync(plugin);
   git(root, 'archive', '--format=tar', '-o', tar, commit, '--', ...parts);
-  const r = spawnSync('tar', ['-xf', tar, '-C', plugin]);
-  if (r.status !== 0) throw new UsageError(`tar failed: ${r.stderr}`);
+  execFileSync('tar', ['-xf', tar, '-C', plugin], { stdio: 'ignore' });
   if (damage) {
     const file = join(plugin, damage.file), pieces = readFileSync(file, 'utf8').split(damage.cut);
     if (pieces.length !== 2) throw new UsageError(`damage ${damage.id}: its text is ${pieces.length - 1} times in ${damage.file}, it must be there once`);

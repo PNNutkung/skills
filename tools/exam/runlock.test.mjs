@@ -3,7 +3,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -83,6 +83,23 @@ describe('a lock that was left behind', () => {
     const short = lockFile();
     acquire(short, { pid: 4242, now });
     assert.equal(acquire(short, { pid: 5151, now: now + 2 * HOUR_MS, alive: yes, maxAgeMs: HOUR_MS }).ok, true);
+  });
+
+  // Busy / fail
+  it('should throw and leave no file when the disk cannot link files', () => {
+    const file = lockFile(), before = readdirSync(DIR);
+    const link = () => { throw Object.assign(new Error('no links here'), { code: 'EPERM' }); };
+    assert.throws(() => acquire(file, { link }), { code: 'EPERM' });
+    assert.deepEqual(readdirSync(DIR), before);
+  });
+
+  // Busy / edge
+  it('should try again when the other run releases the lock at the same moment', () => {
+    const file = lockFile();
+    let tries = 0;
+    const link = (from, to) => { if (tries++ === 0) throw Object.assign(new Error('just released'), { code: 'EEXIST' }); linkSync(from, to); };
+    assert.equal(acquire(file, { link }).ok, true);
+    assert.equal(tries, 2);
   });
 
   // Busy / edge

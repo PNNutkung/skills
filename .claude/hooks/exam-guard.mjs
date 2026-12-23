@@ -26,7 +26,7 @@ const HEREDOC_RE = /<<-?\s*(["']?)([A-Za-z_]\w*)\1/;
 
 /** realpath of a path that may not exist yet. */
 function realLoose(path) {
-  return existsSync(path) ? realpathSync(path) : dirname(path) === path ? path : join(realLoose(dirname(path)), basename(path));
+  return existsSync(path) ? realpathSync(path) : join(realLoose(dirname(path)), basename(path));
 }
 
 function dropHeredocs(text) {
@@ -78,7 +78,7 @@ export function shellParts(command) {
   return parts.filter(p => p.words.length || p.writes.length);
 }
 
-const nameOf = texts => (['git', 'gh'].includes(texts[0]) ? `${texts[0]} ${texts[1] ?? ''}` : texts[0] ?? '');
+const nameOf = ([program, command]) => (['git', 'gh'].includes(program) ? `${program} ${command}` : program);
 
 /** Paths a shell command clearly writes, each with the folder that a `cd` before it leads to. */
 export function writtenPaths(command, cwd) {
@@ -130,7 +130,7 @@ function treeOf(full, top) {
 function editReason(paths, { root, mark, markOf, settings }) {
   const top = realLoose(root);
   for (const path of paths) {
-    const full = realLoose(path), tree = full === top ? top : treeOf(full, top);
+    const full = realLoose(path), tree = treeOf(full, top);
     if (!tree || !existsSync(join(tree, 'tools', 'exam', 'settings.json'))) continue; // another repo
     const branchMark = tree === top ? mark : markOf(tree);
     const rel = full.slice(tree.length + 1).split(sep).join('/');

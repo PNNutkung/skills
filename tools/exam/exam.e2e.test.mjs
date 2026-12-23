@@ -181,6 +181,8 @@ const flow = () => (shared ??= (async () => {
   s.lower = await fx.exam('compare', '--run', s.damaged.out.run);
   const file = join(fx.repo, 'tools', 'exam', 'baseline.json');
   const kept = readFileSync(file, 'utf8');
+  s.saveDamaged = await fx.exam('save', '--run', s.damaged.out.run);
+  s.savedAs = git(fx.hidden, 'log', '-1', '--format=%s');
   s.badBaseline = await fx.exam('baseline', '--run', s.damaged.out.run);
   s.baselineKept = readFileSync(file, 'utf8') === kept;
   s.baselineText = kept;
@@ -224,8 +226,8 @@ describe('exam commands', { concurrency: true }, () => {
 
     // Run / edge
     it('should run nothing when another program imports the file', async () => {
-      const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(EXAM).href)})`], { env: ENV, encoding: 'utf8' });
-      assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(EXAM).href)}); console.log((await m.main([])).code);`], { env: ENV, encoding: 'utf8' });
+      assert.deepEqual([r.status, r.stdout, r.stderr], [0, '2\n', '']);
     });
 
     // Run / happy
@@ -323,6 +325,13 @@ describe('exam commands', { concurrency: true }, () => {
       assert.equal(lower.out.skills.alpha.result, 'lower');
       assert.deepEqual(lower.out.skills.alpha.dropped, ['one']);
       assert.equal(git(fx.repo, 'status', '--porcelain', '--', 'skills'), '', 'the damage stays in the temp folder');
+    });
+
+    // Proof / edge
+    it('should name the damage in the commit when a damaged run is saved', async () => {
+      const { saveDamaged, savedAs } = await flow();
+      expectCode(saveDamaged, 0);
+      assert.match(savedAs, /with damage cut-one$/);
     });
 
     // Proof / happy
@@ -581,6 +590,92 @@ describe('exam commands', { concurrency: true }, () => {
       expectCode(r, 1);
       assert.match(r.all, /skills\/alpha\/SKILL\.md/);
       assert.throws(() => git(fx.repo, 'config', 'branch.exam/work.exam'));
+    });
+
+    // LockHook / edge
+    it('should compare with the last commit or ask for a branch when there is no main or no branch', async () => {
+      const fx = fixture();
+      git(fx.repo, 'update-ref', '-d', 'refs/remotes/origin/main');
+      git(fx.repo, 'branch', '-q', '-D', 'main');
+      expectCode(await fx.exam('open'), 0);
+      put(join(fx.repo, 'skills', 'alpha', 'SKILL.md'), 'changed\n');
+      const changed = await fx.exam('open');
+      expectCode(changed, 1);
+      assert.deepEqual(changed.out.judged, ['skills/alpha/SKILL.md']);
+      git(fx.repo, 'checkout', '-q', '--detach');
+      const loose = await fx.exam('open');
+      expectCode(loose, 2);
+      assert.match(loose.out.reason, /detached/);
+    });
+
+    // Cases / edge
+    it('should only warn in the check when a skill with no cases is not in the baseline', async () => {
+      const fx = fixture();
+      put(join(fx.repo, 'tools', 'exam', 'baseline.json'), { skills: { alpha: {} } });
+      rmSync(join(fx.repo, 'evals', 'beta'), { recursive: true });
+      const r = await fx.exam('check');
+      expectCode(r, 0);
+      assert.match(r.out.warnings.join(), /^beta: 0 practice cases/);
+    });
+
+    // Partial / fail
+    it('should exit 3 in the check when the hidden folder cannot be read', async () => {
+      const fx = fixture();
+      const r = await fx.exam('check', '--hidden', join(fx.base, 'nowhere'));
+      expectCode(r, 3);
+      assert.match(r.out.errors.join(), /hidden folder/);
+    });
+
+    // Partial / fail
+    it('should refuse every next step when the run is not complete', async () => {
+      const fx = fixture();
+      const { out: { run } } = await fx.exam('run', '--commit', fx.sha);
+      for (const command of ['save', 'baseline', 'compare']) {
+        const r = await fx.exam(command, '--run', run);
+        expectCode(r, 3);
+        assert.match(r.out.reason, /not complete/, command);
+      }
+      const r = await fx.exam('table-check', '--file', join(run, 'table.json'));
+      expectCode(r, 3);
+      assert.deepEqual(r.out.stale, []);
+    });
+
+    // Proof / fail
+    it('should name what is missing when the run, the baseline or the hidden folder is gone', async () => {
+      const fx = fixture();
+      const bogus = await fx.exam('save', '--run', join(fx.base, 'nowhere'));
+      expectCode(bogus, 2);
+      assert.match(bogus.out.reason, /not the folder of an exam run/);
+      const r = await fx.run();
+      const none = await fx.exam('compare', '--run', r.out.run);
+      expectCode(none, 2);
+      assert.match(none.out.reason, /no tools\/exam\/baseline\.json/);
+      rmSync(join(fx.hidden, 'cases'), { recursive: true });
+      const gone = await fx.exam('save', '--run', r.out.run);
+      expectCode(gone, 3);
+      assert.match(gone.out.reason, /hidden folder of this run/);
+    });
+
+    // Run / edge
+    it('should use the claude of the PATH and the cache of the home folder when no variable is set', async () => {
+      const fx = fixture();
+      const { EXAM_CLAUDE_BIN: bin } = fx.env;
+      delete fx.env.EXAM_CLAUDE_BIN;
+      delete fx.env.EXAM_CACHE_DIR;
+      Object.assign(fx.env, { HOME: fx.base, PATH: `${dirname(bin)}:${ENV.PATH}` });
+      const r = await fx.run();
+      expectCode(r, 0);
+      assert.ok(r.out.run.startsWith(join(fx.base, '.cache', 'skills-exam-runs')), r.out.run);
+      assert.ok(fx.calls().length > 0);
+    });
+
+    // Hidden / edge
+    it('should tell the name of an error that has no code when a file has the wrong form', async () => {
+      const fx = fixture();
+      put(join(fx.repo, 'tools', 'exam', 'damage.json'), {});
+      const r = await fx.run('--damage', 'cut-one');
+      expectCode(r, 3);
+      assert.equal(r.out.reason, 'unexpected error TypeError');
     });
 
     // LockHook / edge

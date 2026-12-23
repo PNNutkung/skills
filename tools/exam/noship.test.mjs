@@ -1,4 +1,5 @@
 // The exam is a tool of this repo only: the plugin does not ship it and no CI job calls a model (ADR 0035).
+// These tests read files of the repo and call no code, so the Blank check does not fit them.
 // Run: node --test tools/exam/noship.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +14,7 @@ const FLOWS = join(ROOT, '.github', 'workflows');
 const flow = name => readFileSync(join(FLOWS, name), 'utf8').split('\n').map(l => l.replace(/(^|\s)#.*$/, '')).join('\n');
 
 describe('what the plugin ships', () => {
+  // allow: Blank NoShip
   // NoShip / happy
   it('should not name the exam when the plugin manifest and its hooks are read', () => {
     const manifest = read('.claude-plugin', 'plugin.json'), hooks = read('hooks', 'hooks.json');
@@ -22,16 +24,19 @@ describe('what the plugin ships', () => {
     assert.doesNotMatch(hooks, /\bexam/i);
   });
 
+  // allow: Blank NoShip
   // NoShip / fail
   it('should have no exam skill and no exam hook when the shipped folders are listed', () => {
     for (const folder of ['skills', 'hooks']) assert.deepEqual(readdirSync(join(ROOT, folder)).filter(n => /^exam/i.test(n)), [], folder);
   });
 
+  // allow: Blank NoShip
   // NoShip / fail
   it('should have no exam flag when the README is read', () => {
     assert.doesNotMatch(read('README.md'), /\bEXAM_[A-Z]/);
   });
 
+  // allow: Blank NoShip
   // NoShip / edge
   it('should still hold the 57 old cases when the evals.json files are counted', () => {
     const files = readdirSync(join(ROOT, 'skills')).map(s => join(ROOT, 'skills', s, 'evals.json')).filter(f => existsSync(f));
@@ -41,6 +46,7 @@ describe('what the plugin ships', () => {
 });
 
 describe('what CI runs', () => {
+  // allow: Blank CiFree
   // CiFree / happy
   it('should never start a real eval or hold a model key when any workflow is read', () => {
     const names = readdirSync(FLOWS).filter(n => /\.ya?ml$/.test(n));
@@ -54,6 +60,7 @@ describe('what CI runs', () => {
 });
 
 describe('the lock workflow', () => {
+  // allow: Blank LockCi
   // LockCi / happy
   it('should run lock.mjs from main when a pull request changes', () => {
     const text = flow('exam-lock.yml');
@@ -63,6 +70,7 @@ describe('the lock workflow', () => {
     assert.match(text, /--expect\b/);
   });
 
+  // allow: Blank LockCi
   // LockCi / fail
   it('should have read permission only when its permissions are read', () => {
     const text = flow('exam-lock.yml');
@@ -70,6 +78,7 @@ describe('the lock workflow', () => {
     assert.doesNotMatch(text, /:\s*(write|write-all)\b/);
   });
 
+  // allow: Blank LockCi
   // LockCi / edge
   it('should never fetch the code of the pull request when its steps are read', () => {
     const text = flow('exam-lock.yml');

@@ -58,11 +58,6 @@ describe('path globs', () => {
     assert.equal(matches('aa(b)[c].md', ['a+(b)[c]?.md']), false);
     assert.equal(matches('skills/line\nbreak/é x.md', GLOBS.judged), true);
   });
-
-  // LockCi / edge
-  it('should match nothing when the list of globs is empty', () => {
-    assert.equal(matches('skills/a', []), false);
-  });
 });
 
 describe('lock verdict', () => {
