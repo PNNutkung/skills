@@ -104,7 +104,7 @@ test('should keep an old pytest test when only its name or a comment changed', (
 
 // Kill / fail
 test('should not keep a pytest test when a value, a string prefix or an indent changed', () => {
-  const nested = PY.replace('    assert', '    for i in []:\n        pass\n    assert');
+  const nested = PY.replace('    assert', '    for i in []:\n        pass\n\n\n    assert');
   assert.deepEqual(kept(PY, PY.replace('== 2', '== 3'), 'py'), [false]);
   assert.deepEqual(kept(PY.replace('== 2', '== "a"'), PY.replace('== 2', '== b"a"'), 'py'), [false]);
   assert.deepEqual(kept(nested, nested.replace('    assert', '        assert'), 'py'), [false], 'the assert moved into the loop');
