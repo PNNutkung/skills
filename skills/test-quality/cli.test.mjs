@@ -139,7 +139,7 @@ describe('the tests the kill stage runs', () => {
 
   // Kill / happy
   it('should leave out an old test with a note when only the fixture it calls changed', () => {
-    const src = name => SRC.replace("when read', () => { assert.equal(f(1)", `when read', () => { ${name}(); assert.equal(f(1)`) + 'function one() {}\nfunction two() {}\n';
+    const src = name => SRC.replace("when read', () => { assert.equal(f(1)", `when read', () => { const fx = ${name}(); fx.open(); assert.equal(f(1)`) + 'function one() {}\nfunction two() {}\n';
     const k = killTargets([{ file: 't/a.test.mjs', lines: new Set([5]), parsed: parseTests(src('two'), 'mjs'), before: parseTests(src('one'), 'mjs') }], new Set());
     assert.deepEqual(k, { added: [], notes: ['t/a.test.mjs:5 should give two when read: an old test that checks the same as before; not checked by Kill'] });
   });

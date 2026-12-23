@@ -1,32 +1,45 @@
 // Which edited tests check the same as before (retro of issue #55, P2): the kill check is about what an added test proves, so an old test of the branch's base that
-// still checks the same is left out of it. Only the name, the comments or the fixture it calls may differ: any other edit can weaken a test (`const want = 2` to
-// `const want = total(1)`), so such a test is checked. Pure, no I/O.
-import { isSourceFile } from './select.mjs';
+// still checks the same is left out of it. Only the name, the comments, the layout or the call that sets up its fixture may differ: any other edit can weaken a test
+// (`const want = 2` to `const want = total(1)`), so such a test is checked. Pure, no I/O.
 
-const assertsOf = t => t.asserts.map(a => a.text).join('\n');
 const keyOf = t => JSON.stringify([...t.describe, t.name]);
 
-// the names a test file may swap in a setup call: its own helper functions, and what it imports by a relative path from a file that is no source (fixtures/)
-const fixturesOf = p => new Set([...p.helpers.map(h => h.name), ...p.imports.filter(i => i.spec.startsWith('.') && !isSourceFile(i.spec)).flatMap(i => i.names.map(n => n.local))]);
+// the names a setup call may swap: the file's own helper functions, and what it imports by a relative path from a fixtures/ folder
+const fixturesOf = p => new Set([...p.helpers.map(h => h.name), ...p.imports.filter(i => /^\.(.*\/)?fixtures\//.test(i.spec)).flatMap(i => i.names.map(n => n.local))]);
 
-// the tokens of a test, kind and text; without its name when bare is set (null: the name is no plain token, a template)
-function tokensOf(parsed, t, bare = false) {
-  const tokens = parsed.tokens.slice(t.range[0], t.range[1] + 1).map(({ t: kind, v }) => [kind, v]);
-  if (!bare) return tokens;
-  const at = tokens.findIndex(([, v]) => v === t.name);
-  return at < 0 ? null : tokens.toSpliced(at, 1);
+// the source text of each token on the lines of a test (a loop header on its first line too); in Python the first one of a line carries its indent, which is code
+function codeOf(parsed, t) {
+  const tokens = parsed.tokens.filter(k => k.line >= t.start && k.line <= t.end), { source, lang } = parsed;
+  const column = k => k.pos - source.lastIndexOf('\n', k.pos - 1), left = column(tokens[0]);
+  return tokens.map((k, i) => {
+    const indent = lang === 'py' && k.t !== 'nl' && k.line !== tokens[i - 1]?.line ? `${column(k) - left}:` : '';
+    return indent + source.slice(k.pos, k.endPos);
+  });
+}
+
+// the code of a test without its name; null when the name is no plain token (a template)
+function namelessOf(parsed, t) {
+  const code = codeOf(parsed, t), at = code.findIndex(c => c === t.name || c.slice(1, -1) === t.name);
+  return at < 0 ? null : code.toSpliced(at, 1);
 }
 const same = (a, b) => a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b);
 
-// whether a and b differ only in the name of a fixture they call
+/** Whether a and b differ only in the fixture call of `const fx = [await] fixture(...)`, where the test uses fx only as a handle (`fx.run`), never as a value. */
 function fixtureSwapped(a, b, oldFixtures, newFixtures) {
-  const swapped = ([kind, v], i) => kind === 'id' && b[i][0] === 'id' && oldFixtures.has(v) && newFixtures.has(b[i][1]) && a[i + 1]?.[1] === '(' && a[i - 1]?.[1] !== '.';
-  return a.length === b.length && a.every((tok, i) => same(tok, b[i]) || swapped(tok, i));
+  const handleAt = i => { // the name that takes the result of the call at i, or null
+    const eq = a[i - 1] === 'await' ? i - 2 : i - 1;
+    return a[i + 1] === '(' && a[eq] === '=' && a[eq - 2] === 'const' ? eq - 1 : null;
+  };
+  const swapped = i => {
+    const at = oldFixtures.has(a[i]) && newFixtures.has(b[i]) ? handleAt(i) : null;
+    return at !== null && a.every((c, j) => c !== a[at] || j === at || a[j + 1] === '.');
+  };
+  return a.length === b.length && a.every((c, i) => c === b[i] || swapped(i));
 }
 
 /**
  * before, after: parseTests of the file at the merge base (null: a new file) and now. -> the Set of the tests of after that are old and check the same:
- * the same code under the same describe and name; the same asserts and code but another fixture call; or the same code under a new name, when the old name is
+ * the same code under the same describe and name; the same code but another fixture call; or the same code under a new name, when the old name is
  * gone. Each old test stands for one test only, so a copy of it is a new test. A test with no assert of its own (a helper holds them) is kept only as it was.
  */
 export function keptTests(before, after) {
@@ -34,9 +47,9 @@ export function keptTests(before, after) {
   if (!before) return kept;
   const free = new Set(before.tests), keys = new Set(after.tests.map(keyOf)), oldFixtures = fixturesOf(before), newFixtures = fixturesOf(after);
   const rounds = [
-    (o, t) => keyOf(o) === keyOf(t) && same(tokensOf(before, o), tokensOf(after, t)),
-    (o, t) => keyOf(o) === keyOf(t) && t.asserts.length && assertsOf(o) === assertsOf(t) && fixtureSwapped(tokensOf(before, o), tokensOf(after, t), oldFixtures, newFixtures),
-    (o, t) => t.asserts.length && !keys.has(keyOf(o)) && same(tokensOf(before, o, true), tokensOf(after, t, true)),
+    (o, t) => keyOf(o) === keyOf(t) && same(codeOf(before, o), codeOf(after, t)),
+    (o, t) => keyOf(o) === keyOf(t) && t.asserts.length && fixtureSwapped(codeOf(before, o), codeOf(after, t), oldFixtures, newFixtures),
+    (o, t) => t.asserts.length && !keys.has(keyOf(o)) && same(namelessOf(before, o), namelessOf(after, t)),
   ];
   for (const matches of rounds) {
     for (const t of after.tests) {

@@ -18,7 +18,7 @@ Read this before the first `next` out of step 4, and when one of these checks sh
 
 **Time per test file.** `next` runs each test file the branch adds or changes once with the test command. It refuses one over the CI per-file cap (`CHECKS_TEST_FILE_SECONDS_MAX`, 30 s) and notes one over `CHECKS_TEST_FILE_WARN_SECONDS_MAX` (20 s; [rules/checks/test-time.mjs](../../rules/checks/test-time.mjs)).
 
-**A result is used again.** These two checks take minutes on a large branch, so `next` keeps a clean result as `RUN/quick-checks.json` and uses it while nothing it depends on changed: the commit, the merge base, the commands, the flags and limits, the environment variables (not the ones of the shell or the session), the Node version, and the scripts of the checks. The note `quick checks: used the result of <time> again` says so. `next` runs them again when a file is not committed or is untracked, when git is told to ignore changes in a file (`assume-unchanged`, `skip-worktree`, so in a sparse checkout too), when the last result had a finding, or when the kept file is not the one `next` wrote. Files that git ignores (`node_modules`, `.env`) are not compared: after a change there, delete `RUN/quick-checks.json`.
+**A result is used again.** These two checks take minutes on a large branch, so `next` keeps a clean result as `RUN/quick-checks.json` and uses it while nothing it depends on changed: the commit, the merge base, the commands, the flags and limits, the environment variables (not the ones of the shell, the terminal or Claude, nor one with `SESSION` in its name), the Node version, and the scripts of the checks. The note `quick checks: used the result of <time> again` says so. `next` runs them again when a file is not committed or is untracked, when git is told to ignore changes in a file (`assume-unchanged`, `skip-worktree`, so in a sparse checkout too), when the last result had a finding, or when the kept file is not the one `next` wrote. Files that git ignores (`node_modules`, `.env`) are not compared: after a change there, delete `RUN/quick-checks.json`.
 
 ## Mutation gate
 
@@ -34,4 +34,4 @@ The result is `RUN/mutation.json`, written by `next` only: the agent never suppl
 
 ## Kill
 
-Each added test must fail on at least one killed mutant that it reaches. Left out with a note: a test that runs no line of a mutant, an old test that checks the same as before (only its name, its comments or the fixture it calls changed; any other edit, a row in a table too, is checked), and a test with `// allow: Kill <id>`.
+Each added test must fail on at least one killed mutant that it reaches. Left out with a note: a test that runs no line of a mutant, an old test that checks the same as before (only its name, its comments or the call that sets up its fixture changed; any other edit, a row in a table too, is checked), and a test with `// allow: Kill <id>`.

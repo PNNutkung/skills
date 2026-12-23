@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { keptTests } from './kept.mjs';
 import { parseTests } from './parse.mjs';
 
-const HEAD = "import { load, save } from './fixtures/data.mjs';\nimport { add, sub } from '../src/a.mjs';\nconst one = () => 1;\nconst two = () => 2;\n";
+const HEAD = "import { load, save } from './fixtures/data.mjs';\nimport { add, sub } from '../src/a.mjs';\nimport { half, most } from '../src/app-config.mjs';\nconst one = () => 1;\nconst two = () => 2;\n";
 const OLD = "test('should add when called', () => {\n  const n = one();\n  const want = 2;\n  assert.equal(add(n), want);\n});\n";
+const PY = 'def one():\n    return 1\n\ndef test_add():\n    n = one()\n    assert add(n) == 2\n';
 /** for each test of the text now: whether it is kept */
 const kept = (before, now, lang = 'mjs') => {
   const read = text => parseTests(lang === 'py' ? text : HEAD + text, lang), after = read(now);
@@ -15,12 +16,18 @@ const kept = (before, now, lang = 'mjs') => {
 };
 const edit = (from, to) => kept(OLD, OLD.replace(from, to))[0];
 
+const WITH_FIXTURE = "test('should add when called', async () => {\n  const fx = await one({ a: 1 });\n  assert.equal(add(fx.n), 2);\n});\n";
+
 // Kill / happy
-test('should keep an old test when only its name, a comment or the fixture it calls changed', () => {
+test('should keep an old test when only its name, a comment or its layout changed', () => {
   assert.equal(edit('should add', 'should sum'), true);
-  assert.equal(edit('  const n', '  // why\n  const n'), true);
-  assert.equal(edit('one()', 'two()'), true, 'a helper of the file');
-  assert.deepEqual(kept(OLD.replace('one()', 'load()'), OLD.replace('one()', 'save()')), [true], 'an import from fixtures/');
+  assert.equal(edit('  const n', '  // why\n    const n'), true);
+});
+
+// Kill / happy
+test('should keep an old test when only the call that sets up its fixture changed', () => {
+  assert.deepEqual(kept(WITH_FIXTURE, WITH_FIXTURE.replace('one(', 'two(')), [true], 'a helper of the file');
+  assert.deepEqual(kept(WITH_FIXTURE.replace('await one(', 'load('), WITH_FIXTURE.replace('await one(', 'save(')), [true], 'an import from fixtures/');
 });
 
 // Kill / fail
@@ -28,21 +35,29 @@ test('should not keep a test when an assert was edited, added or removed', () =>
   assert.equal(edit(', want)', ', 3)'), false);
   assert.equal(edit('want);\n', 'want);\n  assert.ok(n);\n'), false);
   assert.deepEqual(kept(OLD.replace('want);\n', 'want);\n  assert.ok(n);\n'), OLD), [false]);
-  assert.deepEqual(kept(OLD.replace('want)', 'one())'), OLD.replace('want)', 'two())')), [false], 'a fixture in the assert');
 });
 
 // Kill / fail
 test('should not keep a test when an edit outside its asserts can weaken it', () => {
-  assert.equal(edit('want = 2', 'want = add(n)'), false);
-  assert.equal(edit('want = 2', 'want = 3'), false);
-  assert.equal(edit('  assert', '  if (0) assert'), false);
-  assert.equal(edit('one()', 'one'), false);
-  assert.equal(edit('one()', 'gone()'), false, 'no fixture of the file');
-  assert.deepEqual(kept(OLD.replace('one()', 'gone()'), OLD), [false], 'it was no fixture');
-  assert.deepEqual(kept(OLD.replace('one()', 'add(1)'), OLD.replace('one()', 'sub(1)')), [false], 'a source function');
-  assert.deepEqual(kept(OLD.replace('one()', 'x.one()'), OLD.replace('one()', 'x.two()')), [false], 'a method');
-  assert.deepEqual(kept(OLD.replace('one()', '[one]'), OLD.replace('one()', '[two]')), [false], 'no call');
-  assert.deepEqual(kept(OLD.replace('one()', '[one][0](1)'), OLD.replace('one()', '["one"][0](1)')), [false], 'a string');
+  for (const [from, to] of [['want = 2', 'want = add(n)'], ['want = 2', 'want = 3'], ['  assert', '  if (0) assert'], ['one()', 'one']]) assert.equal(edit(from, to), false, to);
+  const row = `for (const v of [1]) ${OLD}`;
+  assert.deepEqual(kept(row, row.replace('[1]', '[1, 2]')), [false], 'a row on the first line of the test');
+});
+
+// Kill / fail
+test('should not keep a test when the swapped call is no fixture that gives a handle', () => {
+  const swap = (from, to, base = WITH_FIXTURE) => kept(base.replace('await one(', from), base.replace('await one(', to))[0];
+  assert.equal(edit('one()', 'two()'), false, 'the test uses the result as a value');
+  assert.equal(swap('one(', 'gone('), false, 'the new one is no fixture of the file');
+  assert.equal(swap('gone(', 'one('), false, 'the old one was none');
+  assert.equal(swap('add(', 'sub('), false, 'a source function');
+  assert.equal(swap('half(', 'most('), false, 'a source with config in its name');
+  assert.equal(swap('x.one(', 'x.two('), false, 'a method');
+  assert.equal(swap('one || (', 'two || ('), false, 'no call');
+  const plain = WITH_FIXTURE.replace('  assert', '  one(1);\n  assert');
+  assert.deepEqual(kept(plain, plain.replace('one(1)', 'two(1)')), [false], 'nothing takes the result');
+  const reassigned = WITH_FIXTURE.replace('const fx', 'let fx');
+  assert.deepEqual(kept(reassigned, reassigned.replace('one(', 'two(')), [false], 'not a const');
 });
 
 // Kill / fail
@@ -51,13 +66,13 @@ test('should not keep a new test when the file is new or the test is a copy of a
   assert.deepEqual(kept(null, OLD), [false]);
   assert.deepEqual(kept(OLD, OLD + copy), [true, false]);
   assert.deepEqual(kept(OLD, copy + OLD.replace('should add', 'should plus')), [true, false], 'one old test stands for one new name');
-  assert.deepEqual(kept(OLD, OLD.replace('one()', 'two()') + OLD), [false, true], 'the same name twice: the unchanged one is the old one');
+  assert.deepEqual(kept(OLD, OLD.replace('want = 2', 'want = 3') + OLD), [false, true], 'the same name twice: the unchanged one is the old one');
 });
 
 // Kill / fail
 test('should not keep a new test when it has the name and the asserts of an old test in another describe', () => {
-  const block = (name, fixture) => `describe('${name}', () => {\n${OLD.replace('one', fixture)}});\n`;
-  assert.deepEqual(kept(block('a', 'one'), block('a', 'one') + block('b', 'two')), [true, false]);
+  const block = (name, value) => `describe('${name}', () => {\n${OLD.replace('want = 2', `want = ${value}`)}});\n`;
+  assert.deepEqual(kept(block('a', 2), block('a', 2) + block('b', 3)), [true, false]);
 });
 
 // Kill / fail
@@ -82,9 +97,15 @@ test('should not keep a renamed test when its name is a template, which has no p
 });
 
 // Kill / happy
-test('should read pytest tests the same way when the file is Python', () => {
-  const py = 'def one():\n    return 1\n\ndef two():\n    return 2\n\ndef test_add():\n    n = one()\n    assert add(n) == 2\n';
-  assert.deepEqual(kept(py, py.replace('n = one()', 'n = two()'), 'py'), [true]);
-  assert.deepEqual(kept(py, py.replace('test_add', 'test_sum'), 'py'), [true]);
-  assert.deepEqual(kept(py, py.replace('== 2', '== 3'), 'py'), [false]);
+test('should keep an old pytest test when only its name or a comment changed', () => {
+  assert.deepEqual(kept(PY, PY.replace('test_add', 'test_sum'), 'py'), [true]);
+  assert.deepEqual(kept(PY, PY.replace('one()', 'one()  # why\n    # more'), 'py'), [true]);
+});
+
+// Kill / fail
+test('should not keep a pytest test when a value, a string prefix or an indent changed', () => {
+  const nested = PY.replace('    assert', '    for i in []:\n        pass\n    assert');
+  assert.deepEqual(kept(PY, PY.replace('== 2', '== 3'), 'py'), [false]);
+  assert.deepEqual(kept(PY.replace('== 2', '== "a"'), PY.replace('== 2', '== b"a"'), 'py'), [false]);
+  assert.deepEqual(kept(nested, nested.replace('    assert', '        assert'), 'py'), [false], 'the assert moved into the loop');
 });
