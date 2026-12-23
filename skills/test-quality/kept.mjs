@@ -37,6 +37,15 @@ function fixtureSwapped(a, b, oldFixtures, newFixtures) {
   return a.length === b.length && a.every((c, i) => c === b[i] || swapped(i));
 }
 
+/** fn(parsed, test), worked out once per test: a renamed describe compares every old test with every new one */
+function once(fn) {
+  const known = new Map();
+  return (parsed, t) => {
+    if (!known.has(t)) known.set(t, fn(parsed, t));
+    return known.get(t);
+  };
+}
+
 /**
  * before, after: parseTests of the file at the merge base (null: a new file) and now. -> the Set of the tests of after that are old and check the same:
  * the same code under the same describe and name; the same code but another fixture call; or the same code under a new name, when the old name is
@@ -46,10 +55,11 @@ export function keptTests(before, after) {
   const kept = new Set();
   if (!before) return kept;
   const free = new Set(before.tests), keys = new Set(after.tests.map(keyOf)), oldFixtures = fixturesOf(before), newFixtures = fixturesOf(after);
+  const code = once(codeOf), nameless = once(namelessOf);
   const rounds = [
-    (o, t) => keyOf(o) === keyOf(t) && same(codeOf(before, o), codeOf(after, t)),
-    (o, t) => keyOf(o) === keyOf(t) && t.asserts.length && fixtureSwapped(codeOf(before, o), codeOf(after, t), oldFixtures, newFixtures),
-    (o, t) => t.asserts.length && !keys.has(keyOf(o)) && same(namelessOf(before, o), namelessOf(after, t)),
+    (o, t) => keyOf(o) === keyOf(t) && same(code(before, o), code(after, t)),
+    (o, t) => keyOf(o) === keyOf(t) && t.asserts.length && fixtureSwapped(code(before, o), code(after, t), oldFixtures, newFixtures),
+    (o, t) => t.asserts.length && !keys.has(keyOf(o)) && same(nameless(before, o), nameless(after, t)),
   ];
   for (const matches of rounds) {
     for (const t of after.tests) {
