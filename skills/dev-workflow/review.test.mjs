@@ -36,8 +36,7 @@ function refuses(r, ...parts) {
 test('should return every round in order when the record of one subagent is well formed', () => {
   const r = parseReview(doc(round(C1, [finding()]), round(C2)));
   assert.deepEqual(r.errors, []);
-  assert.equal(r.reviews.length, 2);
-  assert.equal(r.reviews[0].commit, short(C1));
+  assert.deepEqual(r.reviews.map(x => x.commit), [short(C1), short(C2)]);
   assert.equal(r.reviews[0].findings[0].id, 'F1');
 });
 

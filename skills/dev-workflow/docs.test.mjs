@@ -45,6 +45,8 @@ test('should document every CLI command and name only commands that exist when S
   }
 });
 
+// SKILL.md is held to the number of steps and the never-skipped ones
+// allow: Pin Step
 test('should describe the steps in order with the never-skipped ones when SKILL.md lists them (Order, ShortPath)', () => {
   const at = ['## 0. Intake', '## 1. Definition of done', '## 2. Concept board', '## 3. Lock', '## 4. TDD', '## 5. Review', '## 6. Verify', '## 7. Retro, then merge'].map(h => skill.indexOf(h));
   assert.ok(at.every(i => i > 0), String(at));
@@ -122,6 +124,8 @@ test('should tell the agent to write an Interface section with a diagram into th
   assert.match(skill, /^- \[ \] 3 lock:.*Interface/m, 'the progress checklist line of step 3 names the Interface section');
 });
 
+// it reads SKILL.md, the text the DoD item names, not a module the test imports
+// allow: Blank Docs
 test('should document next --test-cmd and the mutation gate when SKILL.md describes step 4 (WorkflowGate happy, WorkflowRuns happy)', () => {
   const tdd = section('## 4. TDD', '## 5. Review');
   assert.match(tdd, /--test-cmd/);

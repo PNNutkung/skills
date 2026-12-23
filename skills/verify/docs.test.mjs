@@ -66,6 +66,8 @@ test('should list verify in the README skills table, install line and flags tabl
   assert.doesNotMatch(readme, /VERIFY_FLAG_RUNS_ENABLED/);
 });
 
+// the owner of a flag prefix is a contract
+// allow: Pin Docs
 test('should point dev-workflow step 6 at verify and own the VERIFY flag prefix when the repo docs are updated (Docs, Standalone)', () => {
   const dw = root('skills/dev-workflow/SKILL.md');
   const step6 = dw.slice(dw.indexOf('## 6. Verify'), dw.indexOf('## 7.'));

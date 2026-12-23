@@ -8,6 +8,8 @@ const none = { facts: false, measure: false, dod: { ok: false, errors: ['no dod'
 const all = { facts: true, measure: true, dod: { ok: true, errors: [] }, board: { ok: true, errors: [], choice: 'A' }, adr: true, pr: 'https://github.com/o/r/pull/1', review: { ok: true, errors: [], notes: [] }, verify: { ok: true, errors: [], tickable: [] }, retro: true };
 const at = (step, over = {}) => ({ slug: 'demo', step, measure: false, skipped: {}, ...over });
 
+// the order of the steps is the contract of the DoD item Step
+// allow: Pin Step
 test('should list the steps in the agreed order when the table is read (Order)', () => {
   assert.deepEqual(STEPS, ['intake', 'dod', 'board', 'lock', 'tdd', 'review', 'verify', 'retro', 'done']);
 });
@@ -96,6 +98,7 @@ test('should mark the run reviewed when it leaves the step review and only then'
 test('should refuse to leave verify when the evidence holds a review error', () => {
   const late = { ok: false, errors: ['review: commit abc changes a.js'], notes: [] };
   assert.deepEqual(advance(at('verify'), { ...all, review: late }).errors, late.errors);
+  assert.deepEqual(gate('verify', { verify: { ok: true } }, false), [], 'no review evidence: nothing to check');
 });
 
 // Quick / fail

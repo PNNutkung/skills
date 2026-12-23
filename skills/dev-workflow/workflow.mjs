@@ -182,8 +182,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   const mimp = f => import(pathToFileURL(join(mutDir, f)).href);
   const [{ runMutation, UsageError }, proc, { testsFor }, { generateMutants, touchedLines }, { readMarks }] = await Promise.all(['engine.mjs', 'proc.mjs', 'select.mjs', 'mutants.mjs', 'equivalent.mjs'].map(mimp));
 
-  const base = baseRef(root);
-  if (!base) return { errors: [`no default branch to take the merge base against: none of ${BASE_REF_NAMES} exists`] };
+  const base = baseRef(root); // never null: the review gate before this one refuses a repo with no default branch
   const changed = proc.changes(root, base, 'HEAD');
   const sources = changed.filter(c => proc.isSource(c.path) && (c.status === 'A' || c.status === 'M') && c.mode !== '120000' && c.mode !== '160000').map(c => c.path);
   if (!sources.length) {

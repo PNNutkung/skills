@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { baseRef, branchCommits, mergeFilesBySides } from './branch.mjs';
@@ -203,5 +203,24 @@ test('should list what a merge of three parents brought in when git cannot redo 
     const last = branchCommits(r.root, 'main').at(-1);
     assert.equal(last.parents.length, 3);
     assert.deepEqual(filesOf(last), ['one.js', 'two.js']);
+  });
+});
+
+// Merge / edge
+test('should read a merge by its sides when git does not know --remerge-diff', () => {
+  withRepo({ 'a.js': 'a\n', 'b.js': 'b\n' }, r => {
+    r.commit({ 'a.js': 'ours\n' });
+    onMain(r, { 'b.js': 'theirs\n' });
+    r.merge('main', { 'a.js': 'by hand\n' });
+    // a git before 2.35: the option is unknown, every other call is the real git
+    const bin = mkdtempSync(join(tmpdir(), 'dw-oldgit-')), real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    const path = process.env.PATH;
+    try {
+      writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = --remerge-diff ] && { echo seen >> "${join(bin, 'log')}"; exit 128; }; done\nexec "${real}" "$@"\n`);
+      chmodSync(join(bin, 'git'), 0o755);
+      process.env.PATH = `${bin}:${path}`;
+      assert.deepEqual(branchCommits(r.root, 'main').at(-1).files, ['a.js']);
+      assert.equal(readFileSync(join(bin, 'log'), 'utf8'), 'seen\n', 'the option was tried once');
+    } finally { process.env.PATH = path; rmSync(bin, { recursive: true, force: true }); }
   });
 });
