@@ -1,0 +1,32 @@
+[
+  {
+    "id": "ticket-unknown",
+    "skill": "ticket-writer",
+    "file": "skills/ticket-writer/SKILL.md",
+    "cut": " A value you cannot get: write `unknown today: <how to measure it>` and say so to the user."
+  },
+  {
+    "id": "summary-detached",
+    "skill": "branch-summary",
+    "file": "skills/branch-summary/SKILL.md",
+    "cut": "   - If the output is **empty**, the repo is in detached HEAD state. Stop and inform the user: \"You are in detached HEAD state. Check out a branch first.\"\n"
+  },
+  {
+    "id": "mutation-timeout",
+    "skill": "mutation",
+    "file": "skills/mutation/SKILL.md",
+    "cut": " + timeout"
+  },
+  {
+    "id": "review-quick-files",
+    "skill": "zero-trust-review",
+    "file": "skills/zero-trust-review/SKILL.md",
+    "cut": ", <= 5 files"
+  },
+  {
+    "id": "dod-question-block",
+    "skill": "definition-of-done",
+    "file": "skills/definition-of-done/SKILL.md",
+    "cut": "  ```\n  Q4: Over 10,000 rows?\n  source: ticket line 3 does not say; no cap today (src/reports/export.ts:40)\n  doing: set what the export does with a big report\n  why: the code has no limit, and a big export can hang the server\n  gain: exports finish, and the user knows what a big report gives\n  (A) export all, streamed\n    + nothing is lost\n    - a long request can time out\n  (B) cap at 10,000 and warn\n    + fast and predictable\n    - big reports get a partial file\n  recommended: B, a long request would time out\n  time: <ISO time>\n  ```\n"
+  }
+]

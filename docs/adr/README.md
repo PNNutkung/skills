@@ -36,4 +36,5 @@
 | [32](0032-verify-numeric-expect.md) | Verify numeric expect | Accepted | `skills/verify/**`, `docs/verify/verify-numeric-expect.md`, `.claude-plugin/plugin.json`, `README.md` |
 | [33](0033-question-loop.md) | Question loop: review-page asks and saves answers by itself | Accepted | `skills/review-page/**`, `skills/definition-of-done/**`, `skills/dev-workflow/**`, `skills/qa-sweep/findings*.mjs`, `hooks/dod-guard.mjs`, `hooks/*.test.mjs`, `rules/**`, `README.md`, `.claude-plugin/plugin.json`, `.ratchet.json`, `docs/adr/**` |
 | [34](0034-review-before-verify.md) | Review before verify | Accepted | `skills/dev-workflow/**`, `hooks/workflow-guard.mjs`, `hooks/workflow-guard.test.mjs`, `README.md`, `.claude-plugin/plugin.json`, `docs/adr/**` |
+| [35](0035-rsi-loop.md) | An exam for the skills, and a lock on it (RSI loop, PR 1) | Accepted | `evals/**`, `tools/exam/**`, `.claude/settings.json`, `.claude/hooks/exam-guard*.mjs`, `.github/workflows/exam-lock.yml`, `docs/adr/**` |
 <!-- /adr-index -->
