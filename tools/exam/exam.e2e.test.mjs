@@ -625,7 +625,9 @@ describe('exam commands', { concurrency: true }, () => {
       const hook = join(fx.hidden, '.git', 'hooks', 'pre-commit');
       put(hook, '#!/bin/sh\nexit 1\n');
       chmodSync(hook, 0o755);
-      expectCode(await fx.exam('save', '--run', r.out.run), 1);
+      const refused = await fx.exam('save', '--run', r.out.run);
+      expectCode(refused, 1);
+      assert.match(refused.out.reason, /refused the commit/);
       assert.equal(git(fx.hidden, 'status', '--porcelain'), '');
       expectCode(await fx.exam('baseline', '--run', r.out.run), 1);
       rmSync(hook);

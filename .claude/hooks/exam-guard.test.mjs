@@ -86,7 +86,7 @@ describe('writing with Bash', () => {
 
   // LockHook / edge
   it('should find the written file when quotes, escapes or joined redirects are in the command', () => {
-    const writing = ["echo 'a\\' > evals/x", 'rm ev\\als/x', 'rm \\\n evals/x', 'echo x >| evals/x', 'rm 2>&1 evals/x', "rm 'evals/x", 'echo x 2>>evals/x'];
+    const writing = ["echo 'a\\' > evals/x", 'rm ev\\als/x', 'rm \\\n evals/x', 'echo x >| evals/x', 'rm 2>&1 evals/x', "rm 'evals/x", 'echo x 2>>evals/x', 'cp /tmp/a evals/x '];
     for (const command of writing) assert.match(bash(command, null) ?? 'allowed', /exam\.mjs open/, command);
     for (const command of ['echo "a\\" > evals/x"', 'git checkout evals -- docs/a']) assert.equal(bash(command, null), null, command);
   });
