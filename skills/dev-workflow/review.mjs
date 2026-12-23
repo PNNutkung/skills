@@ -4,6 +4,8 @@
 export const REVIEW_FILE = 'review.json';
 const WHERE = `RUN/${REVIEW_FILE}`;
 export const NOT_NEEDED = 'review: not needed (only docs and tests changed)';
+export const NO_COMMITS = 'review: not needed (this branch has no commit that is not on the default branch)';
+const NOT_HERE = 'is not a commit of this branch (a rebase changes the shas; a commit that is already on the default branch needs no round or fix here)';
 /** A path of a test, as the mutation skill's TEST has it. */
 export const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright)\/|(^|\/)(test_|conftest)[^/]*$|[_.](test|spec)\.\w+$/i;
 const DOC_FILE = /^docs\/|(^|\/)(readme|changelog|license)((\.[a-z]{2,3}(-[a-z]+)?)?\.(md|markdown|txt|rst|adoc))?$/i;
@@ -100,6 +102,7 @@ function branchIndex(commits) {
  */
 export function judgeReview({ reviews, commits, answers }) {
   const product = commits.map(c => ({ sha: c.sha, files: c.files.filter(isProduct) })).filter(c => c.files.length);
+  if (!commits.length) return { ok: true, errors: [], notes: [NO_COMMITS] };
   if (!product.length) return { ok: true, errors: [], notes: [NOT_NEEDED] };
   if (!reviews.length) return { ok: false, errors: [`review: ${WHERE} has no reviews`], notes: [] };
   const { find, upTo } = branchIndex(commits);
@@ -108,7 +111,7 @@ export function judgeReview({ reviews, commits, answers }) {
   reviews.forEach((r, i) => {
     const where = `review: round ${i + 1}`;
     const sha = find(r.commit);
-    if (!sha) { errors.push(`${where}: commit ${r.commit} is not a commit of this branch (a rebase changes the shas)`); return; }
+    if (!sha) { errors.push(`${where}: commit ${r.commit} ${NOT_HERE}`); return; }
     if (last && !upTo(sha).has(last)) errors.push(`${where}: commit ${r.commit} does not come after the commit of the round before it`);
     last = sha;
     if (r.skipped && String(answers?.[r.skipped] ?? '').trim().split(/\s+/).filter(Boolean).length < REASON_MIN_WORDS) errors.push(`${where}: ${r.skipped} is not in answers.md with a reason: only the user's own answer skips a review`);
@@ -117,8 +120,9 @@ export function judgeReview({ reviews, commits, answers }) {
       if (f.state !== 'fixed') continue;
       for (const c of f.commits) {
         const fix = find(c);
-        if (!fix) errors.push(`${where}, ${f.id}: fix commit ${c} is not a commit of this branch (a rebase changes the shas)`);
+        if (!fix) errors.push(`${where}, ${f.id}: fix commit ${c} ${NOT_HERE}`);
         else if (fix === sha || !upTo(fix).has(sha)) errors.push(`${where}, ${f.id}: fix commit ${c} does not come after the reviewed commit ${r.commit}`);
+        else if (!commits.find(x => x.sha === fix).files.length) errors.push(`${where}, ${f.id}: fix commit ${c} changes no file`);
         else fixes.add(fix);
       }
     }

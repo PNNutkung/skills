@@ -421,6 +421,8 @@ Trade-offs we accepted:
 - A15: the quick checks run two times
 - A18: you see the changed text only in the ADR
 
+Changed after the Interface was approved: a merge is read with `git merge-tree --write-tree` (git 2.38+), not `git show --remerge-diff`. The second one shows nothing when a conflict was closed by keeping one side whole (delete against change, a binary file), so such a choice went unreviewed (finding F1 of the review of this branch). Older git compares both sides with their merge base and can only ask for more review.
+
 ## Definition of done
 
 <!-- dod: written by dod.mjs adr; do not edit; sha256:8852208458351f99 -->

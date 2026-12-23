@@ -11,7 +11,7 @@ Mutates the lines a change touched (a flipped comparison, a dropped `!`, a diffe
 
 ## When to call it alone
 
-When the user asks to mutation-test a change, or to check that new tests pin new code. Other skills call it for you: `zero-trust-review/mutate.mjs` (review probe), paired-agent-tdd (green and final gates), dev-workflow (`next` from tdd).
+When the user asks to mutation-test a change, or to check that new tests pin new code. Other skills call it for you: `zero-trust-review/mutate.mjs` (review probe), paired-agent-tdd (green and final gates), dev-workflow (`next` from review).
 
 ```bash
 node skills/mutation/cli.mjs --repo . --base main --head HEAD --cmd 'node --test {file}' --runner skills/paired-agent-tdd/direct-run.mjs

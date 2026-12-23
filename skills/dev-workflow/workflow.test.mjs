@@ -65,7 +65,7 @@ test('should walk every step to done when each gate gets its evidence (Order, Ga
     assert.equal((await call(['next', '--pr', 'https://github.com/o/r/pull/9', '--pr-body', join(f.base, 'pr.md')])).out.step, 'review');
     const reviewed = await call(['next']); // this branch adds no commit of product code, so it needs no record (ADR 0034 A4)
     assert.equal(reviewed.out.step, 'verify', JSON.stringify(reviewed.out));
-    assert.ok(reviewed.out.notes.includes('review: not needed (only docs and tests changed)'), JSON.stringify(reviewed.out));
+    assert.ok(reviewed.out.notes.includes('review: not needed (this branch has no commit that is not on the default branch)'), JSON.stringify(reviewed.out));
 
     mkdirSync(join(f.repo, 'docs', 'verify'), { recursive: true });
     writeFileSync(join(f.repo, 'docs', 'verify', 'demo.md'), VERIFY);

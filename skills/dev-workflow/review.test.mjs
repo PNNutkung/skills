@@ -309,3 +309,20 @@ test('should refuse the commits of a side branch when it was merged after the re
   assert.equal(r.errors.length, 1);
   passes(judgeReview({ reviews: [round(C2), round(C3)], commits, answers: {} }));
 });
+
+// Findings / fail
+test('should refuse a fix commit when it changes no file', () => {
+  refuses(verdict(doc(round(C1, [finding()])), [...CODE, commit(C2, [])]), 'F1', 'changes no file');
+});
+
+// DocFiles / edge
+test('should say that the branch has no commit of its own when the list is empty', () => {
+  const r = judgeReview({ reviews: [], commits: [], answers: {} });
+  assert.deepEqual([r.ok, r.errors], [true, []]);
+  assert.match(r.notes.join(), /no commit that is not on the default branch/);
+});
+
+// Refuse / edge
+test('should say that a commit on the default branch needs no round when a round names one', () => {
+  refuses(verdict(doc(round(C4), round(C1))), 'round 1', /already on the default branch needs no round/);
+});

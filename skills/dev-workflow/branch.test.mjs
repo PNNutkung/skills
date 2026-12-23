@@ -148,7 +148,7 @@ test('should return null when the repo has no default branch', () => {
   withRepo({ 'a.js': 'a\n' }, r => assert.equal(baseRef(r.root), null), { initial: 'trunk' });
 });
 
-// ---------------------------------------------------------------- a merge read without git show --remerge-diff (git before 2.35)
+// ---------------------------------------------------------------- a merge read without git merge-tree --write-tree (git before 2.38)
 const bySides = r => mergeFilesBySides(r.root, 'HEAD', r.git('rev-parse', 'HEAD^1', 'HEAD^2').split('\n'));
 
 // Merge / happy
@@ -207,20 +207,76 @@ test('should list what a merge of three parents brought in when git cannot redo 
 });
 
 // Merge / edge
-test('should read a merge by its sides when git does not know --remerge-diff', () => {
+test('should read a merge by its sides when git does not know merge-tree --write-tree', () => {
   withRepo({ 'a.js': 'a\n', 'b.js': 'b\n' }, r => {
     r.commit({ 'a.js': 'ours\n' });
     onMain(r, { 'b.js': 'theirs\n' });
     r.merge('main', { 'a.js': 'by hand\n' });
-    // a git before 2.35: the option is unknown, every other call is the real git
+    // a git before 2.38: the option is unknown, every other call is the real git
     const bin = mkdtempSync(join(tmpdir(), 'dw-oldgit-')), real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
     const path = process.env.PATH;
     try {
-      writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = --remerge-diff ] && { echo seen >> "${join(bin, 'log')}"; exit 128; }; done\nexec "${real}" "$@"\n`);
+      writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = --write-tree ] && { echo seen >> "${join(bin, 'log')}"; exit 128; }; done\nexec "${real}" "$@"\n`);
       chmodSync(join(bin, 'git'), 0o755);
       process.env.PATH = `${bin}:${path}`;
       assert.deepEqual(branchCommits(r.root, 'main').at(-1).files, ['a.js']);
       assert.equal(readFileSync(join(bin, 'log'), 'utf8'), 'seen\n', 'the option was tried once');
     } finally { process.env.PATH = path; rmSync(bin, { recursive: true, force: true }); }
+  });
+});
+
+// ---------------------------------------------------------------- a conflict closed by keeping one side whole (review of this branch: F1)
+const BIN = n => Buffer.from([0, 1, 2, n]);
+/** the files of the merge at HEAD as both readers give them */
+const lastFiles = r => [filesOf(branchCommits(r.root, 'main').at(-1)), bySides(r)];
+
+// Merge / fail
+test('should list the file when one side deleted it and the merge kept the changed one', () => {
+  withRepo({ 'auth.js': 'old\n', 'x.js': 'x\n' }, r => {
+    r.commit({ 'auth.js': 'new\n' });
+    onMain(r, { 'auth.js': null });
+    r.merge('main', { 'auth.js': 'new\n' });
+    assert.deepEqual(lastFiles(r), [['auth.js'], ['auth.js']]);
+  });
+});
+
+// Merge / fail
+test('should list the file when both sides changed a binary file and the merge kept ours', () => {
+  withRepo({ 'logo.bin': BIN(1) }, r => {
+    r.commit({ 'logo.bin': BIN(2) });
+    onMain(r, { 'logo.bin': BIN(3) });
+    r.merge('main', { 'logo.bin': BIN(2) });
+    assert.deepEqual(lastFiles(r), [['logo.bin'], ['logo.bin']]);
+  });
+});
+
+// Merge / fail
+test('should list the file when a merge with two bases was edited by hand', () => {
+  withRepo({ 'f.js': '0\n', 'g.js': '0\n' }, r => {
+    const a = r.commit({ 'f.js': 'A\n' });
+    const b = onMain(r, { 'g.js': 'B\n' });
+    r.merge(b);
+    r.git('checkout', '-q', 'main');
+    r.merge(a);
+    r.commit({ 'f.js': '0\n' });
+    r.git('checkout', '-q', 'feat/x');
+    r.commit({ 'own.js': 'x\n' });
+    r.merge('main', { 'f.js': 'A\n' });
+    assert.equal(r.git('merge-base', '--all', 'HEAD^1', 'HEAD^2').split('\n').length, 2, 'a criss-cross history');
+    const [exact, wide] = lastFiles(r);
+    assert.deepEqual(exact, ['f.js']);
+    assert.ok(wide.includes('f.js'), wide.join());
+  });
+});
+
+// Record / edge
+test('should list a submodule when its ignore setting hides it from git diff', () => {
+  withRepo({ 'a.js': 'a\n' }, r => {
+    const pin = n => r.git('update-index', '--add', '--cacheinfo', `160000,${String(n).repeat(40)},dep`);
+    writeFileSync(join(r.root, '.gitmodules'), '[submodule "dep"]\n\tpath = dep\n\turl = ./dep\n\tignore = all\n');
+    r.git('add', '.gitmodules'); pin(1); r.git('commit', '-qm', 'add dep');
+    r.git('config', 'diff.ignoreSubmodules', 'all');
+    pin(2); r.git('commit', '-qm', 'move dep');
+    assert.deepEqual(branchCommits(r.root, 'main').at(-1).files, ['dep']);
   });
 });
