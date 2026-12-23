@@ -5,13 +5,14 @@
 //   next [--slug S] [--dod F] [--pr URL] [--pr-body F] [--test-cmd CMD] [--cover-cmd COVER] [--ptdd-run DIR]
 //                                   record evidence, then move on only if the gate is open; the PR body must start with
 //                                   Why, Expected outcome, If we do nothing, How we know (read through gh, or from F; WORKFLOW_PR_WHY_CHECK_ENABLED).
-//                                   Out of tdd it runs the mutation engine itself (ADR 0011; WORKFLOW_MUTATION_CHECK_ENABLED, WORKFLOW_MUTATION_SCORE_MIN) on the
+//                                   Out of tdd, and again out of review with RUN/review.json, it runs the quick checks: the PR body, time per test file, test quality.
+//                                   Out of review (ADR 0034) it then runs the mutation engine itself (ADR 0011; WORKFLOW_MUTATION_CHECK_ENABLED, WORKFLOW_MUTATION_SCORE_MIN) on the
 //                                   branch's committed source changes since the merge base, with CMD (one test file per run, `{file}`; kept in the run) and the
 //                                   equivalent marks of the ptdd run DIR (kept in the run) or RUN/mutation-equivalent.json; the result is RUN/mutation.json.
-//                                   Out of tdd it also runs the test-quality check (ADR 0028; WORKFLOW_TEST_QUALITY_CHECK_ENABLED, WORKFLOW_BRANCH_COVERAGE_MIN) through the
+//                                   The test-quality check (ADR 0028; WORKFLOW_TEST_QUALITY_CHECK_ENABLED, WORKFLOW_BRANCH_COVERAGE_MIN) runs through the
 //                                   sibling skill (TEST_QUALITY_DIR overrides): static, branch, blank before the mutation gate, kill after it; COVER writes lcov to {out}
-//                                   (kept in the run); every finding keeps the run at tdd; the result is RUN/test-quality.json
-//   skip [--slug S] --answer A<n>   skip the current step on the user's saved answer (never dod, verify, retro)
+//                                   (kept in the run); every finding keeps the step; the result is RUN/test-quality.json
+//   skip [--slug S] --answer A<n>   skip the current step on the user's saved answer (never dod, verify, retro; a review is skipped in RUN/review.json)
 //   tick [--slug S]                 DoD items whose real run passed in verify.md: tick these on the ticket without asking
 //   board [--slug S]                render RUN/board.json into RUN/board.md and RUN/board.html (the variants once, in a picker; ADR 0025, 0033);
 //                                   WORKFLOW_BOARD_HTML_ENABLED=false prints {"page": null, "subagent": true}: a subagent makes the page as before
@@ -22,8 +23,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BASE_REF_NAMES, baseRef } from './branch.mjs';
 import { FLAG, FlagError, readFlags } from './flags.mjs';
 import { SLUG_RE, currentBranch, evidence, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
+import { TEST_FILE } from './review.mjs';
 import { STEPS, advance, gate, inferStep, skip } from './steps.mjs';
 import { checkBoard } from './check.mjs';
 
@@ -113,14 +116,13 @@ function pick(env, root, slug) {
   throw new Usage(open.length ? `several runs are open on this branch: pass --slug (${open.map(r => r.state.slug).join(', ')})` : 'no open run on this branch: open --slug S, or pass --slug to resume');
 }
 
-const summary = ev => ({ facts: ev.facts, measure: ev.measure, dod: ev.dod.ok, board: ev.board.ok, choice: ev.board.choice, adr: ev.adr, pr: ev.pr, verify: ev.verify.ok, verifyWarnings: ev.verify.warnings ?? [], retro: ev.retro });
+const summary = ev => ({ facts: ev.facts, measure: ev.measure, dod: ev.dod.ok, board: ev.board.ok, choice: ev.board.choice, adr: ev.adr, pr: ev.pr, review: ev.review.ok, verify: ev.verify.ok, verifyWarnings: ev.verify.warnings ?? [], retro: ev.retro });
 
 // A started process sees its cwd as a real path (macOS /var -> /private/var, rules/paths.md); in-process callers get the same.
 const realCwd = p => { try { return realpathSync(p); } catch { return p; } };
 
-// ---------------------------------------------------------------- the mutation gate out of tdd (ADR 0011 phase 3)
+// ---------------------------------------------------------------- the mutation gate out of review (ADR 0011 phase 3, ADR 0034)
 const EQUIV_FILE = 'mutation-equivalent.json', MUTATION_FILE = 'mutation.json';
-const BASE_REFS = ['origin/HEAD', 'origin/main', 'main', 'master'];
 const JS_EXT = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx']);
 const isJs = f => JS_EXT.has(extname(f).toLowerCase());
 // a file under a test folder that is never a test itself (fixtures, helpers), as paired-agent-tdd treats it
@@ -128,14 +130,6 @@ const NOT_A_TEST = /(^|\/)(__init__|conftest|setup|helpers?|fixtures?|mocks?|uti
 // a test can only exercise a source of its own language family
 const sameFamily = (test, src) => (isJs(test) && isJs(src)) || extname(test).toLowerCase() === extname(src).toLowerCase();
 const gitText = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
-
-/** the default branch to take the merge base against: origin/HEAD, else origin/main, main or master; null when none exists */
-function baseRef(root) {
-  for (const ref of BASE_REFS) {
-    try { gitText(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]); return ref; } catch { /* next */ }
-  }
-  return null;
-}
 
 const writeJson = (run, name, obj) => {
   mkdirSync(run, { recursive: true, mode: 0o700 });
@@ -149,6 +143,9 @@ const fileSha = f => { try { return createHash('sha256').update(readFileSync(f))
 
 const NEEDS_TEST_CMD = 'the mutation check needs the test command once: next --test-cmd \'<command with {file}>\' (one test file per run; kept in the run)';
 const MUTATION_WAITS = 'mutation check: not run yet. It runs once the errors above are fixed, because a full run can take hours on a large repo.';
+const KILL_WAITS = 'kill: not run yet (the mutation gate waits for the review and the other checks)';
+/** the steps whose way out runs the quick checks: time per test file and test quality (ADR 0034 A15) */
+const QUICK_CHECKED = ['tdd', 'review'];
 const GENERIC_DIRS = new Set(['src', 'lib', 'app', 'test', 'tests', 'utils', 'common', 'core', 'tool', 'tools']);
 const NAMELESS = new Set(['index', '__init__', 'main']);
 
@@ -179,7 +176,6 @@ async function inprocOf(runner) {
  * Survivors always close it; WORKFLOW_MUTATION_SCORE_MIN only limits the skipped, inconclusive and unverifiable mutants. A changed file with 0 mutants is ignored.
  */
 async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN_RUNNER }) {
-  if (!state.testCmd) return { errors: [NEEDS_TEST_CMD] };
   const mutDir = resolve(env.MUTATION_DIR || join(HERE, '..', 'mutation'));
   if (!existsSync(join(mutDir, 'engine.mjs'))) return { errors: [`the mutation skill is not at ${mutDir} (set MUTATION_DIR)`] };
   if (!existsSync(runner)) return { errors: [`the paired-agent-tdd runner is not at ${runner}`] };
@@ -187,7 +183,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   const [{ runMutation, UsageError }, proc, { testsFor }, { generateMutants, touchedLines }, { readMarks }] = await Promise.all(['engine.mjs', 'proc.mjs', 'select.mjs', 'mutants.mjs', 'equivalent.mjs'].map(mimp));
 
   const base = baseRef(root);
-  if (!base) return { errors: [`no default branch to take the merge base against: none of ${BASE_REFS.join(', ')} exists`] };
+  if (!base) return { errors: [`no default branch to take the merge base against: none of ${BASE_REF_NAMES} exists`] };
   const changed = proc.changes(root, base, 'HEAD');
   const sources = changed.filter(c => proc.isSource(c.path) && (c.status === 'A' || c.status === 'M') && c.mode !== '120000' && c.mode !== '160000').map(c => c.path);
   if (!sources.length) {
@@ -240,8 +236,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   return { errors, written: true, mutationSha: fileSha(earlier) };
 }
 
-// ---------------------------------------------------------------- the per-file time cap out of tdd (retro P3)
-const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright)\/|(^|\/)(test_|conftest)[^/]*$|[_.](test|spec)\.\w+$/i; // same as the mutation skill's TEST
+// ---------------------------------------------------------------- the per-file time cap out of tdd and review (retro P3)
 const TIME_OFF = 'test time: not checked (rules/checks/test-time.mjs is not installed beside this skill)';
 
 /** Each test file the branch adds or changes (commits since the merge base, the work tree, new untracked files) runs once with the test command and is timed
@@ -259,7 +254,7 @@ export async function testTimeGate({ env, root, state, tt = testTime }) {
   return tt.gateLines(await tt.timeFiles({ files, cmd: state.testCmd, cwd: root, env, caps }), caps);
 }
 
-// ---------------------------------------------------------------- the test-quality check out of tdd (ADR 0028)
+// ---------------------------------------------------------------- the test-quality check out of tdd and review (ADR 0028)
 const TQ_FILE = 'test-quality.json';
 const COVER_EXAMPLE = 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}';
 const TQ_OFF = `test-quality: off (${FLAG.testQuality}=false)`;
@@ -286,7 +281,7 @@ async function testQualityBefore({ env, root, state, branchMin }) {
   if (tq.error) return { errors: [tq.error], report: null };
   if (!state.testCmd) return { errors: ['the test-quality check needs the test command once: next --test-cmd \'<command with {file}>\' (kept in the run)'], report: null };
   const base = baseRef(root);
-  if (!base) return { errors: [`test-quality: no default branch to take the merge base against: none of ${BASE_REFS.join(', ')} exists`], report: null };
+  if (!base) return { errors: [`test-quality: no default branch to take the merge base against: none of ${BASE_REF_NAMES} exists`], report: null };
   const s = await tqStages(tq, { env, root, base, state, stages: ['static', 'branch', 'blank'], branchMin });
   return { ...s, report: s.result ? { ...s.result, base } : null, tq, base };
 }
@@ -367,12 +362,12 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
       return { code: 0, out: { ok: true, tick: ev.verify.tickable, warnings: ev.verify.warnings ?? [] } };
     }
     const r = cmd === 'skip' ? (v.answer ? skip(state, ev.answers, v.answer) : (() => { throw new Usage('skip needs --answer A<n>'); })()) : advance(state, ev);
-    // out of tdd the test-quality check (ADR 0028) and the mutation gate (ADR 0011) run too: their errors join the step's own, so the agent sees all at once.
-    // The mutation gate (and kill after it) runs only once the step's own checks pass: a full run takes hours on a large repo, and a missing PR body or DoD
-    // is found in a second. The test command is checked at once, as it is a usage error.
-    const gateErrors = [], notes = [];
+    // Out of tdd and again out of review the quick checks run: time per test file (retro P3) and test quality (ADR 0028). Their errors join the step's own, so
+    // the agent sees all at once. The mutation engine (ADR 0011) and the kill check after it run only out of review, once all of these are clean (ADR 0034):
+    // a full run takes hours on a large repo, and each fix of a review finding would make it run again.
+    const gateErrors = [], notes = cmd === 'next' ? [...ev.review.notes] : [];
     let mutationSha;
-    if (cmd === 'next' && state.step === 'tdd') {
+    if (cmd === 'next' && QUICK_CHECKED.includes(state.step)) {
       const timed = await testTimeGate({ env, root, state }); // the CI per-file cap before the push (retro P3)
       gateErrors.push(...timed.errors);
       notes.push(...timed.notes);
@@ -384,21 +379,23 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         gateErrors.push(...tq.errors);
       } else notes.push(TQ_OFF);
       const noted = notes.length ? { notes } : {};
-      if (flags.mutationCheck && !r.ok) {
-        if (tq?.report) { tq.report.notes.push('kill: not run yet (the mutation gate waits for the step\'s own checks)'); writeJson(run, TQ_FILE, tq.report); }
-        return { code: state.testCmd ? 1 : 2, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors, ...(state.testCmd ? [] : [NEEDS_TEST_CMD]), MUTATION_WAITS], ...noted } };
-      }
-      if (flags.mutationCheck) {
+      const saveTq = note => { if (tq?.report) { if (note) tq.report.notes.push(note); writeJson(run, TQ_FILE, tq.report); } };
+      if (!flags.mutationCheck) saveTq(`kill: not run (${FLAG.mutationCheck}=false: no mutation result to check against)`);
+      else if (!state.testCmd) { // a usage error, told at once and not only when the engine starts
+        return { code: 2, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors, NEEDS_TEST_CMD, ...(state.step === 'review' ? [MUTATION_WAITS] : [])], ...noted } };
+      } else if (state.step === 'tdd') saveTq(KILL_WAITS);
+      else if (!r.ok || gateErrors.length) {
+        saveTq(KILL_WAITS);
+        return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors, MUTATION_WAITS], ...noted } };
+      } else {
         const m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, ...mutationRunner ? { runner: mutationRunner } : {} });
         mutationSha = m.mutationSha;
         if (mutationSha) writeState(run, { ...state, mutationSha }); // kept when the gate is shut too: the next run skips the mutants this one killed
-        if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: [...m.errors, ...r.errors] } };
+        if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: m.errors } };
         gateErrors.push(...m.errors);
-        if (tq?.report && m.written) {
-          gateErrors.push(...(await testQualityKill(tq, { env, root, run, state, branchMin: flags.branchMin })).errors);
-        }
-      } else if (tq?.report) tq.report.notes.push(`kill: not run (${FLAG.mutationCheck}=false: no mutation result to check against)`);
-      if (tq?.report) writeJson(run, TQ_FILE, tq.report);
+        if (tq?.report && m.written) gateErrors.push(...(await testQualityKill(tq, { env, root, run, state, branchMin: flags.branchMin })).errors);
+        saveTq();
+      }
     }
     const noted = notes.length ? { notes } : {};
     if (gateErrors.length) return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors], ...noted } };

@@ -66,10 +66,10 @@ test('should list verify in the README skills table, install line and flags tabl
   assert.doesNotMatch(readme, /VERIFY_FLAG_RUNS_ENABLED/);
 });
 
-test('should point dev-workflow step 5 at verify and own the VERIFY flag prefix when the repo docs are updated (Docs, Standalone)', () => {
+test('should point dev-workflow step 6 at verify and own the VERIFY flag prefix when the repo docs are updated (Docs, Standalone)', () => {
   const dw = root('skills/dev-workflow/SKILL.md');
-  const step5 = dw.slice(dw.indexOf('## 5. Verify and review'), dw.indexOf('## 6.'));
-  assert.ok(step5.includes(STEP5_SENTENCE));
+  const step6 = dw.slice(dw.indexOf('## 6. Verify'), dw.indexOf('## 7.'));
+  assert.ok(step6.includes(STEP5_SENTENCE));
   assert.equal(OWNERS.VERIFY, 'verify');
 });
 

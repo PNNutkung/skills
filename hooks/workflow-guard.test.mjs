@@ -37,7 +37,7 @@ test('should deny a product-code edit and allow docs and outside files when the 
 });
 
 test('should allow product-code edits when the run is at tdd or later (GuardEdit)', () => {
-  for (const step of ['tdd', 'verify', 'retro', 'done']) {
+  for (const step of ['tdd', 'review', 'verify', 'retro', 'done']) {
     const fx = fixture(step);
     try { assert.equal(edit(fx, join(fx.repo, 'src', 'app.js')), null, step); } finally { fx.done(); }
   }
@@ -55,7 +55,7 @@ test('should deny a Bash write into product code when the design is not locked a
 });
 
 test('should deny gh pr merge and glab mr merge when verify or retro is not done (GuardMerge)', () => {
-  for (const step of ['tdd', 'verify', 'retro']) {
+  for (const step of ['tdd', 'review', 'verify', 'retro']) {
     const fx = fixture(step);
     try {
       assert.match(bash(fx, 'gh pr merge 12 --squash'), /merge waits for verify and retro/, step);

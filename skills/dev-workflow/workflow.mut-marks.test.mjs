@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from './workflow.mjs';
-import { CALC, CALC_SRC, CALC_TEST, PR, TEST_CMD, WEAK, mrepo, mutationJson, names, survivorsOf, toTdd } from './fixtures/mutation.mjs';
+import { CALC, CALC_SRC, CALC_TEST, PR, TEST_CMD, WEAK, mrepo, mutationJson, names, survivorsOf, toReview } from './fixtures/mutation.mjs';
 
 const noGh = () => { throw new Error('no gh'); };
 const hand = (surv, over) => JSON.stringify({ schema: 1, marks: surv.map(m => ({ id: m.id, file: m.file, line: m.line, reason: 'no input can tell this edit from the original line', judge: 'judge-1', ...over })) });
@@ -17,7 +17,8 @@ for (const [what, over] of [['a reason under 20 characters', { reason: 'too shor
       const opened = await call(['open', '--slug', 'demo']);
       assert.equal(opened.code, 0, JSON.stringify(opened.out));
       const run = opened.out.run;
-      toTdd(run);
+      fx.run = run;
+      toReview(fx);
       const next = () => call(['next', '--pr', PR, '--pr-body', fx.body, '--test-cmd', TEST_CMD]);
       assert.equal((await next()).code, 1);
       const surv = survivorsOf(mutationJson(run));

@@ -21,10 +21,10 @@ test('should keep the dev-workflow name and a quoted description when SKILL.md c
 // Workflow / happy
 // it reads SKILL.md, the text the DoD item names, not a module the test imports
 // allow: Blank Workflow
-test('should wait for a CI rerun with wait-for.mjs --ci in the background or PR events when step 5 needs several CI runs', () => {
-  const step5 = skill.slice(skill.indexOf('## 5. Verify and review'), skill.indexOf('## 6.'));
-  assert.match(step5, /wait-for\/wait-for\.mjs"? --ci <sha>`? in the background/);
-  assert.match(step5, /PR events/);
+test('should wait for a CI rerun with wait-for.mjs --ci in the background or PR events when step 6 needs several CI runs', () => {
+  const step6 = skill.slice(skill.indexOf('## 6. Verify'), skill.indexOf('## 7.'));
+  assert.match(step6, /wait-for\/wait-for\.mjs"? --ci <sha>`? in the background/);
+  assert.match(step6, /PR events/);
   assert.ok(existsSync(join(ROOT, 'lib', 'wait-for', 'wait-for.mjs')));
 });
 
@@ -46,10 +46,10 @@ test('should document every CLI command and name only commands that exist when S
 });
 
 test('should describe the steps in order with the never-skipped ones when SKILL.md lists them (Order, ShortPath)', () => {
-  const at = ['## 0. Intake', '## 1. Definition of done', '## 2. Concept board', '## 3. Lock', '## 4. TDD', '## 5. Verify and review', '## 6. Retro, then merge'].map(h => skill.indexOf(h));
+  const at = ['## 0. Intake', '## 1. Definition of done', '## 2. Concept board', '## 3. Lock', '## 4. TDD', '## 5. Review', '## 6. Verify', '## 7. Retro, then merge'].map(h => skill.indexOf(h));
   assert.ok(at.every(i => i > 0), String(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
-  assert.equal(STEPS.length, 8);
+  assert.equal(STEPS.length, 9);
   assert.match(skill, /DoD, verify and retro are never skipped/);
   assert.deepEqual(NEVER_SKIP, ['dod', 'verify', 'retro']);
 });
@@ -123,7 +123,7 @@ test('should tell the agent to write an Interface section with a diagram into th
 });
 
 test('should document next --test-cmd and the mutation gate when SKILL.md describes step 4 (WorkflowGate happy, WorkflowRuns happy)', () => {
-  const tdd = section('## 4. TDD', '## 5. Verify and review');
+  const tdd = section('## 4. TDD', '## 5. Review');
   assert.match(tdd, /--test-cmd/);
   assert.match(tdd, /\{file\}/);
   assert.match(tdd, /mutation\.json/);
@@ -137,4 +137,22 @@ test('should document both mutation flags with their defaults in SKILL.md and th
   for (const name of ['WORKFLOW_MUTATION_CHECK_ENABLED', 'WORKFLOW_MUTATION_SCORE_MIN']) assert.ok(skill.includes(name), `${name} in SKILL.md`);
   assert.match(readme, /\| `WORKFLOW_MUTATION_CHECK_ENABLED` \| `true` \\\| `false` \| `true` \|/);
   assert.match(readme, /\| `WORKFLOW_MUTATION_SCORE_MIN` \| [^|]*0[^|]*100[^|]* \| `100` \|/);
+});
+
+// Docs / happy
+// it reads SKILL.md and README.md, the text the DoD item names, not a module the test imports
+// allow: Blank Docs
+test('should document the review record, the skip and the later round when SKILL.md describes step 5', () => {
+  const review = section('## 5. Review', '## 6. Verify');
+  for (const re of [/RUN\/review\.json/, /did not write the code/, /noFindings/, /"skipped": "A21"/, /<last commit>\.\.HEAD/, /before the mutation gate, verify and CI rerun counts/]) assert.match(review, re, String(re));
+  for (const state of ['fixed', 'accepted', 'refuted', 'kept']) assert.ok(review.includes(`\`${state}\``), state);
+  assert.match(skill, /^- \[ \] 5 independent review;.*RUN\/review\.json; next/m);
+});
+
+// NoFlag / happy
+// it reads README.md and flags.mjs: the review step has no flag, and the README says how to turn it off
+// allow: Blank NoFlag
+test('should name an earlier plugin version and no flag when the README says how to turn the review step off', () => {
+  assert.match(root('README.md'), /There is no flag: to turn the step off, install a plugin version before 2\.34\.0/);
+  assert.deepEqual(Object.values(FLAG).filter(name => /REVIEW/.test(name)), []);
 });

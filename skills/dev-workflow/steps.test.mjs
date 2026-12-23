@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { NEVER_SKIP, STEPS, advance, gate, inferStep, skip } from './steps.mjs';
 import { boardChoice } from './check.mjs';
 
-const none = { facts: false, measure: false, dod: { ok: false, errors: ['no dod'] }, board: { ok: false, errors: ['no board'], choice: null }, adr: false, pr: null, verify: { ok: false, errors: ['no verify'], tickable: [] }, retro: false };
-const all = { facts: true, measure: true, dod: { ok: true, errors: [] }, board: { ok: true, errors: [], choice: 'A' }, adr: true, pr: 'https://github.com/o/r/pull/1', verify: { ok: true, errors: [], tickable: [] }, retro: true };
+const none = { facts: false, measure: false, dod: { ok: false, errors: ['no dod'] }, board: { ok: false, errors: ['no board'], choice: null }, adr: false, pr: null, review: { ok: false, errors: ['review: no round'], notes: [] }, verify: { ok: false, errors: ['no verify'], tickable: [] }, retro: false };
+const all = { facts: true, measure: true, dod: { ok: true, errors: [] }, board: { ok: true, errors: [], choice: 'A' }, adr: true, pr: 'https://github.com/o/r/pull/1', review: { ok: true, errors: [], notes: [] }, verify: { ok: true, errors: [], tickable: [] }, retro: true };
 const at = (step, over = {}) => ({ slug: 'demo', step, measure: false, skipped: {}, ...over });
 
 test('should list the steps in the agreed order when the table is read (Order)', () => {
-  assert.deepEqual(STEPS, ['intake', 'dod', 'board', 'lock', 'tdd', 'verify', 'retro', 'done']);
+  assert.deepEqual(STEPS, ['intake', 'dod', 'board', 'lock', 'tdd', 'review', 'verify', 'retro', 'done']);
 });
 
 test('should move one step at a time when each gate has its evidence (Order, Gate)', () => {
@@ -20,7 +20,7 @@ test('should move one step at a time when each gate has its evidence (Order, Gat
 });
 
 test('should refuse to move on and name the missing evidence when a gate has none (Gate)', () => {
-  const want = { intake: /facts\.md/, dod: /no dod/, board: /no board/, lock: /ADR/, tdd: /pull request/, verify: /no verify/, retro: /retro log/ };
+  const want = { intake: /facts\.md/, dod: /no dod/, board: /no board/, lock: /ADR/, tdd: /pull request/, review: /no round/, verify: /no verify/, retro: /retro log/ };
   for (const [step, re] of Object.entries(want)) {
     const r = advance(at(step), none);
     assert.equal(r.ok, false, step);
@@ -58,14 +58,14 @@ test('should never skip the DoD, verify or retro steps when asked to (ShortPath)
 test('should infer the step from repo evidence when the run folder is gone (Resume)', () => {
   assert.equal(inferStep(none), 'intake');
   assert.equal(inferStep({ ...none, adr: true }), 'tdd');
-  assert.equal(inferStep({ ...none, adr: true, pr: 'x' }), 'verify');
+  assert.equal(inferStep({ ...none, adr: true, pr: 'x' }), 'review');
   assert.equal(inferStep({ ...none, adr: true, pr: 'x', verify: { ok: true } }), 'retro');
   assert.equal(inferStep({ ...none, adr: true, pr: 'x', verify: { ok: true }, retro: true }), 'done');
 });
 
 test('should never resume past a step whose evidence is missing when later evidence exists (Resume)', () => {
   assert.equal(inferStep({ ...none, retro: true }), 'intake');
-  assert.equal(inferStep({ ...none, adr: true, pr: 'x', retro: true }), 'verify', 'a retro line before verify does not reach done');
+  assert.equal(inferStep({ ...none, adr: true, pr: 'x', retro: true }), 'review', 'a retro line before verify does not reach done');
   assert.equal(inferStep({ ...none, adr: true, verify: { ok: true } }), 'tdd');
 });
 
@@ -84,4 +84,29 @@ test('should read the chosen variant id when the board answer starts with it (Bo
   assert.equal(boardChoice(board, { A24: 'C' }), null);
   assert.equal(boardChoice(board, {}), null);
   assert.equal(boardChoice({ question: 'x' }, { A24: 'A' }), null);
+});
+
+// Step / happy
+test('should mark the run reviewed when it leaves the step review and only then', () => {
+  assert.deepEqual(advance(at('review'), all).state, at('verify', { reviewed: true }));
+  assert.equal('reviewed' in advance(at('tdd'), all).state, false);
+});
+
+// Late / fail
+test('should refuse to leave verify when the evidence holds a review error', () => {
+  const late = { ok: false, errors: ['review: commit abc changes a.js'], notes: [] };
+  assert.deepEqual(advance(at('verify'), { ...all, review: late }).errors, late.errors);
+});
+
+// Quick / fail
+test('should name the pull request body and the review together when both are wrong in the step review', () => {
+  assert.deepEqual(gate('review', { ...none, pr: 'x', prWhy: { errors: ['PR body: no Why'] } }, false), ['PR body: no Why', 'review: no round']);
+  assert.deepEqual(gate('review', { pr: 'x' }, false), ['review: no review yet']);
+});
+
+// Skip / fail
+test('should name the skipped field of the record when skip is asked in the step review', () => {
+  const r = skip(at('review'), { A9: 'no time for a review' }, 'A9');
+  assert.equal(r.ok, false);
+  assert.match(r.errors.join(), /"skipped": "A<n>"\} in RUN\/review\.json/);
 });
