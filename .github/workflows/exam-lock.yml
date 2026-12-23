@@ -1,0 +1,30 @@
+# A pull request never changes a skill or rule together with the exam that judges it (ADR 0035, LockCi).
+# pull_request_target takes this file and tools/exam/ from main. It reads only the list of changed files:
+# it never checks out or runs anything of the pull request, and its token can only read.
+name: exam-lock
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  exam-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Skills and their exam change in separate pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES_URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+          CHANGED: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+          # GitHub lists at most 3000 files, so a larger pull request cannot be proven
+          [ "$CHANGED" -le 3000 ] || { echo "too many changed files to check: $CHANGED" >&2; exit 1; }
+          gh api --paginate "$FILES_URL?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files"
+          node tools/exam/lock.mjs --expect "$CHANGED" < "$RUNNER_TEMP/files"
