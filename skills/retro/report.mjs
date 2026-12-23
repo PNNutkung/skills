@@ -53,7 +53,7 @@ export function reportTexts(findings, proposals) {
 
 const flat = texts => ['findings', 'proposals'].flatMap(list => (Array.isArray(texts?.[list]) ? texts[list] : [])
   .flatMap(o => [[`${o?.id}`, true], ...Object.entries(o ?? {}).filter(([k]) => k !== 'id')
-    .flatMap(([k, v]) => (k === 'labels' && v && typeof v === 'object' ? Object.entries(v).map(([l, w]) => [`${o.id} labels ${l}`, w]) : [[`${o.id} ${k}`, v]]))]));
+    .flatMap(([k, v]) => (v && typeof v === 'object' ? Object.entries(v).map(([l, w]) => [`${o.id} labels ${l}`, w]) : [[`${o.id} ${k}`, v]]))]));
 
 /** [error] when the copy does not hold exactly the texts of the source, each as non-empty text. */
 export function copyErrors(source, copy) {

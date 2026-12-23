@@ -125,6 +125,7 @@ describe('retro review page', () => {
       [{ ...TH, proposals: [P1] }, ['P2 is missing', 'P2 text is missing']],
       [{ ...TH, proposals: [{ ...P1, labels: { A: 'เพิ่มกฎ', C: 'อื่น' } }, P2] }, ['P1 labels B is missing', 'P1 labels C is not in report.json']],
       [{ ...TH, findings: [{ id: 'F1', title: ' ' }] }, ['F1 title must be text']],
+      [{ ...TH, proposals: [{ ...P1, labels: null }, P2] }, ['P1 labels A is missing', 'P1 labels B is missing', 'P1 labels is not in report.json']],
     ]) {
       writeFileSync(join(run, 'report.th.json'), JSON.stringify(copy));
       const r = node(['check', '--run', run], th);
