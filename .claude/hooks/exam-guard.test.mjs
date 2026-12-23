@@ -110,12 +110,15 @@ describe('a call with a part missing', () => {
   });
 
   // LockHook / edge
-  it('should guard nothing by itself when another program imports the hook', () => {
+  it('should print an answer only when it runs as a program and not when it is imported', () => {
     const code = `const m = await import(${JSON.stringify(pathToFileURL(join(HERE, 'exam-guard.mjs')).href)}); console.log(JSON.stringify(m.writtenPaths('rm a', '/x')));`;
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
     assert.deepEqual([r.status, r.stdout], [0, '["/x/a"]\n'], r.stderr);
-    const program = spawnSync(process.execPath, [join(HERE, 'exam-guard.mjs')], { input: '{}', encoding: 'utf8' });
-    assert.deepEqual([program.status, program.stdout], [0, ''], program.stderr);
+    // one side is always closed, so the answer does not depend on the mark of the branch that runs this test
+    const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'rm evals/x.md skills/x.md' } });
+    const program = spawnSync(process.execPath, [join(HERE, 'exam-guard.mjs')], { input, encoding: 'utf8' });
+    assert.equal(program.status, 0, program.stderr);
+    assert.match(program.stdout, /"permissionDecision":"deny"/);
   });
 });
 
