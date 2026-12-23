@@ -226,7 +226,7 @@ describe('exam commands', { concurrency: true }, () => {
 
     // Run / edge
     it('should run nothing when another program imports the file', async () => {
-      const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(EXAM).href)}); console.log((await m.main([])).code);`], { env: ENV, encoding: 'utf8' });
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(EXAM).href)}); console.log((await m.main(['check'])).out.skills.beta.practice);`], { cwd: fixture().repo, env: ENV, encoding: 'utf8' });
       assert.deepEqual([r.status, r.stdout, r.stderr], [0, '2\n', '']);
     });
 

@@ -136,11 +136,11 @@ function buildPlugin(tmp, root, commit, damage) {
   return plugin;
 }
 
-/** Runs of one case as [{score, passed}], or null when a run is missing or broke before the skill could answer. */
+/** Runs of one case as [{passed}], or null when a run is missing or broke before the skill could answer. */
 function readRuns(runs, want) {
   if (!Array.isArray(runs) || runs.length !== want) return null;
   if (runs.some(r => r.error && !TURNS_RE.test(r.error))) return null;
-  return runs.map(r => (r.error ? { score: 0, passed: false } : { score: r.score, passed: r.passed }));
+  return runs.map(r => ({ passed: !r.error && r.passed }));
 }
 
 /** Runs claude and passes a stop signal on to it, so that it never goes on alone. -> { status, text, stopped } */
