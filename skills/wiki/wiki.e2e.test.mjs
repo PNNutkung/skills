@@ -73,4 +73,5 @@ test('should exit 1 with one JSON line that names init when the repo has no wiki
 test('should exit 2 with one JSON line when the folder is no git repo', () => {
   const r = cli(TMP, ['status']);
   assert.deepEqual([r.code, r.out.ok, r.lines], [2, false, 1]);
+  assert.deepEqual(cli(TMP, []).code, 2);
 });

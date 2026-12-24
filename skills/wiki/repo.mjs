@@ -14,7 +14,7 @@ export const CONFIG = 'skills.wiki';
 // a repo with none of these has no default branch that we know: then no push is refused
 const DEFAULT_REFS = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master', 'origin/develop', 'origin/trunk', 'develop', 'trunk'];
 
-const gitBytes = (root, args, input = '') => execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', '-c', 'core.safecrlf=false', ...args], { input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
+const gitBytes = (root, args, input = '') => execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', '-c', 'core.safecrlf=false', ...args], { input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: Infinity });
 export const git = (root, args, input) => gitBytes(root, args, input).toString('utf8');
 export const tryGit = (root, args) => { try { return git(root, args).trim(); } catch { return null; } };
 const linesOf = text => text.split('\n').filter(Boolean);
@@ -186,10 +186,11 @@ export function unpushedWiki(root, rev = null) {
 /** sha -> text for many blobs, with one git process */
 function blobs(root, shas) {
   const out = gitBytes(root, ['cat-file', '--batch'], `${shas.join('\n')}\n`), texts = new Map();
-  for (let at = 0; at < out.length;) {
-    const end = out.indexOf(10, at), [sha, , size] = out.toString('utf8', at, end).split(' ');
-    texts.set(sha, out.toString('utf8', end + 1, end + 1 + Number(size)));
-    at = end + 2 + Number(size);
+  let at = 0;
+  for (const sha of shas) { // git answers in the same order: "<sha> blob <size>", the text, a line end
+    const start = out.indexOf('\n', at) + 1, end = start + Number(out.toString('utf8', at, start).split(' ')[2]);
+    texts.set(sha, out.toString('utf8', start, end));
+    at = end + 1;
   }
   return texts;
 }

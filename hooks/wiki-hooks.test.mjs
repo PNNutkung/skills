@@ -85,7 +85,8 @@ describe('wiki-hint', () => {
   // Find / happy
   it('should add one line with the index, and a second with the note when the branch has one', () => {
     const r = repo();
-    const one = start(r.dir).stdout.hookSpecificOutput;
+    const said = start(r.dir), one = said.stdout.hookSpecificOutput;
+    assert.equal(said.code, 0);
     assert.equal(one.hookEventName, 'SessionStart');
     assert.match(one.additionalContext, /^This repo has a wiki.* read docs\/wiki\/index\.md before you start.*$/);
     r.note();

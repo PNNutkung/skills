@@ -85,6 +85,14 @@ describe('init, decline and status', () => {
     assert.match(refused(run(TMP, ['status']), 2), /is not in a git repo/);
     assert.match(refused(run(WIKI, ['nothing-like-this']), 2), /usage: wiki.mjs init/);
     assert.match(refused(run(WIKI, []), 2), /usage: wiki.mjs init/);
+    assert.doesNotMatch(refused(run(WIKI, []), 2), /wiki\.mjs failed/);
+  });
+
+  // Flags / fail
+  it('should exit 2 when an option or a word does not belong to the command', () => {
+    const cases = [['status', '--name', 'x'], ['status', 'extra'], ['find', '-x'], ['check', '--base'], ['confirm', '--base', 'x']];
+    for (const argv of cases) assert.match(refused(run(WIKI, argv), 2), /unknown or incomplete option/, argv.join(' '));
+    for (const o of ['--lessons', '--nothing']) assert.match(refused(run(feature(), ['note', o, 'a b']), 2), /go with --close/, o);
   });
 
   // cwd: linked

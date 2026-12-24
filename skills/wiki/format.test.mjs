@@ -154,6 +154,13 @@ describe('buildIndex', () => {
     const rest = out.split('\n').filter(l => !l.includes('](')).join('\n');
     assert.match(rest, /\b(3|23)\b/);
   });
+
+  // Topic / edge
+  it('should give the count line only when there are more than 20 experiments', () => {
+    const lines = n => buildIndex(Array.from({ length: n }, (_, i) => exp(i + 1))).split('\n').filter(l => / older: /.test(l));
+    assert.deepEqual(lines(20), []);
+    assert.deepEqual(lines(21).map(l => l.slice(0, 10)), ['- 1 older:']);
+  });
 });
 
 describe('globMatch', () => {
@@ -206,12 +213,14 @@ describe('front matter as people write it', () => {
     assert.deepEqual(data("title: 'it''s ok' # why\nsummary: \"a # b\" # c\nstate: open # now\ncovers: [\"a\", 'b'] # two"), { title: "it's ok", summary: 'a # b', state: 'open', covers: ['a', 'b'] });
     for (const mark of ['>', '|', '>-', '|+']) assert.deepEqual(data(`summary: ${mark}\n  one\n  two\ntitle: t`), { summary: 'one two', title: 't' }, mark);
     assert.deepEqual(data('title: Why PR #130 changed CI'), { title: 'Why PR #130 changed CI' });
+    assert.deepEqual(data('  a line with no key\ntitle: t'), { title: 't' });
     assert.deepEqual(data('title: "broken \\x"'), { title: '"broken \\x"' });
   });
 
   // Topic / edge
   it('should take a brace as plain text when it has no partner', () => {
     assert.equal(globMatch('src/{a.js', 'src/{a.js'), true);
+    assert.equal(globMatch('src/a,b.js', 'src/a,b.js'), true);
     assert.equal(globMatch('src/a}.js', 'src/a}.js'), true);
     assert.equal(globMatch('src/{a,b}.js', 'src/b.js'), true);
     assert.equal(globMatch('src/{a,b.js', 'src/b.js'), false);

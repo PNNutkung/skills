@@ -2,10 +2,11 @@
 //   node --test skills/wiki/wiki.repos.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { TMP, git, put, get, commit, run, ok, refused, BARE, fresh, copy, WIKI, feature, file, noteBody } from './fixtures/repos.mjs';
 import { parsePage } from './format.mjs';
+import { codeHash, diskFiles, pushProblem, unpushedWiki } from './repo.mjs';
 
 describe('repos that git or the user made in another way', () => {
   // Init / fail
@@ -114,5 +115,36 @@ describe('a call that names something that is not there', () => {
     assert.equal(ok(root, 'note', '--body', file(noteBody())).file, first.replace('.md', '-2.md'));
     const names = ['งาน/หนึ่ง', 'งาน/สอง'].map(b => { git(root, 'checkout', '-qb', b); return ok(root, 'note', '--body', file(noteBody())).file; });
     assert.deepEqual(names, ['งาน--หนึ่ง', 'งาน--สอง'].map(n => `docs/wiki/log/2026-03-04-${n}.md`));
+  });
+});
+
+describe('what a push sends, and what is on disk', () => {
+  // Push / edge
+  it('should name no problem when the pushed name is a remote branch or is not known, and one for the branch', () => {
+    const root = feature();
+    assert.deepEqual(pushProblem(root), { name: 'feat/x', why: 'missing' });
+    for (const rev of ['origin/main', 'no-such-name']) assert.equal(pushProblem(root, rev), null, rev);
+  });
+
+  // Private / happy
+  it('should give the whole text of each wiki file when its commit is not on a remote', () => {
+    const root = feature();
+    const texts = { 'docs/wiki/one.md': 'first line\nท้าย\n', 'docs/wiki/two.md': '\nx', 'docs/wiki/zero.md': '' };
+    for (const [path, text] of Object.entries(texts)) put(root, path, text);
+    commit(root, 'texts');
+    const found = unpushedWiki(root).filter(f => f.file in texts);
+    assert.deepEqual(Object.fromEntries(found.map(f => [f.file, f.text])), texts);
+  });
+
+  // Push / edge
+  it('should leave out a file when it is over 50 MB', () => {
+    const root = feature();
+    for (const [path, size] of [['at.bin', 50_000_000], ['over.bin', 50_000_001]]) { put(root, path, ''); truncateSync(join(root, path), size); }
+    assert.deepEqual(diskFiles(root).map(f => f.path).filter(p => p.endsWith('.bin')), ['at.bin']);
+  });
+
+  // Push / happy
+  it('should give 12 hex digits when it makes a hash of the code', () => {
+    assert.match(codeHash([], [{ path: 'a.js', sha: '1' }]), /^[0-9a-f]{12}$/);
   });
 });

@@ -30,7 +30,7 @@ function readValue(value) {
 export function parsePage(text) {
   const lines = text.replaceAll('\r\n', '\n').split('\n');
   const end = lines[0] === '---' ? lines.indexOf('---', 1) : -1;
-  if (end < 0) return { data: {}, body: lines.join('\n'), bodyLine: 1 };
+  if (end === -1) return { data: {}, body: lines.join('\n'), bodyLine: 1 };
   const data = {};
   let key = null, folded = false; // folded: the text of the key is on the lines below it (`>` or `|`)
   for (const line of lines.slice(1, end)) {
@@ -42,7 +42,7 @@ export function parsePage(text) {
   return { data, body: rest.join('\n').trim(), bodyLine: end + 2 + first };
 }
 
-const PLAIN = /^[A-Za-z0-9](?:[^:#"\\\n\r]*[^\s:#"\\])?$/;
+const PLAIN = /^[A-Za-z\d](?:[^:#"\\\n\r]*[^\s:#"\\])?$/;
 const writeValue = v => (Array.isArray(v) ? `[${v.map(x => JSON.stringify(String(x))).join(', ')}]` : PLAIN.test(v) ? String(v) : JSON.stringify(String(v)));
 
 export const writePage = (data, body) => `---\n${Object.entries(data).map(([k, v]) => `${k}: ${writeValue(v)}\n`).join('')}---\n${`\n${body.trim()}\n`.replace(/^\n+$/, '')}`;
@@ -67,8 +67,9 @@ export function pageErrors(kind, data, body) {
 }
 
 // ---------------------------------------------------------------- the index
-const byFile = (a, b) => (a.file < b.file ? -1 : 1);
-const newestFirst = (a, b) => (a.data.date === b.data.date ? byFile(a, b) : a.data.date > b.data.date ? -1 : 1);
+const compare = (a, b) => Buffer.compare(Buffer.from(String(a)), Buffer.from(String(b)));
+const byFile = (a, b) => compare(a.file, b.file);
+const newestFirst = (a, b) => compare(b.data.date, a.data.date) || byFile(a, b);
 
 /** pages: [{ file, data }], file from docs/wiki. The same pages give the same bytes in any order. */
 export function buildIndex(pages) {

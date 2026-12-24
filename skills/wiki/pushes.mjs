@@ -23,7 +23,7 @@ function under(dir, word) {
 /** ['-C', 'x', 'push', 'origin'] in dir -> { dir, sub: 'push', args: ['origin'] } */
 function gitWords(words, start) {
   let i = 0, dir = start;
-  while (i < words.length && words[i].startsWith('-')) {
+  while (words[i]?.startsWith('-')) {
     const [name, joined] = words[i].split(/=(.*)/s), value = joined ?? words[i + 1];
     if (name === '-C' && value) dir = under(dir, value);
     if (name === '--git-dir' && value && basename(value) === '.git') dir = under(dir, dirname(value));
@@ -112,8 +112,9 @@ function commands(line, tools, depth, start) {
       const pr = prTarget(HOSTS[prog], rest);
       if (pr) out.push({ kind: 'pr', dir: here, revs: [pr.rev] });
     } else if (depth < DEPTH_MAX) {
-      const c = SHELLS.has(prog) ? rest.findIndex(w => /^-[A-Za-z]*c[A-Za-z]*$/.test(w)) : -1;
-      const code = prog === 'eval' ? rest.join(' ') : c < 0 ? '' : rest[c + 1] === '--' ? rest[c + 2] : rest[c + 1];
+      const flag = SHELLS.has(prog) && rest.find(w => /^-[A-Za-z]*c[A-Za-z]*$/.test(w));
+      const [first, second] = flag ? rest.slice(rest.indexOf(flag) + 1) : [];
+      const code = prog === 'eval' ? rest.join(' ') : first === '--' ? second : first;
       if (code) out.push(...commands(code, tools, depth + 1, here));
     }
   }

@@ -39,6 +39,38 @@ describe('push', () => {
     for (const c of ['git -c a.b=c push', 'git --git-dir x push', 'git --git-dir=x push', 'git --no-pager push', 'git --work-tree y push', 'git -C d -c k=v --no-pager push']) pushes(c);
   });
 
+  // Push / edge
+  it('should find the push at three levels of a shell in a shell, and not when there are four', () => {
+    pushes('eval eval eval git push');
+    quiet('eval eval eval eval git push');
+    quiet("bash 'git push'");
+    quiet("node -c 'git push'");
+  });
+
+  // Push / edge
+  it('should find the push when the git command before it has only options', () => {
+    pushes('git -C x; git push');
+  });
+
+  // Push / edge
+  it('should give the folder of the first target when the line pushes from two folders', () => {
+    gives('git -C a push && git -C b push', { push: true, dir: 'a' });
+  });
+
+  // Push / edge
+  it('should tell a push that only deletes or only sends tags when flags say so', () => {
+    const only = line => { const { deletes, tags } = read(line); return { deletes, tags }; };
+    assert.deepEqual(only('git push --all'), { deletes: false, tags: false });
+    assert.deepEqual(only('git push origin --delete x'), { deletes: true, tags: false });
+    assert.deepEqual(only('git push origin tag v1'), { deletes: false, tags: true });
+  });
+
+  // Push / edge
+  it('should call the target moved when the line checks out a branch before the push', () => {
+    assert.deepEqual(targets('git checkout feat/y && git push'), [['push', null, null, true]]);
+    assert.deepEqual(targets('git checkout a.js && git push'), [['push', null, null, false]]);
+  });
+
   // Push / fail
   it('should give nothing when the line does not push', () => {
     for (const c of ['', 'ls', 'git status', 'git stash push', 'git stash push -m x', 'echo git push', "echo 'git push'", 'grep "git push" a', 'git log --grep=push',

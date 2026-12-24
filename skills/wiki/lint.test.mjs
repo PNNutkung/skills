@@ -54,6 +54,7 @@ describe('source', () => {
   it('should ask no source when the block is a heading, a code fence, a comment, a table line or None.', () => {
     const extra = `### Sub heading\n\n\`\`\`\nplain code\n\n- not an item\n\`\`\`\n\n<!-- a comment\nover two lines -->\n\n| a | b |\n|---|---|\n| 1 | ${SRC} |\n\nNone.`;
     assert.deepEqual(lint(TOPIC_FILE, topic(extra)).errors, []);
+    assert.deepEqual(lint(TOPIC_FILE, topic('None.').replace('## How', '# Title\n\n## How')).errors, []);
   });
 
   // Sources / edge
@@ -117,6 +118,18 @@ describe('link, format, conflict and private', () => {
     }
   });
 
+  // Sources / fail
+  it('should ask for a source too when the only link is dead or goes to a part of the page', () => {
+    const errors = extra => lint(TOPIC_FILE, topic(extra)).errors.map(e => e.kind);
+    assert.deepEqual(errors('Claim [gone](../../src/gone.js).'), ['link', 'source']);
+    assert.deepEqual(errors('Claim [part](#traps).'), ['source']);
+  });
+
+  // Private / edge
+  it('should give a warning on line 1 when a file has no place in the wiki', () => {
+    assert.deepEqual(found(lint('docs/wiki/a/b/c.md', 'x\n').warnings), [['place', 1]]);
+  });
+
   // Topic / fail
   it('should give a format error for each missing section and field when a page has none', () => {
     const { errors } = lint(TOPIC_FILE, `${front({ type: 'topic', title: 'CI', summary: 's', covers: '["src/**"]', checked: 'abc1234' })}## How it works now\n\nNone.\n\n## Traps\n\nNone.\n\n## Open work\n\nNone.\n`);
@@ -130,6 +143,8 @@ describe('link, format, conflict and private', () => {
     const text = note('<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other');
     const errors = lint(NOTE_FILE, text).errors.filter(e => e.kind === 'conflict');
     assert.deepEqual(errors.map(e => e.line), [lineOf(text, '<<<<<<<'), lineOf(text, '>>>>>>>')]);
+    assert.match(errors[0].message, /keep the right text/);
+    assert.match(lint('docs/wiki/index.md', '<<<<<<< HEAD\n').errors[0].message, /run wiki\.mjs index/);
   });
 
   // Private / fail
@@ -164,9 +179,15 @@ describe('size', () => {
   it('should name the bytes, the limit and the longest section when a page or a note is one byte over', () => {
     for (const [name, file, make, limit, longest] of cases) {
       const { errors } = lint(file, pad(make, limit + 1));
-      assert.deepEqual(errors.map(e => e.kind), ['size'], name);
+      assert.deepEqual(found(errors), [['size', 1]], name);
       for (const part of [String(limit + 1), String(limit), longest]) assert.ok(errors[0].message.includes(part), `${name}: ${errors[0].message}`);
     }
+  });
+
+  // Size / fail
+  it('should name the longest section when it is not the first', () => {
+    const text = note('x').replace('## Done\n\nx', `## Done\n\n${'y'.repeat(LIMITS.note)}`);
+    assert.match(lint(NOTE_FILE, text).errors[0].message, /the longest section is "Done"/);
   });
 
   // Size / edge

@@ -27,6 +27,8 @@ describe('page, index, find, confirm and check', () => {
     addPage(root, 'ci.md');
     assert.equal(existsSync(join(root, 'docs/wiki/ci.md')), true);
     assert.equal(existsSync(join(root, 'docs/wiki/ci.md.md')), false);
+    addPage(root, '9-lives');
+    assert.equal(existsSync(join(root, 'docs/wiki/9-lives.md')), true);
   });
 
   // Topic / fail
@@ -82,7 +84,7 @@ describe('page, index, find, confirm and check', () => {
     appendFileSync(join(root, 'docs/wiki/index.md'), 'old line\n');
     const r = run(root, ['check']);
     refused(r);
-    assert.match(JSON.stringify(r.out.errors), /index\.md/);
+    assert.deepEqual(r.out.errors.map(e => [e.kind, e.file, e.line]), [['index', 'docs/wiki/index.md', 1]]);
   });
 
   // Index / edge
@@ -152,6 +154,7 @@ describe('page, index, find, confirm and check', () => {
     refused(r);
     assert.deepEqual(kindsOf(r.out.errors), ['old']);
     assert.match(r.out.errors[0].file, /ci\.md$/);
+    assert.equal(r.out.errors[0].line, 1);
     ok(root, 'confirm', 'ci');
     const out = ok(root, 'check');
     assert.deepEqual([out.errors, out.warnings], [[], []]);

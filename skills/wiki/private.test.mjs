@@ -53,6 +53,7 @@ describe('key or token', () => {
       one(p + a1(20), KEY);
       none(p + a1(19));
     }
+    one('gh' + 'p_' + '9z'.repeat(10), KEY);
   });
 
   // Private / happy
@@ -72,6 +73,14 @@ describe('key or token', () => {
       'pass' + 'word: hunt' + 'er2', 'PASS' + 'WD="hunt' + 'er2"',
     ];
     for (const l of lines) assert.ok(kinds(l).includes(KEY), l);
+  });
+
+  // Private / edge
+  it('should find a key when it has the shortest length that counts, and not a file name', () => {
+    one('GOC' + 'SPX-' + a1(10), KEY);
+    one('Bear' + 'er ' + a1(20), KEY);
+    one('ws://us' + 'er:pw' + at + 'db/x', KEY);
+    none('tok' + 'en: src/parse-1234567.c');
   });
 
   // Private / edge
