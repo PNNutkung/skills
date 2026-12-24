@@ -117,6 +117,7 @@ describe('finding the dense blocks of a text', () => {
   // Count / edge
   it('should count the text when an HTML comment never closes', () => {
     assert.deepEqual(denseBlocks(`<!-- ${dense()} -->\nok <!-- ${dense()}`), [{ line: 2, words: MAX + 2 }]);
+    assert.deepEqual(denseBlocks(`<!---->\n\n${dense()}\n\n-->`), [{ line: 3, words: MAX + 1 }]);
     // 800 KB: a regex that looks for the end from each start needs over a minute here, past the time cap of a test file
     assert.deepEqual(denseBlocks('<!--'.repeat(200_000)), []);
   });
