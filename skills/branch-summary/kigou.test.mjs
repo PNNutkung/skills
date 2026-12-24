@@ -121,6 +121,8 @@ describe('links and code spans around the rows of the report page', () => {
   it('should leave the paragraph to marked when the symbol is inside a code span that wraps', () => {
     assert.equal(paragraph('a `x\n◆ y` b'), defaultParagraph('a `x\n◆ y` b'));
     assert.equal(tight(paragraph('a ` b\n◆ y')), '<p>a ` b</p>' + rows([0, '◆', 'y']));
+    assert.equal(tight(paragraph('a `x\ny` b\n◆ z `c`')), '<p>a `x\ny` b</p>' + rows([0, '◆', 'z `c`']));
+    assert.equal(tight(paragraph('a `x\n◆ y` b\n◆ z')), '<p>a `x\n◆ y` b</p>' + rows([0, '◆', 'z']));
   });
 });
 

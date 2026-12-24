@@ -345,7 +345,7 @@ New export: `withoutKigou(text) -> text`. A text with no such section comes back
 |---|---|
 | `BLOCK_WORDS_MAX` | `60` |
 | `countWords(text) -> number` | words found by `Intl.Segmenter`, Thai and English; a code span or a URL is one word |
-| `denseBlocks(markdown) -> [{ line, words }]` | each block over the limit; `line` starts at 1. A block ends at a blank line, a heading, a table row, a list item, a quote, a fence, a line that starts with a Kigou symbol or a `**Label**: ...` line (added in TDD: the 5 lines of a branch-summary fast path must follow each other). The list marker is not a word. Headings, tables, code, quotes, HTML comments and the original-notes section are not counted |
+| `denseBlocks(markdown) -> [{ line, words }]` | each block over the limit; `line` starts at 1. A block ends at a blank line, a heading, a table row, a list item, a quote, a fence, a line that starts with a Kigou symbol or a `**Label**: ...` line (added in TDD: the 5 lines of a branch-summary fast path must follow each other). The list marker is not a word. Headings, tables, code, quotes, HTML comments, the original-notes section and the `Definition of Done` section (`dod.mjs` writes it and reads it back) are not counted |
 | `layoutWarnings(markdown, env) -> [text]` | one line for each block: `line 12: 84 words in one block (over 60): split it, one idea a line`; `[]` when the flag is `false`; throws `FlagError` on another value |
 
 ### Tools
@@ -353,7 +353,7 @@ New export: `withoutKigou(text) -> text`. A text with no such section comes back
 | Command | Change | Errors |
 |---|---|---|
 | `ticket.mjs issue-check --body FILE` | adds `warnings: [text]` when there is one; `ok`, `errors` and the exit code stay | bad flag value: exit 2 with the fix |
-| `build-report.mjs <report.md> <report.html>` | prints the same warnings on stderr and still builds the page. Without ticket-writer there are no warnings | bad flag value: exit 2 with the fix |
+| `build-report.mjs <report.md> <report.html>` | prints the same warnings on stderr, for the report and for the translated copy that the page shows, and still builds the page. Without ticket-writer there are no warnings | bad flag value: exit 2 with the fix |
 
 ### Pages
 

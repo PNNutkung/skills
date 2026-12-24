@@ -33,6 +33,8 @@ describe('showing Kigou lines', () => {
   it('should stay one paragraph when the symbol is inside a code span that wraps', () => {
     assert.equal(renderMarkdown('a `x\n◆ y` b'), '<p>a <code>x ◆ y</code> b</p>');
     assert.equal(renderMarkdown('a ` b\n◆ y'), `<p>a \` b</p>\n${rows([0, '◆', 'y'])}`);
+    assert.equal(renderMarkdown('a `x\ny` b\n◆ z `c`'), `<p>a <code>x y</code> b</p>\n${rows([0, '◆', 'z <code>c</code>'])}`);
+    assert.equal(renderMarkdown('a `x\n◆ y` b\n◆ z'), `<p>a <code>x ◆ y</code> b</p>\n${rows([0, '◆', 'z'])}`);
   });
 
   // Page / edge

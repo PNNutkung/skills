@@ -65,8 +65,15 @@
       // before it, at most 4. The same rules as review-page/page.mjs. A paragraph in a normal list stays as it is.
       const KIGOU = /^([ \t\u3000]*)([■□◆◇→※①-⑳])[ \t\u3000]*(\S.*)$/;
       // The first Kigou line, or -1. A symbol inside a code span that wraps over lines starts no row.
-      const firstRow = (lines) => lines.findIndex((l, i) => KIGOU.test(l)
-        && !(lines.slice(0, i).join('').split('`').length % 2 === 0 && lines.slice(i).join('').includes('`')));
+      const firstRow = (lines) => {
+        const lastTick = lines.findLastIndex((l) => l.includes('`'));
+        let open = false; // an odd count of backticks so far
+        return lines.findIndex((l, i) => {
+          if (KIGOU.test(l) && !(open && i <= lastTick)) return true;
+          if (l.split('`').length % 2 === 0) open = !open;
+          return false;
+        });
+      };
       // A row is read alone, so it gets the link definitions of the whole document.
       let defs = {};
       const inline = (text) => {

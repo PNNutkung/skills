@@ -7,7 +7,7 @@ export const BLOCK_WORDS_MAX = 60;
 export const KIGOU_FLAG = 'REPLY_STYLE_KIGOU_ENABLED';
 
 const KIGOU = /^[ \t\u3000]*[■□◆◇→※①-⑳]/;
-const FENCE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}(?!.*`)|~{3,})/; // also as the first line of a list item
+const FENCE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}(?!`)(?!.*`)|~{3,})/; // also as the first line of a list item
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 const ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
 const FIELD = /^\*\*[^*]+\*\*:/; // a `**Why**: ...` line of a branch-summary fast path

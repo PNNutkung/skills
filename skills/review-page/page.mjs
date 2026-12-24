@@ -115,8 +115,15 @@ function rowInline(text) {
 }
 
 /** The first Kigou line, or -1. A symbol inside a code span that wraps over lines starts no row. */
-const firstRow = lines => lines.findIndex((l, i) => KIGOU.test(l)
-  && !(lines.slice(0, i).join('').split('`').length % 2 === 0 && lines.slice(i).join('').includes('`')));
+function firstRow(lines) {
+  const lastTick = lines.findLastIndex(l => l.includes('`'));
+  let open = false; // an odd count of backticks so far
+  return lines.findIndex((l, i) => {
+    if (KIGOU.test(l) && !(open && i <= lastTick)) return true;
+    if (l.split('`').length % 2 === 0) open = !open;
+    return false;
+  });
+}
 
 /** Paragraph lines -> HTML: the plain lines before the first Kigou line as one <p>, then one row for each Kigou line. */
 function kigouRows(lines, at) {
