@@ -407,6 +407,9 @@ flowchart TD
 | `proof` | the link to the pull request, or to an issue when Nut asked for it |
 | `corrected` | only when Nut said yes on the retro page |
 | `asked` | only for a problem that Nut named, with an issue as proof |
+| `run` | 12 characters that name the retro run, so one finding counts one time; the imported old lines have none |
+
+A finding that needs no work, such as a check that did its job, has the problem name `no-problem`. It never counts.
 
 ### Commands
 
@@ -414,13 +417,13 @@ Each command prints one JSON line. Exit 0 ok, 1 refused with the reasons, 2 usag
 
 | Command | Does | Refuses |
 |---|---|---|
-| `signals.mjs add --run DIR --pr N` | reads the findings of a retro run and `DIR/signals.json` (skill, problem and fix for each finding), and adds the lines. A second run adds nothing | a finding with no entry; a problem name that is not in the file and has no `"new": true`; private text; `corrected` with no yes in `answers.md` |
+| `signals.mjs add --run DIR --pr N` | reads the findings of a retro run and `DIR/signals.json` (skill, problem and fix for each finding), and adds the lines. A second run adds nothing | a finding with no entry; a problem name that is not in the file and has no `"new": true`; private text; `corrected` with no yes in `answers.md`; the same finding again with another day or pull request |
 | `signals.mjs ask --issue N --skill S --problem P --text T` | adds one line for a problem that Nut named | private text; a skill that does not exist |
-| `signals.mjs check [--base REF]` | the CI check: format, private text, and the number of lines for each log row that is new since REF | see left, with file and line |
+| `signals.mjs check [--base REF]` | the CI check: format, private text, the number of lines for each log row that is new since REF, and no line of main that is gone while its row is there | see left, with file and line |
 | `improve.mjs next` | `{ pick, needsCode, waiting }`. `pick` is `null` when nothing counts | never |
-| `improve.mjs start` | opens a round for the problem that `next` picks and notes the time | nothing to pick; a round is open; no practice case `evals/<skill>/<problem>/` on main, or the baseline does not show that the skill fails it |
+| `improve.mjs start` | opens a round for the problem that `next` picks and notes the time | nothing to pick; a round is open; no practice case `evals/<skill>/<problem>/` on main, or the baseline does not show that the skill of today fails it |
 | `improve.mjs candidate --commit SHA` | before each exam: tokens, number of candidates, and the limits of the gate for this commit | over 10,000,000 tokens; a 4th candidate; a limit of the gate |
-| `improve.mjs report --result FILE [--pr N]` | writes `docs/wiki/experiments/<problem>-<n>.md` and the index, and ends the round. FILE is the output of the gate. `--stopped "<reason>"` in place of `--result` ends a round with no exam | a refused round while the branch still changes a skill |
+| `improve.mjs report --result FILE [--pr N]` | writes `docs/wiki/experiments/<problem>-<n>.md` and the index, and ends the round. FILE is the output of the gate. `--stopped "<reason>" [--cost USD]` in place of `--result` ends a round with no exam result. With no open round it puts the problem that `next` picks aside, so a problem that no case can show does not stay first for ever | a pass without the whole result of the gate for this text; a round that did not pass while the branch or the folder changes more than the wiki; a second page before the first one is on main |
 
 ### Which problem comes next
 
@@ -428,7 +431,7 @@ Each command prints one JSON line. Exit 0 ok, 1 refused with the reasons, 2 usag
 - A problem counts with 2 different pull requests, or one `corrected`, or one `asked`.
 - The order: the number of different pull requests, then the newest date, then the name.
 - The newest line of a problem decides `fix` and `skill`. With `fix: code` or `skill: none` the problem goes to `needsCode`.
-- A problem with an experiment page waits until a line with a later date and another pull request comes.
+- A problem with an experiment page waits until a line comes with a later date and a pull request that was no proof before.
 
 ### Limits of the round
 

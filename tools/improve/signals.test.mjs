@@ -21,9 +21,11 @@ describe('the lines of a retro', () => {
     const { fx, add } = retro();
     assert.deepEqual(passed(add()), { ok: true, file: SIGNALS, added: 2, total: 4 });
     const common = { date: '2026-02-01', work: 'nut/new', proof: `${URL}/pull/9` };
-    assert.deepEqual(added(fx), [
-      { ...common, finding: 'F1', skill: 'none', problem: 'slow-ci', fix: 'code', text: 'the shard is slow' },
-      { ...common, finding: 'F2', skill: 'beta', problem: 'lost-rule', fix: 'text', text: 'the rule stands too low' },
+    const lines = added(fx);
+    assert.match(lines[0].run, /^[a-f\d]{12}$/);
+    assert.deepEqual(lines.map(({ run, ...s }) => [run === lines[0].run, s]), [
+      [true, { ...common, finding: 'F1', skill: 'none', problem: 'slow-ci', fix: 'code', text: 'the shard is slow' }],
+      [true, { ...common, finding: 'F2', skill: 'beta', problem: 'lost-rule', fix: 'text', text: 'the rule stands too low' }],
     ]);
     passed(fx.signals('check', '--base', 'origin/main'));
   });
@@ -53,7 +55,7 @@ describe('the lines of a retro', () => {
     const { fx, add } = retro();
     add();
     put(fx.repo, LOG, get(fx.repo, LOG) + row('2026-02-01', 'nut/new', 1));
-    assert.equal(passed(add({ findings: [{ id: 'F1', title: 'another problem' }], entries: ENTRIES.slice(0, 1) })).added, 1);
+    assert.equal(passed(add({ id: 2, findings: FINDINGS.slice(0, 1), entries: ENTRIES.slice(0, 1) })).added, 1);
     passed(fx.signals('check', '--base', 'origin/main'));
   });
 
@@ -63,7 +65,16 @@ describe('the lines of a retro', () => {
     refused(fx.signals('add', '--run', fx.run({ findings: FINDINGS, entries: ENTRIES }), '--pr', '10'), /F1: .* has it already with another day or pull request/);
     put(fx.repo, LOG, get(fx.repo, LOG) + row('2026-02-09', 'nut/new', 2));
     refused(add(), /F2: .* has it already/);
+    refused(add({ entries: [ENTRIES[0], { ...ENTRIES[1], text: 'another text' }] }), /F2: .* has it already/);
     assert.equal(passed(fx.signals('check')).signals, before);
+  });
+
+  // SigAdd / edge
+  it('should add nothing when the text of the line was made better after the first run', () => {
+    const { fx, add } = retro();
+    add();
+    put(fx.repo, SIGNALS, get(fx.repo, SIGNALS).replace('the shard is slow', 'the CI shard is slow'));
+    assert.equal(passed(add()).added, 0);
   });
 
   // SigAdd / edge
@@ -150,7 +161,7 @@ describe('the check of CI', () => {
   it('should name the line when a field is missing or wrong', () => {
     const fx = fixture(), bad = over => file(signal(), signal({ finding: 'F9', ...over }));
     for (const [over, why] of [[{ proof: undefined }, /:2: "proof" must be a link/], [{ proof: `${URL}/issues/1` }, /"proof"/], [{ proof: `${URL}/pull/01` }, /"proof"/], [{ text: 'x'.repeat(301) }, /at most 300/], [{ text: 'a\nb' }, /"text"/], [{ date: '2026-02-30' }, /"date"/],
-      [{ problem: 'Slow CI' }, /"problem"/], [{ problem: 'a'.repeat(41) }, /"problem"/], [{ corrected: false }, /"corrected" is true or not there/], [{ asked: true, proof: `${URL}/issues/1` }, /come together/], [{ work: 'asked' }, /come together/], [{ more: 1 }, /it has a field that is not known/]]) {
+      [{ problem: 'Slow CI' }, /"problem"/], [{ problem: 'a'.repeat(41) }, /"problem"/], [{ corrected: false }, /"corrected" is true or not there/], [{ asked: true, proof: `${URL}/issues/1` }, /come together/], [{ work: 'asked' }, /come together/], [{ run: 'x' }, /"run"/], [{ more: 1 }, /it has a field that is not known/]]) {
       put(fx.repo, SIGNALS, bad(over));
       refused(check(fx), why);
     }
@@ -170,7 +181,7 @@ describe('the check of CI', () => {
 
   // SigCheck / fail
   it('should be red when lines of main are gone or a row has no number', () => {
-    const fx = fixture({ signals: TWICE });
+    const fx = fixture({ signals: TWICE, files: { [LOG]: row('2026-01-02', 'nut/one', 1) + row('2026-01-05', 'nut/two', 1) } });
     put(fx.repo, SIGNALS, file(TWICE[1]));
     refused(check(fx), /1 lines of the row 2026-01-02 nut\/one are gone/);
     put(fx.repo, SIGNALS, '');
@@ -179,6 +190,15 @@ describe('the check of CI', () => {
     passed(check(fx));
     put(fx.repo, LOG, get(fx.repo, LOG) + row('2026-02-01', 'nut/new', 'four'));
     refused(check(fx), /the row 2026-02-01 nut\/new has NaN findings/);
+  });
+
+  // SigCheck / edge
+  it('should stay green when a retro is taken back with its row', () => {
+    const fx = fixture({ signals: [signal({ date: '2026-01-01', work: 'nut/zero' }), ...TWICE] });
+    put(fx.repo, SIGNALS, file(...TWICE));
+    refused(check(fx), /1 lines of the row 2026-01-01 nut\/zero are gone/);
+    put(fx.repo, LOG, get(fx.repo, LOG).replace(row('2026-01-01', 'nut/zero', 4), ''));
+    passed(check(fx));
   });
 
   // SigCheck / edge
@@ -244,9 +264,14 @@ describe('private text in a signal', () => {
     const { fx, add } = retro(), all = [
       fx.signals('ask', '--issue', '1', '--text', 'ask', MAIL), fx.signals('ask', '--issue', MAIL, '--skill', 'alpha', '--problem', 'p', '--text', 'x'),
       add({ findings: [{ id: MAIL, title: 'x' }] }), add({ entries: [ENTRIES[0], { ...ENTRIES[1], skill: MAIL }] }),
+      add({ entries: [{ ...ENTRIES[0], problem: MAIL, new: true }, { ...ENTRIES[1], new: undefined }] }), fx.signals('check', '--base', MAIL),
     ];
     put(fx.repo, SIGNALS, `${JSON.stringify({ ...signal(), [MAIL]: 1 })}\n`);
-    for (const r of [...all, fx.signals('check')]) assert.ok(r.code > 0 && !r.out.reasons.join().includes(MAIL), JSON.stringify(r.out));
+    all.push(fx.signals('check'));
+    put(fx.repo, SIGNALS, file(...TWICE));
+    put(fx.repo, LOG, row('2026-02-01', MAIL, 2) + row('2026-02-02', `api_${'key'} = abcd1234efgh5678ijkl`, 2));
+    all.push(fx.signals('check', '--base', 'origin/main'));
+    for (const r of all) assert.ok(r.code > 0 && !r.out.reasons.join().includes(MAIL), JSON.stringify(r.out));
   });
 
   // SigPriv / happy

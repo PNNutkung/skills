@@ -3,6 +3,7 @@
 //   add --run DIR --pr N      the findings of a retro run, after `retro.mjs log`; DIR/signals.json names skill, problem and fix of each
 //   ask --issue N --skill S --problem P --text T   a problem that Nut named
 //   check [--base REF]        the CI check: the format, private text, and a line for each finding of a new row of the retro log
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { UsageError, git, lines } from '../exam/git.mjs';
@@ -38,7 +39,7 @@ function append(root, found, { names = [] } = {}) {
   reasons.push(...added.flatMap(s => [
     ...parseSignals(lineOf(s)).errors.map(e => `${nameOf(s.finding)}: ${e.why}`),
     ...(skills.has(s.skill) ? [] : [`${nameOf(s.finding)}: this repo has no skill with that name`]),
-    ...(known.has(s.problem) ? [] : [`${nameOf(s.finding)}: the problem is not in ${SIGNALS}: use a name of the list, or add "new": true (known: ${[...known].sort().join(', ')})`]),
+    ...(known.has(s.problem) ? [] : [`${nameOf(s.finding)}: the problem is not in ${SIGNALS}: use a name of the list, or add "new": true (known: ${[NO_PROBLEM, ...new Set(old.signals.map(s => s.problem))].sort().join(', ')})`]),
   ]));
   if (reasons.length) throw new Refused(...reasons);
   if (added.length) writeFileSync(file, `${before.replace(/(?<=[^\n])$/, '\n')}${added.map(lineOf).join('')}`);
@@ -53,8 +54,9 @@ function isCorrected(run, finding, id) {
 
 function add({ root, cwd, flags }) {
   const run = resolve(cwd, flags.run), pr = wholeNumber(flags.pr, 'pr'), findings = readList(run, 'findings.json'), entries = readList(run, 'signals.json');
+  const collected = read(join(run, 'collect.json')), runId = createHash('sha256').update(collected).digest('hex').slice(0, 12);
   let work;
-  try { work = JSON.parse(read(join(run, 'collect.json'))).work.label; } catch { throw new UsageError(`${basename(run)} is not the folder of a retro run: it has no collect.json`); }
+  try { work = JSON.parse(collected).work.label; } catch { throw new UsageError(`${basename(run)} is not the folder of a retro run: it has no collect.json`); }
   const row = parseLog(read(join(root, LOG))).findLast(r => r.work === work);
   if (!row) throw new Refused(`${LOG} has no row for this work: run retro.mjs log first`);
   const reasons = [], names = [];
@@ -63,7 +65,7 @@ function add({ root, cwd, flags }) {
     if (!e) { reasons.push(`${nameOf(id)}: signals.json has no entry for it`); return null; }
     if (e.new === true) names.push(e.problem);
     if (e.corrected && !isCorrected(run, id, e.corrected)) reasons.push(`${nameOf(id)}: answers.md has no yes to a proposal "${CORRECTED}" for it`);
-    return { date: row.date, work, finding: id, skill: e.skill, problem: e.problem, fix: e.fix, text: e.text ?? title, proof: `${REPO_URL}/pull/${pr}`, ...(e.corrected ? { corrected: true } : {}) };
+    return { date: row.date, work, finding: id, skill: e.skill, problem: e.problem, fix: e.fix, text: e.text ?? title, proof: `${REPO_URL}/pull/${pr}`, run: runId, ...(e.corrected ? { corrected: true } : {}) };
   });
   if (reasons.length) throw new Refused(...reasons);
   return append(root, found, { names });
@@ -79,8 +81,8 @@ function check({ root, flags }) {
   const { signals, errors } = parseSignals(read(join(root, SIGNALS))), reasons = said(errors);
   if (flags.base !== undefined) {
     const base = git(root, 'merge-base', commitOf(root, flags.base), 'HEAD').trim(), at = path => textAt(root, base, path) ?? '', oldSignals = parseSignals(at(SIGNALS)).signals;
-    const missing = missingRows({ oldLog: parseLog(at(LOG)), log: parseLog(read(join(root, LOG))), oldSignals, signals });
-    reasons.push(...lostRows(oldSignals, signals).map(r => `${SIGNALS}: ${r.lost} lines of the row ${r.date} ${r.work} are gone or broken: a line may change, but it stays`));
+    const log = parseLog(read(join(root, LOG))), missing = missingRows({ oldLog: parseLog(at(LOG)), log, oldSignals, signals });
+    reasons.push(...lostRows({ log, oldSignals, signals }).map(r => `${SIGNALS}: ${r.lost} lines of the row ${r.date} ${r.work} are gone or broken: a line may change, but it stays`));
     reasons.push(...missing.map(r => `${LOG}: the row ${r.date} ${r.work} has ${r.findings} findings and ${r.signals} lines in ${SIGNALS}: run tools/improve/signals.mjs add`));
   }
   if (reasons.length) throw new Refused(...reasons);

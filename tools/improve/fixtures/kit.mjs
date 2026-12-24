@@ -7,6 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { hashAt } from '../../exam/change.mjs';
+import { parsePage } from '../../../skills/wiki/format.mjs';
 import { main as wiki } from '../../../skills/wiki/wiki.mjs';
 import { lineOf } from '../format.mjs';
 import { main as improve } from '../improve.mjs';
@@ -99,11 +100,11 @@ export function fixture({ signals: given = [], files = {} } = {}) {
     /** What `gate.mjs final` and the round file say of a commit that passes slow-ci. */
     whole: (sha, cases = { 'slow-ci': 1, fine: 1 }) => ({
       version: 1, round: 1, commit: sha, candidates: 1, spentUsd: 1.5, cutCase: null,
-      before: table('b', { 'slow-ci': 0, fine: 1 }), after: table(sha, cases, { hash: hashAt(repo, sha, 'alpha') }),
+      before: table('b', { 'slow-ci': 0, fine: 1 }, { hash: hashAt(repo, 'origin/main', 'alpha') }), after: table(sha, cases, { hash: hashAt(repo, sha, 'alpha') }),
     }),
     /** A retro run folder. */
-    run({ work = 'nut/new', findings, entries, proposals = [], answers = '' }) {
-      put(base, 'run/collect.json', { work: { label: work } });
+    run({ id = 1, work = 'nut/new', findings, entries, proposals = [], answers = '' }) {
+      put(base, 'run/collect.json', { work: { label: work }, collected: id });
       put(base, 'run/findings.json', findings);
       if (entries) put(base, 'run/signals.json', entries);
       put(base, 'run/proposals.json', proposals);
@@ -124,3 +125,14 @@ export function opened(options) {
 }
 export const passed = r => { assert.equal(r.code, 0, JSON.stringify(r.out)); assert.equal(r.out.ok, true); return r.out; };
 export const refused = (r, reason, code = 1) => { assert.equal(r.code, code, JSON.stringify(r.out)); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); return r.out.reasons; };
+
+const CODE = [signal({ finding: 'F7', problem: 'bad-tool', skill: 'none', fix: 'code' })];
+/** An open round with one candidate, and a problem that needs code -> { fx, commit, report(result, ...more) } */
+export function examined() {
+  const fx = opened({ signals: [...TWICE, ...CODE] }), commit = fx.edit('Two.\n');
+  passed(fx.improveAt(LATER, 'candidate', '--commit', commit));
+  return { fx, commit, report: (data, ...more) => fx.improveAt(LATER, 'report', '--result', fx.result(data), ...more) };
+}
+export const takeBack = fx => { git(fx.repo, 'checkout', '-q', '-B', 'report/x', 'origin/main'); };
+/** The page of a round -> { data, body } */
+export const readPage = (fx, name) => parsePage(get(fx.repo, `docs/wiki/experiments/${name}.md`));

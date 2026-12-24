@@ -142,11 +142,11 @@ function readResult(file) {
   return given;
 }
 
-/** The reasons of the exam against this commit, or null when it gave none. */
-function refusalOf({ ok, verdict, practice, reasons }) {
-  const isNo = [ok, verdict?.ok, practice?.ok].includes(false), all = verdict?.reasons ?? practice?.reasons ?? reasons;
-  if (!isNo) return null;
-  if (!Array.isArray(all) || !all.length || !all.every(isText)) throw new UsageError('the result file says no and gives no reasons');
+/** The reasons of the exam against this commit, or null when no part of the file says no. */
+function refusalOf({ ok, reasons, verdict, practice }) {
+  const parts = [{ ok, reasons }, verdict, practice].filter(Boolean), all = [...new Set(parts.flatMap(p => p.reasons ?? []))];
+  if (parts.every(p => p.ok === undefined || p.ok === true) && !all.length) return null;
+  if (!all.length || !all.every(isText)) throw new UsageError('the result file says no and gives no reasons');
   return all;
 }
 
@@ -156,15 +156,28 @@ function wholeResult(payload, commit) {
   try { return pickResult([{ user: { login: 'x' }, body: renderComment(payload), created_at: at, updated_at: at }], { owner: 'x', commits: [commit] })?.payload ?? null; } catch { return null; }
 }
 
+/** Why these tables are not of this commit, or not of the text, the cases and the model of main, or null. The check of the gate in CI has the last word. */
+function foreignReason(root, { before, after, change, commit, skill, model }) {
+  const old = before.skills[skill], now = after.skills[skill], cases = JSON.stringify(practiceNames(root, skill));
+  if (now?.hash !== hashAt(root, commit, skill)) return 'the exam in this file had another text than the commit';
+  if (old?.hash !== change.mainHash) return `the exam compared with another text of ${skill} than the one on main`;
+  if ([before, after].some(t => t.model !== model)) return `the exam used another model than ${SETTINGS} on main`;
+  const row = baselineOf(root).skills?.[skill];
+  return [old, now].every(r => r.caseHash === row?.caseHash && JSON.stringify(Object.keys(r.practice.cases).sort()) === cases) ? null : `the exam had other cases of ${skill} than main`;
+}
+
 /** Only the scores make a pass, and only of the text of this commit: the words of the file are not enough. */
 function verdictOf(root, given, skill) {
   const reasons = refusalOf(given);
   if (reasons) return { ok: false, kind: null, reasons };
   const whole = wholeResult(given.result ?? given, given.commit);
   if (!whole) throw new Refused('the file has no whole result for this commit: after gate.mjs final, take the `result` of the round');
-  const commit = findCommit(root, given.commit), settings = settingsOf(root), { before, after, cutCase, candidates, spentUsd } = whole;
-  if (after.skills[skill]?.hash !== hashAt(root, commit, skill)) throw new Refused('the exam in this file had another text than the commit');
-  return judge({ change: { ...readChange(root, commit, { cutCase }), candidates, spentUsd }, before, after, limits: settings.loop, cap: capOf(root, settings) });
+  const commit = findCommit(root, given.commit), settings = settingsOf(root), { before, after, cutCase, candidates, spentUsd } = whole, change = readChange(root, commit, { cutCase });
+  const reason = change.stale ?? foreignReason(root, { before, after, change, commit, skill, model: settings.model });
+  if (reason) throw new Refused(reason);
+  const verdict = judge({ change: { ...change, candidates, spentUsd }, before, after, limits: settings.loop, cap: capOf(root, settings) });
+  if (verdict.ok && hashAt(root, 'HEAD', skill) !== after.skills[skill].hash) throw new Refused(`HEAD has another text of ${skill} than the commit of the exam`);
+  return verdict;
 }
 
 /** "0.67 -> 1" for the practice or the hidden side: only totals, never a hidden name. */
@@ -178,7 +191,7 @@ function examined(root, round, file) {
   if (!round.candidates.includes(given.commit)) throw new Refused(`${given.commit.slice(0, 12)} is not a candidate of this round`);
   const { ok, kind, reasons } = verdictOf(root, given, round.skill);
   return {
-    verdict: ok ? 'pass' : 'refused', kind: kind ?? 'none', reasons, commit: given.commit, costUsd: given.spentUsd,
+    verdict: ok ? 'pass' : 'refused', kind: kind ?? 'none', reasons, commit: given.commit, costUsd: Math.max(given.spentUsd, given.result?.spentUsd ?? 0),
     practice: scoreOf(tables, round.skill, 'practice'), hidden: scoreOf(tables, round.skill, 'hidden'),
   };
 }

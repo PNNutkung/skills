@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { UsageError, git, gitTry } from '../exam/git.mjs';
 import { MAIN } from '../exam/change.mjs';
 import { Refused } from '../exam/rounds.mjs';
+import { findPrivate } from '../../skills/wiki/private.mjs';
 
 /** commands: { name: { run, needs: [flag], takes: [flag] } }; every flag has a value. */
 function parse(argv, commands) {
@@ -21,14 +22,21 @@ function parse(argv, commands) {
   return { command, flags };
 }
 
+const isPrivate = text => findPrivate(text).length > 0;
+/** A message goes to a CI log that everyone can read: each private word in it is left out. */
+function publicText(message) {
+  const text = message.split(/(\s+)/).map(word => (isPrivate(word) ? '(private text)' : word)).join('');
+  return isPrivate(text) ? '(a message with private text)' : text;
+}
+
 /** -> { code, out }: 0 ok, 1 refused with the reasons, 2 a usage error or a broken tool. */
 export function answer(argv, commands, { cwd = process.cwd(), env = process.env, now = new Date() } = {}) {
   try {
     const { command, flags } = parse(argv, commands), root = git(cwd, 'rev-parse', '--show-toplevel').trim();
     return { code: 0, out: { ok: true, ...command.run({ root, cwd, env, now, flags }) } };
   } catch (e) {
-    if (e instanceof Refused) return { code: 1, out: { ok: false, reasons: e.reasons } };
-    return { code: 2, out: { ok: false, reasons: [e instanceof UsageError ? e.message : `${e.name}: ${e.message}`] } };
+    if (e instanceof Refused) return { code: 1, out: { ok: false, reasons: e.reasons.map(publicText) } };
+    return { code: 2, out: { ok: false, reasons: [publicText(e instanceof UsageError ? e.message : `${e.name}: ${e.message}`)] } };
   }
 }
 

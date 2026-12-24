@@ -1,26 +1,29 @@
 // The tokens of a round (ADR 0040): all sessions and subagents of this repo folder on this machine since the start, cache included.
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { listTranscripts, projectsRoot, selectSessions } from '../../skills/retro/sessions.mjs';
 import { parseTranscript } from '../../skills/retro/transcript.mjs';
 
-const EVER = { from: '', to: '\uffff' };
-const timeOf = line => Date.parse(JSON.parse(line).timestamp);
+const COUNTS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+const isCounted = usage => COUNTS.every(key => usage[key] === undefined || usage[key] === null || Number.isFinite(usage[key]));
 
-/** The tokens of one transcript since a time, or null when a line with tokens has no time. */
+/** The tokens of one transcript since a time; throws when a line, its time or a number cannot be read. */
 function tokensOf(path, start) {
-  const lines = readFileSync(path, 'utf8').split('\n').filter(l => l.trim());
-  if (lines.some(l => Number.isNaN(timeOf(l)) && JSON.parse(l).message?.usage)) return null;
-  const { input, output, cacheRead, cacheCreate } = parseTranscript(lines.filter(l => timeOf(l) >= start).join('\n')).tokens;
+  const mine = readFileSync(path, 'utf8').split('\n').filter(l => l.trim()).filter(l => {
+    const { timestamp, message } = JSON.parse(l), at = Date.parse(timestamp);
+    if (message?.usage && (Number.isNaN(at) || !isCounted(message.usage))) throw new Error('a line with tokens cannot be read');
+    return at >= start;
+  });
+  const { input, output, cacheRead, cacheCreate } = parseTranscript(mine.join('\n')).tokens;
   return input + output + cacheRead + cacheCreate;
 }
 
 /** -> the sum, or null when no session of the round, or a part of one, can be read: an unknown number is not 0. */
 export function tokensSince({ root, env, from, now }) {
+  const start = Date.parse(from), isOfRepo = m => selectSessions([{ ...m, start: from, end: from }], { repo: root, from, to: from }).length > 0;
   try {
-    const all = listTranscripts(projectsRoot(env)), sessions = selectSessions(all, { repo: root, from, to: now.toISOString() });
-    const timeless = selectSessions(all.map(m => ({ ...m, start: '0', end: '0', isTimeless: !m.start })), { repo: root, ...EVER }).filter(m => m.isTimeless && m.summary.toolCalls + m.summary.models.length > 0);
-    if (!sessions.length || timeless.length || sessions.some(s => s.summary.badLines)) return null;
-    const counts = sessions.map(s => tokensOf(s.path, Date.parse(from)));
-    return counts.includes(null) ? null : counts.reduce((a, b) => a + b, 0);
+    const written = listTranscripts(projectsRoot(env)).filter(m => statSync(m.path).mtimeMs >= start); // an older file has nothing of this round
+    if (!selectSessions(written, { repo: root, from, to: now.toISOString() }).length) return null;
+    if (written.some(m => !m.cwds.length && m.summary.badLines)) return null; // it could be of this folder
+    return written.filter(isOfRepo).reduce((n, m) => n + tokensOf(m.path, start), 0);
   } catch { return null; }
 }

@@ -150,16 +150,19 @@ describe('improve.mjs candidate', () => {
   });
 
   // Tokens / edge
-  it('should refuse when a part of a transcript of the round cannot be read', () => {
+  it('should refuse when a part of a transcript of the round cannot be read', () => { // the good line can be older than the round
     const lineOf = more => JSON.stringify({ type: 'assistant', sessionId: 'x', message: { id: 'x', model: 'm', usage: used(50) }, ...more });
-    for (const text of ['{"type":"assist', lineOf(), lineOf({ timestamp: 'soon' })]) {
-      const fx = opened(), good = lineOf({ cwd: fx.repo, timestamp: '2026-03-04T12:10:00Z' });
+    const words = lineOf({ timestamp: '2026-03-04T12:10:00Z', message: { id: 'y', model: 'm', usage: { input_tokens: '99' } } });
+    for (const [text, at] of ['{"type":"assist', lineOf(), lineOf({ timestamp: 'soon' }), words].flatMap(l => [[l, '2026-03-04T12:10:00Z'], [l, '2026-03-04T10:00:00Z']])) {
+      const fx = opened(), good = lineOf({ cwd: fx.repo, timestamp: at });
       put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${good}\n${text}\n`);
       refused(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n')), /cannot be counted/);
     }
-    const fx = opened();
-    put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${lineOf({ cwd: fx.repo })}\n`);
-    refused(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n')), /cannot be counted/);
+    for (const make of [fx => lineOf({ cwd: fx.repo }), () => '{"type":"assist']) {
+      const fx = opened();
+      put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${make(fx)}\n`);
+      refused(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n')), /cannot be counted/);
+    }
   });
 
   // Tokens / happy
