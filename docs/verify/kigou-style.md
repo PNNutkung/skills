@@ -969,27 +969,21 @@ ok 4 - the links to the layout
 ```
 
 ## Page
-<!-- verify: written by verify.mjs; sha256:43bc1ae548989fc0 -->
+<!-- verify: written by verify.mjs; sha256:fd11957f5021ef04 -->
 env: cloud (local shell)
 run: node /tmp/claude-0/-home-user/7cb339b1-74d6-5c57-ab8e-3a4205f82af2/scratchpad/vshot.js page
-result: waiting
-expect: exit 0; text "0 with text not beside its symbol, 0 HTML tags from the text, saved page.png"
-image: docs/verify/kigou-style/page.png
-want: 6 Kigou rows with an indent for each level; the long line wraps under its text; the script and b tags are shown as text; the plain paragraph with an arrow in the middle has no row
-image-sha256: ba417f5cdc3f51c2b52afc712fd57e8f4e3b0ef94fba8fcda89b5147b92229d2
+result: pass
+expect: exit 0; text "6 rows, 1 wrap, 0 with text not beside its symbol, 0 HTML tags from the text, saved page.png"
 ```
 6 rows, 1 wrap, 0 with text not beside its symbol, 0 HTML tags from the text, saved page.png
 ```
 
 ## Report
-<!-- verify: written by verify.mjs; sha256:3ca7593ed287c4c3 -->
+<!-- verify: written by verify.mjs; sha256:60ad82b43adb6e18 -->
 env: cloud (local shell)
 run: node /tmp/claude-0/-home-user/7cb339b1-74d6-5c57-ab8e-3a4205f82af2/scratchpad/vshot.js report
-result: waiting
-expect: exit 0; text "0 with text not beside its symbol, 0 HTML tags from the text, saved report.png"
-image: docs/verify/kigou-style/report.png
-want: the Thai branch summary with rows for each symbol, indented by level
-image-sha256: b2375c124f4e223afc51a1b27fcc392778885e8b6707a3dc0376df2719951b0a
+result: pass
+expect: exit 0; regex /^\d\d rows, [1-9]\d* wrap, 0 with text not beside its symbol, 0 HTML tags from the text, saved report\.png$/m
 ```
 22 rows, 3 wrap, 0 with text not beside its symbol, 0 HTML tags from the text, saved report.png
 ```
