@@ -38,4 +38,5 @@
 | [34](0034-review-before-verify.md) | Review before verify | Accepted | `skills/dev-workflow/**`, `hooks/workflow-guard.mjs`, `hooks/workflow-guard.test.mjs`, `README.md`, `.claude-plugin/plugin.json`, `docs/adr/**` |
 | [35](0035-rsi-loop.md) | An exam for the skills, and a lock on it (RSI loop, PR 1) | Accepted | `evals/**`, `tools/exam/**`, `.claude/settings.json`, `.claude/hooks/exam-guard*.mjs`, `.github/workflows/exam-lock.yml`, `docs/adr/**` |
 | [36](0036-rsi-gate.md) | A gate and a budget for loop changes (RSI loop, PR 2) | Accepted | `tools/exam/**`, `.github/workflows/exam-*.yml`, `docs/adr/**` |
+| [39](0039-rsi-gate-files.md) | The gate accepts what the proposer needs (RSI loop, PR 3a) | Accepted | `tools/exam/**`, `.claude/hooks/exam-guard*.mjs`, `docs/adr/**` |
 <!-- /adr-index -->
