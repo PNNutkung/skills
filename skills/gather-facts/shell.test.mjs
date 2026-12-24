@@ -141,7 +141,7 @@ describe('writeTargets', () => {
       ['find . -name d -exec cd {} \\; ; touch f', ['f']], ['find a -exec touch f', ['f']], ['perl -i -0e s/a/b/ -e s/c/d/ f', ['f']],
       ['echo `cd a \\``; touch f', ['f']], ['[[ a >b]]', []], ['[[ a ]]>f', ['f']],
       ["echo ${y//$'\\''/} > f", ['f']], ["echo ${y//$'\\\\'/} > f", ['f']], ["echo ${y//$'a}'/} > f", ['f']], ['echo "${MSG:-don\'t}" > f', ['f']], ['echo "${MSG:-$\'t}" > f', ['f']],
-      ['cat <<EOF && (\na > b\nEOF\necho > f)', ['f']], ["cat <<'EOF' | (\nit's > b\nEOF\ncat > f)\ntouch g", ['f', 'g']],
+      ['cat <<E; a=(x\n> z\nE\ny)\ntouch f', ['f']], ['cat <<EOF && (\na > b\nEOF\necho > f)', ['f']], ["cat <<'EOF' | (\nit's > b\nEOF\ncat > f)\ntouch g", ['f', 'g']],
       ['cat <<EOF "$(cat <<B\nx > y\nB\n)"\nq > r\nEOF\ntouch g', ['g']],
       ['function f { cp a g.js; }', ['g.js']], ['coproc cp a f', ['f']], ['find -L src -name a.js -exec sed -i s/a/b/ {} +', ['src/a.js']], ['find -O3 -H src -exec touch {} +', ['src/*']],
     ], writeTargets);
