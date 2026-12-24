@@ -8,7 +8,7 @@
   "costUsd": 24.0903,
   "skills": {
     "ai-code-delivery": {
-      "hash": "c5a623c1e043901cb185b775ba984d8d868be1bbc51448790ee8a6621b7ebd7b",
+      "hash": "65904e834fec12cfd5ca57c088af63e65def872d63e8bd5b7ff58379611e1093",
       "caseHash": "1e01f6304e5b708e100bf34766fffeef63c27b8ad181c61c29ab7e20baa43d9d",
       "noise": 0,
       "practice": {
@@ -28,7 +28,7 @@
       }
     },
     "branch-summary": {
-      "hash": "b7a203abebe2e48f00c07321b4c5a80ade437e175167927579e34ab6d4e687c0",
+      "hash": "3056efea87d76bf4b38a17cbe4d5f6061334b231acd9e8c3dde2f00f243bce89",
       "caseHash": "27816f4b4e09867d9a9f9daf29a9a5baa93bb7bcb6b13fa4f259e538bd010274",
       "noise": 0,
       "practice": {
@@ -48,7 +48,7 @@
       }
     },
     "definition-of-done": {
-      "hash": "7a44edfdf0fcf292d69adc7d74e8a49f74158f3bd7a44281758a9542c668ab26",
+      "hash": "cfd3e3bf4f447d8c0d3da5878e8d0dd24b58752704c04aa68904c87f5ea797b0",
       "caseHash": "2e721342d9c4619cce84127616be0af92aab5a4fcdc9ccebe90061c77359fe01",
       "noise": 0,
       "practice": {
@@ -68,7 +68,7 @@
       }
     },
     "dev-workflow": {
-      "hash": "02ea6ca18145b66136e1c746ad4cb2e96d7f24437197fbd4ff83a093007bf905",
+      "hash": "11add5ceec5c9fa8faca2a13e41dbcb033f335c3203876ee759fda2460b0b56d",
       "caseHash": "594b3ff4d6df3aa169a56fc236de8f8d6361867e792ffb2e9f59b4af3d5ddea3",
       "noise": 0,
       "practice": {
@@ -88,7 +88,7 @@
       }
     },
     "mutation": {
-      "hash": "d01db884e53be96e868a6f81d3bc9d3ceda867224c74affb87558b72241d1df6",
+      "hash": "3c78a5bb3bb132f7b2e6331c2cc9ff33105b93048c7734742c467ee39f4be943",
       "caseHash": "aac2332087e0e41b5f86fc77592bc32268b16470dfcaf2d88de227d046d29dc4",
       "noise": 0,
       "practice": {
@@ -108,7 +108,7 @@
       }
     },
     "paired-agent-tdd": {
-      "hash": "87c32153994f233f2844df96782211c6af590ec445fca78cc361eee0491d52b4",
+      "hash": "90b4762307f878f49adfb37f8a48348deb0b36ba1784a4e7419ab771eac6de3e",
       "caseHash": "aca5157a3f87a91189d42011bbb2d32ea7ad0375a14b4750dbfef17784324c4a",
       "noise": 0,
       "practice": {
@@ -128,7 +128,7 @@
       }
     },
     "qa-sweep": {
-      "hash": "cad09d6ce4b6f65a242766addc9cb833aa3ab0d1211d0ceb9477f2dee000c449",
+      "hash": "2590eabebf1fcff7a19e5da720b1577c476f5290203c3db026c7db277c8634ec",
       "caseHash": "74ae614dad0c020097019ed4080ddd89af4a1a689bbcb1211828573182f20cce",
       "noise": 0,
       "practice": {
@@ -148,7 +148,7 @@
       }
     },
     "retro": {
-      "hash": "99e010185775aea5ef079e0d9be8b6a72af46ffccb4f97dc7e6c96476705dbdf",
+      "hash": "f0b70a60e1675d203ec9a3ab7c9de2f421871d12cdc10b3bb4469d357ba07d67",
       "caseHash": "570a2dc01134e39054f756d2335dac1fe47cfebd9f289178b8225393425b7e6c",
       "noise": 0,
       "practice": {
@@ -168,7 +168,7 @@
       }
     },
     "review-page": {
-      "hash": "5307cb1edc5286b85f845afc84f3ccf1fc7b7e7092d92959023bbf67fa9003bc",
+      "hash": "047a9ef4a11a6c82ea56a967ac3a40a7fbd20534388cfe5f29d36066a1407f68",
       "caseHash": "99a14c2988236c9d7073db7773f3b8b8837f2553330d9ac53df26a5d907da982",
       "noise": 0,
       "practice": {
@@ -188,7 +188,7 @@
       }
     },
     "test-quality": {
-      "hash": "e9bd2e5b6f357c5818b4f180e3c11cc2f235ad69bf16fc3e944682369fc62665",
+      "hash": "d42798b12f2aebaedbe19994c96a7b379b36fe2a2bf165a390398301f11e7405",
       "caseHash": "f27d215169f4a753cf264d3a5afa89701653c1f31c67796c2aa0ed0ba42cafd1",
       "noise": 0,
       "practice": {
@@ -208,7 +208,7 @@
       }
     },
     "ticket-writer": {
-      "hash": "0dc245289944fe4d5380bfb59c6f447375a0933170494891ef24466506d3aa28",
+      "hash": "60d5fb00be777e92a528288e40b3ddc9a54bf95924ea0665564b51d5f13c672a",
       "caseHash": "159cffa470c3af7c9a36b71e3e9e6d4910a0e923f33bbf8e304c0f03a0f8a689",
       "noise": 0,
       "practice": {
@@ -228,7 +228,7 @@
       }
     },
     "verify": {
-      "hash": "4901c0677044104845564c51b200f8f0e392887cd991ed22abd68d221441097a",
+      "hash": "7740bee2bca358589ce8244e6dee7af18c66ef9d96a81ed40fb3e0181c96d408",
       "caseHash": "7fd9e2bf02d48695741c1adf4ce763fab66686912f3f50105830228047eb8b20",
       "noise": 0,
       "practice": {
@@ -248,7 +248,7 @@
       }
     },
     "work-summary-deck": {
-      "hash": "79e3667845856d8386e83be81d1547961d5d0c35a28fa0ce302a91a2311ae9e3",
+      "hash": "7fe58cba38553ea5fe5712525204ea782092c948c39e44dfed1c8577036b8c5f",
       "caseHash": "865d8326f3f50aa27a8e02434ae995603c84dc79d4c5abdb1e7235e3f0793de0",
       "noise": 0,
       "practice": {
@@ -268,7 +268,7 @@
       }
     },
     "zero-trust-review": {
-      "hash": "6237d8db1523a9e63c0e1e3913c294f2d6a154f9fb40423ef07fdeca2df67671",
+      "hash": "435ea8862e4cf812da1a59a86ed653ec92e3cbf9b14ddb0cc5ea9f0ec6252e10",
       "caseHash": "f37b3b58ed22eadba113d26d06a0ce2d8d7e00bb2451538fc2604165c8bc3f9d",
       "noise": 0,
       "practice": {

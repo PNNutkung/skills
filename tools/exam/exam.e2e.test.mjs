@@ -1,165 +1,22 @@
-// End-to-end tests of exam.mjs: a temp repo with two tiny skills, a hidden folder that is its own git repo, and a fake `claude` program (ADR 0035).
-// The fake passes a case when the skill text holds the token that the prompt asks for, so a damaged skill really scores lower. No model is called.
+// End-to-end tests of exam.mjs with the temp repo, the hidden repo and the fake `claude` program of testkit.mjs (ADR 0035). No model is called.
 // Run: node --test tools/exam/exam.e2e.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
-const EXAM = join(dirname(fileURLToPath(import.meta.url)), 'exam.mjs');
-const TEMP = [], CHILDREN = new Set();
-after(() => {
-  for (const c of CHILDREN) c.kill('SIGKILL');
-  for (const d of TEMP) rmSync(d, { recursive: true, force: true, maxRetries: 5 });
-});
-const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && !k.startsWith('EXAM_')));
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const json = file => JSON.parse(readFileSync(file, 'utf8'));
-const put = (file, data) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, typeof data === 'string' ? data : `${JSON.stringify(data, null, 2)}\n`); };
+import { ENV, EXAM, PRACTICE, RUN_USD, SECRET, SETTINGS, commitAll, dirOf, expectCode, fixture, git, json, put, putCase, tableOf, until } from './testkit.mjs';
 
-const SECRET = /velvet|WALRUS/; // a part of each hidden case name and of each hidden prompt
-const PRACTICE = ['alpha/one', 'alpha/two', 'beta/one', 'beta/two'];
-const RUN_USD = 0.01;
-const SETTINGS = {
-  model: 'fake-model-1', runsPerCase: 3, maxTurns: 15, practiceMin: 2, hiddenCount: 1, costMaxUsd: 7, concurrency: 2, examRepo: 'owner/skills-exam',
-  judged: ['skills/**', 'rules/*.md'], locked: ['evals/**', 'tools/exam/**'],
-};
-
-// The fake reads control.json next to it: flaky {<dir>: [score per run] of the first time}, error {<dir>: text}, skip [<dir>], hold: <file>, crash: <exit code>.
-// calls.jsonl gets one line per call. A flag that the contract does not name is an error.
-const FAKE = `#!/usr/bin/env node
-const fs = require('node:fs'), path = require('node:path');
-const argv = process.argv.slice(2);
-if (argv[0] === '--version') { console.log('2.1.357 (Claude Code)'); process.exit(0); }
-const die = m => { console.error('fake claude: ' + m); process.exit(64); };
-if (argv[0] !== 'plugin' || argv[1] !== 'eval') die('unknown command ' + argv.join(' '));
-const plugin = argv[2], o = {}, WITH = ['--ablation', '--runs', '-j', '--model', '--max-cost-usd', '--json'], BARE = ['--trust-plugin', '--no-publish'];
-for (let i = 3; i < argv.length; i++) {
-  if (BARE.includes(argv[i])) o[argv[i]] = true;
-  else if (WITH.includes(argv[i])) o[argv[i]] = argv[++i];
-  else die('unknown flag ' + argv[i]);
+/** A fixture with the baseline of both skills. */
+async function withBaseline() {
+  const fx = fixture(), r = await fx.run();
+  expectCode(r, 0);
+  expectCode(await fx.exam('save', '--run', r.out.run), 0);
+  expectCode(await fx.exam('baseline', '--run', r.out.run), 0);
+  return fx;
 }
-for (const f of [...WITH, ...BARE]) if (o[f] === undefined) die('missing flag ' + f);
-if (!fs.existsSync(path.join(plugin, '.claude-plugin', 'plugin.json'))) die('no plugin manifest');
-const control = JSON.parse(fs.readFileSync(path.join(__dirname, 'control.json'), 'utf8'));
-const log = path.join(__dirname, 'calls.jsonl');
-const before = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\\n').filter(Boolean).flatMap(l => JSON.parse(l).dirs) : [];
-const dirs = ['practice', 'hidden'].flatMap(k => {
-  const base = path.join(plugin, 'evals', k);
-  return fs.existsSync(base) ? fs.readdirSync(base).sort().map(n => 'evals/' + k + '/' + n) : [];
-});
-if (!dirs.length) die('no eval cases');
-fs.appendFileSync(log, JSON.stringify({ dirs, flags: o, pid: process.pid, rules: fs.existsSync(path.join(plugin, 'rules', 'r.md')) }) + '\\n');
-if (control.crash) process.exit(control.crash);
-const runs = Number(o['--runs']), cases = [];
-let costUsd = 0, partial = false;
-for (const dir of dirs) {
-  const text = fs.readFileSync(path.join(plugin, dir, 'prompt.md'), 'utf8');
-  if (!fs.readdirSync(path.join(plugin, dir, 'graders')).some(f => f.endsWith('.md'))) die('no grader');
-  console.log('running ' + dir + ' ' + text);
-  console.error('graded ' + dir + ' ' + text);
-  if ((control.skip || []).includes(dir)) { partial = true; continue; }
-  const skill = path.basename(dir).split('.')[0];
-  const known = fs.readFileSync(path.join(plugin, 'skills', skill, 'SKILL.md'), 'utf8').includes(/Token: (\\S+)/.exec(text)[1]);
-  const flaky = !before.includes(dir) && control.flaky && control.flaky[dir];
-  const error = (control.error && control.error[dir]) || null;
-  const list = Array.from({ length: runs }, (_, i) => {
-    const score = error ? 0 : flaky ? flaky[i] : known ? 1 : 0;
-    costUsd += ${RUN_USD};
-    return { score, passed: score === 1, error, costUsd: ${RUN_USD} };
-  });
-  const score = list.reduce((n, r) => n + r.score, 0) / runs;
-  cases.push({ name: path.basename(dir), dir, arms: { with: list }, aggregates: { score, passRate: list.filter(r => r.passed).length / runs } });
-}
-const finish = () => {
-  fs.writeFileSync(o['--json'], JSON.stringify({ schemaVersion: 1, claudeVersion: '2.1.357', costUsd, partial, partialReason: partial ? 'cost ceiling' : null, cases }));
-  process.exit(partial ? 2 : cases.every(c => c.aggregates.passRate === 1) ? 0 : 1);
-};
-if (control.hold) { const t = setInterval(() => { if (!fs.existsSync(control.hold)) { clearInterval(t); finish(); } }, 20); } else finish();
-`;
-
-/** Writes one case folder; its prompt asks for the token. */
-function putCase(base, skill, name, token, extra = '') {
-  put(join(base, skill, name, 'prompt.md'), `---\nname: ${name}\nmax_turns: 5\n---\n${extra}Token: ${token}\nCase ${skill} ${name}\n`);
-  put(join(base, skill, name, 'graders', 'g.md'), '---\ntype: regex\n---\nok\n');
-}
-function repoAt(dir) {
-  mkdirSync(dir, { recursive: true });
-  git(dir, 'init', '-q', '-b', 'main');
-  git(dir, 'config', 'user.name', 't');
-  git(dir, 'config', 'user.email', 't@example.invalid');
-  git(dir, 'config', 'commit.gpgsign', 'false');
-}
-const commitAll = (dir, message) => { git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', message); return git(dir, 'rev-parse', 'HEAD'); };
-
-/** A repo on branch exam/work, the hidden repo, the fake program, and helpers bound to them. */
-function fixture() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'exam-e2e-')));
-  TEMP.push(base);
-  const repo = join(base, 'repo'), hidden = join(base, 'skills-exam'), fake = join(base, 'fake'), cache = join(base, 'cache');
-  repoAt(repo);
-  put(join(repo, '.claude-plugin', 'plugin.json'), { name: 'tiny', version: '0.0.1' });
-  put(join(repo, 'hooks', 'hooks.json'), { hooks: {} });
-  put(join(repo, 'lib', 'x.mjs'), 'export {};\n');
-  put(join(repo, 'rules', 'r.md'), '# rule\n');
-  for (const skill of ['alpha', 'beta']) {
-    put(join(repo, 'skills', skill, 'SKILL.md'), `---\nname: ${skill}\ndescription: tiny\n---\n${['one', 'two', 'three'].map(n => `Say ${skill}-${n}.\n`).join('')}`);
-    for (const n of ['one', 'two']) putCase(join(repo, 'evals'), skill, n, `${skill}-${n}`);
-    putCase(join(hidden, 'cases'), skill, `velvet-${skill}`, `${skill}-three`, 'WALRUS question. ');
-  }
-  put(join(repo, 'tools', 'exam', 'settings.json'), SETTINGS);
-  put(join(repo, 'tools', 'exam', 'damage.json'), [
-    { id: 'cut-one', skill: 'alpha', file: 'skills/alpha/SKILL.md', cut: 'Say alpha-one.\n' },
-    { id: 'cut-gone', skill: 'alpha', file: 'skills/alpha/SKILL.md', cut: 'text that is not there' },
-    { id: 'cut-twice', skill: 'alpha', file: 'skills/alpha/SKILL.md', cut: 'Say alpha-' },
-  ]);
-  const sha = commitAll(repo, 'start');
-  git(repo, 'update-ref', 'refs/remotes/origin/main', sha);
-  git(repo, 'checkout', '-q', '-b', 'exam/work');
-  repoAt(hidden);
-  commitAll(hidden, 'hidden cases');
-  const bin = join(fake, 'claude');
-  put(bin, FAKE);
-  put(join(fake, 'package.json'), { type: 'commonjs' });
-  chmodSync(bin, 0o755);
-  const control = c => put(join(fake, 'control.json'), c);
-  control({});
-  const env = { ...ENV, EXAM_CLAUDE_BIN: bin, EXAM_CACHE_DIR: cache };
-  const start = args => {
-    const child = spawn(process.execPath, [EXAM, ...args], { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    CHILDREN.add(child);
-    let stdout = '', stderr = '';
-    child.stdout.on('data', d => { stdout += d; });
-    child.stderr.on('data', d => { stderr += d; });
-    const done = new Promise((resolve, reject) => {
-      child.on('error', reject);
-      child.on('close', code => { CHILDREN.delete(child); resolve({ code, stdout, stderr, all: stdout + stderr, out: parsed(stdout) }); });
-    });
-    return { child, done };
-  };
-  const calls = () => (existsSync(join(fake, 'calls.jsonl')) ? readFileSync(join(fake, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
-  const exam = (...args) => start(args).done;
-  return {
-    base, repo, hidden, sha, cache, env, control, start, calls, exam,
-    asked: (from = 0) => calls().slice(from).flatMap(c => c.dirs),
-    run: (...args) => exam('run', '--commit', sha, '--hidden', hidden, ...args),
-  };
-}
-function parsed(stdout) { try { return JSON.parse(stdout.trim().split('\n').at(-1)); } catch { return null; } }
-const tableOf = r => json(join(r.out.run, 'table.json'));
-const expectCode = (r, code) => assert.equal(r.code, code, `exit ${r.code}: ${r.all}`);
-/** Polls until ready() is true; throws after the limit. */
-async function until(ready, what, limitMs = 15000) {
-  const end = Date.now() + limitMs;
-  while (!ready()) {
-    if (Date.now() > end) throw new Error(`waited too long for ${what}`);
-    await new Promise(r => setImmediate(r));
-  }
-}
-const dirOf = (kind, id) => `evals/${kind}/${id.replace('/', '.')}`;
 
 /** One pass through all commands; the tests below read its steps. */
 let shared;
@@ -791,6 +648,95 @@ describe('exam commands', { concurrency: true }, () => {
       assert.notEqual(b.code, 0);
       assert.match(b.all, /beta/);
       assert.equal(existsSync(join(fx.repo, 'tools', 'exam', 'baseline.json')), false);
+    });
+
+    // OneBase / happy
+    it('should renew only the row of one skill when a run of that skill becomes the baseline', async () => {
+      const fx = await withBaseline(), file = join(fx.repo, 'tools', 'exam', 'baseline.json'), old = json(file);
+      put(join(fx.repo, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha\n---\nSay alpha-one.\nSay alpha-three.\n');
+      const sha = commitAll(fx.repo, 'new text');
+      const r = await fx.exam('run', '--commit', sha, '--hidden', fx.hidden, '--skill', 'alpha');
+      expectCode(r, 0);
+      expectCode(await fx.exam('save', '--run', r.out.run), 0);
+      const b = await fx.exam('baseline', '--run', r.out.run);
+      expectCode(b, 0);
+      assert.equal(b.out.skills, 1);
+      const now = json(file);
+      assert.deepEqual(now.skills.alpha, { ...tableOf(r).skills.alpha, commit: sha });
+      assert.equal(now.skills.alpha.practice.score, 0.5);
+      assert.deepEqual({ ...now, skills: { ...now.skills, alpha: null } }, { ...old, skills: { ...old.skills, alpha: null } });
+      expectCode(await fx.exam('table-check', '--file', file), 0);
+      expectCode(await fx.exam('compare', '--run', r.out.run), 0);
+    });
+
+    // OneBase / fail
+    it('should keep the old baseline when the run of one skill is damaged, not saved or of another model', async () => {
+      const fx = await withBaseline(), file = join(fx.repo, 'tools', 'exam', 'baseline.json'), old = readFileSync(file, 'utf8');
+      const damaged = await fx.run('--damage', 'cut-one');
+      expectCode(damaged, 0);
+      expectCode(await fx.exam('save', '--run', damaged.out.run), 0);
+      expectCode(await fx.exam('baseline', '--run', damaged.out.run), 1);
+      const alone = await fx.run('--skill', 'alpha');
+      expectCode(await fx.exam('baseline', '--run', alone.out.run), 1);
+      expectCode(await fx.exam('save', '--run', alone.out.run), 0);
+      for (const over of [{ model: 'other-model' }, { claudeVersion: '2.2.0' }]) {
+        put(file, { ...JSON.parse(old), ...over });
+        const kept = readFileSync(file, 'utf8'), r = await fx.exam('baseline', '--run', alone.out.run);
+        expectCode(r, 1);
+        assert.match(r.out.reason, /other (model|Claude Code)/);
+        assert.equal(readFileSync(file, 'utf8'), kept);
+      }
+    });
+
+    // OneBase / edge
+    it('should add a row when the skill of the run is not in the baseline yet', async () => {
+      const fx = await withBaseline(), file = join(fx.repo, 'tools', 'exam', 'baseline.json'), { beta } = json(file).skills;
+      put(file, { ...json(file), skills: { beta } });
+      const r = await fx.run('--skill', 'alpha');
+      expectCode(await fx.exam('save', '--run', r.out.run), 0);
+      expectCode(await fx.exam('baseline', '--run', r.out.run), 0);
+      assert.deepEqual(Object.keys(json(file).skills), ['alpha', 'beta']);
+      assert.deepEqual(json(file).skills.beta, beta);
+    });
+
+    // HidOnce / happy
+    it('should run no hidden case when only the practice cases are asked for, and do only the hidden ones later', async () => {
+      const fx = fixture();
+      const p = await fx.run('--skill', 'alpha', '--practice-only', 'true');
+      expectCode(p, 0);
+      assert.deepEqual([p.out.table.practiceOnly, p.out.table.complete, p.out.table.skills.alpha.hidden, p.out.table.skills.alpha.practice.score], [true, true, null, 1]);
+      assert.deepEqual(fx.asked(), ['alpha/one', 'alpha/two'].map(c => dirOf('practice', c)));
+      assert.ok(Math.abs(p.out.spentUsd - 6 * RUN_USD) < 1e-9, `spent ${p.out.spentUsd}`);
+      const full = await fx.run('--skill', 'alpha');
+      expectCode(full, 0);
+      assert.equal(full.out.run, p.out.run);
+      assert.equal(full.out.table.practiceOnly, undefined);
+      assert.deepEqual(fx.asked(1), [dirOf('hidden', 'alpha/velvet-alpha')]);
+      assert.ok(Math.abs(full.out.spentUsd - 3 * RUN_USD) < 1e-9, `spent ${full.out.spentUsd}`);
+      const again = await fx.run('--skill', 'alpha', '--practice-only', 'true');
+      assert.deepEqual([again.code, again.out.spentUsd, fx.calls().length], [0, 0, 2]);
+      assert.equal(tableOf(full).complete, true, 'the whole table stays');
+      assert.equal(tableOf(full).practiceOnly, undefined);
+    });
+
+    // HidOnce / fail
+    it('should refuse a practice exam when the flag has another value or the hidden cases cannot be read', async () => {
+      const fx = fixture();
+      expectCode(await fx.run('--practice-only', 'false'), 2);
+      const r = await fx.exam('run', '--commit', fx.sha, '--practice-only', 'true');
+      expectCode(r, 2);
+      assert.match(r.out.reason, /--hidden/);
+      expectCode(await fx.exam('run', '--commit', fx.sha, '--hidden', fx.base, '--practice-only', 'true'), 3);
+      assert.deepEqual(fx.calls(), []);
+    });
+
+    // Limits / edge
+    it('should report the cost as unknown when the program ends with no result', async () => {
+      const fx = fixture();
+      fx.control({ crash: 9 });
+      const r = await fx.run('--skill', 'alpha');
+      expectCode(r, 3);
+      assert.equal(r.out.spentUsd, null);
     });
 
     // Run / fail

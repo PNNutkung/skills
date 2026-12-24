@@ -1,0 +1,44 @@
+# Sets the check `exam-gate` of a pull request (ADR 0036): calculates the verdict of a loop change again from the posted exam result.
+# workflow_run, issue_comment and push take this file and tools/exam/ from main. The files of a pull request are read only as git data and
+# never run. The token can write only commit statuses. No model is called: the exam itself runs in a session of the owner.
+name: exam-gate
+on:
+  workflow_run: # at once when a pull request gets a commit
+    workflows: [test]
+    types: [requested]
+  issue_comment: # a result was posted, edited or deleted
+    types: [created, edited, deleted]
+  push: # a change of main can make a result old
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+jobs:
+  exam-gate:
+    if: github.event_name == 'push' || github.event.workflow_run.event == 'pull_request' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Judge the posted exam result with the code of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            push) node tools/exam/gate.mjs ci --all ;;
+            issue_comment) node tools/exam/gate.mjs ci --pr "$ISSUE" ;;
+            workflow_run)
+              # the event does not name the pull request of a fork, so find it by its newest commit
+              gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.head.sha == env.SHA) | .number' > "$RUNNER_TEMP/pulls"
+              while read -r number; do node tools/exam/gate.mjs ci --pr "$number"; done < "$RUNNER_TEMP/pulls" ;;
+          esac
