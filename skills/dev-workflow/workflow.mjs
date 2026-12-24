@@ -358,6 +358,11 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
       writeState(run, state);
     }
     if (!state) throw new Usage(`no run for ${v.slug}: open --slug ${v.slug}`);
+    // opened before the branch was made: the run goes with the branch that is checked out now (its facts belong to that branch, ADR 0041)
+    if (state.sharedFacts && facts && state.step === 'intake' && !state.closed && [null, facts.mainBranch(root)].includes(state.branch)) {
+      const now = currentBranch(root);
+      if (now && now !== state.branch) { state = { ...state, branch: now }; writeState(run, state); }
+    }
     if (state.closed && cmd !== 'status') return { code: 1, out: { ok: false, errors: [`the run for ${state.slug} is closed`] } };
 
     if (cmd === 'close') { writeState(run, { ...state, closed: new Date().toISOString() }); return { code: 0, out: { ok: true, closed: run } }; }

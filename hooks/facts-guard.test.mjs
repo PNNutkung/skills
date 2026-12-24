@@ -3,10 +3,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, symlinkSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADR, BUG, COMMON, TMP, commit, env, feature, fresh, git, init, mergeMain, ok, onMain, put, save } from '../skills/gather-facts/fixtures/repos.mjs';
+import { ADR, BUG, COMMON, TMP, commit, env, feature, fresh, git, init, mergeMain, ok, onMain, put, save, VERIFY } from '../skills/gather-facts/fixtures/repos.mjs';
 import { isFree, judge, respond } from './facts-guard.mjs';
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), 'facts-guard.mjs');
@@ -20,6 +20,12 @@ describe('facts-guard on a branch', () => {
     const root = feature();
     for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) assert.match(deny(write(root, join(root, 'src/a.js'), tool)), /^src\/a\.js is product code, and the branch feat\/x has no facts yet\. Use the gather-facts skill first: node ".*facts\.mjs" template --part common, then save\. Only the user can skip this\. FACTS_GUARD_ENABLED=false turns this guard off\.$/, tool);
     for (const line of ['echo x > src/a.js', 'sed -i s/a/b/ src/a.js', 'cat x | tee new/dir/c.js', 'cp /tmp/a.js src', 'cp /tmp/a.js src/', `cd /tmp && echo > "${root}/src/a.js"`, 'cd src && echo > a.js', 'touch Makefile', 'ls; echo > docs.js']) assert.match(deny(bash(root, line)) ?? '', /is product code/, line);
+  });
+
+  // Guard / edge
+  it('should deny when the name of the file has a dollar sign or starts with a tilde', () => {
+    const root = feature();
+    for (const file of ['src/routes/$id.tsx', 'src/$a/b.js', '~x.js']) assert.match(deny(write(root, join(root, file))) ?? '', /is product code/, file);
   });
 
   // Guard / edge
@@ -74,6 +80,29 @@ describe('facts-guard on a branch', () => {
     assert.equal(judge(bash(root, 'echo > src/a.js'), env), null);
   });
 
+  // Old / happy
+  it('should still only warn when an old branch saved the verify part alone', async () => {
+    const root = feature();
+    put(root, 'src/c.js', 'c\n'); commit(root, 'work');
+    await ok(root, ...save('verify', VERIFY));
+    const found = judge(write(root, 'src/a.js'), env);
+    assert.deepEqual([found.deny, /has product commits and no facts/.test(found.warn)], [undefined, true]);
+  });
+
+  // Old / edge
+  it('should deny when the product commits come from the default branch, here or on the remote', () => {
+    const root = onMain(), remote = fresh('remote');
+    git(root, 'clone', '-q', '--bare', root, remote);
+    git(root, 'remote', 'add', 'origin', remote); git(root, 'fetch', '-q'); git(root, 'remote', 'set-head', 'origin', 'main');
+    put(root, 'src/c.js', 'c\n'); commit(root, 'not pushed yet');
+    git(root, 'checkout', '-qb', 'feat/x');
+    assert.match(deny(write(root, 'src/a.js')), /has no facts yet/, 'the local main is ahead');
+    git(root, 'push', '-q', 'origin', 'main'); git(root, 'branch', '-qf', 'main', 'main~1');
+    assert.match(deny(write(root, 'src/a.js')), /has no facts yet/, 'the local main is behind');
+    git(root, 'branch', '-qD', 'main');
+    assert.match(deny(write(root, 'src/a.js')), /has no facts yet/, 'there is no local main');
+  });
+
   // Old / fail
   it('should deny when the commits of the branch hold only docs and tests, or facts were started', async () => {
     const docs = feature();
@@ -124,7 +153,7 @@ describe('what needs no facts', () => {
   it('should allow a line or a tool when it changes no product file', () => {
     const root = feature();
     put(root, '.gitignore', 'build/\n*.log\n');
-    for (const line of ['cat src/a.js', 'npm test 2>&1', 'git commit -m "a > b"', 'echo > /tmp/x', 'echo > $OUT/x', 'echo > docs/x', 'touch src/a.test.js', 'cp /tmp/x.md .', 'cp src/a.js docs', 'mv a.js /tmp', 'npm run x > out.log', 'mkdir -p build && echo > build/x.js', 'cp $A src', 'cp /tmp/$A src/', 'echo > .git/x', 'cd /tmp && echo > src/a.js']) assert.equal(judge(bash(root, line), env), null, line);
+    for (const line of ['cat src/a.js', 'npm test 2>&1', 'git commit -m "a > b"', 'echo > /tmp/x', 'echo > $OUT/x', 'echo > docs/x', 'touch src/a.test.js', 'cp /tmp/x.md .', 'cp src/a.js docs', 'mv a.js /tmp', 'npm run x > out.log', 'mkdir -p build && echo > build/x.js', 'cp $A src', 'cp /tmp/$A src/', 'echo > .git/x', 'cd /tmp && echo > src/a.js', 'cp -r /tmp/out/. docs/', 'cp -r /tmp/out docs', 'cp -t docs src/a.js', 'touch build/a.js build/b.js']) assert.equal(judge(bash(root, line), env), null, line);
     for (const input of [write(root, 'src/a.js', 'Read'), write(root, undefined), write(root, ''), write(root, '/tmp/x.js'), write(root, '~/x.js')]) assert.equal(judge(input, env), null);
   });
 
@@ -161,6 +190,17 @@ describe('what needs no facts', () => {
     symlinkSync(join(root, 'src'), join(root, 'docs/src'));
     assert.match(deny(write(root, 'docs/src/a.js')), /^src\/a\.js is product code/);
   });
+});
+
+// Free / edge
+it('should ask git once for a repo when a line writes to many files', () => {
+  const root = feature(), bin = fresh('bin'), log = join(TMP, 'git.log');
+  put(root, '.gitignore', 'build/\n');
+  mkdirSync(bin); writeFileSync(join(bin, 'git'), `#!/bin/sh\necho "$*" >> '${log}'\nPATH='${process.env.PATH}' exec git "$@"\n`); chmodSync(join(bin, 'git'), 0o755);
+  const files = Array.from({ length: 30 }, (_, i) => `build/${i}.js`).join(' ');
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(bash(root, `touch ${files} src/a.js`)), env: { ...env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  assert.match(r.stdout, /facts-guard: src\/a\.js is product code/);
+  assert.equal(readFileSync(log, 'utf8').split('\n').filter(l => l.includes('check-ignore')).length, 1);
 });
 
 describe('the hook', () => {

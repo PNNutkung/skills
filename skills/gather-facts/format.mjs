@@ -12,7 +12,7 @@ export const TEMPLATES = {
 export const PARTS = Object.keys(TEMPLATES);
 /** The rules of a part that its empty body does not show. */
 export const NOTES = {
-  common: ['kind is feature, bug or security', 'at is "<file from the repo root>:<line>", and quote is text of that line', 'code: at least 1 reference', 'reuse and decisions: references, or {"none": true, "searched": ["<word>"]} with the words you searched for', 'unknowns: a list of texts, empty when there is none'],
+  common: ['kind is feature, bug or security', 'at is "<file from the repo root>:<line>", and quote is text of that line: 8 characters or more, or the whole line', 'code: at least 1 reference', 'reuse and decisions: references, or {"none": true, "searched": ["<word>"]} with the words you searched for', 'unknowns: a list of texts, empty when there is none'],
   bug: ['cannot reproduce it: replace "reproduce" by "notReproduced": {"tried": ["<what you tried>"], "answer": "<the words of the user>"}; then "cause" can be left out', 'cause.refs: the lines that prove the cause'],
   security: ['entry: where outside input enters', 'same: all places with the same weakness, or {"none": true, "searched": ["<word>"]}'],
   verify: ['a remote environment has "remote": true in place of "probe"; it is recorded, not probed', 'flags: the names that the verify run sets; commands: the commands that it runs'],

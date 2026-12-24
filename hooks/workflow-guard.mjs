@@ -29,13 +29,9 @@ export const { stripHeredocs, writeTargets } = mods ?? {};
 const positionals = args => { const out = []; for (let i = 0; i < args.length; i++) { if (VALUE_FLAGS.has(args[i])) { i++; continue; } if (!args[i].startsWith('-')) out.push(args[i]); } return out; };
 
 /** 'gh pr merge' or 'glab mr merge' when the command line runs one, else null. */
-export function mergeCommand(command, depth = 0) {
-  const { SHELLS, segments, stripPrefix, tokenize } = mods;
-  for (const seg of segments(stripHeredocs(command))) {
-    const t = stripPrefix(tokenize(seg));
+export function mergeCommand(command) {
+  for (const { words: t } of mods.commands(command)) {
     const prog = basename(t[0] ?? '');
-    const c = t.indexOf('-c');
-    if (SHELLS.has(prog) && c > 0 && t[c + 1] && depth < 2) { const inner = mergeCommand(t[c + 1], depth + 1); if (inner) return inner; continue; }
     const want = MERGES[prog];
     if (!want) continue;
     const pos = positionals(t.slice(1));

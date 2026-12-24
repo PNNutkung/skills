@@ -260,7 +260,7 @@ test('should list the shared facts file and no second one when gather-facts is t
     assert.deepEqual(out.files, [join(out.run, 'answers.md'), join(out.run, 'board.json')]);
     writeFileSync(join(out.run, 'facts.md'), 'a.js:1\n');
     const shut = await main(['next'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' });
-    assert.match(shut.out.errors.join(), /^facts: none \(common\)/, 'a facts.md in the run does not open the gate');
+    assert.match(shut.out.errors.join(), /^facts of the branch feat\/x: none \(common\)/, 'a facts.md in the run does not open the gate');
     f.facts();
     assert.match(readFileSync(out.facts, 'utf8'), /a\.js:1/);
     assert.equal((await main(['next'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' })).out.step, 'dod');
@@ -277,7 +277,7 @@ test('should close the gate and name the file when main changed a cited file aft
     git(f.repo, 'checkout', '-q', 'main');
     writeFileSync(join(f.repo, 'a.js'), 'export const a = 2;\n');
     git(f.repo, 'commit', '-qam', 'change a'); git(f.repo, 'checkout', '-q', 'feat/x'); git(f.repo, 'merge', '-q', 'main');
-    assert.match((await call(['next'])).out.errors.join(), /^facts: stale \(a\.js\)/);
+    assert.match((await call(['next'])).out.errors.join(), /^facts of the branch feat\/x: stale \(a\.js\)/);
   } finally { f.done(); }
 });
 
@@ -301,6 +301,26 @@ for (const [state, prepare] of [
       assert.match((await next()).out.errors.join(), /facts\.md is missing/);
       writeFileSync(join(out.run, 'facts.md'), 'a.js:1\n');
       assert.equal((await next()).out.step, 'dod');
+    } finally { f.done(); }
+  });
+}
+
+// Shared / happy
+for (const [state, prepare] of [['the default branch', ['checkout', '-q', 'main']], ['no branch', ['checkout', '-q', '--detach']]]) {
+  test(`should read the facts of the new branch when the run was opened on ${state}`, async () => {
+    const f = fixture();
+    try {
+      const call = argv => main([...argv, '--slug', 'demo'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' });
+      git(f.repo, ...prepare);
+      const { out } = await call(['open']);
+      git(f.repo, 'checkout', '-qb', 'feat/new');
+      assert.match((await call(['next'])).out.errors.join(), /^facts of the branch feat\/new: none/);
+      f.facts();
+      assert.equal((await call(['next'])).out.step, 'dod');
+      assert.equal(readState(out.run).branch, 'feat/new');
+      git(f.repo, 'checkout', '-qb', 'feat/other');
+      await call(['status']);
+      assert.equal(readState(out.run).branch, 'feat/new', 'a run keeps its branch');
     } finally { f.done(); }
   });
 }

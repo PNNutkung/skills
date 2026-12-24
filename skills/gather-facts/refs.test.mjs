@@ -16,7 +16,7 @@ symlinkSync('src/a.js', join(root, 'inside.js'));
 
 // Refs / happy
 it('should accept the reference when the line of the file holds the quote', () => {
-  for (const [at, quote] of [['src/a.js:1', 'const a'], ['src/a.js:2', '  function add  '], ['./src/../src/a.js:2', 'add'], ['crlf.txt:2', 'two'], ['no-end.txt:2', 'two'], ['inside.js:1', 'a = 1']]) assert.equal(refProblem(root, { at, quote }), null, at);
+  for (const [at, quote] of [['src/a.js:1', 'const a ='], ['src/a.js:2', '  function add  '], ['./src/../src/a.js:2', 'function'], ['crlf.txt:2', 'two'], ['no-end.txt:2', 'two'], ['inside.js:1', 'const a = 1']]) assert.equal(refProblem(root, { at, quote }), null, at);
 });
 
 // Refs / fail
@@ -31,6 +31,19 @@ it('should say what is wrong when the file, the line or the quote does not match
     ['src/a.js:2', 'const a = 1', 'src/a.js:2: the line does not hold the quote (line 1 does)'],
     ['src/a.js:1', 'invented()', 'src/a.js:1: the line does not hold the quote'],
   ]) assert.equal(refProblem(root, { at, quote }), want);
+});
+
+// Refs / fail
+it('should refuse the quote when it is so short that a guess could match', () => {
+  const short = 'the quote is too short to prove that you read the line: quote 8 characters or more, or the whole line';
+  assert.equal(refProblem(root, { at: 'src/a.js:1', quote: 'a' }), `src/a.js:1: ${short}`);
+  assert.equal(refProblem(root, { at: 'src/a.js:1', quote: 'const a' }), `src/a.js:1: ${short}`);
+});
+
+// Refs / edge
+it('should refuse the reference when the file belongs to git', () => {
+  for (const at of ['.git/HEAD:1', './.git/config:1']) assert.equal(refProblem(root, { at, quote: 'ref: refs/heads/main' }), `${at}: a file of git is not a source`);
+  assert.equal(refProblem(root, { at: '.gitignore:1', quote: 'x' }), '.gitignore:1: there is no file .gitignore');
 });
 
 // Refs / edge

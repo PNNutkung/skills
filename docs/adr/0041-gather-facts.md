@@ -458,10 +458,22 @@ flowchart TD
 - `save` works on the default branch, so `verify` can run there. A skip and a product edit stay refused.
 - `status` prints `revs` (the current `rev` of each part) and `verify` (`none`, `skipped` or `ok`) too.
 - `gather-facts` needs the `verify` skill next to it to save a `verify` part: it runs each probe with the runner of that skill.
+- `save` looks for a flag name in all files that git does not ignore, except `docs/` and Markdown. A new file counts before its first commit.
+- A quote has 8 characters or more, or it is the whole line. A file inside `.git/` is not a source.
+- `shell.mjs` reads a line character by character, as bash splits it. It follows `( )`, `$( )`, `bash -c`, `eval`, `find -exec` and wrappers such as `sudo`.
+- "Product commits" are commits that no default branch has, neither the local one nor the one on `origin`.
+- A `verify` part alone does not start the facts of the code. An old branch keeps its one warning.
+- A cited file stays fresh when the default branch has the same content that a commit of the branch made. This is the normal case after a squash merge.
+- A damaged part file counts as not there. The save before it is used.
+- A `dev-workflow` run that was opened on the default branch, or on no branch, takes the branch that is checked out at its next command in `intake`.
 
 ### Limits
 
 - The hooks see Claude Code only, and they read the text of a command. A write inside a script is not seen.
+- The guard does not see `rm`, the source of `mv`, `git mv`, `git apply`, `patch`, or files that `xargs` gets from a pipe. It guards new and edited code.
+- In a command, a path with a variable is not known, so it passes. The file tools are always checked.
+- A branch made on top of another feature branch has the commits of that branch. It gets the warning, not the denial.
+- The cache folder needs a file system with hard links.
 - Code checks that a reference exists, not that the conclusion is right. The review reads that.
 - The agent chooses `kind`. If it calls a bug a feature, code does not ask for the root cause.
 - Code cannot prove that the words of a skip come from the user. The skip shows in `status`.

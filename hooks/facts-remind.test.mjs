@@ -60,6 +60,7 @@ describe('after a command', () => {
     const r = after(root, 'git fetch && git switch -c feat/x origin/main');
     assert.equal(r.stdout.hookSpecificOutput.hookEventName, 'PostToolUse');
     assert.match(textOf(r), /^The branch feat\/x has no facts yet/);
+    for (const line of ['git checkout -qb feat/x', 'git branch feat/x && git switch feat/x', 'if true; then git switch -c feat/x; fi']) assert.match(textOf(after(root, line)) ?? '', /has no facts yet/, line);
     assert.match(textOf(after(root, 'git checkout -b "$NAME"')), /^The branch feat\/x has no facts yet/);
     git(root, 'worktree', 'add', '-q', '-b', 'feat/tree', tree);
     assert.match(textOf(after(root, `git worktree add "${tree}" -b feat/tree`)), /^The branch feat\/tree has no facts yet/);

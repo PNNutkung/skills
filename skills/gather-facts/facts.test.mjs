@@ -191,10 +191,16 @@ describe('the verify part', () => {
   it('should save the exit code of each probe when the environment answers', async () => {
     const root = feature();
     const s = await ok(root, ...save('verify', { ...VERIFY, envs: [...VERIFY.envs, { name: 'prod', remote: true }], commands: ['node src/b.js 1', 'FOO=1 node --test | cat', 'cd src && ./anything', '$TOOL x', 'node -e "a.b"', 'node --test src/*.js', 'if true; then echo; fi'] }));
-    assert.deepEqual([s.state, s.verify, s.kinds, s.revs.verify], ['incomplete', 'ok', ['verify'], 1]);
+    assert.deepEqual([s.state, s.verify, s.kinds, s.revs.verify], ['none', 'ok', ['verify'], 1]);
     assert.deepEqual(readParts(dirOf(root)).verify.body.envs, [{ name: 'local', probe: 'node --version', exit: 0 }, { name: 'prod', remote: true }]);
     git(root, 'rm', '-q', '--cached', 'src/b.js'); // a flag in a new file counts too
     assert.equal((await ok(root, ...save('verify', VERIFY, 1))).verify, 'ok');
+  });
+
+  // Verify / edge
+  it('should accept the command when it has a redirect, a heredoc, a quote in a quote or a comparison', async () => {
+    const commands = ['node src/b.js 1 2>&1', 'node --test > /tmp/none/out.log', 'node src/b.js <<EOF\nno-such-tool a | b\nEOF', 'echo "say \\"a | b\\" now"', '(( 1 > 0 )) && node --version', 'timeout 5 node src/b.js 1', '> out.log'];
+    assert.equal((await ok(feature(), ...save('verify', { ...VERIFY, commands }))).verify, 'ok');
   });
 
   // Verify / fail
@@ -205,7 +211,7 @@ describe('the verify part', () => {
       'envs: dev does not answer: echo up; echo no route >&2; exit 3 gave exit 3. no route',
       'flags: ONLY_IN_README is not in the code',
       'flags: DEMO is not in the code',
-      "commands: no-such'tool x: no-such'tool is not in the repo or on PATH",
+      "commands: no-such'tool x: no-suchtool x is not in the repo or on PATH",
       'commands: cat a | nope: nope is not in the repo or on PATH',
       'commands: ./src/none.sh: ./src/none.sh is not in the repo or on PATH',
       'commands: node src/none.js --x: there is no file src/none.js',
@@ -279,6 +285,52 @@ describe('recheck', () => {
     assert.equal((await ok(root, ...save('common', COMMON))).state, 'ok');
     commit(root, 'root');
     assert.equal((await ok(root, 'status')).state, 'ok');
+  });
+});
+
+describe('a stale fact of the own work', () => {
+  const squash = root => { git(root, 'checkout', '-q', 'main'); git(root, 'merge', '-q', '--squash', 'feat/x'); commit(root, 'squash'); git(root, 'checkout', '-q', 'feat/x'); git(root, 'merge', '-q', '--no-edit', 'main'); };
+
+  // Stale / edge
+  it('should stay fresh when the default branch got the own commits by a squash merge', async () => {
+    const root = feature();
+    await ok(root, ...save('common', COMMON));
+    put(root, 'src/a.js', '// own\nexport function add(x, y) { return x + y; }\n'); git(root, 'rm', '-q', 'docs/adr/0001-add.md'); commit(root, 'own');
+    squash(root);
+    assert.deepEqual((({ state: s, stale }) => [s, stale])(await ok(root, 'status')), ['ok', []]);
+  });
+
+  // Stale / fail
+  it('should be stale when another person changed the file after the squash merge', async () => {
+    const root = feature();
+    await ok(root, ...save('common', COMMON));
+    put(root, 'src/a.js', '// own\nexport function add(x, y) { return x + y; }\n'); commit(root, 'own');
+    squash(root);
+    mergeMain(root, 'src/a.js', '// theirs\nexport function add(x, y) { return x + y; }\n');
+    assert.deepEqual((await ok(root, 'status')).stale, [{ part: 'common', file: 'src/a.js' }]);
+  });
+});
+
+describe('a damaged part file', () => {
+  const damage = (root, rev) => writeFileSync(join(dirOf(root), 'parts', `common.${rev}.json`), '');
+
+  // Shared / fail
+  it('should count as not there when a full disk left it empty', async () => {
+    const root = feature();
+    await ok(root, ...save('common', COMMON));
+    damage(root, 1);
+    assert.deepEqual((({ state: s, revs }) => [s, revs.common])(await ok(root, 'status')), ['none', 0]);
+    const now = await ok(root, ...save('common', COMMON));
+    assert.deepEqual([now.state, now.rev, now.revs.common], ['ok', 2, 2]);
+  });
+
+  // Shared / edge
+  it('should give the save before it when the newest one is damaged', async () => {
+    const root = feature();
+    await ok(root, ...save('common', COMMON));
+    damage(root, 2);
+    assert.deepEqual((({ state: s, revs }) => [s, revs.common])(await ok(root, 'status')), ['ok', 1]);
+    assert.equal((await ok(root, ...save('common', COMMON, 1))).rev, 3);
   });
 });
 

@@ -2,7 +2,7 @@
 //   node --test skills/gather-facts/shell.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { newBranch, writeTargets, writes } from './shell.mjs';
+import { commands, newBranch, writeTargets, writes } from './shell.mjs';
 
 const same = (table, f) => { for (const [line, want] of table) assert.deepEqual(f(line), want, line); };
 
@@ -27,6 +27,9 @@ describe('writeTargets', () => {
       ["sed -i '' s/a/b/ f g", ['f', 'g']],
       ["perl -pi -e 's/a/b/' f", ['f']],
       ['x $(cat <a) > y', ['y']],
+      ['a -> b', ['b']], // bash writes b here
+      ['echo x >& all.log', ['all.log']],
+      ['echo x > one two; echo > "$D"/f', ['one', '$D/f']],
       ['(echo>q)', ['q']],
     ], writeTargets);
   });
@@ -35,7 +38,7 @@ describe('writeTargets', () => {
   it('should name no file when a line writes none', () => {
     same([
       'node -e "x => x" 2>&1', 'cat < a', 'grep ">" a', "echo 'a > b'", 'ls -l >&2', 'sed s/a/b/ f', 'perl -e "print 1" f', 'cp a', 'echo x > /dev/null', 'cat <<< "a > b"',
-      'x <<EOF\n> src/a.js\nEOF', "x <<-'END'\n> a\n\tEND", "ls # it's > z", '# a > b', 'a -> b', '', 'cat f | sort',
+      'x <<EOF\n> src/a.js\nEOF', "x <<-'END'\n> a\n\tEND", "ls # it's > z", '# a > b', '', 'cat f | sort',
     ].map(line => [line, []]), writeTargets);
   });
 
@@ -47,6 +50,58 @@ describe('writeTargets', () => {
       ['echo "a # b" > c', ['c']],
       ["cat > a <<'EOF'\ntext > b\nEOF\necho > c", ['a', 'c']],
       ['echo a#b > c', ['c']],
+    ], writeTargets);
+  });
+
+  // Free / edge
+  it('should name no file when a sign that looks like a redirect is a comparison, quoted, or closes a stream', () => {
+    same([
+      '(( n > 3 ))', '((n>3)) && true', 'if (( n > 3 )); then ls; fi', '[[ a > b ]]', 'while [[ $x > b ]]; do ls; done', 'x=$((1 > 2))', 'echo $((1 << 2))', 'echo \\> b', 'echo "say \\"a > b\\" now"', 'echo "${x:->}"',
+      'exec 3>&-', 'ls 2>&1-', 'x < a <> b', "echo $'a > b'", 'f() { ls; }', 'a=(x y)', 'touch -d now', 'touch -r a', 'command -v tee f', 'dd if=a', 'find . -name a', 'find . -exec', 'cp -t', 'cp -t dir', 'timeout 5', 'cat <(sort a)',
+    ].map(line => [line, []]), writeTargets);
+  });
+
+  // Parser / edge
+  it('should see the write when it stands behind a keyword, a wrapper or another program', () => {
+    same([
+      ['if true; then sed -i s/a/b/ f; else touch g; fi', ['f', 'g']],
+      ['for x in a b; do tee f; done > log', ['f', 'log']],
+      ['while ! touch f; do { touch g; }; done', ['f', 'g']],
+      ['timeout 5 tee f', ['f']], ['timeout -k 1 5 tee f', ['f']], ['timeout --foreground 5 tee f', ['f']],
+      ['sudo -u me tee f', ['f']], ['sudo -n tee f', ['f']], ['env -u X -i A=1 tee f', ['f']], ['nice -n 5 nohup tee f', ['f']], ['exec -a x tee f', ['f']], ['time -p tee f', ['f']], ['stdbuf -o L tee f', ['f']], ['command tee f', ['f']], ['command -p tee f', ['f']],
+      ['ls | xargs -n 1 -I X cp X dst', ['dst']],
+      ["find src -name '*.js' -exec sed -i s/a/b/ {} +", ['src/*.js']],
+      ["find -iname a -execdir touch {} \\; -ok tee z ';'", ['a', 'z']],
+      ['find ! -path x -exec touch {} +', ['*']],
+      ['find /r -exec touch {}/new', ['/r/*/new']],
+      ["eval 'echo > f' '; touch g'", ['f', 'g']],
+      ['bash -c "bash -c \\"echo > f\\""', ['f']],
+      ['bash -c "bash -c \\"bash -c \'echo > f\'\\""', []],
+      ['bash x.sh -c', []],
+    ], writeTargets);
+  });
+
+  // Parser / edge
+  it('should name the file when a copy, perl, dd or touch has options with values', () => {
+    same([
+      ['cp -t dir a b/c', ['dir/']], ['cp --target-directory dir a', ['dir/']], ['mv --target-directory=dir a', ['dir/']], ['install -tdir a', ['dir/']], ['ln -s a b', ['b']],
+      ['perl -0pi -e s/a/b/ f', ['f']], ['perl -i.bak -pe s/a/b/ f', ['f']], ['perl -pi.bak s.pl f', ['f']], ['sed -ni p f', ['f']],
+      ['sed -i -f s.sed f', ['f']], ['sed -i --file=s.sed f g', ['f', 'g']],
+      ['dd if=a of=b bs=1', ['b']], ['touch -d now -r a f', ['f']], ['touch -cr a f', ['f']],
+    ], writeTargets);
+    assert.deepEqual(writes('cp -t dir a b/c'), [{ path: 'dir/', from: ['a', 'b/c'] }]);
+  });
+
+  // Parser / edge
+  it('should read on after quotes, heredocs and substitutions when a write follows them', () => {
+    same([
+      ['echo "a \\" # b" > f', ['f']], ["echo it\\'s > f", ['f']], ['echo "a\\nb" > f', ['f']], ['echo a\\\n > f', ['f']], ["echo 'a\\' > f", ['f']],
+      ['cat <<< text > f\necho > g', ['f', 'g']], ['x=$((1<<n))\necho > f', ['f']], ['(( x = 1 << n ))\necho > f', ['f']],
+      ['cat <<A <<B > f\n> 1\nA\n> 2\nB\necho > g', ['f', 'g']], ["cat <<'E F'\n> 1\nE F\necho > g", ['g']], ['cat <<E\n> 1\n E\n> 2', []], ['cat <<-E\n> 1\n\t\tE\necho > g', ['g']], ['cat << "E" | tee f\n> 1\nE', ['f']],
+      ['echo "$(echo > f)" > g', ['f', 'g']], ['echo `echo > f` > g', ['f', 'g']], ['echo "`echo \\`echo > f\\``"', ['f']], ['diff <(tee f) >(tee g)', ['f', 'g']], ['echo ${x} > f', ['f']], ['echo "${x}" > "a b"', ['a b']],
+      ['a=(1 2) && touch f', ['f']], ['f() { touch f; }', ['f']], ['[[ a > b ]] && touch f', ['f']], ['((n>3)) || touch f', ['f']], ['echo 2>e 12>g a1>h', ['e', 'g', 'h']], ['ls 2>&1 > f', ['f']], ['ls >&2 && echo >f', ['f']], ['echo >&2x', ['2x']], ['ls&&echo>f&', ['f']],
+      ["echo $'a\\'b > z' > $'f g'", ['f g']], ["echo $'a\\", []], ["echo \"$'\" > f", ['f']],
+      ['echo "a > f', []], ["echo 'a > f", []], ['echo $(tee f', ['f']], ['echo `tee f', ['f']], ['echo ${a > f', []], ['((a > f', []], ['[[ a > f', []], ['echo > f \\', ['f']], ['>', []],
     ], writeTargets);
   });
 
@@ -75,6 +130,11 @@ describe('writeTargets', () => {
   });
 });
 
+// Parser / happy
+it('should give each command with its words and its folder when a line has several', () => {
+  assert.deepEqual(commands('A=1 sudo -u me npm test > log; cd x && ls "a b"'), [{ words: ['npm', 'test'], redirects: ['log'], dir: null }, { words: ['cd', 'x'], redirects: [], dir: null }, { words: ['ls', 'a b'], redirects: [], dir: 'x' }]);
+});
+
 describe('newBranch', () => {
   // Remind / happy
   it('should name the branch and its folder when a line makes one', () => {
@@ -88,12 +148,20 @@ describe('newBranch', () => {
       ['git -C /q worktree add -b n ../w main', { name: 'n', dir: '/w' }],
       ['git worktree add ../w -b n', { name: 'n', dir: '../w' }],
       ['git worktree add ../hot', { name: 'hot', dir: '../hot' }],
+      ['git checkout -qb n1', { name: 'n1', dir: null }],
+      ['git switch -qc n1', { name: 'n1', dir: null }],
+      ['git switch --create n1', { name: 'n1', dir: null }],
+      ['git checkout --orphan n1', { name: 'n1', dir: null }],
+      ['git branch n1 && git switch n1', { name: 'n1', dir: null }],
+      ['git branch n1 main; git checkout -q n1', { name: 'n1', dir: null }],
+      ['if true; then git switch -c n1; fi', { name: 'n1', dir: null }],
+      ['git switch -c n1 && git switch main', { name: 'n1', dir: null }],
       ['git worktree add --force ../w feat', { name: 'feat', dir: '../w' }],
     ], newBranch);
   });
 
   // Remind / fail
   it('should give null when a line makes no branch', () => {
-    same(['git checkout main', 'git checkout -b', 'git worktree list', 'git worktree add', 'git branch x', 'echo git switch -c x', 'git', 'git -C', 'git commit -m "git switch -c x"', 'git toString'].map(l => [l, null]), newBranch);
+    same(['git checkout main', 'git checkout -b', 'git worktree list', 'git worktree add', 'git branch x', 'git branch -d x && git switch x', 'git branch x && git switch y', 'echo git switch -c x', 'git', 'git -C', 'git commit -m "git switch -c x"', 'git toString'].map(l => [l, null]), newBranch);
   });
 });

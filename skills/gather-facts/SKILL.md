@@ -54,7 +54,7 @@ Ask the subagent for the words it searched for. "Nothing to reuse" counts only w
 | security | `common`, `security` | `entry` is where outside input comes in. `same` is every other place with this weakness: fix them all, or say which stay |
 | verify | `verify` | each `probe` answers, each flag is in the code, each command exists |
 
-- **A reference** is `{"at": "src/a.mjs:12", "quote": "text of that line", "why": "..."}`.
+- **A reference** is `{"at": "src/a.mjs:12", "quote": "text of that line", "why": "..."}`. The quote has 8 characters or more, or is the whole line.
 - **Cannot reproduce the bug?** Say what you tried and ask the user. Save their words in `notReproduced`; do not fix a cause that you did not see.
 - **Two sessions** can save different parts. When `save` says that the part changed, read `facts.md` again, then save on the new `rev`.
 - **Stale:** the default branch changed a file that the facts cite. Read these lines again. Still right: `recheck --part <part> --rev <n>`. Not right: `save` it again. Your own edits never make facts stale.

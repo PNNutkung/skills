@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { FlagError, guardEnabled } from './flags.mjs';
 import { NOTES, PARTS, TEMPLATES, refsOf, validate } from './format.mjs';
 import { fileOf, refProblems } from './refs.mjs';
-import { stripPrefix, segments, tokenize } from './shell.mjs';
+import { commands } from './shell.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ME = join(HERE, 'facts.mjs');
@@ -49,7 +49,7 @@ const quoted = s => `'${s.replaceAll("'", `'\\''`)}'`;
 /** What a command needs: the programs it starts, and the scripts that an interpreter gets. After a `cd` the paths are not readable here. */
 function needsOf(command) {
   const programs = [], scripts = [];
-  for (const tokens of segments(command).map(s => stripPrefix(tokenize(s))).filter(t => t.length)) {
+  for (const { words: tokens } of commands(command).filter(c => c.words.length)) {
     if (tokens[0] === 'cd') break;
     if (tokens[0].includes('$')) continue;
     programs.push(tokens[0]);
@@ -87,6 +87,7 @@ async function command({ cmd, v }, { env, cwd, now }) {
   if (!branch) throw new Refused('no branch is checked out: facts belong to a branch, so make one first');
   const dir = store.branchDir(root, branch, env), rev = Number(v.rev);
   const status = () => { const { verify, ...s } = store.state(root, branch, env); return { ok: true, branch, ...s, verify }; };
+  const written = () => { const s = status(); return { ...s, part: v.part, rev: s.revs[v.part] }; };
   const conflict = () => new Refused(`${v.part} is at rev ${store.state(root, branch, env).revs[v.part]}, not ${rev}: another session saved it. Read ${store.factsFile(dir)} again, then save on top of the new rev`);
 
   if (cmd === 'status') return status();
@@ -102,7 +103,7 @@ async function command({ cmd, v }, { env, cwd, now }) {
     if (errors.length) throw new Refused(errors);
     const record = { savedAt: now().toISOString(), ...store.baseOf(root, store.citedFiles(body)), body };
     if (!store.writePart(dir, v.part, rev, record, branch)) throw conflict();
-    return { ...status(), part: v.part, rev: rev + 1 };
+    return written();
   }
 
   if (cmd === 'recheck') {
@@ -114,7 +115,7 @@ async function command({ cmd, v }, { env, cwd, now }) {
     if (errors.length) throw new Refused([...errors, `these facts changed: save the ${v.part} part again with the right lines`]);
     const record = { savedAt: now().toISOString(), ...store.baseOf(root, Object.keys(saved.cited)), body: saved.body };
     if (!store.writePart(dir, v.part, rev, record, branch)) throw conflict();
-    return { ...status(), part: v.part, rev: rev + 1, rechecked: stale };
+    return { ...written(), rechecked: stale };
   }
 
   if (cmd === 'skip') {

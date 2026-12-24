@@ -188,9 +188,9 @@ export function wikiEvidence(root, { env = process.env, wikiMjs = SIBLING_WIKI }
 /** The facts of a run: { ok, why }. A run that `open` marked reads the facts of its branch (ADR 0041 A9); an older one, or one without gather-facts, RUN/facts.md. */
 function factsEvidence(state, run, root, env, facts) {
   if (!state.sharedFacts || !facts) return { ok: FILE_LINE_RE.test(readOr(join(run, 'facts.md'))), why: null };
-  if (!state.branch) return { ok: false, why: 'facts: no branch is checked out: make a branch, then open the run on it' };
+  if (!state.branch) return { ok: false, why: 'facts: no branch is checked out: make a branch, then run this again with --slug' };
   const f = facts.state(root, state.branch, env), what = f.state === 'stale' ? [...new Set(f.stale.map(s => s.file))].join(', ') : f.missing.join(', ');
-  return { ok: ['ok', 'skipped'].includes(f.state), why: `facts: ${f.state} (${what}): use the gather-facts skill (node ${FACTS_MJS} status) before the first question` };
+  return { ok: ['ok', 'skipped'].includes(f.state), why: `facts of the branch ${state.branch}: ${f.state} (${what}): use the gather-facts skill (node ${FACTS_MJS} status) before the first question` };
 }
 
 /** Everything the gates read, for one run. */

@@ -13,6 +13,7 @@ export { currentBranch, repoRoot };
 export const SKIP = 'skip';
 const NAME_MAX = 200; // bytes; a file system takes 255 for one name
 const DEFAULT_NAMES = ['main', 'master', 'develop', 'trunk'];
+const DELETED = '0'.repeat(40); // git writes it for a file that is not there
 const sha = (text, length) => createHash('sha256').update(text).digest('hex').slice(0, length);
 
 /** The default branch, or null when nobody knows it. In a repo with no commits, the branch it starts on. */
@@ -32,21 +33,28 @@ export function branchDir(root, branch, env = process.env) {
 export const factsFile = dir => join(dir, 'facts.md');
 
 const partFile = (dir, part, rev) => join(dir, 'parts', `${part}.${rev}.json`);
-/** The newest save of each part: { <part>: { rev, savedAt, base, cited, body } }, and skip. */
-export function readParts(dir) {
+/** The revs of each part on disk, newest first: { <part>: [rev] }. */
+function revsOf(dir) {
   let names;
   try { names = readdirSync(join(dir, 'parts')); } catch { return {}; }
-  const newest = {};
-  for (const [, part, rev] of names.map(n => /^(\w+)\.(\d+)\.json$/.exec(n)).filter(Boolean)) newest[part] = Math.max(newest[part] ?? 0, Number(rev));
-  return Object.fromEntries(Object.entries(newest).map(([part, rev]) => [part, { rev, ...JSON.parse(readFileSync(partFile(dir, part, rev), 'utf8')) }]));
+  const revs = {};
+  for (const [, part, rev] of names.map(n => /^(\w+)\.(\d+)\.json$/.exec(n)).filter(Boolean)) (revs[part] ??= []).push(Number(rev));
+  for (const list of Object.values(revs)) list.sort((a, b) => b - a);
+  return revs;
+}
+/** The newest save of each part: { <part>: { rev, savedAt, base, cited, body } }, and skip. A file that a full disk damaged counts as not there. */
+export function readParts(dir, revs = revsOf(dir)) {
+  const read = (part, rev) => { try { return { rev, ...JSON.parse(readFileSync(partFile(dir, part, rev), 'utf8')) }; } catch { return null; } };
+  return Object.fromEntries(Object.entries(revs).map(([part, list]) => [part, list.reduce((found, rev) => found ?? read(part, rev), null)]).filter(([, saved]) => saved));
 }
 
 const writeWhole = (file, text) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, text, { mode: 0o600 }); renameSync(tmp, file); };
 /** Save a part on top of rev. false: another session saved it first, and nothing is written. */
 export function writePart(dir, part, rev, record, branch) {
   mkdirSync(join(dir, 'parts'), { recursive: true, mode: 0o700 });
-  if ((readParts(dir)[part]?.rev ?? 0) !== rev) return false;
-  const file = partFile(dir, part, rev + 1), tmp = `${file}.${process.pid}.tmp`;
+  const revs = revsOf(dir);
+  if ((readParts(dir, revs)[part]?.rev ?? 0) !== rev) return false;
+  const file = partFile(dir, part, (revs[part]?.[0] ?? 0) + 1), tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(record), { mode: 0o600 });
   try { linkSync(tmp, file); } catch (e) { if (e.code === 'EEXIST') return false; throw e; } finally { unlinkSync(tmp); }
   // for the reader: written again when another session saved a part in the meantime, so the last text has all parts
@@ -58,6 +66,12 @@ export function writePart(dir, part, rev, record, branch) {
     seen = JSON.stringify(now);
   }
   return true;
+}
+
+/** The files that the commits of this branch changed: commits that no default branch has, here or on the remote. */
+export function ownFiles(root) {
+  const mains = ['origin/HEAD', `origin/${mainBranch(root)}`, mainBranch(root)].filter(ref => hasRef(root, ref));
+  return mains.length ? [...new Set(git(root, ['log', '--no-merges', '--format=', '--name-only', '--no-renames', '-z', 'HEAD', '--not', ...mains]).split('\0').filter(Boolean))] : [];
 }
 
 /** The commit where the branch left the default branch, or null. */
@@ -74,7 +88,11 @@ export const citedFiles = body => [...new Set(refsOf(body).map(r => fileOf(r.at)
 export function staleFiles(root, saved, base = baseCommit(root)) {
   if (base === saved.base) return [];
   const { cited } = baseOf(root, Object.keys(saved.cited), base);
-  return Object.keys(cited).filter(f => cited[f] !== saved.cited[f]);
+  const changed = Object.keys(cited).filter(f => cited[f] !== saved.cited[f]);
+  if (!changed.length || !base) return changed;
+  // the branch itself made this content, and a squash merge took it into the default branch
+  const own = new Set(git(root, ['log', '--no-merges', '--format=', '--raw', '--no-abbrev', '--no-renames', `${base}..HEAD`, '--', ...changed]).split('\n').map(l => l.split(' ')[3]));
+  return changed.filter(f => !own.has(cited[f] || DELETED));
 }
 
 /**
@@ -83,11 +101,11 @@ export function staleFiles(root, saved, base = baseCommit(root)) {
  */
 export function state(root, branch, env = process.env) {
   const dir = branchDir(root, branch, env), { [SKIP]: skipped, ...parts } = readParts(dir);
-  const needs = NEEDS[parts.common?.body.kind] ?? ['common'];
+  const needs = NEEDS[parts.common?.body.kind] ?? ['common'], begun = PARTS.some(p => p !== 'verify' && parts[p]); // verify alone says nothing about the code
   const missing = needs.filter(p => !parts[p]);
   const there = PARTS.filter(p => parts[p]), base = there.length ? baseCommit(root) : null;
   const stale = there.flatMap(part => staleFiles(root, parts[part], base).map(file => ({ part, file })));
-  const facts = !there.length ? 'none' : missing.length ? 'incomplete' : stale.some(s => needs.includes(s.part)) ? 'stale' : 'ok';
+  const facts = !begun ? 'none' : missing.length ? 'incomplete' : stale.some(s => needs.includes(s.part)) ? 'stale' : 'ok';
   return {
     state: facts !== 'ok' && skipped ? 'skipped' : facts,
     kinds: [...(parts.common ? [parts.common.body.kind] : []), ...(parts.verify ? ['verify'] : [])],

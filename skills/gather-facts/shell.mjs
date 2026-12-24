@@ -1,18 +1,17 @@
 // The one shared reader of shell command lines (ADR 0041 A12): which files a line writes, and which branch it makes. Pure: text in, data out.
-// Pattern matching, no shell evaluation: a variable, a glob or a write inside a script stays unseen, so a caller treats a path with `$` as unknown.
+// It reads the text the way bash splits it (quotes, comments, heredocs, redirects, `$( )`, `( )`, `(( ))`, `[[ ]]`), but it evaluates nothing: a variable, a
+// glob, a list that comes through a pipe or a write inside a script stays unseen. A caller treats a path with `$` as unknown.
 import { basename, isAbsolute, join } from 'node:path';
 
-export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
-const WRAPPERS = new Set(['env', 'command', 'sudo', 'time', 'nohup', 'exec', 'builtin']);
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
+const KEYWORDS = new Set(['if', 'then', 'elif', 'else', 'while', 'until', 'do', '{', '!']);
+/** A program that starts another one -> its options that take a value. */
+const WRAPPERS = { env: /^-[uCS]$/, command: /^-$/, sudo: /^-[ughpCrtTUDR]$/, time: /^-[fo]$/, nohup: /^-$/, exec: /^-a$/, builtin: /^-$/, timeout: /^-[ks]$/, nice: /^-n$/, stdbuf: /^-[ioe]$/, setsid: /^-$/, xargs: /^-[ILnPsEad]$/ };
 const COPIERS = new Set(['cp', 'mv', 'install', 'ln']);
-const HEREDOC_RE = /<<-?\s*(['"]?)([A-Za-z_]\w*)\1/g;
-const QUOTED = String.raw`"[^"]*"|'[^']*'`;
-const COMMENT_RE = new RegExp(String.raw`${QUOTED}|(?<=^|[\s;])#[^\n]*`, 'gm');
-// a quoted span, or a redirect: its operator and its file
-const REDIRECT_RE = new RegExp(String.raw`${QUOTED}|\d*((?<![<>=&-])>>?|<{1,3})\s*(${QUOTED}|[^\s;|&<>()]+)`, 'g');
-const SEPARATOR_RE = /&&|\|\||\$\(|[;|&\n()`]/g;
 const SCRIPT_DEPTH_MAX = 2;
+const UNKNOWN = '$()'; // stands for the output of a command inside a word
 
+const HEREDOC_RE = /(?<!<)<<-?(?!<)\s*(['"]?)([A-Za-z_]\w*)\1/g;
 /** The command line without heredoc bodies: a body is data, not commands or redirects. */
 export function stripHeredocs(command) {
   const out = [];
@@ -25,94 +24,204 @@ export function stripHeredocs(command) {
   return out.join('\n');
 }
 
-const unquote = t => t.replace(/^(["'])(.*)\1$/s, '$2');
-export const tokenize = seg => (seg.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
-/** The tokens of a simple command without `NAME=value` and wrappers such as sudo. */
-export function stripPrefix(tokens) {
+/**
+ * The simple commands of a text: [{ words, redirects, inside }], inside: the command lists that run in a folder of their own, before or in place of the words.
+ * Text with a quote or a bracket that never closes is read up to its end.
+ */
+function parse(text) {
   let i = 0;
-  while (i < tokens.length && (/^[A-Za-z_]\w*=/.test(tokens[i]) || WRAPPERS.has(tokens[i]))) i++;
-  return tokens.slice(i);
+  const until = (end, at) => { const n = text.indexOf(end, at); return n < 0 ? text.length : n; };
+  const command = () => ({ words: [], redirects: [], inside: [] });
+
+  function list(nested) {
+    const out = [], heredocs = [];
+    let cmd = command(), word = null, next = null; // next: what the word after an operator is: 'write', 'heredoc' or 'skip'
+    const add = s => { word = (word ?? '') + s; };
+    const endWord = () => {
+      if (word === null) return;
+      if (next === null) cmd.words.push(word); else if (next === 'write') cmd.redirects.push(word); else if (next === 'heredoc') heredocs.push(word);
+      word = null; next = null;
+    };
+    const endCommand = () => { endWord(); next = null; if (cmd.words.length || cmd.redirects.length || cmd.inside.length) out.push(cmd); cmd = command(); };
+    const atStart = () => word === null && next === null && cmd.words.every(w => KEYWORDS.has(w));
+    const inside = () => { i++; cmd.inside.push(list(true)); };
+    const backtick = () => {
+      const from = ++i;
+      while (i < text.length && text[i] !== '`') i += text[i] === '\\' ? 2 : 1;
+      cmd.inside.push(parse(text.slice(from, i++).replace(/\\([`\\$])/g, '$1')));
+      add(UNKNOWN);
+    };
+    /** What starts with `$`: arithmetic, a substitution, `${ }`, or the sign itself. */
+    const dollar = () => {
+      if (text.startsWith('$((', i)) { i = until('))', i) + 2; add(UNKNOWN); }
+      else if (text[i + 1] === '(') { i++; inside(); add(UNKNOWN); }
+      else if (text[i + 1] === '{') { i = until('}', i) + 1; add(UNKNOWN); }
+      else { add('$'); i++; }
+    };
+    const doubleQuoted = () => {
+      add('');
+      i++;
+      while (i < text.length && text[i] !== '"') {
+        if (text[i] === '\\') { add(/["\\$`]/.test(text[i + 1] ?? '') ? text[i + 1] : text.slice(i, i + 2)); i += 2; }
+        else if (text[i] === '$') dollar();
+        else if (text[i] === '`') backtick();
+        else add(text[i++]);
+      }
+      i++;
+    };
+    const ansiQuoted = () => { // $'...': a backslash keeps the next sign, a quote too
+      add('');
+      for (i += 2; i < text.length && text[i] !== "'"; i++) { if (text[i] === '\\') i++; add(text[i] ?? ''); }
+      i++;
+    };
+    const skipBodies = () => {
+      for (const end of heredocs.splice(0)) {
+        while (i < text.length) {
+          const eol = until('\n', i), line = text.slice(i, eol);
+          i = eol + 1;
+          if (line.replace(/^\t+/, '') === end) break;
+        }
+      }
+    };
+    const redirect = () => {
+      if (/^\d+$/.test(word ?? '')) word = null; // the number of the stream
+      endWord();
+      const [op] = /^(?:&>>?|<<<|<<-?|<>|<&|<|>>|>\||>&|>)/.exec(text.slice(i, i + 3));
+      i += op.length;
+      const stream = op.length === 2 && op[1] === '&' && /^\s*(?:\d+-?|-)(?![^\s;|&<>()])/.exec(text.slice(i, i + 20));
+      if (stream) i += stream[0].length;
+      else if (text[i] === '(' && op.length === 1) { inside(); add(UNKNOWN); } // <( ) and >( )
+      else if (op === '<<' || op === '<<-') next = 'heredoc';
+      else next = op.includes('>') && op !== '<>' ? 'write' : 'skip';
+    };
+
+    while (i < text.length) {
+      const c = text[i];
+      if (c === '\\') { if (text[i + 1] !== '\n') add(text[i + 1] ?? ''); i += 2; }
+      else if (c === "'") { const end = until("'", i + 1); add(text.slice(i + 1, end)); i = end + 1; }
+      else if (c === '"') doubleQuoted();
+      else if (c === '$' && text[i + 1] === "'") ansiQuoted();
+      else if (c === '$') dollar();
+      else if (c === '`') backtick();
+      else if (c === '#' && word === null) i = until('\n', i);
+      else if (c === '\n') { i++; endCommand(); skipBodies(); }
+      else if (/\s/.test(c)) { i++; endWord(); }
+      else if (c === '<' || c === '>' || (c === '&' && text[i + 1] === '>')) redirect();
+      else if (c === '(' && atStart() && text[i + 1] === '(') i = until('))', i) + 2;
+      else if (c === '(' && atStart()) inside();
+      else if (c === '(') { i++; if (!list(true).length && word !== null) { cmd = command(); word = null; } } // f() starts a new command; an array or a pattern holds none
+      else if (c === ')') { i++; endCommand(); if (nested) return out; }
+      else if (/[;|&]/.test(c)) { i++; endCommand(); }
+      else if (atStart() && /^\[\[\s/.test(text.slice(i, i + 3))) i = until(']]', i) + 2;
+      else { add(c); i++; }
+    }
+    endCommand();
+    return out;
+  }
+  return list(false);
 }
 
-/** Simple commands of a command line: [{ text, sep }], sep the separator after it; a quoted span is data, so it is blanked before splitting. */
-function split(command) {
-  const masked = command.replace(/"[^"]*"|'[^']*'/g, m => ' '.repeat(m.length)), out = [];
-  let start = 0;
-  for (const m of masked.matchAll(SEPARATOR_RE)) { out.push({ text: command.slice(start, m.index), sep: m[0] }); start = m.index + m[0].length; }
-  return [...out, { text: command.slice(start), sep: '' }];
+/** The words of a simple command without `NAME=value`, keywords such as `then`, and wrappers such as sudo with their options. */
+function unwrap(words) {
+  let i = 0;
+  for (;;) {
+    while (/^[A-Za-z_]\w*=/.test(words[i] ?? '') || KEYWORDS.has(words[i])) i++;
+    const name = basename(words[i] ?? '');
+    if (!Object.hasOwn(WRAPPERS, name)) return words.slice(i);
+    if (name === 'command' && /^-[vV]$/.test(words[i + 1] ?? '')) return []; // it only looks the program up
+    i++;
+    while (words[i]?.startsWith('-')) i += WRAPPERS[name].test(words[i]) ? 2 : 1;
+    if (name === 'timeout') i++;
+  }
 }
-export const segments = command => split(command).map(s => s.text);
+
+/** `find <folder> -name <pattern> -exec <command> {} +` runs the command on `<folder>/<pattern>`. */
+function execOf([prog, ...args]) {
+  if (basename(prog ?? '') !== 'find') return [];
+  const folder = args[0] && !/^[-(!]/.test(args[0]) ? args[0] : '.', named = args.findIndex(a => /^-i?name$/.test(a)), file = join(folder, named < 0 ? '*' : args[named + 1] ?? '*');
+  return args.flatMap((a, at) => {
+    if (!/^-(?:exec|ok)(?:dir)?$/.test(a)) return [];
+    const rest = args.slice(at + 1), end = rest.findIndex(t => t === ';' || t === '+');
+    return [rest.slice(0, end < 0 ? rest.length : end).map(t => t.replaceAll('{}', file))];
+  });
+}
 
 /** p as seen from dir (null: the folder of the session); a path that starts at /, ~ or a variable stays as it is. */
 const from = (dir, p) => (dir === null || isAbsolute(p) || /^[~$]/.test(p) ? p : join(dir, p));
 
-/** Each simple command of a line with the folder it runs in: [{ tokens, redirects, dir }]. It follows cd, ( ) and `bash -c`. */
-function commands(line, start = null, depth = 0) {
-  const text = stripHeredocs(line).replace(COMMENT_RE, m => (m[0] === '#' ? '' : m)).replace(/\d*>&\d*-?/g, ' ').replace(/&>>?|>\|/g, '>');
-  const out = [], outer = [];
-  let dir = start;
-  for (const { text: seg, sep } of split(text)) {
-    const redirects = [];
-    const bare = seg.replace(REDIRECT_RE, (m, op, file) => { if (!op) return m; if (op[0] === '>') redirects.push(unquote(file)); return ' '; });
-    const tokens = stripPrefix(tokenize(bare)), prog = basename(tokens[0] ?? '');
-    out.push({ tokens: [prog, ...tokens.slice(1)], redirects, dir });
-    const script = tokens.findIndex(t => /^-[a-z]*c$/.test(t));
-    if (SHELLS.has(prog) && script > 0 && tokens[script + 1] && depth < SCRIPT_DEPTH_MAX) out.push(...commands(tokens[script + 1], dir, depth + 1));
-    if (prog === 'cd' || prog === 'pushd') {
-      const to = tokens.slice(1).find(t => t === '-' || !t.startsWith('-')) ?? '~';
-      dir = to === '-' ? '$OLDPWD' : from(dir, to);
-    }
-    if (sep === '(' || sep === '$(') outer.push(dir);
-    if (sep === ')' && outer.length) dir = outer.pop();
+/** Each simple command that a line runs, with the folder it runs in: [{ words, redirects, dir }]. It follows cd, ( ), $( ), `find -exec`, eval and `bash -c`. */
+export function commands(line) {
+  const out = [];
+  function walk(list, start, depth) {
+    let dir = start;
+    const run = (words, redirects = []) => {
+      const w = unwrap(words), prog = basename(w[0] ?? '');
+      out.push({ words: w, redirects, dir });
+      for (const inner of execOf(w)) run(inner);
+      const at = prog === 'eval' ? 0 : SHELLS.has(prog) ? w.findIndex(t => /^-[a-z]*c$/.test(t)) : -1;
+      const script = prog === 'eval' ? w.slice(1).join(' ') : w[at + 1];
+      if (at >= 0 && script && depth < SCRIPT_DEPTH_MAX) walk(parse(script), dir, depth + 1);
+      if (prog === 'cd' || prog === 'pushd') {
+        const to = w.slice(1).find(t => t === '-' || !t.startsWith('-')) ?? '~';
+        dir = to === '-' ? '$OLDPWD' : from(dir, to);
+      }
+    };
+    for (const { words, redirects, inside } of list) { for (const l of inside) walk(l, dir, depth); run(words, redirects); }
   }
+  walk(parse(String(line)), null, 0);
   return out;
 }
 
 const isFlag = t => t.startsWith('-');
+/** The arguments that are not options; valued: the options whose next word is their value. */
+const plain = (args, valued) => args.filter((a, i) => a && !isFlag(a) && !valued?.test(args[i - 1] ?? ''));
 /** The files that `sed -i` or `perl -i` edits: its arguments without the script. */
 function editedFiles(args) {
-  const files = [];
-  let script = false;
-  for (let i = 0; i < args.length; i++) {
-    if (/^-[A-Za-z]*[ef]$|^--(expression|file)$/.test(args[i])) { script = true; i++; } else if (/^--(expression|file)=/.test(args[i])) script = true;
-    else if (args[i] && !isFlag(args[i])) files.push(args[i]);
-  }
-  return script ? files : files.slice(1);
+  const SCRIPT = /^-[0-9A-Za-z]*[ef]$|^--(?:expression|file)$/, files = plain(args, SCRIPT);
+  return args.some(a => SCRIPT.test(a) || /^--(?:expression|file)=/.test(a)) ? files : files.slice(1);
 }
-const EDITS_IN_PLACE = { sed: /^-[A-Za-z]*i|^--in-place/, perl: /^-[a-z]*i/ };
+const EDITS_IN_PLACE = { sed: /^-[A-Za-z]*i|^--in-place/, perl: /^-[0-9a-z]*i/ };
+const INTO_RE = /^--target-directory=|^-t./;
 
 /** What a command line writes: [{ path, from }]; from: the sources of a copy, whose names the files get when path is a folder. */
 export function writes(line) {
   const out = [];
-  for (const { tokens: [prog, ...args], redirects, dir } of commands(line)) {
-    const add = (path, sources = []) => { if (!path.startsWith('/dev/')) out.push({ path: from(dir, path), from: sources }); };
-    const files = args.filter(a => a && !isFlag(a));
+  for (const { words: [first = '', ...args], redirects, dir } of commands(line)) {
+    const add = (path, sources = []) => { if (path && !path.startsWith('/dev/')) out.push({ path: from(dir, path), from: sources }); }, prog = basename(first);
     redirects.forEach(f => add(f));
-    if (prog === 'tee' || prog === 'touch') files.forEach(f => add(f));
-    if (COPIERS.has(prog) && files.length > 1) add(files.at(-1), files.slice(0, -1));
+    if (prog === 'tee') plain(args).forEach(f => add(f));
+    if (prog === 'touch') plain(args, /^-[a-z]*[drt]$/).forEach(f => add(f));
+    if (prog === 'dd') args.filter(a => a.startsWith('of=')).forEach(a => add(a.slice(3)));
+    if (COPIERS.has(prog)) {
+      const flag = args.findIndex(a => a === '-t' || a === '--target-directory'), into = flag < 0 ? args.find(a => INTO_RE.test(a))?.replace(INTO_RE, m => (m === '--target-directory=' ? '' : m.slice(2))) : args[flag + 1];
+      const files = plain(args, /^(?:-t|--target-directory)$/);
+      if (into) { if (files.length) add(`${into}/`, files); } else if (files.length > 1) add(files.at(-1), files.slice(0, -1));
+    }
     if (Object.hasOwn(EDITS_IN_PLACE, prog) && args.some(a => EDITS_IN_PLACE[prog].test(a))) editedFiles(args).forEach(f => add(f));
   }
   return out;
 }
-/** Files a command line writes: redirects, tee, touch, copies, sed -i and perl -i. */
+/** Files a command line writes: redirects, tee, touch, dd, copies, sed -i and perl -i. */
 export const writeTargets = line => writes(line).map(w => w.path);
 
-const MAKES = { checkout: /^(?:-b|-B|--orphan)$/, switch: /^(?:-c|-C|--create|--force-create|--orphan)$/, worktree: /^-[bB]$/ };
+const MAKES = { checkout: /^-[a-z]*[bB]$|^--orphan$/, switch: /^-[a-z]*[cC]$|^--(?:force-)?create$|^--orphan$/, worktree: /^-[bB]$/ };
 const GIT_VALUE_FLAGS = new Set(['-c', '--git-dir', '--work-tree', '--namespace']);
-/** The branch that a command line makes: { name, dir } (dir null: the folder of the session), or null. A new worktree counts: it has its own folder. */
+/** The branch that a command line makes and checks out: { name, dir } (dir null: the folder of the session), or null. A new worktree counts: it has its own folder. */
 export function newBranch(line) {
   let made = null;
-  for (const { tokens: [prog, ...args], dir } of commands(line)) {
-    if (prog !== 'git') continue;
+  const names = new Set(); // made by `git branch <name>`, not checked out yet
+  for (const { words: [prog, ...args], dir } of commands(line)) {
+    if (basename(prog ?? '') !== 'git') continue;
     let at = dir, i = 0;
     for (; i < args.length && isFlag(args[i]); i++) {
       if (args[i] === '-C') at = from(at, args[++i] ?? '.');
       else if (GIT_VALUE_FLAGS.has(args[i])) i++;
     }
     const [sub, ...rest] = args.slice(i);
+    if (sub === 'branch' && rest[0] && !isFlag(rest[0])) names.add(rest[0]);
     if (!Object.hasOwn(MAKES, sub ?? '')) continue;
     const flag = rest.findIndex(a => MAKES[sub].test(a));
-    const name = flag < 0 ? rest.find(a => /^--(?:force-)?create=/.test(a))?.split('=')[1] : rest[flag + 1];
+    const name = flag < 0 ? rest.find(a => /^--(?:force-)?create=/.test(a))?.split('=')[1] ?? rest.find(a => names.has(a)) : rest[flag + 1];
     if (sub !== 'worktree') { if (name) made = { name, dir: at }; continue; }
     if (rest[0] !== 'add') continue;
     const places = rest.filter((a, n) => n > 0 && !isFlag(a) && (flag < 0 || n !== flag + 1));

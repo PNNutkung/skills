@@ -43,7 +43,7 @@ function walk(f, guarded) {
   assert.equal(f.hook(write), guarded ? 'deny' : 'allow');
   const shut = f.cli('next');
   assert.equal(shut.code, 1);
-  assert.match(shut.out.errors[0], /^facts: none \(common\): use the gather-facts skill/);
+  assert.match(shut.out.errors[0], /^facts of the branch feat\/e2e: none \(common\): use the gather-facts skill/);
   f.facts();
   assert.equal(f.cli('next').out.step, 'dod');
   const dod = join(f.base, 'dod.json');
