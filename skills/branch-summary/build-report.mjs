@@ -19,6 +19,9 @@
 // The page is in REVIEW_PAGE_LANGUAGE (default th; ADR 0026): it renders <report>.<lang>.md next to the report; with that copy missing or
 // older than the report, no HTML is written and the CLI exits 3 naming the copy to write. en renders the report itself.
 //
+// With ticket-writer next to it (layout.mjs, ADR 0037) the CLI warns on stderr about each text block of more than 60 words and still
+// builds the page. REPLY_STYLE_KIGOU_ENABLED=false: no such warnings; a value other than true or false exits 2.
+//
 // usage: node build-report.mjs <report.md> <report.html>
 //        node build-report.mjs sources [--pr-body F] [--issue-body F] [--base B]   (see sources.mjs)
 import { createHash } from 'node:crypto';
@@ -34,6 +37,8 @@ export async function optionalModule(href) {
   try { return await import(href); } catch { return null; }
 }
 const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
+
+const layout = await optionalModule(new URL('../ticket-writer/layout.mjs', import.meta.url).href);
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -243,15 +248,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.error('usage: node build-report.mjs <report.md> <report.html>');
     process.exit(64);
   }
-  let check, why;
+  const markdown = readFileSync(mdPath, 'utf8');
+  let check, why, dense;
   try {
     check = formatCheckEnabled();
     why = whyEnabled();
+    dense = layout ? layout.layoutWarnings(markdown) : [];
   } catch (e) {
     console.error(`build-report: ${e.message}`);
     process.exit(2);
   }
-  const markdown = readFileSync(mdPath, 'utf8');
+  for (const w of dense) console.error(`build-report: warning: ${mdPath}: ${w}`);
   if (check) {
     if (why && !whyModule()) console.error('build-report: warning: ticket-writer (../ticket-writer/why.mjs) is not installed next to this skill; only the 4 why headings are checked.');
     const { ok, missing, problems = [] } = checkReport(markdown, { why });

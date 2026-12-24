@@ -27,6 +27,12 @@
     table { border-collapse: collapse; }
     th, td { border: 1px solid rgba(127,127,127,0.4); padding: 0.4em 0.7em; }
     .mermaid { background: transparent; }
+    /* Kigou lines (ADR 0037): the symbol in its own column, so a long line wraps under its text; one indent a level. */
+    .kigou p { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); margin: 0.25rem 0; }
+    .kigou .k1 { margin-left: 1.5rem; }
+    .kigou .k2 { margin-left: 3rem; }
+    .kigou .k3 { margin-left: 4.5rem; }
+    .kigou .k4 { margin-left: 6rem; }
     .tools { position: fixed; top: 1rem; right: 1rem; display: flex; gap: 0.5rem; }
     .tools button { padding: 0.5rem 0.9rem;
                 border-radius: 6px; border: 1px solid rgba(127,127,127,0.5);
@@ -54,12 +60,37 @@
       const escapeHtml = (s) =>
         s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+      // A line that starts with a Kigou symbol (ADR 0037) keeps its own row: one level for each full-width space
+      // before it, at most 4. The same rules as review-page/page.mjs. A paragraph in a normal list stays as it is.
+      const KIGOU = /^([ \t\u3000]*)([■□◆◇→※①-⑳])[ \t\u3000]*(\S.*)$/;
+      const kigouRows = (lines) => {
+        const at = lines.findIndex((l) => KIGOU.test(l));
+        const rows = [];
+        for (const line of lines.slice(at)) {
+          const m = KIGOU.exec(line);
+          if (m) rows.push({ level: Math.min(m[1].split('\u3000').length - 1, 4), sign: m[2], text: m[3].trim() });
+          else rows[rows.length - 1].text += ' ' + line.trim();
+        }
+        const plain = at ? '<p>' + marked.parseInline(lines.slice(0, at).join('\n')) + '</p>\n' : '';
+        return plain + '<div class="kigou">' + rows.map((r) => '<p class="k' + r.level + '"><span>' + r.sign
+          + '</span><span>' + marked.parseInline(r.text) + '</span></p>').join('') + '</div>\n';
+      };
+
       // marked 13+ passes a token to renderer overrides; returning false falls back
       // to the default renderer. A mermaid fence becomes an escaped diagram source.
       marked.use({
         gfm: true,
         breaks: false,
+        // Marks the paragraphs that get rows. marked makes new paragraph tokens from finished HTML for the items of a
+        // loose list; those are never marked, so their HTML is not read as Markdown again.
+        walkTokens(token) {
+          if (token.type === 'list_item') for (const t of token.tokens) t.inList = true;
+          if (token.type === 'paragraph' && !token.inList) token.kigou = token.text.split('\n').some((l) => KIGOU.test(l));
+        },
         renderer: {
+          paragraph({ text, kigou }) {
+            return kigou ? kigouRows(text.split('\n')) : false;
+          },
           code({ text, lang }) {
             if ((lang || '').trim().split(/\s+/)[0] === 'mermaid') {
               return '<div class="mermaid">' + escapeHtml(text) + '</div>';

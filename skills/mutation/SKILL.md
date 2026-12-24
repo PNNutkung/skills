@@ -7,7 +7,7 @@ description: Use to mutation-test a change on its own ("mutation-test my change"
 
 Mutates the lines a change touched (a flipped comparison, a dropped `!`, a different constant ...) and runs the tests against each mutant. A mutant every test still passes is a **survivor**: a behavior the tests do not pin, with the runner's ledger id as proof. Design: [ADR 0011](../../docs/adr/0011-mutation-gate.md).
 
-**Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences ([rule](../../rules/reply-style.md)).
+**Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences; Kigou layout ([rule](../../rules/reply-style.md)).
 
 ## When to call it alone
 
