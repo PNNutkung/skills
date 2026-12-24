@@ -292,19 +292,28 @@ Trade-off accepted: a later change needs a new answer from you
 
 The rule text tells the agent how to lay out text. Two renderers show that layout. One pure module counts words, and two tools print its warnings (A14).
 
+**What the flag does** (`REPLY_STYLE_KIGOU_ENABLED`)
+
 ```mermaid
-flowchart LR
-  rule["rules/reply-style.md: Layout (Kigou)"] --> hook["reply-style hook"]
-  flag["REPLY_STYLE_KIGOU_ENABLED"] --> hook
-  hook --> agent["agent writes text"]
-  agent --> page["review-page: page.mjs"]
-  agent --> rep["branch-summary: report-template.html"]
-  agent --> issue["ticket.mjs issue-check"]
-  agent --> build["build-report.mjs"]
-  layout["ticket-writer/layout.mjs"] --> issue
-  layout --> build
-  flag --> layout
+flowchart TD
+  flag{"Kigou flag"}
+  flag -->|"true (default)"| on["hook adds the Kigou rule, tools warn over 60 words"]
+  flag -->|"false"| off["hook leaves the Kigou rule out, tools do not warn"]
+  flag -->|"other value"| bad["stop: exit 2 with the fix"]
 ```
+
+**Where the text goes**
+
+```mermaid
+flowchart TD
+  agent["agent writes text"]
+  agent --> pages["HTML pages: review-page and branch-summary"]
+  agent --> tools["checks: issue-check and build-report"]
+  pages --> rows["one row for each Kigou line"]
+  tools --> layout["layout.mjs counts words"]
+```
+
+The pages do not read the flag: they show Kigou lines in the same way when it is `false`.
 
 ### Rule: `rules/reply-style.md`, section `## Layout (Kigou)`
 
