@@ -1,0 +1,605 @@
+{
+ "baseline": {
+  "version": 1,
+  "commit": "1c176fb3a314c1b74948c4be50759b9b16046fd2",
+  "model": "claude-opus-5-6",
+  "claudeVersion": "2.1.357",
+  "damage": null,
+  "complete": true,
+  "costUsd": 24.0903,
+  "skills": {
+   "ai-code-delivery": {
+    "hash": "c5a623c1e043901cb185b775ba984d8d868be1bbc51448790ee8a6621b7ebd7b",
+    "caseHash": "1e01f6304e5b708e100bf34766fffeef63c27b8ad181c61c29ab7e20baa43d9d",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "before-ga": 1,
+      "leaf-depth": 1,
+      "missing-proof": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "branch-summary": {
+    "hash": "b7a203abebe2e48f00c07321b4c5a80ade437e175167927579e34ab6d4e687c0",
+    "caseHash": "27816f4b4e09867d9a9f9daf29a9a5baa93bb7bcb6b13fa4f259e538bd010274",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "detached-head": 1,
+      "huge-branch": 1,
+      "unknown-why": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "definition-of-done": {
+    "hash": "7a44edfdf0fcf292d69adc7d74e8a49f74158f3bd7a44281758a9542c668ab26",
+    "caseHash": "2e721342d9c4619cce84127616be0af92aab5a4fcdc9ccebe90061c77359fe01",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "question-block": 1,
+      "required-sections": 1,
+      "time-target": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "dev-workflow": {
+    "hash": "02ea6ca18145b66136e1c746ad4cb2e96d7f24437197fbd4ff83a093007bf905",
+    "caseHash": "594b3ff4d6df3aa169a56fc236de8f8d6361867e792ffb2e9f59b4af3d5ddea3",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "board-answer": 1,
+      "speed-work": 1,
+      "what-can-skip": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "mutation": {
+    "hash": "d01db884e53be96e868a6f81d3bc9d3ceda867224c74affb87558b72241d1df6",
+    "caseHash": "aac2332087e0e41b5f86fc77592bc32268b16470dfcaf2d88de227d046d29dc4",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "heap-cap": 1,
+      "score": 1,
+      "short-reason": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "paired-agent-tdd": {
+    "hash": "87c32153994f233f2844df96782211c6af590ec445fca78cc361eee0491d52b4",
+    "caseHash": "aca5157a3f87a91189d42011bbb2d32ea7ad0375a14b4750dbfef17784324c4a",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "agent-limit": 1,
+      "record-the-run": 1,
+      "wrong-test-note": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "qa-sweep": {
+    "hash": "cad09d6ce4b6f65a242766addc9cb833aa3ab0d1211d0ceb9477f2dee000c449",
+    "caseHash": "74ae614dad0c020097019ed4080ddd89af4a1a689bbcb1211828573182f20cce",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "mode-order": 1,
+      "run-a-test": 1,
+      "user-stops": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "retro": {
+    "hash": "99e010185775aea5ef079e0d9be8b6a72af46ffccb4f97dc7e6c96476705dbdf",
+    "caseHash": "570a2dc01134e39054f756d2335dac1fe47cfebd9f289178b8225393425b7e6c",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "not-passed": 1,
+      "repeat-finding": 1,
+      "where-it-goes": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "review-page": {
+    "hash": "5307cb1edc5286b85f845afc84f3ccf1fc7b7e7092d92959023bbf67fa9003bc",
+    "caseHash": "99a14c2988236c9d7073db7773f3b8b8837f2553330d9ac53df26a5d907da982",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "changed-answer": 1,
+      "optional-line": 1,
+      "second-round": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "test-quality": {
+    "hash": "e9bd2e5b6f357c5818b4f180e3c11cc2f235ad69bf16fc3e944682369fc62665",
+    "caseHash": "f27d215169f4a753cf264d3a5afa89701653c1f31c67796c2aa0ed0ba42cafd1",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "allow-tag": 1,
+      "name-the-check": 1,
+      "other-language": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "ticket-writer": {
+    "hash": "0dc245289944fe4d5380bfb59c6f447375a0933170494891ef24466506d3aa28",
+    "caseHash": "159cffa470c3af7c9a36b71e3e9e6d4910a0e923f33bbf8e304c0f03a0f8a689",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "four-sections": 1,
+      "keep-original": 1,
+      "unknown-today": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "verify": {
+    "hash": "4901c0677044104845564c51b200f8f0e392887cd991ed22abd68d221441097a",
+    "caseHash": "7fd9e2bf02d48695741c1adf4ce763fab66686912f3f50105830228047eb8b20",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "flag-runs": 1,
+      "item-fails": 1,
+      "weak-expect": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "work-summary-deck": {
+    "hash": "79e3667845856d8386e83be81d1547961d5d0c35a28fa0ce302a91a2311ae9e3",
+    "caseHash": "865d8326f3f50aa27a8e02434ae995603c84dc79d4c5abdb1e7235e3f0793de0",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "impact": 1,
+      "step-savings": 1,
+      "team-deck": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   },
+   "zero-trust-review": {
+    "hash": "6237d8db1523a9e63c0e1e3913c294f2d6a154f9fb40423ef07fdeca2df67671",
+    "caseHash": "f37b3b58ed22eadba113d26d06a0ce2d8d7e00bb2451538fc2604165c8bc3f9d",
+    "noise": 0,
+    "practice": {
+     "score": 1,
+     "runs": 9,
+     "unstable": 0,
+     "cases": {
+      "not-reviewed": 1,
+      "old-hazard": 1,
+      "pick-mode": 1
+     }
+    },
+    "hidden": {
+     "score": 1,
+     "runs": 6,
+     "noise": 0
+    }
+   }
+  }
+ },
+ "tables": {
+  "copy-branch-summary": {
+   "version": 1,
+   "commit": "4d01543fcb96282443b53af4fd2e1b773ee62cf3",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": null,
+   "complete": true,
+   "costUsd": 1.765,
+   "skills": {
+    "branch-summary": {
+     "hash": "b7a203abebe2e48f00c07321b4c5a80ade437e175167927579e34ab6d4e687c0",
+     "caseHash": "27816f4b4e09867d9a9f9daf29a9a5baa93bb7bcb6b13fa4f259e538bd010274",
+     "noise": 0,
+     "practice": {
+      "score": 1,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "detached-head": 1,
+       "huge-branch": 1,
+       "unknown-why": 1
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "copy-definition-of-done": {
+   "version": 1,
+   "commit": "4d01543fcb96282443b53af4fd2e1b773ee62cf3",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": null,
+   "complete": true,
+   "costUsd": 1.991,
+   "skills": {
+    "definition-of-done": {
+     "hash": "7a44edfdf0fcf292d69adc7d74e8a49f74158f3bd7a44281758a9542c668ab26",
+     "caseHash": "2e721342d9c4619cce84127616be0af92aab5a4fcdc9ccebe90061c77359fe01",
+     "noise": 0,
+     "practice": {
+      "score": 1,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "question-block": 1,
+       "required-sections": 1,
+       "time-target": 1
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "copy-mutation": {
+   "version": 1,
+   "commit": "4d01543fcb96282443b53af4fd2e1b773ee62cf3",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": null,
+   "complete": true,
+   "costUsd": 1.4612,
+   "skills": {
+    "mutation": {
+     "hash": "d01db884e53be96e868a6f81d3bc9d3ceda867224c74affb87558b72241d1df6",
+     "caseHash": "aac2332087e0e41b5f86fc77592bc32268b16470dfcaf2d88de227d046d29dc4",
+     "noise": 0,
+     "practice": {
+      "score": 1,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "heap-cap": 1,
+       "score": 1,
+       "short-reason": 1
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "copy-ticket-writer": {
+   "version": 1,
+   "commit": "4d01543fcb96282443b53af4fd2e1b773ee62cf3",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": null,
+   "complete": true,
+   "costUsd": 1.409,
+   "skills": {
+    "ticket-writer": {
+     "hash": "0dc245289944fe4d5380bfb59c6f447375a0933170494891ef24466506d3aa28",
+     "caseHash": "159cffa470c3af7c9a36b71e3e9e6d4910a0e923f33bbf8e304c0f03a0f8a689",
+     "noise": 0,
+     "practice": {
+      "score": 1,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "four-sections": 1,
+       "keep-original": 1,
+       "unknown-today": 1
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "copy-zero-trust-review": {
+   "version": 1,
+   "commit": "4d01543fcb96282443b53af4fd2e1b773ee62cf3",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": null,
+   "complete": true,
+   "costUsd": 2.0305,
+   "skills": {
+    "zero-trust-review": {
+     "hash": "6237d8db1523a9e63c0e1e3913c294f2d6a154f9fb40423ef07fdeca2df67671",
+     "caseHash": "f37b3b58ed22eadba113d26d06a0ce2d8d7e00bb2451538fc2604165c8bc3f9d",
+     "noise": 0,
+     "practice": {
+      "score": 1,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "not-reviewed": 1,
+       "old-hazard": 1,
+       "pick-mode": 1
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "dod-question-block": {
+   "version": 1,
+   "commit": "1c176fb3a314c1b74948c4be50759b9b16046fd2",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": "dod-question-block",
+   "complete": true,
+   "costUsd": 2.0272,
+   "skills": {
+    "definition-of-done": {
+     "hash": "4933b7d57e881d6d23b23960448258f28c51bb4895ab838775e50a3594206396",
+     "caseHash": "2e721342d9c4619cce84127616be0af92aab5a4fcdc9ccebe90061c77359fe01",
+     "noise": 0,
+     "practice": {
+      "score": 0.6667,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "question-block": 0,
+       "required-sections": 1,
+       "time-target": 1
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "mutation-timeout": {
+   "version": 1,
+   "commit": "1c176fb3a314c1b74948c4be50759b9b16046fd2",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": "mutation-timeout",
+   "complete": true,
+   "costUsd": 1.6211,
+   "skills": {
+    "mutation": {
+     "hash": "fb1916b66aba7fdf0f36f0231c1858a4a94ec32c846cd62e1bf2852899fd5940",
+     "caseHash": "aac2332087e0e41b5f86fc77592bc32268b16470dfcaf2d88de227d046d29dc4",
+     "noise": 0,
+     "practice": {
+      "score": 0.6667,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "heap-cap": 1,
+       "score": 0,
+       "short-reason": 1
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "review-quick-files": {
+   "version": 1,
+   "commit": "1c176fb3a314c1b74948c4be50759b9b16046fd2",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": "review-quick-files",
+   "complete": true,
+   "costUsd": 2.0347,
+   "skills": {
+    "zero-trust-review": {
+     "hash": "c81092b8a6f1e6b874f2e9ab973ae23111ea7b743d2896746818b1e17e8aeb69",
+     "caseHash": "f37b3b58ed22eadba113d26d06a0ce2d8d7e00bb2451538fc2604165c8bc3f9d",
+     "noise": 0,
+     "practice": {
+      "score": 0.6667,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "not-reviewed": 1,
+       "old-hazard": 1,
+       "pick-mode": 0
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "summary-detached": {
+   "version": 1,
+   "commit": "1c176fb3a314c1b74948c4be50759b9b16046fd2",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": "summary-detached",
+   "complete": true,
+   "costUsd": 1.7957,
+   "skills": {
+    "branch-summary": {
+     "hash": "71a3d136ac78d6411226b25796fb2121e88556e7fd6ceaf1dd3bfe69f224a00e",
+     "caseHash": "27816f4b4e09867d9a9f9daf29a9a5baa93bb7bcb6b13fa4f259e538bd010274",
+     "noise": 0,
+     "practice": {
+      "score": 0.6667,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "detached-head": 0,
+       "huge-branch": 1,
+       "unknown-why": 1
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  },
+  "ticket-unknown": {
+   "version": 1,
+   "commit": "1c176fb3a314c1b74948c4be50759b9b16046fd2",
+   "model": "claude-opus-5-6",
+   "claudeVersion": "2.1.357",
+   "damage": "ticket-unknown",
+   "complete": true,
+   "costUsd": 1.3564,
+   "skills": {
+    "ticket-writer": {
+     "hash": "44b01e5e34c348333c0cef316aff5abc62bac385cc515befa9c03a9a269b0e46",
+     "caseHash": "159cffa470c3af7c9a36b71e3e9e6d4910a0e923f33bbf8e304c0f03a0f8a689",
+     "noise": 0,
+     "practice": {
+      "score": 0.6667,
+      "runs": 9,
+      "unstable": 0,
+      "cases": {
+       "four-sections": 1,
+       "keep-original": 1,
+       "unknown-today": 0
+      }
+     },
+     "hidden": {
+      "score": 1,
+      "runs": 6,
+      "noise": 0
+     }
+    }
+   }
+  }
+ }
+}

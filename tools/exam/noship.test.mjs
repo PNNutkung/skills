@@ -59,30 +59,54 @@ describe('what CI runs', () => {
   });
 });
 
-describe('the lock workflow', () => {
+const TRUSTED = ['exam-gate.yml', 'exam-lock.yml']; // these set a check of a pull request, so they run with the code of main
+
+describe('the workflows that judge a pull request', () => {
   // allow: Blank LockCi
   // LockCi / happy
-  it('should run lock.mjs from main when a pull request changes', () => {
-    const text = flow('exam-lock.yml');
-    assert.match(text, /^\s*pull_request_target:/m);
-    assert.doesNotMatch(text, /^\s*pull_request:/m);
-    assert.match(text, /tools\/exam\/lock\.mjs/);
-    assert.match(text, /--expect\b/);
+  it('should start from main and set their own check when the test workflow of a pull request starts', () => {
+    for (const name of TRUSTED) {
+      const text = flow(name);
+      assert.match(text, /^  workflow_run:\s*\n\s+workflows: \[test\]\s*\n\s+types: \[requested\]/m, name);
+      assert.doesNotMatch(text, /^\s*pull_request(_target)?:/m, `${name}: GitHub blocks pull_request_target in public repos`);
+      assert.match(text, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/, name);
+    }
+    assert.match(flow('test.yml'), /^name: test$/m);
+    assert.match(flow('exam-lock.yml'), /tools\/exam\/lock\.mjs --expect\b/);
+    assert.match(flow('exam-lock.yml'), /context=exam-lock/);
+  });
+
+  // allow: Blank Status
+  // Status / happy
+  it('should judge again when a comment changes or main moves', () => {
+    const text = flow('exam-gate.yml');
+    assert.match(text, /^  issue_comment:\s*\n\s+types: \[created, edited, deleted\]/m);
+    assert.match(text, /^  push:\s*\n\s+branches: \[main\]/m);
+    assert.match(text, /gate\.mjs ci --all/);
+    assert.match(text, /gate\.mjs ci --pr/);
+    assert.match(text, /fetch-depth: 0/);
   });
 
   // allow: Blank LockCi
   // LockCi / fail
-  it('should have read permission only when its permissions are read', () => {
-    const text = flow('exam-lock.yml');
-    assert.match(text, /^permissions:/m);
-    assert.doesNotMatch(text, /:\s*(write|write-all)\b/);
+  it('should be able to write only commit statuses when their permissions are read', () => {
+    for (const name of TRUSTED) {
+      const text = flow(name);
+      assert.match(text, /^permissions:/m, name);
+      assert.deepEqual(text.match(/[\w-]+:\s*write(-all)?\b/g), ['statuses: write'], name);
+      assert.match(text, /persist-credentials: false/, name);
+      assert.doesNotMatch(text, /secrets\./, name);
+    }
   });
 
   // allow: Blank LockCi
   // LockCi / edge
-  it('should never fetch the code of the pull request when its steps are read', () => {
-    const text = flow('exam-lock.yml');
-    assert.match(text, /steps:/);
-    assert.doesNotMatch(text, /pull_request\.head\b|github\.head_ref|refs\/pull\/|gh\s+pr\s+checkout|pull_request\.merge_commit_sha/);
+  it('should never check out the pull request or put its text into a script when their steps are read', () => {
+    for (const name of TRUSTED) {
+      const text = flow(name), script = text.slice(text.indexOf('run: |'));
+      assert.doesNotMatch(text, /pull_request\.head\b|github\.head_ref|head_branch|gh\s+pr\s+checkout|git\s+checkout|merge_commit_sha/, name);
+      assert.ok(script.length > 100, name);
+      assert.doesNotMatch(script, /\$\{\{/, `${name}: values reach the script only as variables`);
+    }
   });
 });

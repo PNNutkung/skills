@@ -1,15 +1,19 @@
-# A pull request never changes a skill or rule together with the exam that judges it (ADR 0035, LockCi).
-# pull_request_target takes this file and tools/exam/ from main. It reads only the list of changed files:
-# it never checks out or runs anything of the pull request, and its token can only read.
+# A pull request never changes a skill or rule together with the exam that judges it (ADR 0035, LockCi; ADR 0036).
+# GitHub blocks pull_request_target in public repos, so this starts when the workflow `test` of a pull request starts. workflow_run takes this
+# file and tools/exam/ from main. It reads only the list of changed files: it never checks out or runs anything of the pull request, and its
+# token can write only commit statuses. The answer is the commit status `exam-lock`.
 name: exam-lock
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, edited]
+  workflow_run:
+    workflows: [test]
+    types: [requested]
 permissions:
   contents: read
   pull-requests: read
+  statuses: write
 jobs:
   exam-lock:
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -20,11 +24,26 @@ jobs:
       - name: Skills and their exam change in separate pull requests
         env:
           GH_TOKEN: ${{ github.token }}
-          FILES_URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
-          CHANGED: ${{ github.event.pull_request.changed_files }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          # GitHub lists at most 3000 files, so a larger pull request cannot be proven
-          [ "$CHANGED" -le 3000 ] || { echo "too many changed files to check: $CHANGED" >&2; exit 1; }
-          gh api --paginate "$FILES_URL?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files"
-          node tools/exam/lock.mjs --expect "$CHANGED" < "$RUNNER_TEMP/files"
+          answer() { gh api -X POST "repos/$REPO/statuses/$SHA" -f context=exam-lock -f "state=$1" -f "description=$2" > /dev/null; }
+          # the event does not name the pull request of a fork, so find it by its newest commit
+          gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.head.sha == env.SHA) | .number' > "$RUNNER_TEMP/pulls"
+          while read -r number; do
+            read -r changed base < <(gh api "repos/$REPO/pulls/$number" --jq '"\(.changed_files) \(.base.ref)"')
+            # its file list is against that other branch, and a later move to main starts nothing: never green
+            [ "$base" = main ] || { answer pending "the base is not main: push a commit after you change it"; exit 0; }
+            # GitHub lists at most 3000 files, so a larger pull request cannot be proven
+            [ "$changed" -le 3000 ] || { answer failure "too many changed files to check: $changed"; exit 0; }
+            gh api --paginate "repos/$REPO/pulls/$number/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files"
+            code=0
+            node tools/exam/lock.mjs --expect "$changed" < "$RUNNER_TEMP/files" || code=$?
+            case "$code" in
+              0) ;;
+              1) answer failure "#$number changes skills or rules and also their exam: split it"; exit 0 ;;
+              *) answer failure "the list of changed files of #$number cannot be checked"; exit 0 ;;
+            esac
+          done < "$RUNNER_TEMP/pulls"
+          if [ -s "$RUNNER_TEMP/pulls" ]; then answer success "skills and their exam are not changed together"; fi
