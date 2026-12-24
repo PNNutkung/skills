@@ -93,6 +93,43 @@ describe('the page of a round', () => {
     assert.equal(wiki(['check'], { cwd: fx.repo }).code, 0);
   });
 
+  // Report / edge
+  it('should show 5 texts when the page is as big as its limit, and 4 when it has one byte more', () => {
+    const texts = Array.from({ length: 7 }, (_, i) => signal({ finding: `L${i}`, text: `${i}${'ก'.repeat(290)}`, proof: `${URL}/pull/${i + 1}` }));
+    const fx = fixture({ signals: [...texts, ...Array.from({ length: 6 }, (_, i) => signal({ finding: `C${i}`, problem: `tool-${i}`, fix: 'code' }))] });
+    const shown = reason => {
+      const { file } = passed(fx.improve('report', '--stopped', reason)), text = get(fx.repo, file);
+      git(fx.repo, 'clean', '-fdq');
+      git(fx.repo, 'checkout', '-q', '.');
+      return { size: Buffer.byteLength(text.replace('id: slow-ci-1\n', '')), texts: text.match(/^- \dก/gm).length };
+    };
+    const room = 6144 - 200 - shown('x').size;
+    assert.ok(room > 0 && room < 390, `${room} bytes are free`);
+    assert.deepEqual(shown('x'.repeat(room + 1)), { size: 5944, texts: 5 });
+    assert.equal(shown('x'.repeat(room + 2)).texts, 4);
+  });
+
+  // Report / edge
+  it('should show 5 texts, 10 code problems and 400 characters of the reason when there are no more', () => {
+    const texts = Array.from({ length: 7 }, (_, i) => signal({ finding: `L${i}`, text: `text ${i}`, proof: `${URL}/pull/${i + 1}` }));
+    const fx = opened({ signals: [...texts, ...Array.from({ length: 10 }, (_, i) => signal({ finding: `C${i}`, problem: `tool-${i}`, fix: 'code' }))] });
+    passed(fx.improveAt(LATER, 'report', '--stopped', 'x'.repeat(400)));
+    const { data, body } = readPage(fx, 'slow-ci-1');
+    assert.deepEqual(body.match(/^- text \d/gm), [2, 3, 4, 5, 6].map(i => `- text ${i}`));
+    assert.equal(data.reasons, 'x'.repeat(400));
+    assert.match(body, /tool-9/);
+    assert.doesNotMatch(body, / more \|/);
+  });
+
+  // Report / edge
+  it('should name the last candidate when a round with two of them was stopped', () => {
+    const { fx } = examined(), last = fx.edit('Three.\n');
+    passed(fx.improveAt(LATER, 'candidate', '--commit', last));
+    takeBack(fx);
+    passed(fx.improveAt(LATER, 'report', '--stopped', 'x', '--cost', '1'));
+    assert.equal(readPage(fx, 'slow-ci-1').data.commit, last);
+  });
+
   // Report / fail
   it('should write no page when the reason holds private text', () => {
     const fx = opened(), mail = ['some.one', 'mail.co'].join('@');

@@ -2,21 +2,21 @@
 import { NO_PROBLEM, NO_SKILL } from './format.mjs';
 
 const PULLS_MIN = 2;
-const compare = (a, b) => (a < b ? -1 : Number(a > b));
+const compare = (a, b) => Number(a > b) - Number(a < b);
 const newest = list => list.reduce((a, b) => (b.date >= a.date ? b : a)); // the last line of the same day wins
 
-/** The signals that came after the last try: a later day, and a pull request or issue that was no proof before it. */
+/** The signals that came after the last try: a pull request or issue that was no proof up to its day, so an older line is never one. */
 function freshOf(signals, pages) {
   if (!pages.length) return signals;
   const last = pages.map(p => String(p.date)).sort().at(-1), old = new Set([...pages.map(p => String(p.pr)), ...signals.filter(s => s.date <= last).map(s => s.proof)]);
-  return signals.filter(s => s.date > last && !old.has(s.proof));
+  return signals.filter(s => !old.has(s.proof));
 }
 
 function problemOf(name, signals, pages) {
   const { skill, fix, date } = newest(signals), proofs = [...new Set(signals.map(s => s.proof))];
-  const isTried = pages.length > 0, isNamed = signals.some(s => s.corrected || s.asked);
+  const isNamed = signals.some(s => s.corrected || s.asked);
   const isKnown = proofs.length >= PULLS_MIN || isNamed;
-  const why = !isKnown ? 'seen in one pull request' : isTried && !freshOf(signals, pages).length ? 'tried, and no new proof since' : null;
+  const why = !isKnown ? 'seen in one pull request' : !freshOf(signals, pages).length ? 'tried, and no new proof since' : null;
   return { problem: name, skill, fix, times: proofs.length, date, seen: signals.map(({ text, proof }) => ({ text, proof })), why };
 }
 

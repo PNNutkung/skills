@@ -2,7 +2,7 @@
 // Run: node --test tools/improve/signals.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { missingRows, parseLog, parseSignals, signalErrors } from './format.mjs';
+import { lostRows, missingRows, parseLog, parseSignals, signalErrors } from './format.mjs';
 import { LOG, SIGNALS, TWICE, URL, file, fixture, get, git, passed, put, refused, row, signal } from './fixtures/kit.mjs';
 
 const FINDINGS = [{ id: 'F1', title: 'the shard is slow' }, { id: 'F2', title: 'a rule is lost' }];
@@ -39,6 +39,12 @@ describe('the lines of a retro', () => {
     refused(add({ entries: [{ ...ENTRIES[0], fix: 'both' }, ENTRIES[1]] }), /F1: "fix" must be/);
     refused(add({ work: 'nut/other' }), /no row for this work/);
     assert.equal(get(fx.repo, SIGNALS), before);
+  });
+
+  // SigAdd / fail
+  it('should refuse the run when its file of entries is not a list of objects', () => {
+    const { add } = retro();
+    for (const entries of [['x'], [null], { finding: 'F1' }]) refused(add({ entries }), /signals\.json of the retro run is not a JSON list of objects/, 2);
   });
 
   // SigAdd / edge
@@ -92,6 +98,7 @@ describe('the lines of a retro', () => {
     refused(fx.signals('add', '--run', fx.repo), /--pr is missing/, 2);
     refused(fx.signals('add', '--run', fx.repo, '--pr', '0'), /give a number/, 2);
     refused(fx.signals('add', '--run', '--pr', '1'), /--run needs a value/, 2);
+    refused(fx.signals('add', 'run', 'x', '--pr', '1'), /argument 1 is not a flag of it/, 2);
     refused(fx.signals('add', '--pr', '1', '--pr', '2'), /two times/, 2);
     refused(fx.signals('toString'), /usage: add \| ask \| check/, 2);
   });
@@ -169,6 +176,20 @@ describe('the check of CI', () => {
       put(fx.repo, SIGNALS, text);
       refused(check(fx), why);
     }
+  });
+
+  // SigCheck / edge
+  it('should accept a name of 40 and a text of 300 characters when one more is refused', () => {
+    const name = 'a'.repeat(40), text = 'b'.repeat(300);
+    assert.deepEqual(signalErrors(signal({ problem: name, text })), []);
+    assert.match(signalErrors(signal({ problem: `${name}a` })).join(), /"problem"/);
+    assert.match(signalErrors(signal({ text: `${text}b` })).join(), /"text"/);
+  });
+
+  // SigCheck / edge
+  it('should count only the lines that are gone when a row keeps some', () => {
+    const at = { date: '2026-01-02', work: 'nut/one' }, lines = [1, 2, 3].map(n => signal({ ...at, finding: `F${n}` }));
+    assert.deepEqual(lostRows({ log: [at], oldSignals: lines, signals: lines.slice(0, 1) }), [{ ...at, lost: 2 }]);
   });
 
   // SigCheck / edge

@@ -123,7 +123,7 @@ function candidate({ root, env, now, flags }) {
   const candidates = [...new Set([...round.candidates, commit])];
   const reasons = [
     tokenReason(tokens),
-    ...limitReasons({ ...change, candidates: candidates.length, spentUsd: 0 }, settings.loop, capOf(root, settings)),
+    ...limitReasons({ ...change, candidates: candidates.length }, settings.loop, capOf(root, settings)), // the gate knows the cost
     change.skill && change.skill !== round.skill ? `the round is for ${round.skill}, this commit changes ${change.skill}` : null,
     change.stale,
   ].filter(Boolean);
@@ -219,7 +219,7 @@ function pageOf({ n, round, result, pr, tokens, needsCode, now }) {
     `## Needs code\n\n${code.length ? tableOf(['problem', 'skill', 'pull requests', 'newest proof'], code) : 'None.'}`,
   ].join('\n\n'));
   let seen = SEEN_MAX;
-  while (seen > 1 && Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM) seen--;
+  while (Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM) seen--; // one text always fits: every other part has a limit
   return page(seen);
 }
 

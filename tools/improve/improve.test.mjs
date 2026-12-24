@@ -2,6 +2,8 @@
 // Run: node --test tools/improve/improve.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { utimesSync } from 'node:fs';
+import { join } from 'node:path';
 import { hashAt } from '../exam/change.mjs';
 import { TOKENS_MAX } from './improve.mjs';
 import { ALPHA, LATER, NOW, SIGNALS, TWICE, URL, file, fixture, git, opened, passed, put, refused, signal, table } from './fixtures/kit.mjs';
@@ -130,6 +132,21 @@ describe('improve.mjs candidate', () => {
     fx.session('before', used(5000), { at: '2026-03-04T11:59:59Z' });
     fx.session('elsewhere', used(5000), { cwd: '/tmp/other' });
     assert.deepEqual(passed(fx.improveAt(LATER, 'candidate', '--commit', commit)), { ok: true, commit, candidates: 1, tokens: TOKENS_MAX });
+  });
+
+  // Tokens / edge
+  it('should count a line of the start itself when its file has that time too', () => {
+    const fx = opened(), commit = fx.edit('Two.\n');
+    fx.session('first', used(5), { at: NOW.toISOString() });
+    utimesSync(join(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/first.jsonl'), NOW, NOW);
+    assert.equal(passed(fx.improveAt(LATER, 'candidate', '--commit', commit)).tokens, 1005);
+  });
+
+  // Tokens / edge
+  it('should count this folder when a transcript of another folder has a broken line', () => {
+    const fx = opened(), other = JSON.stringify({ type: 'assistant', sessionId: 'x', cwd: '/tmp/other', timestamp: '2026-03-04T12:10:00Z', message: { id: 'x', model: 'm', usage: used(50) } });
+    put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${other}\n{"type":"assist\n`);
+    assert.equal(passed(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n'))).tokens, 1000);
   });
 
   // Tokens / fail

@@ -61,8 +61,8 @@ describe('3 bad signals', () => {
 
 describe('the exit code', () => {
   // CiFree / edge
-  it('should be 2 when the command is not known', () => {
+  it('should be 2 when the command is not known or not given', () => {
     const fx = fixture();
-    for (const program of ['signals.mjs', 'improve.mjs']) assert.equal(start(fx, program, 'merge').code, 2);
+    for (const program of ['signals.mjs', 'improve.mjs']) for (const args of [['merge'], []]) assert.equal(start(fx, program, ...args).code, 2);
   });
 });

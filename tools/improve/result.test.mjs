@@ -59,6 +59,15 @@ describe('the result of the gate', () => {
     }
   });
 
+  // Report / edge
+  it('should show no score and no cost when the exam stopped before the first table was whole', () => {
+    const { fx, commit, report } = examined(), { after } = fx.whole(commit);
+    takeBack(fx);
+    passed(report({ ok: false, reasons: ['the exam broke'], commit, spentUsd: 0, after }));
+    const { data } = readPage(fx, 'slow-ci-1');
+    assert.deepEqual([data.practice, data.hidden, data.costUsd], ['not measured', 'not measured', '0']);
+  });
+
   // Report / fail
   it('should refuse when the result is not one of this round or the exam is not finished', () => {
     const { fx, commit, report } = examined(), pass = fx.whole(commit);

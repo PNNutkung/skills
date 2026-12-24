@@ -109,6 +109,8 @@ describe('a problem that was tried', () => {
   // PickTried / fail
   it('should wait when the newer signal has a proof that was there before the page', () => {
     assert.equal(after({ proof: `${URL}/pull/2` }).pick, null);
+    const sameDay = line('a', 3, { date: '2026-02-01' });
+    assert.equal(choose({ signals: [...seen, sameDay, line('a', 3, { date: '2026-02-02' })], pages: [page('a')] }).pick, null, 'a proof of the day of the page');
   });
 
   // PickTried / edge
