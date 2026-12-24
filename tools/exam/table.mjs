@@ -3,16 +3,18 @@ import { createHash } from 'node:crypto';
 
 export const TABLE_VERSION = 1;
 const LEAVE_OUT_RE = /(\.test\.(mjs|py)$)|(^|\/)fixtures\/|(^|\/)evals\.json$/;
-const RULE_RE = /^rules\/[^/]+\.md$/;
+const RULE_LINK_RE = /(?<![\w.-])rules\/[\w.-]+\.md(?![\w-])/g;
 const DROP_MAX = 1 / 3; // a case that always passed is dropped when at most 1 of 3 runs passes now
 
 const round = n => Math.round(n * 1e4) / 1e4;
 const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 
-/** What a reader of the skill gets: its files and the rules, with no tests, fixtures or old evals. */
+/** What a reader of the skill gets: its files and the rules that its SKILL.md links to, with no tests, fixtures or old evals. */
 export function hashSkill(name, entries) {
   const hash = createHash('sha256');
-  const used = new Map(entries.filter(({ path }) => (path.startsWith(`skills/${name}/`) || RULE_RE.test(path)) && !LEAVE_OUT_RE.test(path)).map(({ path, data }) => [path, data]));
+  const main = entries.find(({ path }) => path === `skills/${name}/SKILL.md`);
+  const rules = new Set(String(main?.data ?? '').match(RULE_LINK_RE));
+  const used = new Map(entries.filter(({ path }) => (path.startsWith(`skills/${name}/`) || rules.has(path)) && !LEAVE_OUT_RE.test(path)).map(({ path, data }) => [path, data]));
   for (const path of [...used.keys()].sort()) {
     const data = used.get(path);
     hash.update(`${Buffer.byteLength(path)}:${path}:${data.length}:`).update(data);
@@ -36,14 +38,15 @@ function noiseOf(results) {
   return round(mean(results.map(r => Math.abs(caseScore(r.first) - caseScore(r.second ?? r.first)))));
 }
 
-export function buildTable({ commit, model, claudeVersion, damage, costUsd, skills, results, hashes, caseHashes = {}, expected }) {
+export function buildTable({ commit, model, claudeVersion, damage, costUsd, skills, results, hashes, caseHashes = {}, expected, practiceOnly = false }) {
   let complete = skills.length > 0;
   const rows = {};
   for (const skill of skills) {
-    const mine = results.filter(r => r.skill === skill);
+    const mine = results.filter(r => r.skill === skill && !(practiceOnly && r.hidden));
     const practice = mine.filter(r => !r.hidden), hidden = mine.filter(r => r.hidden), want = expected[skill];
     const repeated = mine.every(r => !isUnstable(r.first) || r.second);
-    if (!want.practice || !want.hidden || practice.length !== want.practice || hidden.length !== want.hidden || !repeated) complete = false;
+    const isWhole = (side, count) => count > 0 && side.length === count;
+    if (!isWhole(practice, want.practice) || !(practiceOnly || isWhole(hidden, want.hidden)) || !repeated) complete = false;
     rows[skill] = {
       hash: hashes[skill],
       caseHash: caseHashes[skill] ?? null,
@@ -53,20 +56,32 @@ export function buildTable({ commit, model, claudeVersion, damage, costUsd, skil
         unstable: practice.filter(r => isUnstable(r.first)).length,
         cases: Object.fromEntries(practice.map(r => [r.name, round(caseScore(allRuns(r)))])),
       },
-      hidden: want.hidden === null ? null : { ...side(hidden), noise: noiseOf(hidden) },
+      hidden: practiceOnly || want.hidden === null ? null : { ...side(hidden), noise: noiseOf(hidden) },
     };
   }
-  return { version: TABLE_VERSION, commit, model, claudeVersion, damage, complete, costUsd: round(costUsd), skills: rows };
+  return { version: TABLE_VERSION, commit, model, claudeVersion, damage, complete, ...(practiceOnly && { practiceOnly }), costUsd: round(costUsd), skills: rows };
 }
 
 const minor = version => String(version).split('.').slice(0, 2).join('.');
 
-export function compareTables(table, baseline) {
+/** Is Claude Code `a` an older minor version than `b`? */
+export const isOlder = (a, b) => minor(a).localeCompare(minor(b), 'en', { numeric: true }) < 0;
+
+/** Why the scores of two tables cannot stand side by side: another model or another minor version of Claude Code. */
+export function otherSetup(table, baseline) {
   const errors = [];
-  if (!table.complete) errors.push('the exam result is not complete');
-  if (!baseline.complete) errors.push('the baseline is not complete');
   if (table.model !== baseline.model) errors.push(`other model: ${table.model}, the baseline used ${baseline.model}`);
   if (minor(table.claudeVersion) !== minor(baseline.claudeVersion)) errors.push(`other Claude Code: ${table.claudeVersion}, the baseline used ${baseline.claudeVersion}`);
+  return errors;
+}
+
+export function compareTables(table, baseline, { practiceOnly = false } = {}) {
+  const errors = [];
+  if (!practiceOnly && table.practiceOnly) errors.push('the table has practice results only');
+  if (!practiceOnly && baseline.practiceOnly) errors.push('the baseline has practice results only');
+  if (!table.complete) errors.push('the exam result is not complete');
+  if (!baseline.complete) errors.push('the baseline is not complete');
+  errors.push(...otherSetup(table, baseline));
   for (const skill of Object.keys(table.skills)) {
     if (!Object.hasOwn(baseline.skills, skill)) errors.push(`${skill} has no baseline`);
     else if (table.skills[skill].caseHash !== baseline.skills[skill].caseHash) errors.push(`the cases of ${skill} are not the ones of the baseline: make a new baseline`);
@@ -79,10 +94,12 @@ export function compareTables(table, baseline) {
     const isMove = (change, noise, runs) => round(change) > round(Math.max(noise, 1 / runs));
     const practiceMove = change => isMove(change, old.noise, old.practice.runs);
     const dropped = Object.keys(old.practice.cases).filter(c => old.practice.cases[c] === 1 && round(now.practice.cases[c]) <= round(DROP_MAX)).sort();
-    const practice = now.practice.score - old.practice.score, hidden = now.hidden.score - old.hidden.score;
-    const lower = dropped.length > 0 || practiceMove(-practice) || isMove(-hidden, old.hidden.noise, old.hidden.runs);
+    const practice = now.practice.score - old.practice.score;
+    const hidden = practiceOnly ? null : [old.hidden.score, now.hidden.score];
+    const hiddenLower = !practiceOnly && isMove(hidden[0] - hidden[1], old.hidden.noise, old.hidden.runs);
+    const lower = dropped.length > 0 || practiceMove(-practice) || hiddenLower;
     const result = lower ? 'lower' : practiceMove(practice) ? 'higher' : 'same';
-    skills[skill] = { result, practice: [old.practice.score, now.practice.score], hidden: [old.hidden.score, now.hidden.score], noise: old.noise, dropped };
+    skills[skill] = { result, practice: [old.practice.score, now.practice.score], hidden, noise: old.noise, dropped };
   }
   return { ok: Object.values(skills).every(s => s.result !== 'lower'), errors, skills };
 }

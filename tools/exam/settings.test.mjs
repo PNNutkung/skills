@@ -12,6 +12,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GOOD = Object.freeze({
   model: 'model-x', runsPerCase: 3, maxTurns: 15, practiceMin: 3, hiddenCount: 2, costMaxUsd: 20.5, concurrency: 4, examRepo: 'owner/exam',
   judged: ['skills/**'], locked: ['evals/**'],
+  loop: { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 }, textCapBytes: 1000,
 });
 const TEMP = [];
 after(() => { for (const d of TEMP) rmSync(d, { recursive: true, force: true }); });
@@ -33,7 +34,23 @@ describe('exam settings', () => {
     const s = loadSettings(ROOT);
     assert.match(s.model, /^claude-opus-5-6$/);
     for (const glob of ['skills/**', 'rules/*.md']) assert.ok(s.judged.includes(glob), glob);
-    for (const glob of ['evals/**', 'tools/exam/**', '.claude/settings.json', '.github/workflows/exam-lock.yml']) assert.ok(s.locked.includes(glob), glob);
+    for (const glob of ['evals/**', 'tools/exam/**', '.claude/settings.json', '.github/workflows/exam-*.yml']) assert.ok(s.locked.includes(glob), glob);
+  });
+
+  // Limits / happy
+  it('should hold the limits of a loop round and the text cap when this repo is read', () => {
+    const s = loadSettings(ROOT);
+    assert.deepEqual(s.loop, { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 });
+    assert.ok(s.textCapBytes > 100_000 && s.textCapBytes < 1_000_000, String(s.textCapBytes));
+  });
+
+  // Limits / fail
+  it('should throw naming loop when one of its limits is missing, unknown or out of range', () => {
+    const { loop } = GOOD;
+    const bad = [null, [], 'x', {}, { ...loop, linesMax: 0 }, { ...loop, linesMax: 1.5 }, { ...loop, candidatesMax: 0 }, { ...loop, candidatesMax: '3' }, { ...loop, costMaxUsd: 0 },
+      { ...loop, costMaxUsd: '20' }, { ...loop, more: 1 }, { linesMax: 60, candidatesMax: 3 }];
+    for (const v of bad) refuses({ ...GOOD, loop: v }, 'loop');
+    assert.equal(load({ ...GOOD, loop: { linesMax: 1, candidatesMax: 1, costMaxUsd: 0.5 } }).loop.costMaxUsd, 0.5);
   });
 
   // Model / happy
@@ -61,6 +78,7 @@ describe('exam settings', () => {
       model: ['', 3, null], runsPerCase: [0, 1.5, '3', -1], maxTurns: [0, 2.5, '15'], practiceMin: [0, '3'], hiddenCount: [0, 0.5],
       costMaxUsd: [0, -1, '20', null], concurrency: [0, 9, 1.5, '4'], examRepo: ['', 'noslash', 'a/b/c', 7],
       judged: [[], 'skills/**', [''], [1]], locked: [[], 'evals/**', [''], [null]],
+      textCapBytes: [0, 1.5, '9', null],
     };
     for (const [key, values] of Object.entries(bad)) for (const v of values) refuses({ ...GOOD, [key]: v }, key);
   });

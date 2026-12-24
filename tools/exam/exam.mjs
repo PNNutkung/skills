@@ -10,18 +10,17 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkCases, listCases } from './cases.mjs';
+import { UsageError, currentBranch, git, gitTry, lines } from './git.mjs';
 import { matches } from './lock.mjs';
 import { acquire } from './runlock.mjs';
 import { SettingsError, loadSettings } from './settings.mjs';
-import { buildTable, compareTables, hashSkill, isUnstable } from './table.mjs';
+import { buildTable, compareTables, hashSkill, isUnstable, otherSetup } from './table.mjs';
 
 const OK = 0, FAILED = 1, USAGE = 2, INCOMPLETE = 3;
 const PLUGIN_PARTS = ['.claude-plugin', 'skills', 'rules', 'hooks', 'lib'];
 const HASHED_PARTS = ['skills', 'rules'];
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const TURNS_RE = /maximum number of turns/i; // the skill ran out of turns: a real failed answer, not a broken run
-
-class UsageError extends Error {}
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 /** Written whole and then renamed: a killed process never leaves half a file. */
@@ -31,27 +30,6 @@ function writeJson(file, value) {
 }
 
 // ---- git
-
-function gitTry(cwd, args) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  try {
-    return { ok: true, out: execFileSync('git', args, { cwd, env, maxBuffer: Infinity, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) };
-  } catch (e) { return { ok: false, err: e.message.trim() }; }
-}
-
-function git(cwd, ...args) {
-  const r = gitTry(cwd, args);
-  if (!r.ok) throw new UsageError(`git ${args[0]} failed: ${r.err}`);
-  return r.out;
-}
-
-const lines = text => text.split('\0').filter(Boolean);
-
-function currentBranch(root) {
-  const r = gitTry(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
-  if (!r.ok) throw new UsageError('HEAD is detached: check out a branch first');
-  return r.out.trim();
-}
 
 /** Files that this branch changes against main, with the uncommitted ones. */
 function changedFiles(root) {
@@ -170,22 +148,28 @@ async function evalCases({ plugin, folder, settings, cases, left, claude }) {
   const log = join(folder, 'claude.log');
   writeFileSync(log, `--- ${n}: exit ${r.status}\n${r.text}\n`, { flag: 'a' });
   if (r.stopped) return { problem: `stopped by ${r.stopped}` };
-  try { return { data: json(file) }; } catch {
+  try {
+    const data = json(file);
+    if (!Number.isFinite(data.costUsd) || !Array.isArray(data.cases)) throw new Error('no cost or no cases'); // half a result: its price is not known
+    return { data };
+  } catch {
     writeJson(file, { exit: r.status }); // keeps the number of this call taken
     return { problem: `claude plugin eval gave no result (exit ${r.status}); its output is in ${log}` };
   }
 }
 
-/** Runs what is missing, first the first sets, then a second set of each unstable case. Changes state, returns why it stopped or null. */
+/** Runs what is missing, first the first sets, then a second set of each unstable case. Changes state.
+ *  -> { stopped: why it stopped or null, spentUsd: what these calls cost, null when a call gave no cost } */
 async function fill({ state, cases, skills, settings, costMax, save, ...rest }) {
   let left = costMax;
+  const end = stopped => ({ stopped, spentUsd: costMax - left });
   for (const set of ['first', 'second']) {
     for (const skill of skills) {
       const need = cases.filter(c => c.skill === skill && (set === 'first' ? !state.sets[c.key]?.first : state.sets[c.key]?.first && isUnstable(state.sets[c.key].first) && !state.sets[c.key].second));
       if (!need.length) continue;
-      if (left <= 0) return `the cost limit of $${costMax} is reached`;
+      if (left <= 0) return end(`the cost limit of $${costMax} is reached`);
       const { data, problem } = await evalCases({ ...rest, settings, cases: need, left });
-      if (problem) return problem;
+      if (problem) return { stopped: problem, spentUsd: null };
       left -= data.costUsd;
       state.costUsd += data.costUsd;
       if (state.claudeVersion !== data.claudeVersion) state.sets = {}; // scores of two versions never mix in one table
@@ -195,10 +179,10 @@ async function fill({ state, cases, skills, settings, costMax, save, ...rest }) 
         if (runs) state.sets[c.key] = { ...state.sets[c.key], [set]: runs };
       }
       save();
-      if (data.partial) return left <= 0 ? `the cost limit of $${costMax} is reached` : 'claude plugin eval stopped before the end (cost or usage limit)';
+      if (data.partial) return end(left <= 0 ? `the cost limit of $${costMax} is reached` : 'claude plugin eval stopped before the end (cost or usage limit)');
     }
   }
-  return null;
+  return end(null);
 }
 
 const isDone = set => Boolean(set?.first && (!isUnstable(set.first) || set.second));
@@ -217,9 +201,7 @@ function planRun({ root, settings, flags }) {
   if (only && !all.includes(only)) throw new UsageError(`${flags.commit} has no skill ${only}`);
   const skills = only ? [only] : all;
   const hidden = flags.hidden ? resolve(flags.cwd, flags.hidden) : null;
-  const load = (dir, isHidden) => listCases(dir).filter(c => skills.includes(c.skill))
-    .map(c => ({ ...c, hidden: isHidden, key: `${isHidden ? 'hidden' : 'practice'}/${c.skill}.${c.name}` }));
-  const cases = [...load(join(root, 'evals'), false), ...(hidden ? load(join(hidden, 'cases'), true) : [])];
+  const cases = loadCases(root, hidden, skills);
   const unreadable = hidden && hiddenProblem(hidden);
   const problems = unreadable ? [unreadable] : checkCases({ root, settings, skills: all, known: null, hidden, only: skills }).errors;
   const count = (skill, isHidden) => cases.filter(c => c.skill === skill && c.hidden === isHidden).length;
@@ -231,6 +213,19 @@ function readState(file) {
   try { return json(file); } catch { return { claudeVersion: null, costUsd: 0, sets: {} }; } // no state yet, or one that cannot be read
 }
 
+/** The practice and hidden cases of the skills, each with the key that names it in a run. */
+function loadCases(root, hidden, skills) {
+  const load = (dir, isHidden) => listCases(dir).filter(c => skills.includes(c.skill))
+    .map(c => ({ ...c, hidden: isHidden, key: `${isHidden ? 'hidden' : 'practice'}/${c.skill}.${c.name}` }));
+  return [...load(join(root, 'evals'), false), ...(hidden ? load(join(hidden, 'cases'), true) : [])];
+}
+
+/** What the gate needs to know of the cases of one skill, with no name of a hidden one. */
+export function caseFacts(root, hidden, skill) {
+  const cases = loadCases(root, hidden, [skill]), hiddenCount = cases.filter(c => c.hidden).length;
+  return { hash: hashCases(cases), practice: cases.length - hiddenCount, hidden: hiddenCount };
+}
+
 /** The scores of two runs compare only when the cases are the same: a hash per skill, which tells nothing about a hidden case. */
 function hashCases(cases) {
   const hash = createHash('sha256');
@@ -240,32 +235,36 @@ function hashCases(cases) {
 
 async function run(ctx) {
   const { root, settings, flags, env } = ctx;
+  const practiceOnly = flags['practice-only'] !== undefined;
+  if (practiceOnly && flags['practice-only'] !== 'true') throw new UsageError('--practice-only takes only the value true');
+  if (practiceOnly && !flags.hidden) throw new UsageError('--practice-only needs --hidden too: the hidden cases are checked but not run');
   const cache = env.EXAM_CACHE_DIR || join(homedir(), '.cache', 'skills-exam-runs');
   const lock = acquire(join(cache, 'run.lock'));
-  if (!lock.ok) return [INCOMPLETE, { reason: `another exam run is open (process ${lock.pid}): wait for it to end, then run again` }];
+  if (!lock.ok) return [INCOMPLETE, { spentUsd: 0, reason: `another exam run is open (process ${lock.pid}): wait for it to end, then run again` }];
   const tmp = mkdtempSync(join(tmpdir(), 'skills-exam-'));
   try {
-    const plan = planRun(ctx), { commit, damage, skills, hidden, cases, expected, problems } = plan;
-    if (problems.length) return [INCOMPLETE, { run: null, table: null, missing: missingOf(cases, { sets: {} }), reason: problems.join('; ') }];
+    const { commit, damage, skills, hidden, cases, expected, problems } = planRun(ctx);
+    if (problems.length) return [INCOMPLETE, { run: null, table: null, missing: missingOf(cases, { sets: {} }), spentUsd: 0, reason: problems.join('; ') }];
     const { model, runsPerCase } = settings;
     const folder = join(cache, runName({ commit, damage, skills, hidden: Boolean(hidden), model, runsPerCase }, cases));
     mkdirSync(join(folder, 'raw'), { recursive: true });
     const stateFile = join(folder, 'state.json');
     const state = readState(stateFile);
     const plugin = buildPlugin(tmp, root, commit, damage);
-    const stopped = await fill({ state, cases, skills, settings, plugin, folder, costMax: flags['cost-max'] ?? settings.costMaxUsd,
+    const asked = practiceOnly ? cases.filter(c => !c.hidden) : cases;
+    const { stopped, spentUsd } = await fill({ state, cases: asked, skills, settings, plugin, folder, costMax: flags['cost-max'] ?? settings.costMaxUsd,
       claude: env.EXAM_CLAUDE_BIN || 'claude', save: () => writeJson(stateFile, state) });
     const entries = hashEntries(plugin, HASHED_PARTS.filter(p => existsSync(join(plugin, p))).flatMap(p => filesOf(join(plugin, p))).map(f => f.slice(plugin.length + 1)));
     const table = buildTable({
-      commit, model, claudeVersion: state.claudeVersion, damage: damage?.id ?? null, costUsd: state.costUsd, skills, expected,
+      commit, model, claudeVersion: state.claudeVersion, damage: damage?.id ?? null, costUsd: state.costUsd, skills, expected, practiceOnly,
       results: cases.filter(c => state.sets[c.key]?.first).map(c => ({ skill: c.skill, name: c.name, hidden: c.hidden, first: state.sets[c.key].first, second: state.sets[c.key].second ?? null })),
       hashes: Object.fromEntries(skills.map(s => [s, hashSkill(s, entries)])),
       caseHashes: Object.fromEntries(skills.map(s => [s, hashCases(cases.filter(c => c.skill === s))])),
     });
-    writeJson(join(folder, 'table.json'), table);
+    writeJson(join(folder, practiceOnly ? 'practice.json' : 'table.json'), table); // a practice exam never replaces the whole table
     writeJson(join(folder, 'run.json'), { commit, hidden });
     const reason = table.complete ? null : stopped ?? (hidden ? 'some cases have no full result: run the same command again' : 'the hidden cases were not run: give --hidden <folder>');
-    return [table.complete ? OK : INCOMPLETE, { run: folder, table, missing: missingOf(cases, state), reason }];
+    return [table.complete ? OK : INCOMPLETE, { run: folder, table, missing: missingOf(asked, state), spentUsd, reason }];
   } finally {
     rmSync(tmp, { recursive: true, force: true });
     lock.release();
@@ -308,11 +307,18 @@ function baseline({ root, flags }) {
   const r = openRun(flags);
   if (!r.table.complete) return notComplete();
   if (r.table.damage) return [FAILED, { reason: `the run used damage ${r.table.damage}` }];
-  const absent = skillNames(root, r.commit).filter(s => !Object.hasOwn(r.table.skills, s));
-  if (absent.length) return [FAILED, { reason: `the run has no result for ${absent.join(', ')}` }];
+  const file = baselineFile(root), absent = skillNames(root, r.commit).filter(s => !Object.hasOwn(r.table.skills, s));
+  if (absent.length && !existsSync(file)) return [FAILED, { reason: `the run has no result for ${absent.join(', ')}, and there is no baseline yet` }];
   if (!isSaved(r)) return [FAILED, { reason: 'the raw output is not saved: run exam.mjs save first' }];
-  writeJson(baselineFile(root), r.table);
-  return [OK, { file: baselineFile(root), skills: Object.keys(r.table.skills).length }];
+  if (!absent.length) writeJson(file, r.table);
+  else { // a run of some skills renews only their rows; each row then names its own commit
+    const old = json(file), other = otherSetup(r.table, old);
+    if (other.length) return [FAILED, { reason: `${other.join('; ')}: make a baseline of all skills` }];
+    const rows = Object.entries(r.table.skills).map(([skill, row]) => [skill, { ...row, commit: r.commit }]);
+    const all = { ...old.skills, ...Object.fromEntries(rows) };
+    writeJson(file, { ...old, skills: Object.fromEntries(Object.keys(all).sort().map(skill => [skill, all[skill]])) });
+  }
+  return [OK, { file, skills: Object.keys(r.table.skills).length }];
 }
 
 function compare({ root, flags }) {
@@ -339,7 +345,7 @@ const COMMANDS = {
   open: { run: open, may: ['hidden'] },
   close: { run: close },
   check: { run: check, may: ['hidden'] },
-  run: { run, must: ['commit'], may: ['skill', 'hidden', 'damage', 'cost-max'] },
+  run: { run, must: ['commit'], may: ['skill', 'hidden', 'damage', 'cost-max', 'practice-only'] },
   save: { run: save, must: ['run'] },
   baseline: { run: baseline, must: ['run'] },
   compare: { run: compare, must: ['run'] },

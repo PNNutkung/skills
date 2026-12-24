@@ -2,7 +2,7 @@
 // Run: node --test tools/exam/table.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTable, caseScore, compareTables, hashSkill, isUnstable } from './table.mjs';
+import { buildTable, caseScore, compareTables, hashSkill, isOlder, isUnstable } from './table.mjs';
 
 const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-3, `${label ?? ''} got ${got}, want ${want}`);
 const runs = (...scores) => scores.map(score => ({ score, passed: score === 1 }));
@@ -17,7 +17,7 @@ function mulberry32(seed) {
   };
 }
 
-const FILES = Object.freeze([file('skills/a/SKILL.md', 'one'), file('skills/a/lib/x.mjs', 'two'), file('rules/r.md', 'rule')]);
+const FILES = Object.freeze([file('skills/a/SKILL.md', 'one, see `rules/r.md`'), file('skills/a/lib/x.mjs', 'two'), file('rules/r.md', 'rule')]);
 const hash = (files = FILES) => hashSkill('a', files);
 
 describe('skill hash', () => {
@@ -31,7 +31,7 @@ describe('skill hash', () => {
   it('should change when a byte, a path or a file of the skill or a rule changes', () => {
     const [skill, lib, rule] = FILES;
     const changed = {
-      byte: [file(skill.path, 'onE'), lib, rule],
+      byte: [file(skill.path, 'onE, see `rules/r.md`'), lib, rule],
       rename: [skill, file('skills/a/lib/y.mjs', 'two'), rule],
       rule: [skill, lib, file(rule.path, 'rulE')],
       added: [...FILES, file('skills/a/new.md', '')],
@@ -55,12 +55,39 @@ describe('skill hash', () => {
     for (const path of outside) assert.equal(hash([...FILES, file(path, 'noise')]), hash(), path);
   });
 
+  // LinkHash / happy
+  it('should stay the same when a rule that SKILL.md does not link to changes', () => {
+    const other = text => [...FILES, file('rules/other.md', text)];
+    assert.equal(hash(other('one')), hash(other('two')));
+    assert.equal(hash(other('one')), hash());
+  });
+
+  // LinkHash / fail
+  it('should change when SKILL.md starts to link to a rule or that rule changes', () => {
+    const linked = text => [file('skills/a/SKILL.md', 'see [x](../../rules/other.md)'), file('rules/other.md', text)];
+    assert.notEqual(hash(linked('one')), hash(linked('two')));
+    assert.notEqual(hash(linked('one')), hash(linked('one').slice(0, 1)));
+  });
+
+  // LinkHash / edge
+  it('should count no rule when only its longer name, another file or another skill links to it', () => {
+    const rule = file('rules/r.md', 'rule');
+    const none = [
+      [file('skills/a/SKILL.md', 'see rules/r.mdx and rules/rr.md and my-rules/r.md and r.md')],
+      [file('skills/a/SKILL.md', 'nothing'), file('skills/a/more.md', 'rules/r.md')],
+      [file('skills/a/SKILL.md', 'nothing'), file('skills/b/SKILL.md', 'rules/r.md')],
+      [file('skills/a/other.md', 'rules/r.md')],
+    ];
+    for (const files of none) assert.equal(hash([...files, rule]), hash(files), files.map(f => f.data).join(' | '));
+  });
+
   // Proof / edge
   it('should not depend on the file order when the files are random', () => {
     const rand = mulberry32(17);
     for (let i = 0; i < 150; i++) {
-      const files = Array.from({ length: 1 + Math.floor(rand() * 8) }, (_, n) =>
-        ({ path: rand() < 0.2 ? `rules/r${n}.md` : `skills/a/${'é_z.A'[n % 5]}${n}`, data: Buffer.from(Array.from({ length: Math.floor(rand() * 20) }, () => Math.floor(rand() * 256))) }));
+      const links = file('skills/a/SKILL.md', Array.from({ length: 8 }, (_, n) => `rules/r${n}.md`).join(' '));
+      const files = [links, ...Array.from({ length: 1 + Math.floor(rand() * 8) }, (_, n) =>
+        ({ path: rand() < 0.2 ? `rules/r${n}.md` : `skills/a/${'é_z.A'[n % 5]}${n}`, data: Buffer.from(Array.from({ length: Math.floor(rand() * 20) }, () => Math.floor(rand() * 256))) }))];
       const mixed = files.map(f => [rand(), f]).sort((x, y) => x[0] - y[0]).map(([, f]) => f);
       assert.equal(hash(mixed), hash(files));
       const at = Math.floor(rand() * files.length);
@@ -183,6 +210,25 @@ describe('score table', () => {
     };
     for (const [what, over] of Object.entries(none)) assert.equal(buildTable(input(over)).complete, false, what);
   });
+
+  // HidOnce / happy
+  it('should be complete with no hidden score when only the practice cases were asked for', () => {
+    const practice = input().results.slice(0, 2);
+    const t = buildTable(input({ practiceOnly: true, results: practice }));
+    assert.deepEqual([t.practiceOnly, t.complete, t.skills.a.hidden, t.skills.a.practice.score], [true, true, null, 0.5]);
+    assert.equal(buildTable(input({ practiceOnly: true })).skills.a.hidden, null, 'a hidden result of an older run is not shown');
+    assert.equal(Object.hasOwn(buildTable(input()), 'practiceOnly'), false);
+  });
+
+  // HidOnce / fail
+  it('should not be complete when a practice case is missing or was not asked again in a practice exam', () => {
+    const [p1, p2] = input().results;
+    const flaky = res('a', 'p2', runs(1, 0, 1));
+    for (const results of [[p1], [p1, flaky], []]) assert.equal(buildTable(input({ practiceOnly: true, results })).complete, false);
+    assert.equal(buildTable(input({ practiceOnly: true, results: [], expected: { a: { practice: 0, hidden: 1 } } })).complete, false);
+    assert.equal(buildTable(input({ practiceOnly: true, results: [p1, { ...flaky, second: runs(1, 1, 1) }] })).complete, true);
+    assert.equal(buildTable(input({ practiceOnly: true, results: [p1, p2, res('a', 'h', runs(1, 0, 1), { hidden: true })] })).complete, true, 'an open hidden case does not count');
+  });
 });
 
 const skillOf = ({ practice = 1, hidden = 1, noise = 0, cases = { p1: 1 } } = {}) =>
@@ -192,6 +238,35 @@ const tableOf = (skills, over = {}) => ({ version: 1, commit: 'c', model: 'model
 const one = (now, base) => { const r = compareTables(tableOf({ a: skillOf(now) }), tableOf({ a: skillOf(base) })); return { ok: r.ok, errors: r.errors, ...r.skills.a }; };
 
 describe('comparing two tables', () => {
+  // OldText / edge
+  it('should tell the older minor version by its numbers when the texts sort the other way', () => {
+    assert.deepEqual([['2.9.1', '2.10.0'], ['2.10.0', '2.9.1'], ['2.1.357', '2.1.400'], ['1.9.0', '2.0.0']].map(([a, b]) => isOlder(a, b)), [true, false, false, true]);
+  });
+
+  const practiceNow = now => tableOf({ a: { ...skillOf(now), hidden: null } }, { practiceOnly: true });
+
+  // HidOnce / happy
+  it('should compare the practice side only when both sides ask for it', () => {
+    const base = tableOf({ a: skillOf({ practice: 0.5, cases: { p1: 0.5 } }) });
+    const r = compareTables(practiceNow({ practice: 1 }), base, { practiceOnly: true });
+    assert.deepEqual([r.ok, r.skills.a.result, r.skills.a.practice, r.skills.a.hidden], [true, 'higher', [0.5, 1], null]);
+    const low = compareTables(practiceNow({ practice: 0.2 }), base, { practiceOnly: true });
+    assert.deepEqual([low.ok, low.skills.a.result], [false, 'lower']);
+    const full = compareTables(tableOf({ a: skillOf({ hidden: 0 }) }), tableOf({ a: skillOf() }), { practiceOnly: true });
+    assert.deepEqual([full.skills.a.result, full.skills.a.hidden], ['same', null], 'a hidden score that is there is not looked at');
+  });
+
+  // HidOnce / fail
+  it('should refuse a practice table when the whole exam is compared', () => {
+    const full = tableOf({ a: skillOf() });
+    for (const [now, base] of [[practiceNow(), full], [full, practiceNow()]]) {
+      const r = compareTables(now, base);
+      assert.equal(r.ok, false);
+      assert.match(r.errors.join(), /practice results only/);
+      assert.deepEqual(r.skills, {});
+    }
+  });
+
   // Catch / happy
   it('should say lower when the practice or the hidden score fell by more than the noise', () => {
     const practice = one({ practice: 0.5, cases: { p1: 1 } }, { practice: 1, noise: 0.25 });
