@@ -1,12 +1,13 @@
 // Shared by the end-to-end tests of gate.mjs (ADR 0036): the fixture of testkit.mjs with bare remotes, a clone that plays the developer and a
 // fake `gh` program that keeps its pull requests, comments and statuses in gh.json. No network and no model.
-import { chmodSync } from 'node:fs';
+import { chmodSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RUN_USD, commitAll, expectCode, fixture, git, json, put, putCase } from './testkit.mjs';
 
 export const GATE = join(dirname(fileURLToPath(import.meta.url)), '..', 'gate.mjs');
 export const REPO = 'owner/skills';
+const ALPHA = join('skills', 'alpha', 'SKILL.md');
 const FILL = 'Filler text that no case asks for.\n';
 export const FULL_USD = 12 * RUN_USD, PRACTICE_USD = 9 * RUN_USD; // alpha has 3 practice cases and 1 hidden one
 
@@ -41,26 +42,16 @@ else if (kind === 'issues' && sub === 'comments' && method === 'POST') {
 else die('unknown call ' + method + ' ' + url);
 `;
 
-/** The baseline of the start text; the same for each fixture of a process, because the texts are the same. */
-let firstBaseline = null;
-async function baselineOf(fx, commit) {
-  firstBaseline ??= (async () => {
-    const r = await fx.exam('run', '--commit', commit, '--hidden', fx.hidden);
-    expectCode(r, 0);
-    return json(join(r.out.run, 'table.json'));
-  })();
-  return firstBaseline;
-}
-
-/** settings: keys to change; the skill alpha of main fails its case `four`. */
-export async function gateFixture({ settings = {} } = {}) {
+/** The start of each gate fixture, made one time for each process and then copied: remotes, clone and baseline take about 50 git processes. */
+let gateWorld = null;
+async function makeGateWorld() {
   const fx = fixture(), { base, repo, hidden } = fx, fake = join(base, 'gh'), dev = join(base, 'dev');
-  const alpha = join('skills', 'alpha', 'SKILL.md'), settingsFile = join(repo, 'tools', 'exam', 'settings.json');
-  put(join(repo, alpha), `---\nname: alpha\ndescription: tiny\n---\nSee rules/r.md.\n${['one', 'two', 'three'].map(n => `Say alpha-${n}.\n`).join('')}${FILL}`);
+  put(join(repo, ALPHA), `---\nname: alpha\ndescription: tiny\n---\nSee rules/r.md.\n${['one', 'two', 'three'].map(n => `Say alpha-${n}.\n`).join('')}${FILL}`);
   putCase(join(repo, 'evals'), 'alpha', 'four', 'alpha-four');
-  const table = await baselineOf(fx, commitAll(repo, 'text'));
+  const r = await fx.exam('run', '--commit', commitAll(repo, 'text'), '--hidden', hidden);
+  expectCode(r, 0);
+  const table = json(join(r.out.run, 'table.json'));
   put(join(repo, 'tools', 'exam', 'baseline.json'), table);
-  put(settingsFile, { ...json(settingsFile), ...settings });
   commitAll(repo, 'baseline');
   const share = (folder, bare, branch) => {
     git(base, 'init', '-q', '--bare', '-b', 'main', bare);
@@ -77,8 +68,29 @@ export async function gateFixture({ settings = {} } = {}) {
   put(join(fake, 'package.json'), { type: 'commonjs' });
   put(join(fake, 'gh'), FAKE_GH);
   chmodSync(join(fake, 'gh'), 0o755);
+  put(join(fake, 'gh.json'), { clock: 0, pulls: [], comments: {}, statuses: [] });
+  // a copy starts with no exam run and no call of the fake
+  rmSync(fx.cache, { recursive: true, force: true });
+  rmSync(join(base, 'fake', 'calls.jsonl'));
+  return { base, table };
+}
+
+/** settings: keys to change; the skill alpha of main fails its case `four`. */
+export async function gateFixture({ settings = null } = {}) {
+  const { base: from, table: start } = await (gateWorld ??= makeGateWorld()), table = structuredClone(start);
+  const fx = fixture({ from }), { base, repo, hidden } = fx, fake = join(base, 'gh'), dev = join(base, 'dev'), alpha = ALPHA;
+  for (const folder of [repo, hidden, dev]) { // the paths of the remotes and of the hidden folder
+    const file = join(folder, '.git', 'config');
+    put(file, readFileSync(file, 'utf8').replaceAll(from, base));
+  }
+  if (settings) {
+    const file = join(repo, 'tools', 'exam', 'settings.json');
+    put(file, { ...json(file), ...settings });
+    commitAll(repo, 'settings');
+    git(repo, 'push', '-q', 'origin', 'HEAD:main');
+    git(dev, 'pull', '-q', '--ff-only');
+  }
   const ghFile = join(fake, 'gh.json');
-  put(ghFile, { clock: 0, pulls: [], comments: {}, statuses: [] });
   const gh = change => { const s = json(ghFile); if (change) { change(s); put(ghFile, s); } return s; };
   const more = { EXAM_GH_BIN: join(fake, 'gh'), GITHUB_REPOSITORY: REPO };
   const gate = (...args) => fx.start(args, { program: GATE, more }).done;
