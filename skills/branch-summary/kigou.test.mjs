@@ -73,7 +73,7 @@ describe('showing Kigou lines on the report page', () => {
   // allow: Kill Report
   // Report / happy
   it('should join a line to the row above when it has no symbol', () => {
-    assert.equal(tight(paragraph('◆ one\n  two\n□ three\n◇ four\n※ five')), rows([0, '◆', 'one two'], [0, '□', 'three'], [0, '◇', 'four'], [0, '※', 'five']));
+    assert.equal(tight(paragraph('◆ one  \n  two\n□ three  \n◇ four\n※ five')), rows([0, '◆', 'one two'], [0, '□', 'three'], [0, '◇', 'four'], [0, '※', 'five']));
   });
 
   // allow: Kill Report
