@@ -7,7 +7,7 @@ description: "Asks the user questions on one static HTML page and saves the answ
 
 Asks questions on a page and saves the answers ([ADR 0033](../../docs/adr/0033-question-loop.md)), and renders the review documents (design: [ADR 0025](../../docs/adr/0025-review-html.md), language: [ADR 0026](../../docs/adr/0026-page-language.md), a skill of its own since [ADR 0031](../../docs/adr/0031-question-page.md)). No npm dependency; Node 22+.
 
-**Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences ([rule](../../rules/reply-style.md)).
+**Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences; Kigou layout ([rule](../../rules/reply-style.md)).
 
 ## Ask questions and save the answers
 
