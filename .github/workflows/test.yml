@@ -60,6 +60,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node skills/wiki/wiki.mjs check --base "origin/${{ github.base_ref || 'main' }}"
+      # docs/retro/signals.jsonl: the format, no private text, and a line for each finding of a new row of the retro log (ADR 0040).
+      - name: Check the retro signals
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
+        shell: bash
+        run: node tools/improve/signals.mjs check --base "origin/${{ github.base_ref || 'main' }}"
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
