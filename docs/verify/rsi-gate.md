@@ -3466,18 +3466,21 @@ html_url: https://github.com/PNNutkung/skills/actions/runs/51559156101/job/15934
 ```
 
 ## Trial
-<!-- verify: written by verify.mjs; sha256:e57a938fb1a6b0b5 -->
-env: cloud (accepted)
-run: (none: accepted by the user)
-result: accepted A20 (target missed)
-expect: exit 0
+<!-- verify: written by verify.mjs; sha256:0e363edbd8e33303 -->
+env: cloud (local shell)
+run: gh api repos/PNNutkung/skills/pulls/139 --jq '"#\(.number) \(.state) merged=\(.merged)"' && gh api repos/PNNutkung/skills/commits/32fa3225ef7f3a4e43bc03126620e8fc54654d82/statuses --jq '[.[]|select(.context=="exam-gate")][0]|"\(.creator.login) \(.context) \(.state): \(.description)"' && gh api repos/PNNutkung/skills/pulls/140 --jq '"#\(.number) \(.state) merged=\(.merged)"' && gh api repos/PNNutkung/skills/commits/625b85ed77e651646436402184e02e36473502fa/statuses --jq '[.[]|select(.context=="exam-gate")][0]|"\(.creator.login) \(.context) \(.state): \(.description)"'
+result: pass
+expect: exit 0; regex /^#139 closed merged=false\ngithub-actions\[bot\] exam-gate success: add: .+\n#140 closed merged=false\ngithub-actions\[bot\] exam-gate success: cut: .+$/m
 ```
-A20: Chose "merge + เปิด 3 issue" on the card "merge PR #128 เมื่อ CI เขียว และเปิด issue จาก retro 3 ข้อไหม"; the option says: "คุณรับว่าเช็กเขียวบน GitHub พิสูจน์ได้หลัง merge แล้วฉันพิสูจน์ต่อทันที"
+#139 closed merged=false
+github-actions[bot] exam-gate success: add: dev-workflow scores higher
+#140 closed merged=false
+github-actions[bot] exam-gate success: cut: same scores, less text (branch-summary/detached-head)
 ```
 
 ## Outcomes: met or not
-<!-- verify: written by verify.mjs; sha256:8badf3f6dae3f765 -->
+<!-- verify: written by verify.mjs; sha256:8c33a538216d5975 -->
 | Metric | Today | Target | Proven by | Result |
 |---|---|---|---|---|
 | bad or useless changes that the gate refuses (saved real tables) | 0 of 10 (no gate) | 10 of 10 | Replay, Sender, Limits | met |
-| real good changes that pass the gate (one add, one cut) | 0 of 2 | 2 of 2 | Trial, NewCase, CutPass | not met (accepted) |
+| real good changes that pass the gate (one add, one cut) | 0 of 2 | 2 of 2 | Trial, NewCase, CutPass | met |
