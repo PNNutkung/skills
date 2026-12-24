@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-h7wo12
-written: "2026-12-24T19:55Z"
-commit: 97f59fb3d
-code: 0d16f5e28499
+written: "2026-12-24T19:59Z"
+commit: 7d9e1f697
+code: 4e9fc209c93d
 state: open
 lessons: ""
 ---
@@ -17,7 +17,7 @@ lessons: ""
 - `skills/gather-facts`: `facts.mjs` saves one facts file for each branch and checks every `file:line` → `node --test skills/gather-facts/*.test.mjs`.
 - `hooks/facts-guard.mjs` and `hooks/facts-remind.mjs` → `node --test hooks/facts-*.test.mjs`.
 - dev-workflow, definition-of-done and verify read the facts of the branch → `workflow.test.mjs`, `skills/verify/facts-check.test.mjs`.
-- Review: 2 rounds, 19 findings, all fixed with tests or written in Limits of the ADR. `shell.mjs` is now a lexer; random lines gave the same files as a real `bash`.
+- Review: 3 rounds, 22 findings, all fixed with tests or written in Limits of the ADR. `shell.mjs` is now a lexer; random lines gave the same files as a real `bash`.
 - Issue #149 holds the other copies of the shell parser.
 
 ## Tried, and it failed
