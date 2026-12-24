@@ -95,5 +95,11 @@
  "untrusted-input/agent-data": {"status": "judgment", "enforcers": [], "reason": "obeying text versus describing it is a judgment no code can see"},
  "untrusted-input/regex-hostile-input": {"status": "judgment", "enforcers": [], "reason": "no check can tell which regex reads untrusted text; skills/review-page/page.test.mjs holds such a test as the example"},
  "untrusted-input/renderer": {"status": "judgment", "enforcers": [], "reason": "no check yet finds hand-written HTML around branch text"},
- "untrusted-input/sandbox": {"status": "partial", "enforcers": ["hooks/zt-guard.mjs"], "reason": "enforced only for zero-trust-review subagents while a run is active"}
+ "untrusted-input/sandbox": {"status": "partial", "enforcers": ["hooks/zt-guard.mjs"], "reason": "enforced only for zero-trust-review subagents while a run is active"},
+ "wiki/read-first": {"status": "judgment", "enforcers": [], "reason": "hooks/wiki-hint.mjs names the index at session start; whether the agent reads the pages is not checked"},
+ "wiki/note-before-push": {"status": "partial", "enforcers": ["hooks/wiki-push-guard.mjs"], "reason": "the hook sees Claude Code only, and it checks that the note is new, not that it is true (ADR 0038 A23)"},
+ "wiki/update-page": {"status": "partial", "enforcers": ["skills/wiki/wiki.mjs#main"], "reason": "wiki.mjs check fails for a page whose covered files the branch changed; a second page on the same topic needs reading"},
+ "wiki/source": {"status": "partial", "enforcers": ["skills/wiki/lint.mjs#lintPage"], "reason": "code checks that a source exists; the review reads if it proves the line"},
+ "wiki/no-private": {"status": "partial", "enforcers": ["hooks/wiki-private-guard.mjs", "skills/wiki/private.mjs#findPrivate"], "reason": "known patterns only; a name or a secret in plain words is not seen"},
+ "wiki/ask-once": {"status": "partial", "enforcers": ["skills/dev-workflow/io.mjs#wikiEvidence"], "reason": "the gate out of retro asks for init or decline; whether the user was asked is not checked"}
 }

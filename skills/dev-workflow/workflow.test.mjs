@@ -75,6 +75,8 @@ test('should walk every step to done when each gate gets its evidence (Order, Ga
     assert.equal((await call(['next'])).code, 1);
     mkdirSync(join(f.repo, 'docs', 'retro'), { recursive: true });
     writeFileSync(join(f.repo, 'docs', 'retro', 'log.md'), '| date | work | sessions |\n|---|---|---|\n| 2026-11-23 | feat/x | 1 |\n');
+    assert.match((await call(['next'])).out.errors.join(), /this repo has no wiki: ask the user once/); // ADR 0038 A17
+    git(f.repo, 'config', '--local', 'skills.wiki', 'declined');
     assert.equal((await call(['next'])).out.step, 'done');
     assert.equal(await step(), 'done');
     assert.equal(openRuns(f.env, f.repo).length, 0, 'a done run guards nothing');

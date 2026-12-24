@@ -16,6 +16,7 @@ try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SIBLING_DOD = join(HERE, '..', 'definition-of-done', 'dod.mjs');
+export const SIBLING_WIKI = join(HERE, '..', 'wiki', 'wiki.mjs');
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const STATE_FILE = 'state.json';
 const FILE_LINE_RE = /\S+:\d+/;
@@ -152,8 +153,36 @@ function reviewEvidence(state, run, root, answers) {
   return errors.length && !judged.ok ? refused(errors) : judged;
 }
 
+/** One command of the wiki skill: its JSON line, also when it exits 1 or 2. */
+function runWiki(wikiMjs, root, env, args) {
+  try { return JSON.parse(execFileSync(process.execPath, [wikiMjs, ...args], { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })); } catch (e) {
+    try { return JSON.parse(e.stdout); } catch { return { ok: false, errors: [String(e.stderr || e.message).trim()] }; }
+  }
+}
+/** The wiki before the merge (ADR 0038 A6): a closed note of this branch with no newer code, and a clean check. { errors, notes }; no errors: the gate is open. */
+export function wikiEvidence(root, { env = process.env, wikiMjs = SIBLING_WIKI } = {}) {
+  if (!existsSync(wikiMjs)) return { errors: [], notes: ['wiki: not checked: the wiki skill is not installed (npx skills add PNNutkung/skills --skill wiki)'] };
+  const run = (...args) => runWiki(wikiMjs, root, env, args), node = `node ${wikiMjs}`;
+  const status = run('status');
+  if (!status.ok) return { errors: status.errors.map(e => `wiki: ${e}`), notes: [] };
+  if (!status.wiki) {
+    return { errors: status.declined ? [] : [`wiki: this repo has no wiki: ask the user once if agents may keep one in docs/wiki/ (yes: ${node} init, then write the note; no: ${node} decline)`], notes: [] };
+  }
+  const { note } = status;
+  const why = !note ? 'this branch has no work note' : note.state !== 'closed' ? 'the work note of this branch is open' : !note.fresh ? 'the code is newer than the work note' : null;
+  const checked = run('check'), late = status.uncommitted;
+  return {
+    errors: [
+      ...(why ? [`wiki: ${why}: put the lessons in the topic pages, then run ${node} note${note ? '' : ' --body <file>'} --close --lessons <page.md,...> (or --nothing "<reason>")`] : []),
+      ...(!why && late.length ? [`wiki: not in a commit yet: ${late.join(', ')}: commit docs/wiki/, so the merge has it`] : []),
+      ...checked.errors.map(e => `wiki: ${e.file ? `${e.file}:${e.line}: ${e.message}` : e}`),
+    ],
+    notes: (checked.warnings ?? []).map(w => `wiki: ${w.file}:${w.line}: ${w.message}`),
+  };
+}
+
 /** Everything the gates read, for one run. */
-export function evidence(state, run, root, { env = process.env, dodMjs, gh } = {}) {
+export function evidence(state, run, root, { env = process.env, dodMjs, gh, wikiMjs } = {}) {
   // the DoD run's answers.md (next to the DoD JSON) holds the board choice and skips, so the ADR keeps them; the run's own file may add more
   const answers = { ...(state.dod ? parseAnswers(readOr(join(dirname(resolve(state.dod)), 'answers.md'))) : {}), ...parseAnswers(readOr(join(run, 'answers.md'))) };
   let board = { ok: false, errors: ['board.json is missing: the subagent writes it with the concept board'], choice: null };
@@ -182,6 +211,7 @@ export function evidence(state, run, root, { env = process.env, dodMjs, gh } = {
     review: reviewEvidence(state, run, root, answers),
     verify,
     retro,
+    wiki: state.step === 'retro' && readFlags(env).wiki ? wikiEvidence(root, { env, wikiMjs }) : { errors: [], notes: [] },
     answers,
   };
 }

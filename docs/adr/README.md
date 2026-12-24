@@ -39,4 +39,5 @@
 | [35](0035-rsi-loop.md) | An exam for the skills, and a lock on it (RSI loop, PR 1) | Accepted | `evals/**`, `tools/exam/**`, `.claude/settings.json`, `.claude/hooks/exam-guard*.mjs`, `.github/workflows/exam-lock.yml`, `docs/adr/**` |
 | [36](0036-rsi-gate.md) | A gate and a budget for loop changes (RSI loop, PR 2) | Accepted | `tools/exam/**`, `.github/workflows/exam-*.yml`, `docs/adr/**` |
 | [37](0037-kigou-style.md) | Kigou style | Accepted | `rules/reply-style.md`, `rules/README.md`, `rules/enforcers.json`, `hooks/reply-style*.mjs`, `skills/review-page/**`, `skills/branch-summary/**`, `skills/ticket-writer/**`, `skills/*/SKILL.md`, `README.md`, `.claude-plugin/plugin.json` |
+| [38](0038-llm-wiki.md) | An LLM wiki that agents write and read (PR 1: the tool, the hooks and the workflow step) | Accepted | `skills/wiki/**`, `skills/dev-workflow/**`, `hooks/wiki-*.mjs`, `hooks/hooks.json`, `rules/**`, `docs/wiki/**`, `AGENTS.md`, `README.md`, `.github/workflows/test.yml`, `.claude-plugin/*.json`, `docs/adr/**`, `docs/verify/llm-wiki.md`, `docs/retro/**` |
 <!-- /adr-index -->

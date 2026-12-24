@@ -31,6 +31,7 @@ export const FLAG = {
   mutationCheck: 'WORKFLOW_MUTATION_CHECK_ENABLED', mutationScoreMin: 'WORKFLOW_MUTATION_SCORE_MIN',
   boardHtml: 'WORKFLOW_BOARD_HTML_ENABLED',
   testQuality: 'WORKFLOW_TEST_QUALITY_CHECK_ENABLED', branchMin: 'WORKFLOW_BRANCH_COVERAGE_MIN',
+  wiki: 'WORKFLOW_WIKI_CHECK_ENABLED',
 };
 
 /** Every dev-workflow flag at once (throws FlagError on a bad value). */
@@ -40,5 +41,6 @@ export function readFlags(env = process.env) {
     mutationCheck: enabled(env, FLAG.mutationCheck, true), mutationScoreMin: percent(env, FLAG.mutationScoreMin, 100),
     boardHtml: enabled(env, FLAG.boardHtml, true),
     testQuality: enabled(env, FLAG.testQuality, true), branchMin: percent(env, FLAG.branchMin, 100),
+    wiki: enabled(env, FLAG.wiki, true),
   };
 }
