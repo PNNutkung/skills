@@ -1,0 +1,49 @@
+---
+type: topic
+title: dev-workflow steps
+summary: The 8 steps of a work item, what each gate needs, why the order is so, and how a run is lost or continued.
+covers: ["skills/dev-workflow/SKILL.md", "skills/dev-workflow/steps.mjs", "hooks/workflow-guard.mjs"]
+checked: 3bdb69360
+hash: 8df2b20847e9
+---
+
+## How it works now
+
+- The steps are intake, dod, board, lock, tdd, review, verify, retro. `workflow.mjs next` opens the next step only with evidence of the last one ([dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
+- Intake writes `facts.md` with `file:line` before the first question to the user. A speed or size task also needs `measure.md` ([ADR 4 A11](../adr/0004-dev-workflow.md)).
+- The `skip` command works only for the board, with the user's saved answer and a reason. The user can also skip one review, with a reason in `RUN/review.json`. The DoD, verify and retro are always needed ([ADR 4 A5](../adr/0004-dev-workflow.md), [ADR 34 A4](../adr/0034-review-before-verify.md)).
+- The board has 2 or more variants. There is no upper limit ([ADR 4 A10](../adr/0004-dev-workflow.md)).
+- Lock = an ADR with an Interface section (names, inputs, outputs, errors, a diagram) that the user approves before any product code ([ADR 11 A13](../adr/0011-mutation-gate.md)).
+- Leaving tdd needs a pull request body with Why, Expected outcome, If we do nothing and How we know, and clean quick checks ([gates.md](../../skills/dev-workflow/gates.md)).
+- Review comes **before** the mutation gate and verify, because each review fix made these slow steps run again: a full verify rerun and a CI round in PR 54, a second mutation run in PR 114 and in PR 117 ([ADR 34](../adr/0034-review-before-verify.md)).
+- The mutation gate runs out of review, not out of tdd. The quick checks run out of both ([ADR 34 A15](../adr/0034-review-before-verify.md)).
+- `RUN/review.json` holds each round: the reviewed commit, the reviewer and each finding. A critical, high or medium finding needs a fix commit or the user's answer. A low one needs a fix or a written reason ([ADR 34 A3](../adr/0034-review-before-verify.md)).
+- Product code that changes after the review needs a new round, for that part only. A branch with only docs and tests needs no review. `SKILL.md` counts as product code ([ADR 34 A13](../adr/0034-review-before-verify.md)).
+- Verify evidence must come from the env names booked in the ADR (`[cloud]`, `[ci]`), and each booked name needs a passing item ([ADR 5](../adr/0005-verify-env-check.md)).
+- Retro runs before the merge, so the approved fixes land in the same pull request ([ADR 4 A3](../adr/0004-dev-workflow.md)).
+- `next` out of retro needs a closed work note and a clean `wiki.mjs check` ([ADR 38](../adr/0038-llm-wiki.md)).
+- `workflow-guard` denies product code before the lock, and a merge before verify and retro, while a run is open on the branch ([workflow-guard.mjs](../../hooks/workflow-guard.mjs)).
+
+## Tried, and it failed
+
+- Review near the end of the work → the slow steps ran 2 times. ADR 34 moved it ([ADR 34](../adr/0034-review-before-verify.md)).
+- `git show --remerge-diff` to read a merge → it shows nothing when a conflict was closed by keeping one side whole. The code uses `git merge-tree --write-tree` ([ADR 34](../adr/0034-review-before-verify.md)).
+- A flag to turn the review step off → the user refused it. To go back, install an earlier plugin version ([ADR 34 A16](../adr/0034-review-before-verify.md)).
+- An env that is only free text → a skipped env passed with no notice, so the ADR books names in brackets ([ADR 5](../adr/0005-verify-env-check.md)).
+
+## Traps
+
+- With no open run the guard blocks nothing. So a lost run folder means that a merge without retro is possible ([ADR 4 A19](../adr/0004-dev-workflow.md)).
+- The run folder is outside git and is lost with the container. `status --slug` finds the step again from the ADR, the pull request and the verify file ([dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
+- `WORKFLOW_GUARD_ENABLED` is `true` by default. Answers A1 and A8 of ADR 4 still say `false`; they were amended ([ADR 4](../adr/0004-dev-workflow.md)).
+- The review record is written by the agent. Code cannot prove that the review was good or that the reviewer was another agent ([ADR 34](../adr/0034-review-before-verify.md)).
+- Two open branches can take the same ADR number or plugin version. Look at the open pull requests before you take one ([#40](https://github.com/PNNutkung/skills/issues/40), [dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
+- `next` refuses an item that verify wrote as `accepted (target missed)` ([#126](https://github.com/PNNutkung/skills/issues/126)).
+- `next` runs the quick checks 2 times, but uses a clean result again while nothing changed. Delete `RUN/quick-checks.json` after a change in files that git ignores ([gates.md](../../skills/dev-workflow/gates.md)).
+
+## Open work
+
+- Read the facts before dev, debug and verify, with a skill and a hook ([#144](https://github.com/PNNutkung/skills/issues/144)).
+- Run the mutation gate again for source commits after the gate ([#77](https://github.com/PNNutkung/skills/issues/77)).
+- Warn when product files changed after the verify evidence ([#104](https://github.com/PNNutkung/skills/issues/104)).
+- Run the ratchet check before the push ([#134](https://github.com/PNNutkung/skills/issues/134)).
