@@ -9,7 +9,7 @@
 //     rewrites test-times.json from what the test-time.mjs reporter wrote: new times win, files no longer tracked drop out.
 //   --times <file> reads (or writes) another timings file; --dry-run prints the node command as JSON instead of running it.
 //   --shard i/n runs only shard i of n (1 <= i <= n): the files are dealt slowest first to the shard with the least known time so far, so the n shards
-//     take about the same time and every file is in exactly one of them (CI runs the capped node 24 Ubuntu job as 2 shards side by side, ADR 0017).
+//     take about the same time and every file is in exactly one of them (CI runs the capped node 24 Ubuntu job as 3 shards side by side, ADR 0017).
 //   --linked-tmp runs node with TMPDIR set to a symlink of a fresh real temp folder, so every temp path is a linked path, as /var -> /private/var on
 //     macOS: a path compare without realpath fails on Linux too (rules/paths.md, retro P2; the Linux CI test job runs with it). Both are removed after.
 import { spawn, spawnSync } from 'node:child_process';

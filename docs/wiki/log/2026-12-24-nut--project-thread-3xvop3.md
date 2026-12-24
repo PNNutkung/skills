@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-24T18:21Z"
-commit: 3f78967a2
-code: de6dd5f428f7
+written: "2026-12-24T18:26Z"
+commit: f2a486c30
+code: d642d3a66598
 state: closed
-lessons: "none: the facts are in ADR 0039 and tools/exam/README.md"
+lessons: "none: the facts are in ADR 0039, ADR 0017 and tools/exam/README.md"
 ---
 
 ## Goal
@@ -17,6 +17,7 @@ lessons: "none: the facts are in ADR 0039 and tools/exam/README.md"
 - The gate takes one new experiment page, its index lines and one new work note → `tools/exam/gate-wiki.e2e.test.mjs`.
 - The proposer skill has its own exam; its file counts for the size cap → `tools/exam/proposer.e2e.test.mjs`.
 - The cap is the text of main + 2,000 bytes (398,637 after #130).
+- The capped CI job runs as 3 shards → `.github/workflows/test.yml`.
 - Review, mutation gate and verify are done → `docs/verify/rsi-gate-files.md`.
 
 ## Tried, and it failed
@@ -25,7 +26,7 @@ lessons: "none: the facts are in ADR 0039 and tools/exam/README.md"
 
 ## Left, and the next step
 
-1. PR 3b (ADR 0040, `tools/improve/`): the retro signals, the proposer and a third CI shard.
+1. PR 3b (ADR 0040, `tools/improve/`): the retro signals and the proposer.
 2. [Issue 147](https://github.com/PNNutkung/skills/issues/147): a DoD item with no test of a kind that it needs.
 
 ## Skills to use
