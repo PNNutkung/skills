@@ -66,7 +66,8 @@ describe('commits of a change', { concurrency: true }, () => {
     git(far.root, 'update-ref', 'refs/heads/loop/x', loose);
     fetchMain(root);
     assert.equal(commitOf(root, MAIN), next);
-    assert.equal(exists(root, loose), false);
+    assert.throws(() => findCommit(root, 'loop/x'), UsageError);
+    assert.equal(exists(root, loose), false, 'only a full commit id is fetched');
     assert.equal(findCommit(root, loose), loose);
     assert.equal(findCommit(root, 'HEAD'), commitOf(root, 'HEAD'));
     assert.deepEqual([exists(root, next, SKILL), exists(root, next, 'skills/none')], [true, false]);

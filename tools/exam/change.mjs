@@ -33,13 +33,13 @@ export function textBytes(root, commit) {
 
 /** The files that the exam hashes for a skill, as { path, data }, read with one git call. */
 function entriesOf(root, commit, skill) {
-  const files = lines(git(root, 'ls-tree', '-r', '-z', commit, '--', `skills/${skill}`, 'rules')).map(l => /^\S+ blob (\S+)\t([\s\S]+)$/.exec(l)).filter(Boolean);
+  const files = lines(git(root, 'ls-tree', '-r', '-l', '-z', commit, '--', `skills/${skill}`, 'rules')).map(l => /^\S+ blob (\S+) +(\d+)\t([\s\S]+)$/.exec(l)).filter(Boolean);
   const out = gitWith({ input: Buffer.from(files.map(([, id]) => `${id}\n`).join('')), encoding: 'buffer' }, root, 'cat-file', '--batch');
   let at = 0;
-  return files.map(([, , path]) => {
-    const start = out.indexOf(10, at) + 1, size = Number(out.toString('latin1', at, start).split(' ')[2]); // "<id> blob <size>", then the bytes and a line end
-    at = start + size + 1;
-    return { path, data: out.subarray(start, start + size) };
+  return files.map(([, id, size, path]) => {
+    const start = at + `${id} blob ${size}\n`.length, end = start + Number(size);
+    at = end + '\n'.length;
+    return { path, data: out.subarray(start, end) };
   });
 }
 
@@ -58,7 +58,7 @@ export function changedFiles(root, commit) {
   if (!from.ok) throw new UsageError(`${commit.slice(0, 12)} has no common commit with main`);
   const base = from.out.trim(), diff = kind => lines(git(root, 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', kind, '-z', base, commit));
   const states = diff('--name-status'), status = new Map();
-  for (let i = 0; i < states.length; i += 2) status.set(states[i + 1], states[i]);
+  while (states.length) { const [state, path] = states.splice(0, 2); status.set(path, state); }
   return diff('--numstat').map(l => /^(\S+)\t(\S+)\t([\s\S]+)$/.exec(l)).map(([, added, removed, path]) => {
     const count = n => (n === '-' ? Infinity : Number(n)); // git counts no lines in a binary file, so it is never under the limit
     return { path, status: status.get(path), added: count(added), removed: count(removed), ...(path === MANIFEST && { versionOnly: isVersionOnly(root, base, commit) }) };

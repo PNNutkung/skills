@@ -29,7 +29,7 @@ function ledger() {
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'cases');
   git(dir, 'push', '-q', '-u', 'origin', 'main');
-  return { dir, far, other: () => { const d = clone('other'); saveRound(openLedger(d), newRound(1, null), 'open'); return d; } };
+  return { dir, far, other: () => { const d = clone('other'); saveRound(openLedger(d), newRound(1, { pr: 9, result: null }), 'open'); return d; } };
 }
 const refused = (run, reason) => assert.throws(run, e => e instanceof Refused && reason.test(e.message) && e.reasons.length > 0);
 
@@ -116,7 +116,7 @@ describe('git helpers', () => {
     const { dir } = ledger();
     assert.equal(currentBranch(dir), 'main');
     assert.deepEqual(lines('a\0b c\0'), ['a', 'b c']);
-    assert.deepEqual(gitWith({ encoding: 'buffer', input: 'x\n' }, dir, 'cat-file', '--batch-check'), Buffer.from('x missing\n'));
+    assert.deepEqual(gitWith({ encoding: 'buffer', input: Buffer.from('x\n') }, dir, 'cat-file', '--batch-check'), Buffer.from('x missing\n'));
   });
 
   // Ledger / fail

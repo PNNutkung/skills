@@ -43,7 +43,7 @@ export function github(root, env) {
     openLoops: () => all('pulls?state=open').filter(isLoop),
     /** Merged loop pull requests of this repo, the newest merge first. A fork cannot make one. */
     mergedLoops: () => all('pulls?state=closed&base=main').filter(p => p.merged_at && isLoop(p) && p.head.repo?.full_name?.toLowerCase() === repo.toLowerCase())
-      .sort((a, b) => (a.merged_at < b.merged_at ? 1 : -1)),
+      .sort((a, b) => b.merged_at.localeCompare(a.merged_at)),
     comments: n => all(`issues/${n}/comments`),
     comment(n, body) {
       const dir = mkdtempSync(join(tmpdir(), 'exam-gate-')), file = join(dir, 'body.md');
