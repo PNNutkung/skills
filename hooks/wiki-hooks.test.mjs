@@ -62,6 +62,16 @@ describe('wiki-private-guard', () => {
     for (const c of ['git commit -m x', 'git push', 'ls']) assert.equal(secret(r.dir, c), null, c);
   });
 
+  // Private / edge
+  it('should read the files after a repo in the wiki folder when a commit holds both', () => {
+    const r = repo();
+    r.write('docs/wiki/aa/x.md', 'x\n');
+    const sub = join(r.dir, 'docs/wiki/aa');
+    git(sub, 'init', '-q'); git(sub, 'add', '-A'); git(sub, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'x');
+    r.write('docs/wiki/zz.md', `ok\n${MAIL}\n`); r.commit('both');
+    assert.match(secret(r.dir, 'git push'), /docs\/wiki\/zz\.md:2 email address in commit/);
+  });
+
   // Compat / edge
   it('should print nothing when there is no wiki, another tool or a broken payload', () => {
     const { dir } = repo({ wiki: false });

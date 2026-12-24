@@ -83,6 +83,23 @@ describe('key or token', () => {
     none('tok' + 'en: src/parse-1234567.c');
   });
 
+  // Private / happy
+  it('should find the value when the name of the secret goes on after the secret word', () => {
+    const v = a1(16), pw = 'hunt' + 'er2abc';
+    for (const l of [`TOKEN_PROD=${v}`, `tokens: ${v}`, `access_key_id: ${v}`, `api_key_prod = "${v}"`, `DB_PASSWORD_PROD=${pw}`, `PASSWORD1=${pw}`]) one(l, KEY);
+  });
+
+  // Private / edge
+  it('should find a password when it looks like a file, a variable or a sample name', () => {
+    for (const l of ['pass' + 'word: $ecret123', 'pass' + 'word: hunt' + 'er2.abc', 'ws://us' + 'er:hunt' + 'er2.prod' + at + 'db/x', 'ws://us' + 'er:PROD_DB_9' + at + 'db/x']) one(l, KEY);
+    for (const l of ['password: $DB_PASS2', 'password: ${db_pass2}', 'password: <your-pass-2>', 'password: $(pass show db2)', 'ws://user:$DB_PASS2' + at + 'db/x']) none(l);
+  });
+
+  // Private / edge
+  it('should find nothing when a link, a place in a file, a time or a harmless name follows a secret word', () => {
+    for (const l of ['token: https://github.com/a/b/pull/130', 'Token: src/auth/token2.mjs:12', 'token: 2026-12-24T10:00:00Z', 'token=$my_token_value_12', 'tokenizer: cl100k_base_model_x', 'token_name: deploy-key-2026-prod']) none(l);
+  });
+
   // Private / edge
   it('should find nothing when the value is a variable, a placeholder, code or a file name', () => {
     for (const l of ['DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@db:5432/x', 'https://<user>:<token>' + at + 'github.com/o/r', 'postgres://user:password' + at + 'localhost:5432/app',

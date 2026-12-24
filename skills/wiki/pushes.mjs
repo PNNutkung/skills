@@ -32,14 +32,14 @@ function gitWords(words, start) {
   return { dir, sub: words[i], args: words.slice(i + 1) };
 }
 
-const isDryRun = args => args.includes('--dry-run');
+const isDryRun = args => args.includes('--dry-run'), isUndo = args => args.includes('--abort') || args.includes('--quit');
 const ADDS_COMMIT = new Set(['commit', 'cherry-pick', 'revert', 'am']);
-/** What `git switch`, `checkout` or `branch` does: null (a file, a list), or { creates: the new branch or null, moves }. */
-function branchChange(sub, args) {
-  const names = args.filter(a => !a.startsWith('-')), make = args.some(a => /^-(?:[bBcC]|-create|-force-create|-orphan)$/.test(a));
+/** What `git switch`, `checkout` or `branch` does: null (a file, a list), or { creates: the new branch or null, moves }. isRef: name -> git knows it as a branch, a tag or a commit. */
+function branchChange(sub, args, isRef) {
+  const names = args.filter(a => a === '-' || !a.startsWith('-')), make = args.some(a => /^-(?:[bBcC]|-create|-force-create|-orphan)$/.test(a));
   if (sub === 'branch') return names.length && !args.some(a => /^-(?:[dDmMcC]|-delete|-list|-l|-contains|-merged)$/.test(a)) ? { creates: names[0], moves: false } : null;
   if (make) return { creates: names[0], moves: true };
-  const file = sub === 'checkout' && (args.includes('--') || names.length !== 1 || /^\.{1,2}(?:\/|$)|\.[a-z]\w*$/i.test(names[0]));
+  const file = sub === 'checkout' && (args.includes('--') || names.length !== 1 || /^\.{1,2}(?:\/|$)/.test(names[0]) || (/\.[a-z]\w*$/i.test(names[0]) && !isRef(names[0])));
   return file ? null : { creates: null, moves: true };
 }
 
@@ -59,7 +59,8 @@ function pushTarget(args) {
     else { flags.add(args[i]); if (PUSH_VALUE.has(args[i])) i++; }
   }
   const specs = names.slice(1); // names[0] is the remote
-  const all = PUSH_ALL.some(f => flags.has(f)), allTags = ['--tags', '--mirror', '--follow-tags'].some(f => flags.has(f)) ? [TAGS] : [];
+  // --follow-tags sends only tags on commits that the branch sends too: nothing more to check
+  const all = PUSH_ALL.some(f => flags.has(f)), allTags = ['--tags', '--mirror'].some(f => flags.has(f)) ? [TAGS] : [];
   if (all) return { revs: [ALL], tagRevs: allTags, deletes: false, tags: false };
   if (!specs.length) return { revs: flags.has('--tags') ? [] : [null], tagRevs: allTags, deletes: false, tags: flags.has('--tags') };
   if (flags.has('--delete') || flags.has('-d')) return { revs: [], tagRevs: [], deletes: true, tags: false };
@@ -104,8 +105,8 @@ function commands(line, tools, depth, start) {
     else if (prog === 'popd') moves.push({ path: '-', scope: seg.scope });
     else if (prog === 'git') {
       const { dir, sub, args } = gitWords(rest, here);
-      if (ADDS_COMMIT.has(sub) && !isDryRun(args)) out.push({ kind: 'commit', dir });
-      const change = ['switch', 'checkout', 'branch'].includes(sub) && branchChange(sub, args);
+      if (ADDS_COMMIT.has(sub) && !isDryRun(args) && !isUndo(args)) out.push({ kind: 'commit', dir });
+      const change = ['switch', 'checkout', 'branch'].includes(sub) && branchChange(sub, args, name => tools.isRef(dir, name));
       if (change) out.push({ kind: 'branch', dir, ...change });
       if (sub === 'push' && !isDryRun(args) && !args.includes('-n')) out.push({ kind: 'push', dir, ...pushTarget(args) });
     } else if (HOSTS[prog]) {
@@ -122,19 +123,21 @@ function commands(line, tools, depth, start) {
 }
 
 /**
- * line: the shell line; tools: { parse } of hooks/zt-guard.mjs and { unwrap } of hooks/wait-guard.mjs.
+ * line: the shell line; tools: { parse } of hooks/zt-guard.mjs and { unwrap } of hooks/wait-guard.mjs, and what only the disk can tell:
+ *    same(a, b): the folders a and b are in one repo; isRef(dir, name): git knows the name there. Without them a folder is compared as text, and no name is known.
  * -> { push, commit, pr, branch, deletes, tags, dir, commits, targets }
  *    commits: the folder of each `git commit`; targets: [{ kind: 'push' | 'tag' | 'pr', dir, rev, moved }] for each thing that a push or a pull request sends.
- *    rev null: what is checked out; ALL: every branch; TAGS: every tag. moved: in the same folder, a commit or a change of the branch comes before it in the line.
+ *    rev null: what is checked out; ALL: every branch; TAGS: every tag. moved: in the same repo, a commit or a change of the branch comes before it in the line.
  *    dir null: the folder of the session; a dir with a `$` is not known.
  *    branch and dir are those of the first target.
  */
-export function readLine(line, tools) {
+export function readLine(line, { same = (a, b) => a === b, isRef = () => false, ...parser }) {
+  const tools = { ...parser, isRef };
   let found = [];
   try { found = commands(line, tools, 0, null); } catch { /* a line that cannot be read holds no push that we know */ }
   const pushes = found.filter(c => c.kind === 'push');
   const targets = found.flatMap((c, i) => {
-    const before = found.slice(0, i).filter(b => b.dir === c.dir);
+    const before = found.slice(0, i).filter(b => same(b.dir, c.dir));
     const moved = rev => before.some(b => b.kind === 'commit' || (b.kind === 'branch' && (rev === null ? b.moves : b.creates === rev)));
     return [...(c.revs ?? []).map(rev => ({ kind: c.kind, dir: c.dir, rev, moved: moved(rev) })), ...(c.tagRevs ?? []).map(rev => ({ kind: 'tag', dir: c.dir, rev, moved: false }))];
   });

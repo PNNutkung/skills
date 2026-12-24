@@ -165,7 +165,7 @@ describe('targets', () => {
   // Private / happy
   it('should give the tags when the push sends them', () => {
     assert.deepEqual(targets('git push --tags'), [['tag', null, TAGS, false]]);
-    assert.deepEqual(targets('git push --follow-tags'), [['push', null, null, false], ['tag', null, TAGS, false]]);
+    assert.deepEqual(targets('git push --follow-tags'), [['push', null, null, false]], 'only tags on commits that the branch sends');
     assert.deepEqual(targets('git push origin tag v1 v2'), [['tag', null, 'refs/tags/v1', false], ['tag', null, 'refs/tags/v2', false]]);
     assert.deepEqual(targets('git push -d origin v1'), []);
   });
@@ -188,7 +188,20 @@ describe('targets', () => {
     for (const c of ['git checkout -b b && git push origin b', 'git switch -c b && git push origin b', 'git branch b && git push origin b', 'git switch -c b && git push', 'git checkout --orphan b; git push',
       'git cherry-pick abc && git push', 'git revert HEAD && git push', 'git am x.patch && git push']) assert.equal(moved(c), true, c);
     for (const c of ['git checkout src/a.js && git push', 'git checkout . && git push', 'git checkout main a && git push', 'git branch && git push', 'git branch b && git push', 'git branch -d b && git push origin b', 'git branch --list b && git push',
-      'git -C /other commit -m x && git push', 'git switch -c b && git push origin c', 'git fetch && git push']) assert.equal(moved(c), false, c);
+      'git -C /other commit -m x && git push', 'git switch -c b && git push origin c', 'git fetch && git push', 'git cherry-pick --abort; git push', 'git revert --quit; git push']) assert.equal(moved(c), false, c);
+    for (const c of ['git checkout - && git push', 'git switch - && git push']) assert.equal(moved(c), true, c);
+  });
+
+  // Push / edge
+  it('should ask git and the disk when a name can be a file and a folder can be the same repo', () => {
+    const asked = [];
+    const tools = { parse, unwrap, same: (a, b) => [a, b].every(d => d === null || d === 'src'), isRef: (dir, name) => { asked.push([dir, name]); return name === 'release/1.x'; } };
+    const moved = line => readLine(line, tools).targets[0].moved;
+    assert.equal(moved('git checkout release/1.x && git push'), true);
+    assert.equal(moved('git -C src checkout a.js && git push'), false);
+    assert.deepEqual(asked, [[null, 'release/1.x'], ['src', 'a.js']]);
+    assert.equal(moved('git commit -m x && cd src && git push'), true);
+    assert.equal(moved('git -C lib commit -m x && git push'), false);
   });
 
   // Private / happy

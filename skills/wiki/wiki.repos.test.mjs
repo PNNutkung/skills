@@ -2,7 +2,7 @@
 //   node --test skills/wiki/wiki.repos.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync, symlinkSync, truncateSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, symlinkSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { TMP, git, put, get, commit, run, ok, refused, BARE, fresh, copy, WIKI, feature, file, noteBody } from './fixtures/repos.mjs';
 import { parsePage } from './format.mjs';
@@ -16,6 +16,14 @@ describe('repos that git or the user made in another way', () => {
     assert.match(refused(run(root, ['init'])), /is not made by this tool/);
     assert.equal(get(root, 'docs/wiki/index.md'), '# Our wiki\n');
     assert.equal(ok(root, 'status').wiki, false);
+  });
+
+  // Compat / edge
+  it('should see the wiki when the path of the repo has a dollar sign', () => {
+    const root = fresh('a$b');
+    renameSync(copy(WIKI), root);
+    assert.equal(ok(root, 'status').wiki, true);
+    assert.equal(ok(root, 'check').ok, true);
   });
 
   // Ask / edge

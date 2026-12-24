@@ -502,6 +502,7 @@ flowchart TD
 - The hooks see Claude Code only: not Codex, not a push inside a script, not your own terminal (A23).
 - The guards read the shell line, they do not run it. A variable or a command in place of a branch name counts as the branch that is checked out; after `cd $NAME` the folder is not known and the push is allowed. A script or an alias is not seen. Code that `git merge`, `pull` or `rebase` brings in earlier in the same line is seen at the next push.
 - A hook has 5 seconds. After that the command runs unchecked, for example `git push --all` with many branches of a very large repo. A file over 50 MB that is not in a commit is left out.
+- The private-text guard asks no server. `git push --tags` checks each tag whose commit no remote branch holds, also a tag that the remote has already.
 - Private text is found by its shape. A secret with no known shape and no word like "token" near it is not found.
 - Code can check that a source exists, not that it proves the line. The review reads that.
 - Code can check that a note is new, not that it is true.

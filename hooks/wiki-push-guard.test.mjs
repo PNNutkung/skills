@@ -86,6 +86,17 @@ describe('wiki-push-guard', () => {
     assert.equal(push(r.dir, 'git commit -m x'), null);
   });
 
+  // Push / fail
+  it('should refuse the push when the commit or the switch before it is in another folder of the repo', () => {
+    const r = repo(), other = repo();
+    r.note(); r.commit('note');
+    git(r.dir, 'branch', 'release/1.x');
+    git(r.dir, 'update-ref', 'refs/remotes/origin/next.x', 'HEAD');
+    for (const c of ['git commit -am x && cd src && git push', 'cd src && git commit -am x && cd .. && git push', 'git commit -am x && git -C . push', `git -C "${r.dir}" commit -am x && git push`,
+      'git checkout -b y && cd src && git push', 'git checkout release/1.x && git push', 'git checkout next.x && git push', 'git checkout - && git push']) assert.match(push(r.dir, c), /Run that part first/, c);
+    for (const c of ['git checkout src/a.js && git push', 'git checkout a.js && git push', `git -C "${other.dir}" commit -am x && git push`, 'cd $X && git checkout a.js && git commit -m x; git push']) assert.equal(push(r.dir, c), null, c);
+  });
+
   // Push / edge
   it('should read the repo of the command when the session is in another folder', () => {
     const r = repo(), other = repo({ wiki: false });

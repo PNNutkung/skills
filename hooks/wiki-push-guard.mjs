@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FLAG, enabled } from '../skills/wiki/flags.mjs';
 import { readLine } from '../skills/wiki/pushes.mjs';
-import { findWiki, pushProblem } from '../skills/wiki/repo.mjs';
+import { hasRef, pushProblem, wikiOfLine } from '../skills/wiki/repo.mjs';
 import { unwrap } from './wait-guard.mjs';
 import { parse } from './zt-guard.mjs';
 
@@ -23,8 +23,10 @@ const denial = why => (why === 'uncommitted' ? `${REASONS[why]} Commit docs/wiki
 
 /** The reason to deny the command, or null. dir: the folder of the session. */
 export function judge(command, dir, env) {
-  const line = readLine(command, { parse, unwrap });
-  const targets = line.targets.map(t => ({ ...t, root: findWiki(t.dir ?? '.', dir) })).filter(t => t.root);
+  const same = (a, b) => a === b || wikiOfLine(a, dir) === wikiOfLine(b, dir);
+  const isRef = (d, name) => { const root = wikiOfLine(d, dir); return root !== null && (hasRef(root, name) || hasRef(root, `origin/${name}`)); };
+  const line = readLine(command, { parse, unwrap, same, isRef });
+  const targets = line.targets.map(t => ({ ...t, root: wikiOfLine(t.dir, dir) })).filter(t => t.root);
   if (!targets.length) return null;
   try { if (!enabled(env, FLAG.push, true)) return null; } catch (e) { return `${e.message} (shell or settings.json env)`; }
   if (targets.some(t => t.moved)) return `this line changes the branch or adds a commit before it pushes, so the work note cannot be checked yet. Run that part first, then the push alone. ${OFF}`;

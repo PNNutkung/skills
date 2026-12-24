@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { FLAG, enabled } from '../skills/wiki/flags.mjs';
 import { findPrivate } from '../skills/wiki/private.mjs';
 import { readLine } from '../skills/wiki/pushes.mjs';
-import { findWiki, unpushedWiki, wikiFiles } from '../skills/wiki/repo.mjs';
+import { unpushedWiki, wikiFiles, wikiOfLine } from '../skills/wiki/repo.mjs';
 import { unwrap } from './wait-guard.mjs';
 import { parse } from './zt-guard.mjs';
 
@@ -18,7 +18,7 @@ const found = (files, where = () => '') => files.flatMap(f => findPrivate(f.text
 /** The reason to deny the command, or null. dir: the folder of the session. */
 export function judge(command, dir, env) {
   const line = readLine(command, { parse, unwrap });
-  const wikiOf = d => findWiki(d ?? '.', dir);
+  const wikiOf = d => wikiOfLine(d, dir);
   const commits = [...new Set(line.commits.map(wikiOf))].filter(Boolean), pushes = line.targets.filter(t => t.kind !== 'pr').map(t => ({ rev: t.rev, root: wikiOf(t.dir) })).filter(t => t.root);
   if (!commits.length && !pushes.length) return null;
   try { if (!enabled(env, FLAG.private, true)) return null; } catch (e) { return `${e.message} (shell or settings.json env)`; }

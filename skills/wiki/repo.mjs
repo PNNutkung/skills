@@ -37,10 +37,11 @@ const readOr = file => { try { return readFileSync(file, 'utf8'); } catch { retu
 export const isDeclined = root => tryGit(root, ['config', '--local', '--get', CONFIG]) === 'declined';
 /** The root of the repo of dir when `init` made its wiki and the user did not decline it on this clone, or null. A docs/wiki/ made by others is not ours. */
 export function findWiki(dir, from) {
-  if (dir.includes('$')) return null; // a variable of the shell: nobody can read it here
   const root = repoRoot(dir, from);
   return root && readOr(join(root, WIKI, 'index.md')).includes(GENERATED) && !isDeclined(root) ? root : null;
 }
+/** findWiki for a folder of a shell line: null is the folder of the session; with a variable in it nobody can read it here. */
+export const wikiOfLine = (dir, session) => (dir?.includes('$') ? null : findWiki(dir ?? '.', session));
 
 export const currentBranch = root => tryGit(root, ['symbolic-ref', '--short', '-q', 'HEAD']);
 export const hasRef = (root, ref) => tryGit(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]) !== null;
@@ -167,6 +168,7 @@ export function pushProblem(root, rev = null) {
   return null;
 }
 
+const SUBREPO = '160000'; // the mode of a repo in the repo: its commit is not here, so it has no text
 /** The wiki files in the commits that a push of rev sends and no remote has: [{ file, text, commit }]. */
 export function unpushedWiki(root, rev = null) {
   const tips = tipsOf(root, rev).map(t => t.tip);
@@ -176,8 +178,9 @@ export function unpushedWiki(root, rev = null) {
   const found = [];
   let commit = null;
   for (const line of linesOf(git(root, ['diff-tree', '--stdin', '--root', '-m', '-r', '--no-renames', '--diff-filter=d', '--', WIKI], commits))) {
-    const raw = /^:\S+ \S+ \S+ (\S+) \w\t(.*)$/.exec(line);
-    if (raw) found.push({ file: raw[2], sha: raw[1], commit: commit.slice(0, 9) }); else commit = line;
+    const raw = /^:\S+ (\S+) \S+ (\S+) \w\t(.*)$/.exec(line);
+    if (!raw) commit = line;
+    else if (raw[1] !== SUBREPO) found.push({ file: raw[3], sha: raw[2], commit: commit.slice(0, 9) });
   }
   const texts = blobs(root, [...new Set(found.map(f => f.sha))]);
   return found.map(({ file, sha, commit: c }) => ({ file, text: texts.get(sha), commit: c }));
