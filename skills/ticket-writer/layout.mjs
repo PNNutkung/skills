@@ -38,7 +38,7 @@ export function denseBlocks(markdown) {
     }
     block = null;
   };
-  noComments(String(markdown ?? '').replace(/\r\n?/g, '\n')).split('\n').forEach((line, i) => {
+  noComments(String(markdown).replace(/\r\n?/g, '\n')).split('\n').forEach((line, i) => {
     const f = FENCE.exec(line);
     if (fence) {
       if (f && f[1].startsWith(fence) && !line.trim().slice(f[1].length)) fence = null;

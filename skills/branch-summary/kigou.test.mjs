@@ -6,8 +6,10 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BLOCK_WORDS_MAX as MAX } from '../ticket-writer/layout.mjs';
-import { buildReport } from './build-report.mjs';
+import { buildReport, denseWarnings, optionalModule } from './build-report.mjs';
+
+// Loaded as the tool loads it: ticket-writer is an optional neighbor, never a static import.
+const { BLOCK_WORDS_MAX: MAX } = await optionalModule(new URL('../ticket-writer/layout.mjs', import.meta.url).href);
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const TEMPLATE = readFileSync(join(HERE, 'report-template.html'), 'utf8');
@@ -182,6 +184,12 @@ describe('building a report with dense text', () => {
     assert.equal(r.code, 0, r.err);
     assert.doesNotMatch(r.err, /words in one block/);
     assert.ok(r.html);
+  });
+
+  // WarnReport / edge
+  it('should give no warning when the module of ticket-writer was not found', () => {
+    assert.deepEqual(denseWarnings(words(MAX + 1), {}, null), []);
+    assert.equal(denseWarnings(words(MAX + 1), {}).length, 1);
   });
 
   // Flag / happy

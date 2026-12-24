@@ -28,11 +28,12 @@
     th, td { border: 1px solid rgba(127,127,127,0.4); padding: 0.4em 0.7em; }
     .mermaid { background: transparent; }
     /* Kigou lines (ADR 0037): the symbol in its own column, so a long line wraps under its text; one indent a level. */
-    .kigou p { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); margin: 0.25rem 0; }
-    .kigou .k1 { margin-left: 1.5rem; }
-    .kigou .k2 { margin-left: 3rem; }
-    .kigou .k3 { margin-left: 4.5rem; }
-    .kigou .k4 { margin-left: 6rem; }
+    .kigou { margin: 1rem 0; }
+    .kigou p { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); margin: 0.25rem 0; }
+    .kigou .k1 { margin-left: 1.75rem; }
+    .kigou .k2 { margin-left: 3.5rem; }
+    .kigou .k3 { margin-left: 5.25rem; }
+    .kigou .k4 { margin-left: 7rem; }
     .tools { position: fixed; top: 1rem; right: 1rem; display: flex; gap: 0.5rem; }
     .tools button { padding: 0.5rem 0.9rem;
                 border-radius: 6px; border: 1px solid rgba(127,127,127,0.5);

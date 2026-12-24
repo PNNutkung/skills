@@ -40,6 +40,9 @@ const reviewPage = await optionalModule(new URL('../review-page/page.mjs', impor
 
 const layout = await optionalModule(new URL('../ticket-writer/layout.mjs', import.meta.url).href);
 
+/** One line for each text block of more than 60 words (ADR 0037); none when ticket-writer is not installed (tw null). */
+export const denseWarnings = (markdown, env = process.env, tw = layout) => (tw ? tw.layoutWarnings(markdown, env) : []);
+
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 export function buildReport(markdown, template, { lang = 'en' } = {}) {
@@ -253,7 +256,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   try {
     check = formatCheckEnabled();
     why = whyEnabled();
-    dense = layout ? layout.layoutWarnings(markdown) : [];
+    dense = denseWarnings(markdown);
   } catch (e) {
     console.error(`build-report: ${e.message}`);
     process.exit(2);
