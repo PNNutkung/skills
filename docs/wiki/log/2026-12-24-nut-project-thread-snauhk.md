@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-snauhk
-written: "2026-12-24T08:58Z"
-commit: dd8c646df
-code: ba6e85db78fc
+written: "2026-12-24T09:15Z"
+commit: 1b360fe52
+code: db0ca50626be
 state: open
 lessons: ""
 ---
@@ -16,7 +16,7 @@ lessons: ""
 
 - The `wiki` skill, its hooks and the gate out of retro → tests in `skills/wiki/`, `hooks/wiki-hooks.test.mjs`, `skills/dev-workflow/wiki.test.mjs`.
 - The user approved the interface.
-- Review rounds 1 and 2: 24 findings, all fixed with tests.
+- Review rounds 1 to 3: 34 findings, all fixed with tests; each line of the tool is mutation-tested.
 
 ## Tried, and it failed
 
@@ -28,8 +28,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The mutation gate (`workflow.mjs next`).
-2. A real trial with 2 Claude sessions, `docs/verify/llm-wiki.md`, retro.
+1. The mutation gate (`workflow.mjs next`), run in the background: it can take more than 2 hours.
+2. `docs/verify/llm-wiki.md`, retro, then the merge after #128 and #129.
 3. PR 2: about 10 topic pages, a test with 10 questions, exam cases of this skill.
 
 ## Skills to use
