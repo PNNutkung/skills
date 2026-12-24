@@ -31,6 +31,9 @@ function heading(line) {
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
 const QUOTE = /^ {0,3}>[ \t]?(.*)$/;
+// A line that starts with a Kigou symbol (ADR 0037): one level for each full-width space before it.
+const KIGOU = /^([ \t\u3000]*)([■□◆◇→※①-⑳])[ \t\u3000]*(\S.*)$/;
+const KIGOU_LEVEL_MAX = 4;
 const SEP_CELL = /^:?-+:?$/;
 
 const cells = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
@@ -102,6 +105,38 @@ function table(rows) {
   return `<div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`; // scrolls only when the screen is too narrow
 }
 
+/** inline() for a Kigou row, where a bold key word often holds a code span: inline() alone would show its ** there. */
+function rowInline(text) {
+  const codes = [];
+  const held = text.replace(/\0/g, '').replace(/`[^`]+`/g, c => `\0${codes.push(c) - 1}\0`);
+  return inline(held)
+    .replace(/href="[^"]*"/g, h => h.replace(/\0(\d+)\0/g, (_, n) => esc(codes[n]))) // a URL holds text, never a tag
+    .replace(/\0(\d+)\0/g, (_, n) => inline(codes[n]));
+}
+
+/** The first Kigou line, or -1. A symbol inside a code span that wraps over lines starts no row. */
+function firstRow(lines) {
+  const lastTick = lines.findLastIndex(l => l.includes('`'));
+  let open = false; // an odd count of backticks so far
+  return lines.findIndex((l, i) => {
+    const row = KIGOU.test(l) && !(open && i <= lastTick);
+    if (l.split('`').length % 2 === 0) open = !open;
+    return row;
+  });
+}
+
+/** Paragraph lines -> HTML: the plain lines before the first Kigou line as one <p>, then one row for each Kigou line. */
+function kigouRows(lines, at) {
+  const rows = [];
+  for (const line of lines.slice(at)) {
+    const m = KIGOU.exec(line);
+    if (m) rows.push({ level: Math.min(m[1].split('\u3000').length - 1, KIGOU_LEVEL_MAX), sign: m[2], text: m[3].trim() });
+    else rows[rows.length - 1].text += ` ${line.trim()}`;
+  }
+  const plain = at ? `<p>${inline(lines.slice(0, at).map(l => l.trim()).join(' '))}</p>\n` : '';
+  return `${plain}<div class="kigou">${rows.map(r => `<p class="k${r.level}"><span>${r.sign}</span><span>${rowInline(r.text)}</span></p>`).join('')}</div>`;
+}
+
 /** Markdown -> HTML (pure). A subset: headings, paragraphs, emphasis, code, lists, task boxes, tables, quotes, rules, links. */
 export function renderMarkdown(md) {
   const lines = String(md).replace(/\r\n?/g, '\n').split('\n');
@@ -157,8 +192,11 @@ export function renderMarkdown(md) {
       }
       continue;
     }
-    const para = [line.trim()];
-    for (i++; i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1]); i++) para.push(lines[i].trim());
+    const raw = [line];
+    for (i++; i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1]); i++) raw.push(lines[i]);
+    const row = firstRow(raw);
+    if (row >= 0) { out.push(kigouRows(raw, row)); continue; }
+    const para = raw.map(l => l.trim());
     const FIELD = /^([a-z][\w -]{0,20}):[ \t]+(.*)$/; // env: / run: / result: lines of a docs/verify section
     out.push(para.every(l => FIELD.test(l))
       ? `<p class="fields">${para.map(l => { const [, k, v] = FIELD.exec(l); return `${esc(k)}: ${k === 'result' ? badge(v) : inline(v)}`; }).join('<br>')}</p>`

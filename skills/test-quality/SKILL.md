@@ -7,7 +7,7 @@ description: "Checks that added or edited tests check behavior: finds tautologie
 
 Reads the tests a branch adds or edits and fails on each test that can pass without checking behavior. Design: [ADR 0028](../../docs/adr/0028-test-quality-guard.md). Rule text: [rules/test-design.md](../../rules/test-design.md).
 
-**Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences ([rule](../../rules/reply-style.md)).
+**Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences; Kigou layout ([rule](../../rules/reply-style.md)).
 
 ## Run it
 
