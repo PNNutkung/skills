@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hashAt } from '../change.mjs';
 import { RUN_USD, commitAll, expectCode, fixture, git, json, put, putCase } from './testkit.mjs';
 
 export const GATE = join(dirname(fileURLToPath(import.meta.url)), '..', 'gate.mjs');
@@ -177,3 +178,35 @@ export async function mergedRound(how) {
   for (const args of [['try', '--commit', sha], ['final', '--commit', sha], ['post', '--pr', String(number)]]) expectCode(await fx.gate(...args), 0);
   return { fx, number, merged: fx.merge(number, how) };
 }
+
+/** A fixture on main, as CI has it: no exam mark. */
+export async function ciFixture(options) {
+  const fx = await gateFixture(options);
+  git(fx.repo, 'checkout', '-q', '-b', 'ci');
+  /** What the exam session would post for a commit; over changes the result. */
+  const result = (sha, { scores = { four: 1, one: 1, two: 1 }, ...over } = {}) => {
+    const row = fx.table.skills.alpha, list = Object.values(scores), one = r => ({ ...fx.table, skills: { alpha: r } });
+    git(fx.repo, 'fetch', '-q', 'origin', sha);
+    const now = { ...row, hash: hashAt(fx.repo, sha, 'alpha'), practice: { ...row.practice, score: Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 1e4) / 1e4, cases: scores } };
+    return { version: 1, round: 1, commit: sha, candidates: 1, spentUsd: 1, cutCase: null, before: one(row), after: { ...one(now), commit: sha }, ...over };
+  };
+  let clock = 0;
+  const say = (number, body, over = {}) => fx.gh(s => {
+    const at = `2026-01-01T00:00:${String(clock++).padStart(2, '0')}Z`;
+    (s.comments[number] ??= []).push({ user: { login: 'owner' }, body, created_at: at, updated_at: at, ...over });
+  });
+  return {
+    ...fx, result, say,
+    /** The check of one pull request -> [state, description], or null when there is none. */
+    async check(number) {
+      const before = fx.gh().statuses.length, r = await fx.gate('ci', '--pr', String(number));
+      expectCode(r, 0);
+      const set = fx.gh().statuses.slice(before);
+      assert.deepEqual(set.map(s => [s.sha, s.state, s.description]), r.out.checks.map(c => [c.commit, c.state, c.description]));
+      assert.ok(set.every(s => s.context === 'exam-gate' && s.description.length <= 140));
+      return set.length ? [set[0].state, set[0].description] : null;
+    },
+  };
+}
+/** Asserts that a check is red with this reason. */
+export const red = ([state, description], reason, label) => { assert.equal(state, 'failure', label); assert.match(description, reason, label); };

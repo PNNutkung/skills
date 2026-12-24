@@ -1,5 +1,6 @@
 // Pure score code of the exam (ADR 0035: Model, Baseline, Proof, Catch): hash a skill, build a score table, compare it with the baseline.
 import { createHash } from 'node:crypto';
+import { folderOf } from './places.mjs';
 
 export const TABLE_VERSION = 1;
 const LEAVE_OUT_RE = /(\.test\.(mjs|py)$)|(^|\/)fixtures\/|(^|\/)evals\.json$/;
@@ -12,9 +13,9 @@ const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 /** What a reader of the skill gets: its files and the rules that its SKILL.md links to, with no tests, fixtures or old evals. */
 export function hashSkill(name, entries) {
   const hash = createHash('sha256');
-  const main = entries.find(({ path }) => path === `skills/${name}/SKILL.md`);
+  const folder = folderOf(name), main = entries.find(({ path }) => path === `${folder}/SKILL.md`);
   const rules = new Set(String(main?.data ?? '').match(RULE_LINK_RE));
-  const used = new Map(entries.filter(({ path }) => (path.startsWith(`skills/${name}/`) || rules.has(path)) && !LEAVE_OUT_RE.test(path)).map(({ path, data }) => [path, data]));
+  const used = new Map(entries.filter(({ path }) => (path.startsWith(`${folder}/`) || rules.has(path)) && !LEAVE_OUT_RE.test(path)).map(({ path, data }) => [path, data]));
   for (const path of [...used.keys()].sort()) {
     const data = used.get(path);
     hash.update(`${Buffer.byteLength(path)}:${path}:${data.length}:`).update(data);

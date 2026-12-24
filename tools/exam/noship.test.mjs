@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isInternal } from './places.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
@@ -36,6 +37,22 @@ describe('what the plugin ships', () => {
     assert.doesNotMatch(read('README.md'), /\bEXAM_[A-Z]/);
   });
 
+  // allow: Blank PropShip
+  // allow: Kill PropShip
+  // PropShip / happy
+  it('should ship no proposer when the folders of the plugin are listed', () => {
+    assert.ok(!readdirSync(join(ROOT, 'skills')).includes('improve'));
+    assert.doesNotMatch(read('.claude-plugin', 'plugin.json'), /\.claude\/skills/);
+  });
+
+  // allow: Blank PropShip
+  // allow: Kill PropShip
+  // PropShip / fail
+  it('should hide each skill of .claude/skills/ from npx when it has a SKILL.md', () => {
+    const folder = join(ROOT, '.claude', 'skills'), names = existsSync(folder) ? readdirSync(folder) : [];
+    for (const name of names.filter(n => existsSync(join(folder, n, 'SKILL.md')))) assert.ok(isInternal(readFileSync(join(folder, name, 'SKILL.md'), 'utf8')), `${name}: its front matter needs metadata: internal: true`);
+  });
+
   // allow: Blank NoShip
   // NoShip / edge
   it('should still hold the 57 old cases when the evals.json files are counted', () => {
@@ -56,6 +73,25 @@ describe('what CI runs', () => {
       assert.doesNotMatch(flow(name), /exam\.mjs\s+run\b/, name);
       assert.doesNotMatch(flow(name), /ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN/, name);
     }
+  });
+
+  // allow: Blank CiFree
+  // allow: Kill CiFree
+  // CiFree / fail
+  it('should use the fake claude and the fake gh when an end-to-end test of the exam starts a program', () => {
+    const kit = read('tools', 'exam', 'fixtures', 'testkit.mjs'), gateKit = read('tools', 'exam', 'fixtures', 'gate-testkit.mjs');
+    assert.match(kit, /EXAM_CLAUDE_BIN: bin/);
+    assert.match(gateKit, /EXAM_GH_BIN: join\(fake, 'gh'\)/);
+    const tests = readdirSync(join(ROOT, 'tools', 'exam')).filter(n => n.endsWith('.e2e.test.mjs') && n !== 'workflow.e2e.test.mjs');
+    assert.ok(tests.length >= 10, `${tests.length} files`);
+    for (const name of tests) assert.match(read('tools', 'exam', name), /from '\.\/fixtures\/testkit\.mjs'/, name);
+  });
+
+  // allow: Blank CiFree
+  // allow: Kill CiFree
+  // CiFree / edge
+  it('should stop with an error when the exam gives the fake claude a flag that the tests do not know', () => {
+    assert.match(read('tools', 'exam', 'fixtures', 'testkit.mjs'), /else die\('unknown flag ' \+ argv\[i\]\)/);
   });
 });
 

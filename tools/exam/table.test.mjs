@@ -20,6 +20,14 @@ function mulberry32(seed) {
 const FILES = Object.freeze([file('skills/a/SKILL.md', 'one, see `rules/r.md`'), file('skills/a/lib/x.mjs', 'two'), file('rules/r.md', 'rule')]);
 const hash = (files = FILES) => hashSkill('a', files);
 
+describe('the hash of a skill from before ADR 0039', () => {
+  // OldData / edge
+  it('should be the same value when a skill of skills/ has the same files', () => {
+    const files = [['skills/a/SKILL.md', 'See rules/r.md.\n'], ['skills/a/x.mjs', 'code\n'], ['rules/r.md', 'rule\n'], ['rules/other.md', 'x\n']];
+    assert.equal(hashSkill('a', files.map(([path, text]) => ({ path, data: Buffer.from(text) }))), '128135788d15694c8235b5b45f65ea6539371b8773895a30138e7f84143b07a4');
+  });
+});
+
 describe('skill hash', () => {
   // Proof / happy
   it('should give 64 hex characters that stay the same when nothing changed', () => {

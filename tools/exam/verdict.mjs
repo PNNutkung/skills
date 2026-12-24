@@ -1,21 +1,22 @@
 // Pure rules of the gate (ADR 0036): the limits of a loop change, the verdict, the size cap, and the result comment. No I/O.
+import { PROPOSER, isWikiFile, skillAt, wikiReasons } from './places.mjs';
 import { compareTables } from './table.mjs';
 
 export const RESULT_VERSION = 1;
 export const MARK = '<!-- exam-gate -->';
-const SKILL_FILE_RE = /^skills\/([^/]+)\/SKILL\.md$/;
 const MANIFEST = '.claude-plugin/plugin.json';
 
-const isSkillFile = f => SKILL_FILE_RE.test(f.path);
+const isSkillFile = f => skillAt(f.path) !== null;
 const usd = n => `$${Math.round(n * 100) / 100}`;
 
 /** The one skill that a change edits, or null when it is not exactly one existing SKILL.md. */
 export function skillOf(files) {
   const found = files.filter(isSkillFile);
-  return found.length === 1 && found[0].status === 'M' ? SKILL_FILE_RE.exec(found[0].path)[1] : null;
+  return found.length === 1 && found[0].status === 'M' ? skillAt(found[0].path) : null;
 }
 
-function fileReason(f) {
+function fileReason(f, skill) {
+  if (f.path === MANIFEST && skill === PROPOSER) return `users do not get the proposer: leave ${MANIFEST} as it is`;
   if (f.path === MANIFEST) return f.status === 'M' && f.versionOnly ? null : `only the version of ${MANIFEST} may change`;
   return /^(skills|rules)\//.test(f.path) ? `the exam cannot see ${f.path}` : `${f.path} is not part of a loop change`;
 }
@@ -23,9 +24,9 @@ function fileReason(f) {
 /** Every broken limit of a loop change, each with the limit and the real number. */
 export function limitReasons({ files, textBytes, isSmaller, candidates, spentUsd }, limits, cap) {
   const reasons = [];
-  const main = files.filter(isSkillFile);
-  if (!skillOf(files)) reasons.push(`a loop change edits exactly one SKILL.md that is on main; this one has ${main.map(f => `${f.status} ${f.path}`).join(', ') || 'none'}`);
-  reasons.push(...files.filter(f => !isSkillFile(f)).map(fileReason).filter(Boolean));
+  const main = files.filter(isSkillFile), skill = skillOf(files), others = files.filter(f => !isSkillFile(f));
+  if (!skill) reasons.push(`a loop change edits exactly one SKILL.md that is on main; this one has ${main.map(f => `${f.status} ${f.path}`).join(', ') || 'none'}`);
+  reasons.push(...others.filter(f => !isWikiFile(f.path)).map(f => fileReason(f, skill)).filter(Boolean), ...wikiReasons(others));
   const lines = main.reduce((n, f) => n + f.added + f.removed, 0);
   if (lines > limits.linesMax) reasons.push(`${lines} changed lines, the limit is ${limits.linesMax}`);
   if (candidates > limits.candidatesMax) reasons.push(`${candidates} candidates, the limit is ${limits.candidatesMax}`);
@@ -62,8 +63,8 @@ export function judge({ change, before, after, limits, cap, practiceOnly = false
   return { ok: reasons.length === 0, kind: reasons.length ? null : score.kind, reasons };
 }
 
-/** The cap only goes down: to the smallest size that a merged loop change left. */
-export const lowerCap = (cap, sizes) => Math.min(cap, ...sizes);
+/** The cap only goes down: each size that a merged cut left, plus the room, is a limit. So a cut gives room for a later add. */
+export const lowerCap = (cap, sizes, room) => Math.min(cap, ...sizes.map(size => size + room));
 
 // ---- the result comment
 
@@ -110,12 +111,12 @@ function payloadOf(body) {
   try { return JSON.parse(blocks[0][1]); } catch { return null; }
 }
 
-/** The result that counts for a commit: the oldest whole one of the owner -> { payload }, { edited: true } when one was changed later, or null. */
-export function pickResult(comments, { owner, commit }) {
+/** The result that counts for a text, given the commits that hold it: the oldest whole one of the owner -> { payload }, { edited: true } when one was changed later, or null. */
+export function pickResult(comments, { owner, commits }) {
   const mine = comments.filter(c => c.user?.login?.toLowerCase() === owner.toLowerCase() && c.body?.startsWith(MARK));
-  // an edit that breaks a result could hide that it was one of this commit
-  if (mine.some(c => c.updated_at !== c.created_at && (c.body.includes(commit) || !isResult(payloadOf(c.body))))) return { edited: true };
-  const found = mine.map(c => ({ at: c.created_at, payload: payloadOf(c.body) })).filter(({ payload }) => isResult(payload) && payload.commit === commit);
+  // an edit that breaks a result could hide that it was one of this text
+  if (mine.some(c => c.updated_at !== c.created_at && (commits.some(commit => c.body.includes(commit)) || !isResult(payloadOf(c.body))))) return { edited: true };
+  const found = mine.map(c => ({ at: c.created_at, payload: payloadOf(c.body) })).filter(({ payload }) => isResult(payload) && commits.includes(payload.commit));
   found.sort((a, b) => a.at.localeCompare(b.at));
   return found.length ? { payload: found[0].payload } : null;
 }
