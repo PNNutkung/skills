@@ -59,6 +59,13 @@ describe('GitHub calls', () => {
     }
   });
 
+  // Status / edge
+  it('should read every page when a pull request has more than 100 comments', () => {
+    const page = n => JSON.stringify(Array.from({ length: n }, (_, id) => ({ id })));
+    const { root, env } = repo('https://github.com/o/n', `case "$2" in *page=1) echo '${page(100)}' ;; *page=2) echo '${page(3)}' ;; *) exit 1 ;; esac`);
+    assert.equal(github(root, env).comments(7).length, 103);
+  });
+
   // OneRound / edge
   it('should count only merged loop pull requests of this repo when a fork has the same branch name', () => {
     const pull = (number, over) => ({ number, merged_at: `2026-01-0${number}`, head: { ref: 'loop/x', repo: { full_name: 'O/N' } }, ...over });

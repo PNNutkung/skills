@@ -107,11 +107,11 @@ async function pay(s, { commit, skill, cases, practiceOnly = false, step }) {
   round.reservedUsd = need;
   saveRound(ledger, round, `start ${step}`);
   const { code, out } = await exam(['run', '--commit', commit, '--skill', skill, '--hidden', s.hidden, '--cost-max', String(left), ...(practiceOnly ? ['--practice-only', 'true'] : [])], { cwd: s.root, env: s.env });
-  round.spentUsd = cents(round.spentUsd + (code === USAGE ? 0 : out.spentUsd ?? need)); // no number: a call ended with no price, so the estimate counts
+  round.spentUsd = cents(round.spentUsd + (out.spentUsd ?? need)); // no number: a call ended with no price, so the estimate counts
   round.reservedUsd = 0;
   if (code !== OK) {
     saveRound(ledger, round, `${step} stopped`);
-    throw code === USAGE ? new UsageError(out.reason) : new NotComplete(out.reason);
+    throw new NotComplete(out.reason);
   }
   return out;
 }
@@ -269,7 +269,8 @@ async function final(ctx) {
   change.candidates = candidates;
   checkLimits(change, loop, cap);
   const facts = caseFacts(s.root, s.hidden, skill), before = await examineMain(s, change, facts);
-  const cases = facts.hidden + (existsSync(join(saved.run, 'practice.json')) ? 0 : facts.practice); // a lost container took the runs of `try` with it
+  // the runs of `try` are gone with a lost container, and the exam throws them away for another Claude Code
+  const isKept = existsSync(join(saved.run, 'practice.json')) && !otherSetup(setupOf(s), saved.table).length, cases = facts.hidden + (isKept ? 0 : facts.practice);
   checkMoney(s, estimate(s, cases));
   round.hiddenCommit = commit; // saved with the reserved money, before the first hidden run
   const out = await pay(s, { commit, skill, cases, step: `hidden exam of ${commit.slice(0, 12)}` });

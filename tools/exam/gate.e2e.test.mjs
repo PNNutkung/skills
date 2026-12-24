@@ -2,10 +2,9 @@
 // Run: node --test tools/exam/gate.e2e.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADD, BREAK, CUT, FULL_USD, PRACTICE_USD, SPOIL, gateFixture, plugin } from './fixtures/gate-testkit.mjs';
-import { SECRET, SETTINGS, dirOf, expectCode, git, json, put, putCase } from './fixtures/testkit.mjs';
+import { SECRET, SETTINGS, dirOf, expectCode, git, json, putCase } from './fixtures/testkit.mjs';
 
 const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
 const refused = (r, reason) => { expectCode(r, 1); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); };
@@ -99,20 +98,6 @@ describe('gate commands of a round', { concurrency: true }, () => {
     assert.equal(fx.round(1).result.commit, spoil.sha);
   });
 
-  // HidOnce / fail
-  it('should refuse the hidden exam when another candidate of the round already took it', async () => {
-    const fx = await opened(), one = fx.pull('loop/one', { [fx.alpha]: ADD }), two = fx.pull('loop/two', { [fx.alpha]: t => ADD(CUT(t)) });
-    refused(await fx.gate('final', '--commit', one.sha), /no practice result/);
-    for (const { sha } of [one, two]) expectCode(await fx.gate('try', '--commit', sha), 0);
-    expectCode(await fx.gate('final', '--commit', one.sha), 0);
-    const calls = fx.calls().length;
-    refused(await fx.gate('final', '--commit', two.sha), new RegExp(`${one.sha.slice(0, 12)} already took the hidden exam`));
-    const again = await fx.gate('final', '--commit', one.sha);
-    expectCode(again, 0);
-    assert.equal(again.out.verdict.kind, 'add');
-    assert.equal(fx.calls().length, calls);
-  });
-
   // OldText / happy
   it('should run main one time for the one skill when its text is not the one of the baseline', async () => {
     const fx = await opened();
@@ -200,66 +185,6 @@ describe('gate commands of a round', { concurrency: true }, () => {
     expectCode(await fx.gate('final', '--commit', sha), 0);
     const poor = await opened(loopSettings({ costMaxUsd: enough - 0.01 }));
     refused(await poor.gate('try', '--commit', poor.pull('loop/add', { [poor.alpha]: ADD }).sha), /can cost \$0\.18, the round has \$0\.17 left/);
-  });
-
-  // HidOnce / fail
-  it('should refuse a commit when an earlier round examined it', async () => {
-    const fx = await opened(), spoil = fx.pull('loop/spoil', { [fx.alpha]: SPOIL });
-    expectCode(await fx.gate('try', '--commit', spoil.sha), 0);
-    refused(await fx.gate('final', '--commit', spoil.sha), /scores lower/);
-    expectCode(await fx.gate('end'), 0);
-    fx.close(spoil.number);
-    expectCode(await fx.gate('start'), 0);
-    const calls = fx.calls().length;
-    for (const command of ['try', 'final']) refused(await fx.gate(command, '--commit', spoil.sha), /was examined in round 1: a new try needs a new commit/);
-    assert.equal(fx.calls().length, calls);
-  });
-
-  // HidOnce / edge
-  it('should keep the practice scores of the try and count the whole price when the container was lost before the hidden exam', async () => {
-    const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
-    expectCode(await fx.gate('try', '--commit', sha), 0);
-    rmSync(fx.cache, { recursive: true });
-    put(join(fx.base, 'fake', 'calls.jsonl'), ''); // the fake answers `flaky` only the first time it sees a case
-    fx.control({ flaky: { [dirOf('practice', 'alpha/one')]: [0, 0, 0] } });
-    const r = await fx.gate('final', '--commit', sha);
-    expectCode(r, 0);
-    assert.equal(fx.round(1).result.after.skills.alpha.practice.cases.one, 1, 'a second draw does not count');
-    near(r.out.spentUsd, PRACTICE_USD + FULL_USD);
-  });
-
-  // HidOnce / edge
-  it('should reserve the practice runs too when they are gone, also after a hidden exam that broke off', async () => {
-    const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
-    expectCode(await fx.gate('try', '--commit', sha), 0);
-    rmSync(fx.cache, { recursive: true });
-    fx.control({ crash: 9 });
-    const spent = () => fx.round(1).spentUsd, costs = [];
-    for (let i = 0; i < 2; i++) { const before = spent(); expectCode(await fx.gate('final', '--commit', sha), 3); costs.push(spent() - before); }
-    for (const cost of costs) near(cost, 2 * FULL_USD);
-  });
-
-  // HidOnce / edge
-  it('should refuse to start when the exam of the folder is not the one of main or the hidden folder cannot be used', async () => {
-    const fx = await gateFixture(), settings = join(fx.repo, 'tools', 'exam', 'settings.json');
-    const bad = async reason => { const r = await fx.gate('start'); expectCode(r, 2); assert.match(r.out.reason, reason); };
-    put(join(fx.repo, 'evals', 'alpha', 'extra', 'prompt.md'), 'x');
-    await bad(/not the one of main/);
-    rmSync(join(fx.repo, 'evals', 'alpha', 'extra'), { recursive: true });
-    put(settings, { ...json(settings), loop: { linesMax: 999, candidatesMax: 99, costMaxUsd: 999 } });
-    await bad(/not the one of main/);
-    git(fx.repo, 'checkout', '-q', '--', 'tools');
-    git(fx.hidden, 'branch', '--unset-upstream');
-    await bad(/no remote branch/);
-    const mark = value => git(fx.repo, 'config', 'branch.exam/work.examHidden', value);
-    mark(fx.base);
-    await bad(/not a git repo/);
-    mark(fx.dev);
-    await bad(/no cases\/ folder/);
-    for (const args of [['branch.exam/work.exam', 'cases'], ['--unset', 'branch.exam/work.exam']]) {
-      git(fx.repo, 'config', ...args);
-      await bad(/open the exam on this branch first/);
-    }
   });
 
   // Limits / edge

@@ -224,6 +224,7 @@ describe('result comment', () => {
     assert.equal(pick(comment(good.replace('"version"', 'version'))), null, 'broken JSON');
     assert.equal(pick(comment(good + '\n```json\n{}\n```\n')), null, 'two blocks');
     assert.equal(pick(comment(null)), null, 'no text');
+    assert.equal(pick(comment(`<!-- exam-gate --> ${good}`)), null, 'text behind the mark');
     assert.equal(pick(), null, 'no comment');
   });
 
