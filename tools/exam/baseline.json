@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "commit": "1c176fb3a314c1b74948c4be50759b9b16046fd2",
+  "commit": "136bab66461a067166fbb7521fedcb522ba0d680",
   "model": "claude-opus-5-6",
-  "claudeVersion": "2.1.357",
+  "claudeVersion": "2.1.358",
   "damage": null,
   "complete": true,
-  "costUsd": 24.0903,
+  "costUsd": 26.0554,
   "skills": {
     "ai-code-delivery": {
-      "hash": "65904e834fec12cfd5ca57c088af63e65def872d63e8bd5b7ff58379611e1093",
+      "hash": "084c1daa4c319e3cdaa3978d27571a3edfd3f6b9ef5dfc6364d56a4bbe8a92b2",
       "caseHash": "1e01f6304e5b708e100bf34766fffeef63c27b8ad181c61c29ab7e20baa43d9d",
       "noise": 0,
       "practice": {
@@ -28,7 +28,7 @@
       }
     },
     "branch-summary": {
-      "hash": "3056efea87d76bf4b38a17cbe4d5f6061334b231acd9e8c3dde2f00f243bce89",
+      "hash": "2f508c4de850a49b83b9e9db6333319af90c9814b635d6ccaf3fd8d95ccde5f0",
       "caseHash": "27816f4b4e09867d9a9f9daf29a9a5baa93bb7bcb6b13fa4f259e538bd010274",
       "noise": 0,
       "practice": {
@@ -48,7 +48,7 @@
       }
     },
     "definition-of-done": {
-      "hash": "cfd3e3bf4f447d8c0d3da5878e8d0dd24b58752704c04aa68904c87f5ea797b0",
+      "hash": "d2a7e222da5edb2818794d9ec16fd79118424a3f211638a7dff35a328da47c56",
       "caseHash": "2e721342d9c4619cce84127616be0af92aab5a4fcdc9ccebe90061c77359fe01",
       "noise": 0,
       "practice": {
@@ -68,7 +68,7 @@
       }
     },
     "dev-workflow": {
-      "hash": "203f6f08e4e45926c77ffe09a002cad43e34c80276dfa9b85d844c191018e2cf",
+      "hash": "aee8504bd169cfea7e1283af600970435b2d5719c68f62453ce3f9720850e58b",
       "caseHash": "66ca86fd3f316eb653443ca35c1d9c2c164ad7679bda52446027f8b159397a4d",
       "noise": 0,
       "practice": {
@@ -86,11 +86,10 @@
         "score": 1,
         "runs": 6,
         "noise": 0
-      },
-      "commit": "aa841afa0a863d093bc3487487d19f54ca8ee516"
+      }
     },
     "mutation": {
-      "hash": "3c78a5bb3bb132f7b2e6331c2cc9ff33105b93048c7734742c467ee39f4be943",
+      "hash": "3304e0afc3bf969ebd343a9a04fe6ff398a119550ac99d99208bb1b106a91148",
       "caseHash": "aac2332087e0e41b5f86fc77592bc32268b16470dfcaf2d88de227d046d29dc4",
       "noise": 0,
       "practice": {
@@ -110,7 +109,7 @@
       }
     },
     "paired-agent-tdd": {
-      "hash": "90b4762307f878f49adfb37f8a48348deb0b36ba1784a4e7419ab771eac6de3e",
+      "hash": "a7c98e9840f9db58ad97764d0f385d9f059758fcc89da9280a752f178677594f",
       "caseHash": "aca5157a3f87a91189d42011bbb2d32ea7ad0375a14b4750dbfef17784324c4a",
       "noise": 0,
       "practice": {
@@ -130,7 +129,7 @@
       }
     },
     "qa-sweep": {
-      "hash": "2590eabebf1fcff7a19e5da720b1577c476f5290203c3db026c7db277c8634ec",
+      "hash": "3685aeec33d7090a82dd05e09becd0bb4e0c69904cd4ad6288171d0056223bb4",
       "caseHash": "74ae614dad0c020097019ed4080ddd89af4a1a689bbcb1211828573182f20cce",
       "noise": 0,
       "practice": {
@@ -150,7 +149,7 @@
       }
     },
     "retro": {
-      "hash": "f0b70a60e1675d203ec9a3ab7c9de2f421871d12cdc10b3bb4469d357ba07d67",
+      "hash": "468b22f9503a654c59585220a3292061f461c7e795c2627fae0e749b778b555a",
       "caseHash": "570a2dc01134e39054f756d2335dac1fe47cfebd9f289178b8225393425b7e6c",
       "noise": 0,
       "practice": {
@@ -170,7 +169,7 @@
       }
     },
     "review-page": {
-      "hash": "047a9ef4a11a6c82ea56a967ac3a40a7fbd20534388cfe5f29d36066a1407f68",
+      "hash": "54aef1548fe8ecbc56ce823ff440d63736189a8c637a4b4a436aa1aad3ce748c",
       "caseHash": "99a14c2988236c9d7073db7773f3b8b8837f2553330d9ac53df26a5d907da982",
       "noise": 0,
       "practice": {
@@ -190,7 +189,7 @@
       }
     },
     "test-quality": {
-      "hash": "d42798b12f2aebaedbe19994c96a7b379b36fe2a2bf165a390398301f11e7405",
+      "hash": "f1c549829087bc152d8b5e21f580f34bbc0a10652b7abb44b0c6e594aa021e74",
       "caseHash": "f27d215169f4a753cf264d3a5afa89701653c1f31c67796c2aa0ed0ba42cafd1",
       "noise": 0,
       "practice": {
@@ -210,7 +209,7 @@
       }
     },
     "ticket-writer": {
-      "hash": "60d5fb00be777e92a528288e40b3ddc9a54bf95924ea0665564b51d5f13c672a",
+      "hash": "412adfcafe2039e7ccb2da48bcb836f4590c2ae1b345b1c7a2f7720b5a9f8931",
       "caseHash": "159cffa470c3af7c9a36b71e3e9e6d4910a0e923f33bbf8e304c0f03a0f8a689",
       "noise": 0,
       "practice": {
@@ -230,7 +229,7 @@
       }
     },
     "verify": {
-      "hash": "7740bee2bca358589ce8244e6dee7af18c66ef9d96a81ed40fb3e0181c96d408",
+      "hash": "f74baadffa2fe98477e2903b1bd0af144e91c347a76cd82cd23d2ea07f18d7d3",
       "caseHash": "7fd9e2bf02d48695741c1adf4ce763fab66686912f3f50105830228047eb8b20",
       "noise": 0,
       "practice": {
@@ -250,7 +249,7 @@
       }
     },
     "work-summary-deck": {
-      "hash": "7fe58cba38553ea5fe5712525204ea782092c948c39e44dfed1c8577036b8c5f",
+      "hash": "8061dd757aaf85c6af6fbe7f1bd1c9a412c6ae5941ddca14ad078614791c3dfa",
       "caseHash": "865d8326f3f50aa27a8e02434ae995603c84dc79d4c5abdb1e7235e3f0793de0",
       "noise": 0,
       "practice": {
@@ -270,7 +269,7 @@
       }
     },
     "zero-trust-review": {
-      "hash": "435ea8862e4cf812da1a59a86ed653ec92e3cbf9b14ddb0cc5ea9f0ec6252e10",
+      "hash": "2f24547770d374742874c73ab8d9b3a8ded05e74105fa8d1e7e378516f04f4c6",
       "caseHash": "f37b3b58ed22eadba113d26d06a0ce2d8d7e00bb2451538fc2604165c8bc3f9d",
       "noise": 0,
       "practice": {
