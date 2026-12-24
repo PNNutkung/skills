@@ -1799,9 +1799,20 @@ expect: exit 0; regex /^\d+ issues compared with df08a41, 0 differ$/m
 44 issues compared with df08a41, 0 differ
 ```
 
+## Samples
+<!-- verify: written by verify.mjs; sha256:7c51c5877378e0a7 -->
+env: nut-app (relayed: Nut, project thread)
+run: read issue #131, the body of PR #129 and https://claude.ai/artifact/72CGCiMPfCYBHJ9J4DsLpd in the Claude app
+result: pass
+expect: exit 0; text "อ่านง่ายขึ้นเยอะเลย"
+```
+Question in the project thread, 2026-12-24T07:06Z: "ตัวอย่าง 3 ชิ้นอ่านง่ายขึ้นไหม" (issue #131, the body of PR #129, the branch summary page)
+Nut, 2026-12-24T07:20:37Z: "อ่านง่ายขึ้นเยอะเลย"
+```
+
 ## Outcomes: met or not
-<!-- verify: written by verify.mjs; sha256:6ae0126214ecd58e -->
+<!-- verify: written by verify.mjs; sha256:490346ae46167855 -->
 | Metric | Today | Target | Proven by | Result |
 |---|---|---|---|---|
 | new issues and PRs with a text block over 60 words (counted after the merge) | 22 of 43 open issues, 10 of the last 20 closed PRs | 0 of the next 10 | Rule, WarnTicket, WarnReport | met |
-| real samples that Nut finds easier to scan | 0 of 3 | 3 of 3 | Samples | not run |
+| real samples that Nut finds easier to scan | 0 of 3 | 3 of 3 | Samples | met |
