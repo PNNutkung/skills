@@ -2,7 +2,7 @@
 //   node --test skills/gather-facts/shell.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { commands, newBranch, writeTargets, writes } from './shell.mjs';
+import { commands, newBranch, stripHeredocs, writeTargets, writes } from './shell.mjs';
 
 const same = (table, f) => { for (const [line, want] of table) assert.deepEqual(f(line), want, line); };
 
@@ -136,6 +136,9 @@ describe('writeTargets', () => {
     same([
       ['(( (a+(b)) > 2 )) && touch f', ['f']], ['echo $(( (a+(b)) > 2 )) > f', ['f']], ["echo ${x%'}'} > f", ['f']], ['echo ${x%"}"} > f', ['f']], ['echo ${x%"\\"}"} > f', ['f']], ['echo ${x%\\}} > f', ['f']], ['echo ${x:-${y}>z} > f', ['f']], ['echo ${x:-{} > f', ['f']],
       ['(cat <<EOF) > f\na > b\nEOF\ntouch g', ['f', 'g']], ["x=$(cat <<EOF)\nit's\nEOF\ntouch g", ['g']],
+      ["echo ${x%''} > f", ['f']], ['echo ${x%"\\""} > f', ['f']], ['echo `echo \\`` > f', ['f']], ['echo $(("1")) > f', ['f']], ['(("1">2)); touch f', ['f']],
+      ['echo > a\\\nb', ['ab']], ['touch a &> l b', ['l', 'a', 'b']], ['case a in a) touch f;; esac; touch g', ['f', 'g']], ['f () { touch g; }', ['g']], ['function f touch g', ['g']],
+      ['find . -name d -exec cd {} \\; ; touch f', ['f']], ['find a -exec touch f', ['f']], ['perl -i -0e s/a/b/ f', ['f']],
       ['function f { cp a g.js; }', ['g.js']], ['coproc cp a f', ['f']], ['find -L src -name a.js -exec sed -i s/a/b/ {} +', ['src/a.js']], ['find -O3 -H src -exec touch {} +', ['src/*']],
     ], writeTargets);
   });
@@ -150,6 +153,11 @@ describe('writeTargets', () => {
 // Parser / happy
 it('should give each command with its words and its folder when a line has several', () => {
   assert.deepEqual(commands('A=1 sudo -u me npm test > log; cd x && ls "a b"'), [{ words: ['npm', 'test'], redirects: ['log'], dir: null }, { words: ['cd', 'x'], redirects: [], dir: null }, { words: ['ls', 'a b'], redirects: [], dir: 'x' }]);
+});
+
+// Parser / edge
+it('should take the bodies out and keep the lines after them when a line has heredocs', () => {
+  assert.equal(stripHeredocs("a <<A <<-'B'\n1\nA\n2\n\tB\nb"), "a <<A <<-'B'\nb");
 });
 
 describe('newBranch', () => {

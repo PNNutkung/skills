@@ -31,16 +31,18 @@ export function stripHeredocs(command) {
  */
 function parse(text) {
   let i = 0;
-  const until = (end, at) => { const n = text.indexOf(end, at); return n < 0 ? text.length : n; };
+  const until = (end, at) => { const n = text.indexOf(end, at); return n === -1 ? text.length : n; };
+  /** What a sticky regex matches at i. */
+  const sticky = re => { re.lastIndex = i; return re.exec(text)?.[0] ?? ''; };
   const command = () => ({ words: [], redirects: [], inside: [], own: false });
   const heredocs = []; // the bodies start at the next newline, also when the ( ) of the command is closed by then
   /** The place after the bracket that brings depth to 0; what stands in quotes is skipped. */
   function after(at, depth, opens, close) {
-    while (at < text.length && depth > 0) {
+    while (text[at] && depth > 0) {
       const c = text[at];
       if (c === '\\') at++;
       else if (c === "'") at = until("'", at + 1);
-      else if (c === '"') { at++; while (at < text.length && text[at] !== '"') at += text[at] === '\\' ? 2 : 1; }
+      else if (c === '"') { at++; while (text[at] && text[at] !== '"') at += text[at] === '\\' ? 2 : 1; }
       else if (text.startsWith(opens, at)) { depth++; at += opens.length - 1; }
       else if (c === close) depth--;
       at++;
@@ -63,7 +65,7 @@ function parse(text) {
     const inside = () => { i++; cmd.inside.push(list(true)); };
     const backtick = () => {
       const from = ++i;
-      while (i < text.length && text[i] !== '`') i += text[i] === '\\' ? 2 : 1;
+      while (text[i] && text[i] !== '`') i += text[i] === '\\' ? 2 : 1;
       cmd.inside.push(parse(text.slice(from, i++).replace(/\\([`\\$])/g, '$1')));
       add(UNKNOWN);
     };
@@ -77,7 +79,7 @@ function parse(text) {
     const doubleQuoted = () => {
       add('');
       i++;
-      while (i < text.length && text[i] !== '"') {
+      while (text[i] && text[i] !== '"') {
         if (text[i] === '\\') { add(/["\\$`]/.test(text[i + 1] ?? '') ? text[i + 1] : text.slice(i, i + 2)); i += 2; }
         else if (text[i] === '$') dollar();
         else if (text[i] === '`') backtick();
@@ -87,12 +89,12 @@ function parse(text) {
     };
     const ansiQuoted = () => { // $'...': a backslash keeps the next sign, a quote too
       add('');
-      for (i += 2; i < text.length && text[i] !== "'"; i++) { if (text[i] === '\\') i++; add(text[i] ?? ''); }
+      for (i += 2; text[i] && text[i] !== "'"; i++) { if (text[i] === '\\') i++; add(text[i] ?? ''); }
       i++;
     };
     const skipBodies = () => {
       for (const end of heredocs.splice(0)) {
-        while (i < text.length) {
+        while (text[i]) {
           const eol = until('\n', i), line = text.slice(i, eol);
           i = eol + 1;
           if (line.replace(/^\t+/, '') === end) break;
@@ -102,16 +104,16 @@ function parse(text) {
     const redirect = () => {
       if (/^\d+$/.test(word ?? '')) word = null; // the number of the stream
       endWord();
-      const [op] = /^(?:&>>?|<<<|<<-?|<>|<&|<|>>|>\||>&|>)/.exec(text.slice(i, i + 3));
+      const op = sticky(/&>>?|<<<|<<-?|<>|<&|<|>>|>\||>&|>/y);
       i += op.length;
-      const stream = op.length === 2 && op[1] === '&' && /^\s*(?:\d+-?|-)(?![^\s;|&<>()])/.exec(text.slice(i, i + 20));
-      if (stream) i += stream[0].length;
+      const stream = op.length === 2 && op[1] === '&' && sticky(/\s*(?:\d+-?|-)(?![^\s;|&<>()])/y);
+      if (stream) i += stream.length;
       else if (text[i] === '(' && op.length === 1) { inside(); add(UNKNOWN); } // <( ) and >( )
       else if (op === '<<' || op === '<<-') next = 'heredoc';
       else next = op.includes('>') && op !== '<>' ? 'write' : 'skip';
     };
 
-    while (i < text.length) {
+    while (text[i]) {
       const c = text[i];
       if (c === '\\') { if (text[i + 1] !== '\n') add(text[i + 1] ?? ''); i += 2; }
       else if (c === "'") { const end = until("'", i + 1); add(text.slice(i + 1, end)); i = end + 1; }
@@ -125,16 +127,16 @@ function parse(text) {
       else if (c === '<' || c === '>' || (c === '&' && text[i + 1] === '>')) redirect();
       else if (c === '(' && atStart() && text[i + 1] === '(') i = arithmetic(i + 2);
       else if (c === '(' && atStart()) inside();
-      else if (c === '(') { i++; if (!list(true).length && word !== null) { cmd = command(); word = null; } } // f() starts a new command; an array or a pattern holds none
+      else if (c === '(') { i++; if (!list(true).length) { cmd = command(); word = null; } } // f() starts a new command; what an array or a pattern holds is no command
       else if (c === ')') { i++; endCommand(); if (nested) return out; }
       else if (/[;|&]/.test(c)) {
-        const [op] = /^(?:&&|\|\||\|&|.)/.exec(text.slice(i, i + 2)), pipe = op === '|' || op === '|&';
+        const op = sticky(/&&|\|\||\|&|./y), pipe = op === '|' || op === '|&';
         i += op.length;
         cmd.own ||= pipe || op === '&';
         endCommand();
         cmd.own = pipe;
       }
-      else if (atStart() && /^\[\[\s/.test(text.slice(i, i + 3))) i = until(']]', i) + 2;
+      else if (atStart() && sticky(/\[\[\s/y)) i = until(']]', i) + 2;
       else { add(c); i++; }
     }
     endCommand();
@@ -161,11 +163,11 @@ function unwrap(words) {
 function execOf([prog, ...args]) {
   if (basename(prog ?? '') !== 'find') return [];
   while (/^-(?:[HLP]|O\d)$/.test(args[0] ?? '')) args.shift();
-  const folder = args[0] && !/^[-(!]/.test(args[0]) ? args[0] : '.', named = args.findIndex(a => /^-i?name$/.test(a)), file = join(folder, named < 0 ? '*' : args[named + 1] ?? '*');
+  const [first = '-'] = args, folder = /^[-(!]/.test(first) ? '.' : first, named = args.findIndex(a => /^-i?name$/.test(a)), file = join(folder, named < 0 ? '*' : args[named + 1] ?? '*');
   return args.flatMap((a, at) => {
     if (!/^-(?:exec|ok)(?:dir)?$/.test(a)) return [];
     const rest = args.slice(at + 1), end = rest.findIndex(t => t === ';' || t === '+');
-    return [rest.slice(0, end < 0 ? rest.length : end).map(t => t.replaceAll('{}', file))];
+    return [rest.slice(0, end === -1 ? rest.length : end).map(t => t.replaceAll('{}', file))];
   });
 }
 
@@ -178,18 +180,17 @@ export function commands(line) {
   function walk(list, start, depth) {
     let dir = start;
     const stack = [];
-    const run = (words, redirects = [], own = false) => {
+    const run = (words, redirects, own) => {
       const w = unwrap(words), prog = basename(w[0] ?? '');
       out.push({ words: w, redirects, dir });
-      for (const inner of execOf(w)) run(inner);
-      const at = prog === 'eval' ? 0 : SHELLS.has(prog) ? w.findIndex(t => /^-[a-z]*c$/.test(t)) : -1;
-      const script = prog === 'eval' ? w.slice(1).join(' ') : w[at + 1];
-      if (at >= 0 && script && depth < SCRIPT_DEPTH_MAX) walk(parse(script), dir, depth + 1);
+      for (const inner of execOf(w)) run(inner, [], true);
+      const args = w.slice(1), script = prog === 'eval' ? args.join(' ') : SHELLS.has(prog) ? args.find((_, n) => /^-[a-z]*c$/.test(w[n])) : null;
+      if (script && depth < SCRIPT_DEPTH_MAX) walk(parse(script), dir, depth + 1);
       if (own) return;
       if (prog === 'popd' && stack.length) dir = stack.pop();
       if (prog === 'pushd') stack.push(dir);
       if (prog === 'cd' || prog === 'pushd') {
-        const to = w.slice(1).find(t => t === '-' || !t.startsWith('-')) ?? '~';
+        const to = args.find(t => t === '-' || !t.startsWith('-')) ?? '~';
         dir = to === '-' ? '$OLDPWD' : from(dir, to);
       }
     };
@@ -251,7 +252,7 @@ export function newBranch(line) {
     const name = flag < 0 ? rest.find(a => /^--(?:force-)?create=/.test(a))?.split('=')[1] ?? rest.find(a => names.has(a)) : rest[flag + 1];
     if (sub !== 'worktree') { if (name) made = { name, dir: at }; continue; }
     if (rest[0] !== 'add') continue;
-    const places = rest.filter((a, n) => n > 0 && !isFlag(a) && (flag < 0 || n !== flag + 1));
+    const places = rest.filter((a, n) => n > 0 && !isFlag(a) && n !== flag + 1);
     if (places[0]) made = { name: name ?? places[1] ?? basename(places[0]), dir: from(at, places[0]) };
   }
   return made;

@@ -17,7 +17,7 @@ import { commands } from './shell.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ME = join(HERE, 'facts.mjs');
-const PROBE_SECONDS_MAX = 30;
+export const PROBE_SECONDS_MAX = 30;
 /** A module of another skill; a usage error with the install line when that skill is not there. */
 async function sibling(spec, skill) {
   try { return await import(spec); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; throw new Usage(install(skill)); }

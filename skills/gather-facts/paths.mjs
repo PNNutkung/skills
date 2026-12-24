@@ -5,11 +5,9 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 /** realpath of a path that may not exist yet: the nearest existing ancestor, resolved, plus the missing tail. */
 export function realPathLoose(p) {
   let dir = resolve(p), tail = '';
-  while (!existsSync(dir)) {
-    const up = dirname(dir);
-    if (up === dir) return resolve(p);
+  while (!existsSync(dir)) { // it ends at / at the latest
     tail = tail ? join(basename(dir), tail) : basename(dir);
-    dir = up;
+    dir = dirname(dir);
   }
   return tail ? join(realpathSync(dir), tail) : realpathSync(dir);
 }

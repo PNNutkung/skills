@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ADR, BUG, COMMON, NONE, REF, SECURITY, TMP, VERIFY, body, commit, env, feature, fresh, get, git, init, mergeMain, ok, onMain, put, refused, run, save } from './fixtures/repos.mjs';
-import { main } from './facts.mjs';
+import { PROBE_SECONDS_MAX, main } from './facts.mjs';
+import { realPathLoose } from './paths.mjs';
 import { NOTES, PARTS, TEMPLATES } from './format.mjs';
 import { branchDir, mainBranch, readParts, state, writePart } from './store.mjs';
 
@@ -117,6 +118,8 @@ describe('template', () => {
     const root = feature();
     await ok(root, ...save('common', COMMON));
     for (const part of PARTS) assert.deepEqual(await ok(root, 'template', '--part', part), { ok: true, part, rev: part === 'common' ? 1 : 0, body: TEMPLATES[part], notes: NOTES[part] });
+    assert.deepEqual(TEMPLATES.security.same, { none: true, searched: [''] });
+    assert.equal(PROBE_SECONDS_MAX, 30);
   });
 });
 
@@ -308,6 +311,37 @@ describe('a stale fact of the own work', () => {
     squash(root);
     mergeMain(root, 'src/a.js', '// theirs\nexport function add(x, y) { return x + y; }\n');
     assert.deepEqual((await ok(root, 'status')).stale, [{ part: 'common', file: 'src/a.js' }]);
+  });
+});
+
+describe('the store', () => {
+  // Shared / edge
+  it('should save nothing when another session wins between the check and the write', () => {
+    const root = feature(), dir = dirOf(root), record = { savedAt: 't', base: null, cited: {}, body: COMMON };
+    const late = { toJSON() { assert.equal(writePart(dir, 'common', 0, { ...record, body: { ...COMMON, goal: 'first' } }, 'feat/x'), true); return record; } };
+    assert.equal(writePart(dir, 'common', 0, late, 'feat/x'), false);
+    assert.equal(readParts(dir).common.body.goal, 'first');
+    assert.deepEqual(readdirSync(join(dir, 'parts')), ['common.1.json']);
+  });
+
+  // Shared / edge
+  it('should shorten the name of a branch when it has more than 200 bytes', () => {
+    const root = onMain(), last = n => branchDir(root, 'a'.repeat(n), env).split('/').at(-1);
+    assert.equal(last(200), 'a'.repeat(200));
+    assert.match(last(201), /^a{200}-\w+$/);
+  });
+
+  // Stale / edge
+  it('should call the cited files stale when the branch got a new history that shares no commit', async () => {
+    const root = feature();
+    await ok(root, ...save('common', COMMON));
+    git(root, 'checkout', '-q', '--orphan', 'new'); commit(root, 'root'); git(root, 'branch', '-qM', 'feat/x');
+    assert.deepEqual((await ok(root, 'status')).stale.map(s => s.file).sort(), ['docs/adr/0001-add.md', 'src/a.js']);
+  });
+
+  // Free / edge
+  it('should give the path as it is when no part of it exists', () => {
+    assert.equal(realPathLoose('/none/a/../b.js'), '/none/b.js');
   });
 });
 

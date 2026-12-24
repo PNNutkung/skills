@@ -31,7 +31,7 @@ function targetsOf({ tool_name: tool, tool_input: ti, cwd }) {
   const known = p => !p.includes('$');
   if (tool !== 'Bash') return [];
   return writes(ti.command).filter(w => known(w.path))
-    .flatMap(({ path, from }) => (from.length && isFolder(at(path)) ? from.filter(known).map(f => join(path, basename(f))) : [path]))
+    .flatMap(({ path, from }) => (isFolder(at(path)) ? from.filter(known).map(f => join(path, basename(f))) : [path]))
     .map(p => realPathLoose(at(p)));
 }
 

@@ -191,7 +191,7 @@ describe('what needs no facts', () => {
     symlinkSync(root, link);
     assert.match(deny(write(link, join(link, 'src/a.js'))), /^src\/a\.js is product code/);
     symlinkSync(join(root, 'src'), join(root, 'docs/src'));
-    assert.match(deny(write(root, 'docs/src/a.js')), /^src\/a\.js is product code/);
+    for (const file of ['a.js', 'new.js', 'new/dir/b.js']) assert.match(deny(write(root, `docs/src/${file}`)), new RegExp(`^src/${file} is product code`));
   });
 });
 
