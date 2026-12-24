@@ -53,10 +53,13 @@ function parse(text) {
   const ansiEnd = at => { while (text[at] && text[at] !== "'") at += text[at] === '\\' ? 2 : 1; return at; };
   const arithmetic = at => after(at, 2, '(', ')');
 
-  /** outer: the open heredocs of the list around this one; their bodies start at the next newline, also when the ( ) is closed by then. */
-  function list(outer) {
-    const out = [], heredocs = [];
-    let begin = 0; // the first command of the present && || list
+  /**
+   * outer: the open heredocs of the list around this one, null at the top. The bodies start at the next newline: a plain ( ) shares them, and a $( ) has its own
+   * and hands over what is still open at its end.
+   */
+  function list(outer, shared) {
+    const out = [], heredocs = shared ? outer : [];
+    let begin = 0, joined = -1; // the first command of the present && || list; the number of commands when the last && || or | came
     let cmd = command(), word = null, next = null; // next: what the word after an operator is: 'write', 'heredoc' or 'skip'
     const add = s => { word = (word ?? '') + s; };
     const endWord = () => {
@@ -64,9 +67,9 @@ function parse(text) {
       if (next === null) cmd.words.push(word); else if (next === 'write') cmd.redirects.push(word); else if (next === 'heredoc') heredocs.push(word);
       word = null; next = null;
     };
-    const endCommand = () => { endWord(); next = null; if (cmd.words.length || cmd.redirects.length || cmd.inside.length) out.push(cmd); cmd = command(); };
+    const endCommand = () => { endWord(); next = null; if (cmd.words.length || cmd.redirects.length || cmd.inside.length) { out.push(cmd); cmd = command(); } };
     const atStart = () => word === null && next === null && cmd.words.every(w => KEYWORDS.has(w));
-    const inside = () => { i++; cmd.inside.push(list(heredocs)); };
+    const inside = shared => { i++; cmd.inside.push(list(heredocs, shared)); };
     const backtick = () => {
       const from = ++i;
       while (text[i] && text[i] !== '`') i += text[i] === '\\' ? 2 : 1;
@@ -126,13 +129,13 @@ function parse(text) {
       else if (c === '$') dollar();
       else if (c === '`') backtick();
       else if (c === '#' && word === null) i = until('\n', i);
-      else if (c === '\n') { i++; endCommand(); begin = out.length; skipBodies(); }
+      else if (c === '\n') { i++; endCommand(); if (out.length !== joined) begin = out.length; skipBodies(); }
       else if (/\s/.test(c)) { i++; endWord(); }
       else if (c === '<' || c === '>' || (c === '&' && text[i + 1] === '>')) redirect();
       else if (c === '(' && atStart() && text[i + 1] === '(') i = arithmetic(i + 2);
-      else if (c === '(' && atStart()) inside();
-      else if (c === '(') { i++; if (!list(heredocs).length) { cmd = command(); word = null; } } // f() starts a new command; what an array or a pattern holds is no command
-      else if (c === ')') { i++; endCommand(); if (outer) { outer.push(...heredocs); return out; } }
+      else if (c === '(' && atStart()) inside(true);
+      else if (c === '(') { i++; if (!list(heredocs, true).length) { cmd = command(); word = null; } } // f() starts a new command; what an array or a pattern holds is no command
+      else if (c === ')') { i++; endCommand(); if (outer) { if (!shared) outer.push(...heredocs); return out; } }
       else if (/[;|&]/.test(c)) {
         const op = sticky(/&&|\|\||\|&|./y), pipe = op === '|' || op === '|&';
         i += op.length;
@@ -140,7 +143,7 @@ function parse(text) {
         endCommand();
         cmd.own = pipe;
         if (op === '&') out.push({ ...command(), inside: [out.splice(begin)] }); // the whole list runs in the background
-        if (op === '&' || op === ';') begin = out.length;
+        if (op === '&' || op === ';') begin = out.length; else joined = out.length;
       }
       else if (atStart() && sticky(/\[\[\s/y)) i = until(']]', i) + 2;
       else { add(c); i++; }
