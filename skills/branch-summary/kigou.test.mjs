@@ -2,7 +2,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,11 @@ function page() {
   const seen = { options: {} };
   const ctx = {
     document: { documentElement: el(), getElementById: id => byId[id], querySelectorAll: () => [] },
-    marked: { use(o) { Object.assign(seen.options, o); }, parse: s => `parsed:${s}`, parseInline: esc },
+    marked: { use(o) { Object.assign(seen.options, o); }, parse: s => `parsed:${s}`,
+      // A row is read by its own lexer: this one knows text and [label][ref] links only.
+      Lexer: class { tokens = { links: {} }; inlineTokens(text) { return { text, links: this.tokens.links }; } },
+      Parser: { parseInline: ({ text, links }) => esc(text).replace(/\[([^\]]*)\]\[(\w+)\]/g, (all, label, ref) => (links[ref] ? `<a href="${links[ref].href}">${label}</a>` : all)) },
+    },
     DOMPurify: { addHook() {}, sanitize(dirty, config) { Object.assign(seen, { dirty, config }); return {}; } },
     mermaid: { initialize() {}, run() {} },
     navigator: {}, setTimeout,
@@ -39,11 +43,13 @@ function page() {
 }
 const token = text => ({ type: 'paragraph', raw: text, text, tokens: [{ type: 'text', raw: text, text }] });
 /** What the page's renderer returns for paragraph p, after marked walked the tokens in `walked` (a parent before its children). */
-function rendered(p, walked = [p]) {
+function rendered(p, walked = [p], links = {}) {
   const { options } = page();
   assert.equal(typeof options.renderer?.paragraph, 'function', 'the page gives marked a paragraph renderer');
   assert.equal(typeof options.walkTokens, 'function', 'the page gives marked a walkTokens function');
   const walk = t => { options.walkTokens(t); for (const child of t.tokens ?? []) walk(child); };
+  const all = Object.assign([...walked], { links });
+  assert.equal(options.hooks.processAllTokens(all), all);
   walked.forEach(walk);
   return options.renderer.paragraph.call({ parser: { parseInline: tokens => tokens.map(t => esc(t.text)).join('') } }, p);
 }
@@ -100,6 +106,21 @@ describe('showing Kigou lines on the report page', () => {
   // Report / happy
   it('should have a two-column style for a row when the page is built', () => {
     assert.match(buildReport('# T\n\n◆ a', TEMPLATE), /\.kigou[^{}]*\{[^}]*grid-template-columns/);
+  });
+});
+
+describe('links and code spans around the rows of the report page', () => {
+  // Report / edge
+  it('should keep a reference link when its definition stands anywhere in the report', () => {
+    const p = token('◆ see [the doc][d] and [none][x]');
+    const links = { d: { href: 'https://e.test/', title: '' } }; // marked keeps the definitions on the token list
+    assert.equal(tight(String(rendered(p, [p], links))), rows([0, '◆', 'see <a href="https://e.test/">the doc</a> and [none][x]']));
+  });
+
+  // Same / edge
+  it('should leave the paragraph to marked when the symbol is inside a code span that wraps', () => {
+    assert.equal(paragraph('a `x\n◆ y` b'), defaultParagraph('a `x\n◆ y` b'));
+    assert.equal(tight(paragraph('a ` b\n◆ y')), '<p>a ` b</p>' + rows([0, '◆', 'y']));
   });
 });
 
@@ -186,6 +207,18 @@ describe('building a report with dense text', () => {
     assert.ok(r.html);
   });
 
+  // WarnReport / happy
+  it('should name the copy when only the translated text that the page shows is dense', () => {
+    const copy = join(dir, 'thai.th.md');
+    writeFileSync(copy, report(words(MAX + 1)));
+    const later = new Date(Date.now() + 60_000); // the copy must not be older than the report that build() writes now
+    utimesSync(copy, later, later);
+    const r = build('thai', report('short'), { REVIEW_PAGE_LANGUAGE: 'th' });
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.err, /^build-report: warning: .*thai\.th\.md: line \d+: .* words in one block/);
+    assert.equal(r.err.trimEnd().split('\n').length, 1);
+  });
+
   // WarnReport / edge
   it('should give no warning when the module of ticket-writer was not found', () => {
     assert.deepEqual(denseWarnings(words(MAX + 1), {}, null), []);
@@ -205,5 +238,13 @@ describe('building a report with dense text', () => {
     assert.equal(r.code, 2);
     assert.match(r.err, /REPLY_STYLE_KIGOU_ENABLED.*maybe.*true or false/);
     assert.equal(r.html, null);
+  });
+
+  // Compat / fail
+  it('should exit 2 for a bad flag value before it reads the report when the report is missing too', () => {
+    const r = spawnSync(process.execPath, [join(HERE, 'build-report.mjs'), join(dir, 'none.md'), join(dir, 'none.html')],
+      { encoding: 'utf8', env: { ...process.env, REPLY_STYLE_KIGOU_ENABLED: 'true', BRANCH_SUMMARY_FORMAT_CHECK_ENABLED: 'maybe' } });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /BRANCH_SUMMARY_FORMAT_CHECK_ENABLED=maybe is not valid/);
   });
 });

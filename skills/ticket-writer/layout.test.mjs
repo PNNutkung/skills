@@ -103,6 +103,19 @@ describe('finding the dense blocks of a text', () => {
   });
 
   // Count / edge
+  it('should count the text after the code when a fence opens in a list item or a line only starts with a code span', () => {
+    assert.deepEqual(denseBlocks(`- \`\`\`js\n${dense()}\n  \`\`\`\n\n${dense()}`), [{ line: 5, words: MAX + 1 }]);
+    assert.deepEqual(denseBlocks(`\`\`\`x\`\`\` ${dense()}`), [{ line: 1, words: MAX + 2 }]);
+  });
+
+  // Count / edge
+  it('should count the text when an HTML comment never closes', () => {
+    assert.deepEqual(denseBlocks(`<!-- ${dense()} -->\nok <!-- ${dense()}`), [{ line: 2, words: MAX + 2 }]);
+    // 800 KB: a regex that looks for the end from each start needs over a minute here, past the time cap of a test file
+    assert.deepEqual(denseBlocks('<!--'.repeat(200_000)), []);
+  });
+
+  // Count / edge
   it('should count only the text when a list item starts with a number or a checkbox', () => {
     assert.deepEqual(denseBlocks(`1. ${fits()}\n- [x] ${fits()}\n- [ ] ${fits()}`), []);
     assert.deepEqual(denseBlocks(`- [x] ${dense()}`), [{ line: 1, words: MAX + 1 }]);
@@ -137,7 +150,7 @@ describe('finding the dense blocks of a text', () => {
 
   // Count / fail
   it('should skip the original notes when the heading names them in any listed way', () => {
-    for (const h of ['Original notes', 'ORIGINAL NOTES', 'Previous notes', 'previous Notes', 'บันทึกเดิม']) {
+    for (const h of ['Definition of Done', 'Original notes', 'ORIGINAL NOTES', 'Previous notes', 'previous Notes', 'บันทึกเดิม']) {
       assert.deepEqual(denseBlocks(`## ${h}\n\n${dense()}\n\n### Part\n\n${dense()}`), [], h);
     }
   });

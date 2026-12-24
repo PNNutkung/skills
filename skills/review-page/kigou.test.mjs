@@ -24,6 +24,18 @@ describe('showing Kigou lines', () => {
   });
 
   // Page / edge
+  it('should keep a link whole when its URL holds a code span mark or the text holds a NUL', () => {
+    assert.equal(renderMarkdown('◆ [x](https://e.test/`a`)'), rows([0, '◆', '<a href="https://e.test/`a`" rel="noopener noreferrer">x</a>']));
+    assert.equal(renderMarkdown('◆ a\u00000\u0000 `b`'), rows([0, '◆', 'a0 <code>b</code>']));
+  });
+
+  // Same / edge
+  it('should stay one paragraph when the symbol is inside a code span that wraps', () => {
+    assert.equal(renderMarkdown('a `x\n◆ y` b'), '<p>a <code>x ◆ y</code> b</p>');
+    assert.equal(renderMarkdown('a ` b\n◆ y'), `<p>a \` b</p>\n${rows([0, '◆', 'y'])}`);
+  });
+
+  // Page / edge
   it('should show bold text around a code span when the text is in a row', () => {
     assert.equal(renderMarkdown('◆ **`x` two**'), rows([0, '◆', '<strong><code>x</code> two</strong>']));
   });

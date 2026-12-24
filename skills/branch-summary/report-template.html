@@ -64,17 +64,27 @@
       // A line that starts with a Kigou symbol (ADR 0037) keeps its own row: one level for each full-width space
       // before it, at most 4. The same rules as review-page/page.mjs. A paragraph in a normal list stays as it is.
       const KIGOU = /^([ \t\u3000]*)([■□◆◇→※①-⑳])[ \t\u3000]*(\S.*)$/;
+      // The first Kigou line, or -1. A symbol inside a code span that wraps over lines starts no row.
+      const firstRow = (lines) => lines.findIndex((l, i) => KIGOU.test(l)
+        && !(lines.slice(0, i).join('').split('`').length % 2 === 0 && lines.slice(i).join('').includes('`')));
+      // A row is read alone, so it gets the link definitions of the whole document.
+      let defs = {};
+      const inline = (text) => {
+        const lexer = new marked.Lexer();
+        Object.assign(lexer.tokens.links, defs);
+        return marked.Parser.parseInline(lexer.inlineTokens(text));
+      };
       const kigouRows = (lines) => {
-        const at = lines.findIndex((l) => KIGOU.test(l));
+        const at = firstRow(lines);
         const rows = [];
         for (const line of lines.slice(at)) {
           const m = KIGOU.exec(line);
           if (m) rows.push({ level: Math.min(m[1].split('\u3000').length - 1, 4), sign: m[2], text: m[3].trim() });
           else rows[rows.length - 1].text += ' ' + line.trim();
         }
-        const plain = at ? '<p>' + marked.parseInline(lines.slice(0, at).join('\n')) + '</p>\n' : '';
+        const plain = at ? '<p>' + inline(lines.slice(0, at).join('\n')) + '</p>\n' : '';
         return plain + '<div class="kigou">' + rows.map((r) => '<p class="k' + r.level + '"><span>' + r.sign
-          + '</span><span>' + marked.parseInline(r.text) + '</span></p>').join('') + '</div>\n';
+          + '</span><span>' + inline(r.text) + '</span></p>').join('') + '</div>\n';
       };
 
       // marked 13+ passes a token to renderer overrides; returning false falls back
@@ -84,9 +94,10 @@
         breaks: false,
         // Marks the paragraphs that get rows. marked makes new paragraph tokens from finished HTML for the items of a
         // loose list; those are never marked, so their HTML is not read as Markdown again.
+        hooks: { processAllTokens(tokens) { defs = tokens.links; return tokens; } },
         walkTokens(token) {
           if (token.type === 'list_item') for (const t of token.tokens) t.inList = true;
-          if (token.type === 'paragraph' && !token.inList) token.kigou = token.text.split('\n').some((l) => KIGOU.test(l));
+          if (token.type === 'paragraph' && !token.inList) token.kigou = firstRow(token.text.split('\n')) >= 0;
         },
         renderer: {
           paragraph({ text, kigou }) {

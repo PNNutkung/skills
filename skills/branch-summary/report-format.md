@@ -263,7 +263,7 @@ _(source: <...>)_
 ## Summary
 
 Brief paragraph summarizing the branch purpose and key takeaways.
-(in Kigou lines, one idea a line:)
+(Not one dense paragraph: write it in Kigou lines, for example:)
 
 ◆ **<what the branch does>**: <one short sentence>
 　→ <the result for the user>

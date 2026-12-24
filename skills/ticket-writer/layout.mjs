@@ -7,13 +7,14 @@ export const BLOCK_WORDS_MAX = 60;
 export const KIGOU_FLAG = 'REPLY_STYLE_KIGOU_ENABLED';
 
 const KIGOU = /^[ \t\u3000]*[■□◆◇→※①-⑳]/;
-const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+const FENCE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}(?!.*`)|~{3,})/; // also as the first line of a list item
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 const ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
 const FIELD = /^\*\*[^*]+\*\*:/; // a `**Why**: ...` line of a branch-summary fast path
 const TABLE = /^[ \t]*\|/;
 const QUOTE = /^ {0,3}>/;
-const NOTES = /^(?:original notes|previous notes|บันทึกเดิม)[ \t#]*$/i; // kept word for word, so never "split it"
+// Not to split: notes are kept word for word, and dod.mjs writes the checklist and reads it back one line an item.
+const NOTES = /^(?:original notes|previous notes|บันทึกเดิม|definition of done)[ \t#]*$/i;
 const WORDS = new Intl.Segmenter('th', { granularity: 'word' });
 
 /** Words of a text in Thai, English or both; a code span or a URL is one word. */
@@ -24,8 +25,16 @@ export function countWords(text) {
   return n;
 }
 
-/** HTML comments become blank text with the same line count. */
-const noComments = md => md.replace(/<!--[\s\S]*?-->/g, c => c.replace(/[^\n]/g, ''));
+/** HTML comments become blank text with the same line count. indexOf, because a regex is quadratic on many unclosed `<!--`. */
+function noComments(md) {
+  let out = '', at = 0;
+  for (;;) {
+    const start = md.indexOf('<!--', at), end = start < 0 ? -1 : md.indexOf('-->', start + 4);
+    if (end < 0) return out + md.slice(at);
+    out += md.slice(at, start) + md.slice(start, end).replace(/[^\n]/g, '');
+    at = end + 3;
+  }
+}
 
 /** -> [{ line, words }]: each block over the limit; line starts at 1. */
 export function denseBlocks(markdown) {

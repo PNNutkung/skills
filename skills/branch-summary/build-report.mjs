@@ -251,17 +251,18 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.error('usage: node build-report.mjs <report.md> <report.html>');
     process.exit(64);
   }
-  const markdown = readFileSync(mdPath, 'utf8');
-  let check, why, dense;
+  let check, why;
   try {
     check = formatCheckEnabled();
     why = whyEnabled();
-    dense = denseWarnings(markdown);
+    denseWarnings(''); // a bad flag value stops here, before any file is read
   } catch (e) {
     console.error(`build-report: ${e.message}`);
     process.exit(2);
   }
-  for (const w of dense) console.error(`build-report: warning: ${mdPath}: ${w}`);
+  const markdown = readFileSync(mdPath, 'utf8');
+  const warnDense = (path, text) => { for (const w of denseWarnings(text)) console.error(`build-report: warning: ${path}: ${w}`); };
+  warnDense(mdPath, markdown);
   if (check) {
     if (why && !whyModule()) console.error('build-report: warning: ticket-writer (../ticket-writer/why.mjs) is not installed next to this skill; only the 4 why headings are checked.');
     const { ok, missing, problems = [] } = checkReport(markdown, { why });
@@ -289,6 +290,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       process.exit(3);
     }
     shown = readFileSync(copy, 'utf8');
+    warnDense(copy, shown); // the text that the user reads
   }
   const template = readFileSync(new URL('./report-template.html', import.meta.url), 'utf8');
   writeFileSync(htmlPath, buildReport(shown, template, { lang }));

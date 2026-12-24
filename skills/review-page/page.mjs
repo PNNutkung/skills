@@ -109,12 +109,17 @@ function table(rows) {
 function rowInline(text) {
   const codes = [];
   const held = text.replace(/\0/g, '').replace(/`[^`]+`/g, c => `\0${codes.push(c) - 1}\0`);
-  return inline(held).replace(/\0(\d+)\0/g, (_, n) => inline(codes[n]));
+  return inline(held)
+    .replace(/href="[^"]*"/g, h => h.replace(/\0(\d+)\0/g, (_, n) => esc(codes[n]))) // a URL holds text, never a tag
+    .replace(/\0(\d+)\0/g, (_, n) => inline(codes[n]));
 }
 
+/** The first Kigou line, or -1. A symbol inside a code span that wraps over lines starts no row. */
+const firstRow = lines => lines.findIndex((l, i) => KIGOU.test(l)
+  && !(lines.slice(0, i).join('').split('`').length % 2 === 0 && lines.slice(i).join('').includes('`')));
+
 /** Paragraph lines -> HTML: the plain lines before the first Kigou line as one <p>, then one row for each Kigou line. */
-function kigouRows(lines) {
-  const at = lines.findIndex(l => KIGOU.test(l));
+function kigouRows(lines, at) {
   const rows = [];
   for (const line of lines.slice(at)) {
     const m = KIGOU.exec(line);
@@ -182,7 +187,8 @@ export function renderMarkdown(md) {
     }
     const raw = [line];
     for (i++; i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1]); i++) raw.push(lines[i]);
-    if (raw.some(l => KIGOU.test(l))) { out.push(kigouRows(raw)); continue; }
+    const row = firstRow(raw);
+    if (row >= 0) { out.push(kigouRows(raw, row)); continue; }
     const para = raw.map(l => l.trim());
     const FIELD = /^([a-z][\w -]{0,20}):[ \t]+(.*)$/; // env: / run: / result: lines of a docs/verify section
     out.push(para.every(l => FIELD.test(l))

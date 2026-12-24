@@ -23,10 +23,10 @@ Write for a reader who skims. Use these rules in every reply to the user, and in
 
 - Format your writing for easy scanning. Use kigou (e.g. hishigata, shikaku, yajirushi, komejirushi, marusuuji), jisage and futoji. Don't pack multiple things in one line just to save vertical space. <!-- rule: reply-style/kigou-scan -->
 - Give each symbol one meaning: `■ **Sub-topic**`, `◆` a main point, `→` the result or a detail of the line above, `※` a side note that the reader can skip, `① ② ③` steps in order. Make the key words bold. Put one full-width space (U+3000, `　`) before the symbol for each level. <!-- rule: reply-style/kigou-symbols -->
-- Use this layout in text that you write for people: tickets, pull request bodies, summaries, reports, question pages, ADR prose and chat replies. Do not use it in code comments, commit messages, files for agents, or lines that code writes (tables, checklists, lists of findings). <!-- rule: reply-style/kigou-scope -->
+- Use this layout in text that you write for people: tickets, pull request bodies, summaries, reports, question pages, ADR prose (as a normal list, see below) and chat replies. Do not use it in code comments, commit messages, files for agents, or lines that code writes (tables, checklists, lists of findings). <!-- rule: reply-style/kigou-scope -->
 - Keep a heading plain (`## Why`, not `## ■ Why`): tools find a section by its heading. Also keep a line that a tool reads as it is, for example `unknown: ...`, `env: ...` or `**Branch**: ...`. <!-- rule: reply-style/kigou-headings -->
 - Write a reason, a result or an instruction as a full short sentence. A `label: value` line may be a phrase. <!-- rule: reply-style/kigou-phrase -->
-- In a Markdown file that people read on GitHub (an ADR, a README), use a normal list: GitHub joins the lines there. It keeps them in an issue, a pull request body and a comment. <!-- rule: reply-style/kigou-md-file -->
+- In a Markdown file that people read on GitHub (an ADR, a README), write one idea a line and bold key words too, but use a normal list and no symbols: GitHub joins the lines there. It keeps them in an issue, a pull request body and a comment. <!-- rule: reply-style/kigou-md-file -->
 - Split a text block of more than 60 words. `ticket.mjs issue-check` and `build-report.mjs` warn about each one. <!-- rule: reply-style/kigou-block -->
 
 ```

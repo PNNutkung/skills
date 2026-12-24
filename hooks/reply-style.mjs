@@ -13,7 +13,7 @@ const RULE = join(dirname(fileURLToPath(import.meta.url)), '..', 'rules', 'reply
 
 /** true unless the flag is false (any case); unset or empty is true. Throws on any other value. */
 export function readEnabled(env, name = FLAG) {
-  const raw = env[name] ?? '';
+  const raw = (env[name] ?? '').trim();
   const v = raw.toLowerCase();
   if (v === '' || v === 'true') return true;
   if (v === 'false') return false;
