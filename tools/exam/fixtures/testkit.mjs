@@ -26,7 +26,7 @@ export const RUN_USD = 0.01;
 export const TESTS_AT_ONCE = 3;
 export const SETTINGS = {
   model: 'fake-model-1', runsPerCase: 3, maxTurns: 15, practiceMin: 2, hiddenCount: 1, costMaxUsd: 7, concurrency: 2, examRepo: 'owner/skills-exam',
-  judged: ['skills/**', 'rules/*.md'], locked: ['evals/**', 'tools/exam/**'], loop: { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 }, textCapBytes: 100000,
+  judged: ['skills/**', 'rules/*.md', '.claude/skills/improve/**'], locked: ['evals/**', 'tools/exam/**'], loop: { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 }, textCapBytes: 100000, textRoomBytes: 5,
 };
 
 // The fake reads control.json next to it: flaky {<dir>: [score per run] of the first time}, error {<dir>: text}, skip [<dir>], hold: <file>, crash: <exit code>, result: {keys that replace those of the result}, version: text of --version.

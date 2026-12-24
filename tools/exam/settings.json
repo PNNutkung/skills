@@ -7,7 +7,7 @@
   "costMaxUsd": 20,
   "concurrency": 6,
   "examRepo": "PNNutkung/skills-exam",
-  "judged": ["skills/**", "rules/*.md"],
+  "judged": ["skills/**", "rules/*.md", ".claude/skills/improve/**"],
   "locked": [
     "evals/**",
     "tools/exam/**",
@@ -16,5 +16,6 @@
     ".github/workflows/exam-*.yml"
   ],
   "loop": { "linesMax": 60, "candidatesMax": 3, "costMaxUsd": 20 },
-  "textCapBytes": 384203
+  "textCapBytes": 398637,
+  "textRoomBytes": 2000
 }

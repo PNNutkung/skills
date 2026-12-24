@@ -116,6 +116,25 @@ describe('lock command line', () => {
     assert.match(r.err, /own pull request/);
   });
 
+  // PropLock / happy
+  it('should exit 0 when only the proposer changes', () => {
+    assert.deepEqual(JSON.parse(cli(['.claude/skills/improve/SKILL.md']).stdout), { ok: true, judged: ['.claude/skills/improve/SKILL.md'], locked: [] });
+  });
+
+  // PropLock / fail
+  it('should exit 1 when the proposer changes together with its cases or the gate', () => {
+    for (const path of ['evals/improve/one/prompt.md', 'tools/exam/gate.mjs', '.github/workflows/exam-gate.yml']) {
+      const r = cli(['.claude/skills/improve/SKILL.md', path]);
+      assert.equal(r.code, 1, path);
+      assert.deepEqual(JSON.parse(r.stdout).locked, [path]);
+    }
+  });
+
+  // PropLock / edge
+  it('should not take another skill of .claude/ as judged when it changes with the exam', () => {
+    assert.equal(cli(['.claude/skills/other/SKILL.md', 'tools/exam/gate.mjs']).code, 0);
+  });
+
   // LockCi / fail
   it('should exit 2 when fewer distinct files arrive than GitHub reports', () => {
     assert.equal(cli(['README.md'], ['--expect', '2']).code, 2);
