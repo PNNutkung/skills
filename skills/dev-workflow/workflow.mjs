@@ -325,8 +325,8 @@ async function testQualityKill(before, { env, root, run, state, branchMin }) {
   return { errors: s.errors };
 }
 
-/** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, dodMjs, mutationRunner } (mutationRunner: tests only, another runner file). */
-export async function main(argv, { env = process.env, cwd = process.cwd(), gh, dodMjs, mutationRunner } = {}) {
+/** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, dodMjs, wikiMjs, mutationRunner } (mutationRunner: tests only, another runner file). */
+export async function main(argv, { env = process.env, cwd = process.cwd(), gh, dodMjs, wikiMjs, mutationRunner } = {}) {
   try {
     cwd = realCwd(cwd);
     const flags = readFlags(env);
@@ -336,7 +336,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     const { cmd, v } = parse(argv);
     const root = repoRoot(cwd);
     if (!root) throw new Usage('not inside a git repository');
-    const deps = { env, gh, dodMjs };
+    const deps = { env, gh, dodMjs, wikiMjs };
 
     if (cmd === 'open') {
       if (!v.slug || !SLUG_RE.test(v.slug)) throw new Usage('open needs --slug S (lowercase letters, digits and -)');
@@ -391,7 +391,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     // Out of tdd and again out of review the quick checks run: time per test file (retro P3) and test quality (ADR 0028). Their errors join the step's own, so
     // the agent sees all at once. The mutation engine (ADR 0011) and the kill check after it run only out of review, once all of these are clean (ADR 0034):
     // a full run takes hours on a large repo, and each fix of a review finding would make it run again.
-    const gateErrors = [], notes = cmd === 'next' ? [...ev.review.notes] : [];
+    const gateErrors = [], notes = cmd === 'next' ? [...ev.review.notes, ...ev.wiki.notes] : [];
     const hashes = {}; // of the results this tool wrote: a file an agent wrote has no such hash and is ignored
     if (cmd === 'next' && QUICK_CHECKED.includes(state.step)) {
       if (flags.testQuality && !state.coverCmd) throw new Usage(`the test-quality check needs the cover command once: next --cover-cmd '<command writing lcov to {out}>' (kept in the run), e.g. --cover-cmd '${COVER_EXAMPLE}'; ${FLAG.testQuality}=false turns the check off`);

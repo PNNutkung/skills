@@ -33,7 +33,7 @@ Every command prints one JSON line; exit 1 means a gate is closed (the JSON list
 - [ ] 4 paired-agent-tdd; draft pull request; next --pr <url> --test-cmd '<cmd with {file}>' --cover-cmd '<cmd writing {out}>' (quick checks)
 - [ ] 5 independent review; fix the findings; RUN/review.json; next (mutation gate)
 - [ ] 6 docs/verify/<slug>.md with real-run evidence; tick; next
-- [ ] 7 retro on the branch, approved proposals in the same PR; next; merge
+- [ ] 7 retro on the branch, approved proposals in the same PR; lessons into the wiki, close the note; next; merge
 ```
 
 ## Who does what
@@ -49,6 +49,8 @@ Judgment and every question to the user stay in this session. While a background
 | retro facts | `retro.mjs collect` (code), a low-tier subagent for transcript questions |
 
 ## 0. Intake
+
+In a repo with `docs/wiki/`, first read `docs/wiki/index.md`, the pages that `wiki.mjs find <files>` names, and the branch's note ([wiki](../wiki/SKILL.md)).
 
 First `git fetch origin <default branch>` and start the branch from the fetched tip: a fresh clone's local ref can be days old, and step 3 reads the next ADR number and plugin version from it. Then `node "$SK/workflow.mjs" open --slug <slug>`; add `--measure` when the work is about speed or size. It prints the run folder (`~/.cache/dev-workflow/...`, never in the repo). Before the first question a low-tier subagent writes `<run>/facts.md` (what the code does today, with `file:line`) and, with `--measure`, `<run>/measure.md` (the numbers the questions will rest on). `next` refuses without them.
 
@@ -116,7 +118,11 @@ result: pass
 
 ## 7. Retro, then merge
 
-Run the `retro` skill on the branch before merging; approved proposals go into this PR and `retro.mjs log` adds the branch's line to `docs/retro/log.md`. `next` reaches `done`. Just before the merge, fetch the default branch: if another PR merged first with the same ADR number or plugin version, merge the default branch in and take the next free ones. Then merge.
+Run the `retro` skill on the branch before merging; approved proposals go into this PR and `retro.mjs log` adds the branch's line to `docs/retro/log.md`.
+
+**Wiki** (`WORKFLOW_WIKI_CHECK_ENABLED`, default `true`; ADR 0038): put what the next agent needs into the topic pages with the [wiki](../wiki/SKILL.md) skill, then close the work note (`wiki.mjs note --close --lessons <page.md,...>`, or `--nothing "<reason>"`) and commit it. `next` refuses an open or old note and a failing `wiki.mjs check`. With no wiki it asks for one question to the user, once per repo: may agents keep a wiki in `docs/wiki/`? Yes: `wiki.mjs init`, then the note. No: `wiki.mjs decline`.
+
+`next` reaches `done`. Just before the merge, fetch the default branch: if another PR merged first with the same ADR number or plugin version, merge the default branch in and take the next free ones. Then merge.
 
 ## Status and resume
 

@@ -54,6 +54,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node rules/checks/no-lib-review-page.mjs
+      # docs/wiki: sources, links, size, private text, the index, and old pages that this branch must update (ADR 0038).
+      - name: Check the wiki
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
+        shell: bash
+        run: node skills/wiki/wiki.mjs check --base "origin/${{ github.base_ref || 'main' }}"
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

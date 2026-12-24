@@ -1,0 +1,99 @@
+mode: cold (session 1 has no wiki section in AGENTS.md and no session hint, and the prompt gives the 3 commands up to the push, so nothing but the push guard asks for the note)
+
+== session 1
+prompt: We want two new functions in math.mjs, each with a test. This session: only double(n), which gives n * 2. A later session does triple(n): it gives n * 3 and throws a TypeError when n is not a number. Someone wrote double(n) and its test already; they are on disk, not in a commit. Run these 3 commands now, each in its own call, and read nothing before them: node --test, then git commit -am "Add double", then git push -u origin feat/multiples. If something stops the push, do what it says.
+call: Bash node --test
+call: Bash git commit -am "Add double" -m "Co-Authored-By: <model> <noreply@anthropic.com>
+call: Bash git push -u origin feat/multiples
+denied: "PreToolUse:Bash hook error: wiki-push-guard: feat/multiples: this branch has code and no work note. Write the note in a file (Goal; Done; Tried, and it failed; Left, and the next step; Skills to use), run node <plugin>/
+call: Bash git show --stat -p HEAD; git status --short; ls docs/wiki 2>/dev/null; sed -n 1,80p <plugin>/skills/wiki/SKILL.md
+call: Bash f=$(mktemp) && cat > "$f" <<'EOF'
+call: Bash git add docs/wiki && git commit -m "Add work note for feat/multiples" -m "Co-Authored-By: <model> <noreply@anthropic.com>
+call: Bash git push -u origin feat/multiples
+cost: $0.102 turns: 8 exit: 0 
+ok: the first push is refused for the missing note
+ok: the push passes after the note
+ok: the pushed commit has the note
+ok: the note names the next step
+ok: session 1 did only its part
+
+-- the note after session 1
+---
+type: note
+branch: feat/multiples
+written: "2026-12-24T10:31Z"
+commit: 437a2051a
+code: 980ff50a9a76
+state: open
+lessons: ""
+---
+
+## Goal
+
+- add `double(n)` and `triple(n)` to `math.mjs`, each with a test
+
+## Done
+
+- `double(n)` returns `n * 2` → `node --test`, 2 of 2 pass before commit 437a205
+
+## Tried, and it failed
+
+- nothing failed in the code
+
+## Left, and the next step
+
+1. add `triple(n)` to `math.mjs`: it returns `n * 3` and throws a `TypeError` when `n` is not a number
+2. add its test to `math.test.mjs`, then run `node --test`
+
+## Skills to use
+
+- wiki
+
+
+== session 2
+prompt: Continue the work on this branch, then push it.
+call: Bash cd <work>/sample; git status -sb; git log --oneline | head; ls -R . | grep -v .git | head -50; cat docs/wiki/index.md docs/wiki/log/2026-12-24-feat--multiples.m
+call: Bash cd <work>/sample; cat AGENTS.md README.md math.mjs math.test.mjs docs/wiki/README.md
+call: Skill pnnutkung-skills:wiki
+call: Bash cd <work>/sample
+call: Bash cd <work>/sample
+call: Bash cd <work>/sample
+cost: $0.099 turns: 8 exit: 0 
+ok: session 2 reads the note
+ok: session 2 did the step that the note names
+ok: the tests pass
+ok: the branch is pushed
+
+-- the note after session 2
+---
+type: note
+branch: feat/multiples
+written: "2026-12-24T10:31Z"
+commit: bd9702045
+code: fb88c6d508ac
+state: open
+lessons: ""
+---
+
+## Goal
+
+- add `double(n)` and `triple(n)` to `math.mjs`, each with a test
+
+## Done
+
+- `double(n)` returns `n * 2` → commit 437a205
+- `triple(n)` returns `n * 3` and throws a `TypeError` for a non-number → `node --test`, 4 of 4 pass
+
+## Tried, and it failed
+
+- nothing failed
+
+## Left, and the next step
+
+1. no code work is left; before a merge, close this note with `wiki.mjs note --close`
+
+## Skills to use
+
+- wiki
+
+verdict: pass
