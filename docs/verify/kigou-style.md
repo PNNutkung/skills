@@ -1811,6 +1811,44 @@ Question in the project thread, 2026-12-24T07:06Z: "ตัวอย่าง 3 �
 Nut, 2026-12-24T07:20:37Z: "อ่านง่ายขึ้นเยอะเลย"
 ```
 
+## Exam
+<!-- verify: written by verify.mjs; sha256:15a427be24f2bccd -->
+env: cloud (local shell)
+run: node -e "const t=require('/mnt/project-files/kigou-style/exam-totals.json');for(const [s,[b,a]] of Object.entries(t))console.log(s,b,a);console.log('lower than the baseline:',Object.values(t).filter(([b,a])=>a<b).length)"
+result: pass
+expect: exit 0; regex /^lower than the baseline: 0$/m
+```
+dev-workflow (practice) 0.75 0.75
+dev-workflow (hidden) 1 1
+ai-code-delivery (practice) 1 1
+ai-code-delivery (hidden) 1 1
+branch-summary (practice) 1 1
+branch-summary (hidden) 1 1
+definition-of-done (practice) 1 1
+definition-of-done (hidden) 1 1
+mutation (practice) 1 1
+mutation (hidden) 1 1
+paired-agent-tdd (practice) 1 1
+paired-agent-tdd (hidden) 1 1
+qa-sweep (practice) 1 1
+qa-sweep (hidden) 1 1
+retro (practice) 1 1
+retro (hidden) 1 1
+review-page (practice) 1 1
+review-page (hidden) 1 1
+test-quality (practice) 1 1
+test-quality (hidden) 1 1
+ticket-writer (practice) 1 1
+ticket-writer (hidden) 1 1
+verify (practice) 1 1
+verify (hidden) 1 1
+work-summary-deck (practice) 1 1
+work-summary-deck (hidden) 1 1
+zero-trust-review (practice) 1 1
+zero-trust-review (hidden) 1 1
+lower than the baseline: 0
+```
+
 ## Outcomes: met or not
 <!-- verify: written by verify.mjs; sha256:490346ae46167855 -->
 | Metric | Today | Target | Proven by | Result |
