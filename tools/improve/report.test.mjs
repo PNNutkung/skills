@@ -22,14 +22,14 @@ describe('the page of a round', () => {
   // Report / fail
   it('should write only the page when the round did not pass and the change is taken back', () => {
     const { fx, commit, report } = examined(), bad = { ok: false, commit, practice: { ok: false, kind: null, reasons: ['alpha scores lower'] }, spentUsd: 1 };
-    refused(report(bad), /did not pass, and this branch or folder still changes skills\/alpha\/SKILL\.md/);
+    assert.match(refused(report(bad)), /did not pass, and this branch or folder still changes skills\/alpha\/SKILL\.md/);
     git(fx.repo, 'restore', '--source=origin/main', '--worktree', ALPHA);
-    refused(report(bad), /still changes skills\/alpha\/SKILL\.md/);
+    assert.match(refused(report(bad)), /still changes skills\/alpha\/SKILL\.md/);
     assert.ok(fx.hasRound());
     git(fx.repo, 'checkout', '-q', '-f', '-B', 'report/x', 'origin/main');
     put(fx.repo, 'skills/alpha/extra.md', 'x');
     put(fx.repo, '.claude-plugin/plugin.json', { name: 'tiny', version: '0.0.2' });
-    refused(report(bad), /still changes \.claude-plugin\/plugin\.json, skills\/alpha\/extra\.md/);
+    assert.match(refused(report(bad)), /still changes \.claude-plugin\/plugin\.json, skills\/alpha\/extra\.md/);
     git(fx.repo, 'clean', '-fdq');
     git(fx.repo, 'checkout', '-q', '.');
     assert.deepEqual(passed(report(bad)).reasons, ['alpha scores lower']);
@@ -45,17 +45,17 @@ describe('the page of a round', () => {
     const { data, body } = readPage(fx, 'slow-ci-1');
     assert.deepEqual([data.reasons, data.commit, data.costUsd], ['the text is right already', 'none', '0']);
     assert.match(body, /## Change\n\nNone\.\n[^]*\| tokens of the proposer \| 1000 \|\n\n## Needs code\n\nNone\./);
-    refused(fx.improveAt(LATER, 'report', '--result', 'x'), /no round is open/);
+    assert.match(refused(fx.improveAt(LATER, 'report', '--result', 'x')), /no round is open/);
   });
 
   // Report / edge
   it('should put the first problem aside when no round could start', () => {
     const fx = fixture({ signals: TWICE.map(s => ({ ...s, problem: 'fine' })) });
-    refused(fx.improve('start'), /or report --stopped puts the problem aside/);
+    assert.match(refused(fx.improve('start')), /or report --stopped puts the problem aside/);
     passed(fx.improve('report', '--stopped', 'no case can show it'));
-    refused(fx.improve('report', '--stopped', 'again'), /fine-1\.md is not on main yet/);
+    assert.match(refused(fx.improve('report', '--stopped', 'again')), /fine-1\.md is not on main yet/);
     assert.deepEqual([readPage(fx, 'fine-1').data.verdict, readPage(fx, 'fine-1').data.case], ['stopped', 'fine']);
-    refused(fixture().improve('report', '--stopped', 'x'), /no round is open/);
+    assert.match(refused(fixture().improve('report', '--stopped', 'x')), /no round is open/);
   });
 
   // Report / edge
@@ -74,8 +74,8 @@ describe('the page of a round', () => {
   it('should list what needs code and open nothing when a round ends', () => {
     const { fx } = examined();
     takeBack(fx);
-    refused(fx.improveAt(LATER, 'report', '--stopped', 'x'), /the exam of 1 candidates can have a cost: give --cost/);
-    refused(fx.improveAt(LATER, 'report', '--stopped', 'x', '--cost', 'much'), /give an amount in USD/, 2);
+    assert.match(refused(fx.improveAt(LATER, 'report', '--stopped', 'x')), /the exam of 1 candidates can have a cost: give --cost/);
+    assert.match(refused(fx.improveAt(LATER, 'report', '--stopped', 'x', '--cost', 'much'), 2), /give an amount in USD/);
     const out = passed(fx.improveAt(LATER, 'report', '--stopped', 'x', '--cost', '2.5'));
     assert.equal(readPage(fx, 'slow-ci-1').data.costUsd, '2.5');
     assert.deepEqual(out.needsCode, [{ problem: 'bad-tool', skill: 'none', times: 1, proof: `${URL}/pull/1` }]);
@@ -131,11 +131,22 @@ describe('the page of a round', () => {
   });
 
   // Report / fail
+  it('should keep the round when main has no wiki', () => {
+    const fx = opened();
+    git(fx.repo, 'rm', '-rq', 'docs/wiki');
+    fx.commit('no wiki');
+    git(fx.repo, 'push', '-q', 'origin', 'HEAD:main');
+    assert.match(refused(fx.improveAt(LATER, 'report', '--stopped', 'x')), /wiki\.mjs init/);
+    assert.ok(fx.hasRound());
+  });
+
+  // Report / fail
   it('should write no page when the reason holds private text', () => {
     const fx = opened(), mail = ['some.one', 'mail.co'].join('@');
-    const reasons = refused(fx.improveAt(LATER, 'report', '--stopped', `ask ${mail}`), /private|email/i);
-    assert.ok(!reasons.join().includes(mail));
-    for (const start of [390, 500]) refused(fx.improveAt(LATER, 'report', '--stopped', `${'x '.repeat(start / 2)}${mail}`), /^the reasons hold private text/);
+    const reasons = refused(fx.improveAt(LATER, 'report', '--stopped', `ask ${mail}`));
+    assert.match(reasons, /private|email/i);
+    assert.ok(!reasons.includes(mail));
+    for (const start of [390, 500]) assert.match(refused(fx.improveAt(LATER, 'report', '--stopped', `${'x '.repeat(start / 2)}${mail}`)), /^the reasons hold private text/);
     assert.ok(fx.hasRound());
   });
 });

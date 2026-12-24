@@ -2,6 +2,8 @@
 // Run: node --test tools/improve/signals.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { lostRows, missingRows, parseLog, parseSignals, signalErrors } from './format.mjs';
 import { LOG, SIGNALS, TWICE, URL, file, fixture, get, git, passed, put, refused, row, signal } from './fixtures/kit.mjs';
 
@@ -33,24 +35,35 @@ describe('the lines of a retro', () => {
   // SigAdd / fail
   it('should write nothing when a finding has no entry or a name that nobody knows', () => {
     const { fx, add } = retro(), before = get(fx.repo, SIGNALS);
-    refused(add({ entries: ENTRIES.slice(1) }), /F1: signals\.json has no entry/);
-    refused(add({ entries: [ENTRIES[0], { ...ENTRIES[1], new: undefined }] }), /F2: the problem is not in .*"new": true.*known: no-problem, slow-ci/);
-    refused(add({ entries: [{ ...ENTRIES[0], skill: 'gamma' }, ENTRIES[1]] }), /F1: this repo has no skill/);
-    refused(add({ entries: [{ ...ENTRIES[0], fix: 'both' }, ENTRIES[1]] }), /F1: "fix" must be/);
-    refused(add({ work: 'nut/other' }), /no row for this work/);
+    assert.match(refused(add({ entries: ENTRIES.slice(1) })), /F1: signals\.json has no entry/);
+    assert.match(refused(add({ entries: [ENTRIES[0], { ...ENTRIES[1], new: undefined }] })), /F2: the problem is not in .*"new": true.*known: no-problem, slow-ci/);
+    assert.match(refused(add({ entries: [{ ...ENTRIES[0], skill: 'gamma' }, ENTRIES[1]] })), /F1: this repo has no skill/);
+    assert.match(refused(add({ entries: [{ ...ENTRIES[0], fix: 'both' }, ENTRIES[1]] })), /F1: "fix" must be/);
+    assert.match(refused(add({ work: 'nut/other' })), /no row for this work/);
     assert.equal(get(fx.repo, SIGNALS), before);
   });
 
   // SigAdd / fail
   it('should refuse the run when its file of entries is not a list of objects', () => {
     const { add } = retro();
-    for (const entries of [['x'], [null], { finding: 'F1' }]) refused(add({ entries }), /signals\.json of the retro run is not a JSON list of objects/, 2);
+    for (const entries of [['x'], [null], { finding: 'F1' }]) assert.match(refused(add({ entries }), 2), /signals\.json of the retro run is not a JSON list of objects/);
+  });
+
+  // SigAdd / fail
+  it('should refuse when a file of the run is missing or the signals file is broken', () => {
+    const { fx, add } = retro(), run = fx.run({ findings: FINDINGS }), again = () => fx.signals('add', '--run', run, '--pr', '9');
+    assert.match(refused(again(), 2), /signals\.json of the retro run is not a JSON list/);
+    add();
+    put(fx.repo, SIGNALS, `${file(...TWICE)}{\n`);
+    assert.match(refused(again()), /signals\.jsonl:3: it is not JSON/);
+    rmSync(join(run, 'collect.json'));
+    assert.match(refused(again(), 2), /run is not the folder of a retro run: it has no collect\.json/);
   });
 
   // SigAdd / fail
   it('should write nothing when the run has a finding two times', () => {
     const { fx, add } = retro(), before = get(fx.repo, SIGNALS);
-    refused(add({ findings: [FINDINGS[0], FINDINGS[0]], entries: ENTRIES.slice(0, 1) }), /^F1: the retro run has this finding two times$/);
+    assert.match(refused(add({ findings: [FINDINGS[0], FINDINGS[0]], entries: ENTRIES.slice(0, 1) })), /^F1: the retro run has this finding two times$/);
     assert.equal(get(fx.repo, SIGNALS), before);
   });
 
@@ -75,10 +88,10 @@ describe('the lines of a retro', () => {
   // SigAdd / fail
   it('should refuse when the same findings come again for another pull request or a later row', () => {
     const { fx, add } = retro(), before = add().out.total;
-    refused(fx.signals('add', '--run', fx.run({ findings: FINDINGS, entries: ENTRIES }), '--pr', '10'), /F1: .* has it already with another day or pull request/);
+    assert.match(refused(fx.signals('add', '--run', fx.run({ findings: FINDINGS, entries: ENTRIES }), '--pr', '10')), /F1: .* has it already with another day or pull request/);
     put(fx.repo, LOG, get(fx.repo, LOG) + row('2026-02-09', 'nut/new', 2));
-    refused(add(), /F2: .* has it already/);
-    refused(add({ entries: [ENTRIES[0], { ...ENTRIES[1], text: 'another text' }] }), /F2: .* has it already/);
+    assert.match(refused(add()), /F2: .* has it already/);
+    assert.match(refused(add({ entries: [ENTRIES[0], { ...ENTRIES[1], text: 'another text' }] })), /F2: .* has it already/);
     assert.equal(passed(fx.signals('check')).signals, before);
   });
 
@@ -101,13 +114,13 @@ describe('the lines of a retro', () => {
   // SigAdd / fail
   it('should give a usage error when the run folder or a flag is not good', () => {
     const { fx, add } = retro();
-    refused(add({ findings: {} }), /findings\.json of the retro run is not a JSON list/, 2);
-    refused(fx.signals('add', '--run', fx.repo), /--pr is missing/, 2);
-    refused(fx.signals('add', '--run', fx.repo, '--pr', '0'), /give a number/, 2);
-    refused(fx.signals('add', '--run', '--pr', '1'), /--run needs a value/, 2);
-    refused(fx.signals('add', 'run', 'x', '--pr', '1'), /argument 1 is not a flag of it/, 2);
-    refused(fx.signals('add', '--pr', '1', '--pr', '2'), /two times/, 2);
-    refused(fx.signals('toString'), /usage: add \| ask \| check/, 2);
+    assert.match(refused(add({ findings: {} }), 2), /findings\.json of the retro run is not a JSON list/);
+    assert.match(refused(fx.signals('add', '--run', fx.repo), 2), /--pr is missing/);
+    assert.match(refused(fx.signals('add', '--run', fx.repo, '--pr', '0'), 2), /give a number/);
+    assert.match(refused(fx.signals('add', '--run', '--pr', '1'), 2), /--run needs a value/);
+    assert.match(refused(fx.signals('add', 'run', 'x', '--pr', '1'), 2), /argument 1 is not a flag of it/);
+    assert.match(refused(fx.signals('add', '--pr', '1', '--pr', '2'), 2), /two times/);
+    assert.match(refused(fx.signals('toString'), 2), /usage: add \| ask \| check/);
   });
 });
 
@@ -115,7 +128,7 @@ describe('a problem that the user named', () => {
   // SigAdd / happy
   it('should write a line with the issue as proof when ask names a skill', () => {
     const fx = fixture(), ask = (...more) => fx.signals('ask', '--issue', '102', '--problem', 'grill-size', '--text', 'too many questions', '--skill', ...more);
-    refused(ask('gamma'), /no skill with that name/);
+    assert.match(refused(ask('gamma')), /no skill with that name/);
     assert.equal(passed(ask('alpha')).added, 1);
     assert.equal(passed(ask('alpha')).added, 0);
     assert.deepEqual(parseSignals(get(fx.repo, SIGNALS)), { signals: [{ date: '2026-03-04', work: 'asked', finding: '#102', skill: 'alpha', problem: 'grill-size', fix: 'text', text: 'too many questions', proof: `${URL}/issues/102`, asked: true }], errors: [] });
@@ -142,13 +155,13 @@ describe('the mark "corrected by Nut"', () => {
   // SigNut / fail
   it('should refuse the mark when the answer is no, missing or for another question', () => {
     const { add } = retro({ entries: marked, proposals: [proposal] });
-    for (const more of [{ answers: 'P3 B' }, { answers: '' }, { answers: 'P1 A' }, { answers: 'P3 A', proposals: [{ ...proposal, text: 'add a rule' }] }, { answers: 'P3 A', proposals: [{ ...proposal, finding: 'F1' }] }, { answers: 'P3 A', proposals: [] }]) refused(add(more), /F2: answers\.md has no yes/);
+    for (const more of [{ answers: 'P3 B' }, { answers: '' }, { answers: 'P1 A' }, { answers: 'P3 A', proposals: [{ ...proposal, text: 'add a rule' }] }, { answers: 'P3 A', proposals: [{ ...proposal, finding: 'F1' }] }, { answers: 'P3 A', proposals: [] }]) assert.match(refused(add(more)), /F2: answers\.md has no yes/);
   });
 
   // SigNut / edge
   it('should take the last answer when the user changed it', () => {
     const { add } = retro({ entries: marked, proposals: [proposal] });
-    refused(add({ answers: 'P3 A\nP3 B' }), /no yes/);
+    assert.match(refused(add({ answers: 'P3 A\nP3 B' })), /no yes/);
     passed(add({ answers: 'P3 B\nP3 A' }));
   });
 });
@@ -166,9 +179,9 @@ describe('the check of CI', () => {
   // SigCheck / fail
   it('should name the row when it has fewer lines than findings', () => {
     const { fx } = retro();
-    refused(check(fx), /log\.md: the row 2026-02-01 nut\/new has 2 findings and 0 lines/);
+    assert.match(refused(check(fx)), /log\.md: the row 2026-02-01 nut\/new has 2 findings and 0 lines/);
     put(fx.repo, SIGNALS, file(...TWICE, signal({ date: '2026-02-01', work: 'nut/new' })));
-    refused(check(fx), /has 2 findings and 1 lines/);
+    assert.match(refused(check(fx)), /has 2 findings and 1 lines/);
   });
 
   // SigCheck / fail
@@ -177,11 +190,11 @@ describe('the check of CI', () => {
     for (const [over, why] of [[{ proof: undefined }, /:2: "proof" must be a link/], [{ proof: `${URL}/issues/1` }, /"proof"/], [{ proof: `${URL}/pull/01` }, /"proof"/], [{ text: 'x'.repeat(301) }, /at most 300/], [{ text: 'a\nb' }, /"text"/], [{ date: '2026-02-30' }, /"date"/],
       [{ problem: 'Slow CI' }, /"problem"/], [{ problem: 'a'.repeat(41) }, /"problem"/], [{ corrected: false }, /"corrected" is true or not there/], [{ asked: true, proof: `${URL}/issues/1` }, /come together/], [{ work: 'asked' }, /come together/], [{ run: 'x' }, /"run"/], [{ more: 1 }, /it has a field that is not known/]]) {
       put(fx.repo, SIGNALS, bad(over));
-      refused(check(fx), why);
+      assert.match(refused(check(fx)), why);
     }
     for (const [text, why] of [['{', /:1: it is not JSON/], ['[]', /:1: it is not a JSON object/], ['null', /not a JSON object/], [file(signal(), signal({ date: '2026-01-09', proof: `${URL}/pull/9` })), /:2: the same signal as line 1/]]) {
       put(fx.repo, SIGNALS, text);
-      refused(check(fx), why);
+      assert.match(refused(check(fx)), why);
     }
   });
 
@@ -199,7 +212,16 @@ describe('the check of CI', () => {
     passed(fx.signals('ask', '--issue', '102', '--skill', 'alpha', '--problem', 'grill-size', '--text', 'too many questions'));
     fx.onMain({ [SIGNALS]: get(fx.repo, SIGNALS) });
     put(fx.repo, SIGNALS, file(...TWICE));
-    passed(fx.signals('check', '--base', 'origin/main'));
+    assert.equal(passed(fx.signals('check', '--base', 'origin/main')).signals, 2);
+  });
+
+  // SigCheck / edge
+  it('should take a file with no line when neither main nor the branch has one', () => {
+    const fx = fixture();
+    git(fx.repo, 'rm', '-q', SIGNALS);
+    fx.onMain({ [SIGNALS]: '' });
+    git(fx.repo, 'checkout', '-q', '-B', 'loop/y', 'main~2');
+    assert.deepEqual([existsSync(join(fx.repo, SIGNALS)), passed(check(fx)).signals], [false, 0]);
   });
 
   // SigCheck / edge
@@ -213,27 +235,27 @@ describe('the check of CI', () => {
     const fx = fixture();
     assert.equal(passed(check(fx)).signals, 0);
     put(fx.repo, LOG, get(fx.repo, LOG) + row('2026-01-01', 'nut/zero', 1));
-    refused(check(fx), /2026-01-01 nut\/zero has 1 findings and 0 lines/);
+    assert.match(refused(check(fx)), /2026-01-01 nut\/zero has 1 findings and 0 lines/);
   });
 
   // SigCheck / fail
   it('should be red when lines of main are gone or a row has no number', () => {
     const fx = fixture({ signals: TWICE, files: { [LOG]: row('2026-01-02', 'nut/one', 1) + row('2026-01-05', 'nut/two', 1) } });
     put(fx.repo, SIGNALS, file(TWICE[1]));
-    refused(check(fx), /1 lines of the row 2026-01-02 nut\/one are gone/);
+    assert.match(refused(check(fx)), /1 lines of the row 2026-01-02 nut\/one are gone/);
     put(fx.repo, SIGNALS, '');
-    assert.equal(refused(check(fx), /are gone/).length, 2);
+    assert.equal(refused(check(fx)).match(/are gone/g).length, 2);
     put(fx.repo, SIGNALS, file({ ...TWICE[0], text: 'a better text' }, TWICE[1]));
     passed(check(fx));
     put(fx.repo, LOG, get(fx.repo, LOG) + row('2026-02-01', 'nut/new', 'four'));
-    refused(check(fx), /the row 2026-02-01 nut\/new has NaN findings/);
+    assert.match(refused(check(fx)), /the row 2026-02-01 nut\/new has NaN findings/);
   });
 
   // SigCheck / edge
   it('should stay green when a retro is taken back with its row', () => {
     const fx = fixture({ signals: [signal({ date: '2026-01-01', work: 'nut/zero' }), ...TWICE] });
     put(fx.repo, SIGNALS, file(...TWICE));
-    refused(check(fx), /1 lines of the row 2026-01-01 nut\/zero are gone/);
+    assert.match(refused(check(fx)), /1 lines of the row 2026-01-01 nut\/zero are gone/);
     put(fx.repo, LOG, get(fx.repo, LOG).replace(row('2026-01-01', 'nut/zero', 4), ''));
     passed(check(fx));
   });
@@ -243,7 +265,7 @@ describe('the check of CI', () => {
     const fx = fixture();
     fx.onMain({ [LOG]: get(fx.repo, LOG) + row('2026-02-01', 'nut/other', 1), [SIGNALS]: file(signal({ date: '2026-02-01', work: 'nut/other' })) });
     git(fx.repo, 'fetch', '-q', 'origin');
-    passed(check(fx));
+    assert.equal(passed(check(fx)).signals, 0);
   });
 
   // SigCheck / edge
@@ -270,8 +292,9 @@ describe('private text in a signal', () => {
   it('should refuse the line and not show the value when add gets private text', () => {
     const { add } = retro();
     for (const text of BAD) {
-      const reasons = refused(add({ entries: [ENTRIES[0], { ...ENTRIES[1], text: `see ${text}` }] }), /F2: private text: /);
-      assert.ok(!reasons.join().includes(text), text);
+      const reasons = refused(add({ entries: [ENTRIES[0], { ...ENTRIES[1], text: `see ${text}` }] }));
+      assert.match(reasons, /F2: private text: /);
+      assert.ok(!reasons.includes(text), text);
     }
   });
 
@@ -280,8 +303,9 @@ describe('private text in a signal', () => {
     const fx = fixture();
     for (const text of BAD) {
       put(fx.repo, SIGNALS, file(signal(), signal({ finding: 'F2', text })));
-      const reasons = refused(fx.signals('check'), /^docs\/retro\/signals\.jsonl:2: private text: /m);
-      assert.ok(!reasons.join().includes(text), text);
+      const reasons = refused(fx.signals('check'));
+      assert.match(reasons, /^docs\/retro\/signals\.jsonl:2: private text: /m);
+      assert.ok(!reasons.includes(text), text);
     }
   });
 
@@ -290,10 +314,10 @@ describe('private text in a signal', () => {
     const fx = fixture(), key = `api_${'key'}="abcd1234efgh5678ijkl"`, win = `C:${'\\'}Users${'\\'}someone`;
     for (const text of [key, win, `x\t/ho${'me'}/someone`]) {
       put(fx.repo, SIGNALS, file(signal({ text })));
-      refused(fx.signals('check'), /:1: private text: /);
+      assert.match(refused(fx.signals('check')), /:1: private text: /);
     }
     put(fx.repo, SIGNALS, file(signal({ text: MAIL })).replace('@', '\\u0040'));
-    refused(fx.signals('check'), /:1: private text: email address/);
+    assert.match(refused(fx.signals('check')), /:1: private text: email address/);
   });
 
   // SigPriv / fail

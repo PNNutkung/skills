@@ -124,7 +124,8 @@ export function opened(options) {
   return fx;
 }
 export const passed = r => { assert.equal(r.code, 0, JSON.stringify(r.out)); assert.equal(r.out.ok, true); return r.out; };
-export const refused = (r, reason, code = 1) => { assert.equal(r.code, code, JSON.stringify(r.out)); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); return r.out.reasons; };
+/** The reasons of a refusal, one a line. */
+export const refused = (r, code = 1) => { assert.equal(r.code, code, JSON.stringify(r.out)); assert.equal(r.out.ok, false); return r.out.reasons.join('\n'); };
 
 const CODE = [signal({ finding: 'F7', problem: 'bad-tool', skill: 'none', fix: 'code' })];
 /** An open round with one candidate, and a problem that needs code -> { fx, commit, report(result, ...more) } */
