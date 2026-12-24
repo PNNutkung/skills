@@ -2,8 +2,10 @@
 //   node --test skills/gather-facts/facts.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ADR, BUG, COMMON, NONE, REF, SECURITY, TMP, VERIFY, body, commit, env, feature, fresh, get, git, init, mergeMain, ok, onMain, put, refused, run, save } from './fixtures/repos.mjs';
 import { PROBE_SECONDS_MAX, main } from './facts.mjs';
 import { realPathLoose } from './paths.mjs';
@@ -204,6 +206,15 @@ describe('the verify part', () => {
   it('should accept the command when it has a redirect, a heredoc, a quote in a quote or a comparison', async () => {
     const commands = ['node src/b.js 1 2>&1', 'node --test > /tmp/none/out.log', 'node src/b.js <<EOF\nno-such-tool a | b\nEOF', 'echo "say \\"a | b\\" now"', '(( 1 > 0 )) && node --version', 'timeout 5 node src/b.js 1', '> out.log'];
     assert.equal((await ok(feature(), ...save('verify', { ...VERIFY, commands }))).verify, 'ok');
+  });
+
+  // Verify / fail
+  it('should give the install line when the verify skill is not next to it', () => {
+    const root = feature(), alone = fresh('skills'), from = dirname(dirname(fileURLToPath(import.meta.url)));
+    for (const skill of ['gather-facts', 'wiki']) cpSync(join(from, skill), join(alone, skill), { recursive: true });
+    const r = spawnSync(process.execPath, [join(alone, 'gather-facts/facts.mjs'), ...save('verify', VERIFY)], { cwd: root, env, encoding: 'utf8' });
+    assert.equal(r.status, 2, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).errors, ['the verify skill is not installed next to gather-facts: npx skills add PNNutkung/skills --skill verify']);
   });
 
   // Verify / fail
