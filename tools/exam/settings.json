@@ -13,6 +13,8 @@
     "tools/exam/**",
     ".claude/hooks/exam-guard*.mjs",
     ".claude/settings.json",
-    ".github/workflows/exam-lock.yml"
-  ]
+    ".github/workflows/exam-*.yml"
+  ],
+  "loop": { "linesMax": 60, "candidatesMax": 3, "costMaxUsd": 20 },
+  "textCapBytes": 384203
 }

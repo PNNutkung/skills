@@ -34,10 +34,37 @@ node tools/exam/exam.mjs close
 - A score is `lower` or `higher` only when it moves by more than the noise of the baseline and by more than one failed run. Changed cases need a new baseline: `compare` refuses the old one.
 - Exit 0 ok, 1 not passed, 2 usage error, 3 not complete. After a 3 run the same command again: it does only the missing cases.
 - `run --skill <name>` runs one skill. `run --damage <id>` removes one text from one skill in a temporary copy ([`damage.json`](./damage.json)): the exam must then score that skill lower.
-- `baseline --run <run folder>` writes `baseline.json` from a saved run of all skills.
+- `run --practice-only true` runs no hidden case. A later full run of the same commit then does only the hidden ones.
+- `baseline --run <run folder>` writes `baseline.json` from a saved run of all skills. With a saved run of one skill it renews only the row of that skill, and the row names its own commit.
+- The hash of a skill counts its own files and only the rules that its `SKILL.md` links to. An edit of another rule does not make a score old.
 - `run` stops at `costMaxUsd` of [`settings.json`](./settings.json); `--cost-max <usd>` sets another limit for one run.
 - Never copy a case name, a prompt or a raw output of a hidden case into this repo, a pull request or a chat.
 
+## Run a loop round (the gate)
+
+`gate.mjs` decides if a change of the self-improvement loop is better. Design: [ADR 0036](../../docs/adr/0036-rsi-gate.md). The change is a commit on a `loop/<topic>` branch. The commands run in an exam session (`exam.mjs open --hidden` first), and the hidden folder must be a clone with a remote.
+
+```bash
+node tools/exam/gate.mjs start                              # opens a round; first examines the last merged loop change
+node tools/exam/gate.mjs try --commit <sha> [--cut-case <skill>/<case>]   # limits, then the practice exam; up to 3 candidates
+node tools/exam/gate.mjs final --commit <sha>               # the hidden exam, for one candidate, one time
+node tools/exam/gate.mjs post --pr <n>                      # the result as a comment on its pull request; ends the round
+node tools/exam/gate.mjs end                                # ends a round with no pull request
+```
+
+- **Add**: a practice case on main that the skill fails must now pass. So first an exam pull request adds the case and renews that baseline row, then the loop pull request changes the text.
+- **Cut**: all scores stay the same and the text is shorter. `--cut-case` names the practice case on main that tests the cut text.
+- One change edits one `SKILL.md`, and at most the plugin version. The exam cannot see other files, so the gate refuses them. The limits are in `loop` of [`settings.json`](./settings.json).
+- `textCapBytes` is the cap on all `.md` text of the skills and rules. A merged cut makes it lower with no edit of the setting. Only an exam pull request can raise it, also after the revert of a cut.
+- The round is in `rounds/<n>.json` of the private repo: cost, candidates and the use of the hidden exam. Each step is one commit and one push, so a new container goes on where the last one stopped.
+- `start` compares the last merged loop change with the scores of its own posted result. When it is lower, it makes the local branch `revert/loop-<pr>` with one commit. It pushes and merges nothing. No new round opens while main still has that text.
+- A commit that a round examined never gets a second exam: a new try needs a new commit.
+- `evals/` and `tools/exam/` of the folder must be the ones of main, and only one gate command runs at a time.
+- Squash-merge a loop pull request. After a rebase merge of several commits the gate makes no revert branch: it asks for a revert by hand.
+- Exit 0 ok, 1 refused (`reasons`), 2 usage error, 3 not complete: run the same command again.
+
+In CI, `exam-gate.yml` runs `gate.mjs ci` with the code of main. It reads the comment, calculates the hashes and the verdict again, and sets the check `exam-gate`: red with no result, yellow ("not examined") for a normal pull request that changes a skill or rule. Only the first complete comment of the repo owner for the newest commit counts, and an edited one refuses the commit. The model, the practice cases and the baseline row must be the ones of main, so a change of the exam on main makes an old result red.
+
 ## The lock
 
-One pull request never changes a skill or rule and also the exam. The hook `.claude/hooks/exam-guard.mjs` refuses such an edit in a session of this repo, and the `exam-lock` CI job checks the list of changed files with the `lock.mjs` of main. A new skill comes first, its cases in the next pull request.
+One pull request never changes a skill or rule and also the exam. The hook `.claude/hooks/exam-guard.mjs` refuses such an edit in a session of this repo, and the CI check `exam-lock` reads the list of changed files with the `lock.mjs` of main. A new skill comes first, its cases in the next pull request.

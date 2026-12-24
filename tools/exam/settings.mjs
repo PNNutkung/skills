@@ -7,17 +7,22 @@ export class SettingsError extends Error {}
 const whole = v => Number.isInteger(v) && v >= 1;
 const text = v => typeof v === 'string' && v.trim() !== '';
 const globs = v => Array.isArray(v) && v.length > 0 && v.every(text);
+const usd = v => Number.isFinite(v) && v > 0;
+const LOOP = { linesMax: whole, candidatesMax: whole, costMaxUsd: usd };
+const loop = v => Boolean(v) && Object.keys(v).length === Object.keys(LOOP).length && Object.entries(LOOP).every(([key, good]) => good(v[key]));
 const KEYS = {
   model: [text, 'a model name'],
   runsPerCase: [whole, 'a whole number from 1'],
   maxTurns: [whole, 'a whole number from 1'],
   practiceMin: [whole, 'a whole number from 1'],
   hiddenCount: [whole, 'a whole number from 1'],
-  costMaxUsd: [v => Number.isFinite(v) && v > 0, 'a number above 0'],
+  costMaxUsd: [usd, 'a number above 0'],
   concurrency: [v => whole(v) && v <= 8, 'a whole number from 1 to 8'],
   examRepo: [v => typeof v === 'string' && /^[\w.-]+\/[\w.-]+$/.test(v), 'owner/name'],
   judged: [globs, 'a list of globs'],
   locked: [globs, 'a list of globs'],
+  loop: [loop, '{linesMax, candidatesMax, costMaxUsd}: whole numbers from 1 and a number above 0'],
+  textCapBytes: [whole, 'a whole number from 1'],
 };
 
 export function parseSettings(raw, file) {
