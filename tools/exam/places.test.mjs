@@ -43,7 +43,7 @@ describe('the internal mark of a skill', () => {
   // PropShip / edge
   it('should not see the mark when it is false, in the body or under another key', () => {
     const bad = ['', 'metadata:\n  internal: true\n', '---\nname: x\n---\nmetadata:\n  internal: true\n', '---\nmetadata:\n  internal: false\n---\n', '---\nmetadata:\n  internal: trueish\n---\n',
-      '---\ninternal: true\n---\n', '---\nother:\n  internal: true\n---\n', '---\nmetadata:\n  a: b\nother:\n  internal: true\n---\n', '---\nmetadata:\n  not-internal: true\n---\n', '---\nmetadata:\n  owner:\n    internal: true\n---\n', '---\nmetadata:\n  internal: true # x\n    no\n---\n'];
+      '---\ninternal: true\n---\n', '---\nother:\n  internal: true\n---\n', '---\nmetadata:\n  a: b\nother:\n  internal: true\n---\n', '---\nmetadata:\n  not-internal: true\n---\n', '---\nmetadata:\n  owner:\n    internal: true\n---\n', '---\nmetadata:\n  internal: false # was: true\n---\n'];
     for (const text of bad) assert.equal(isInternal(text), false, text);
   });
 });
@@ -79,7 +79,7 @@ describe('the wiki files of a loop change', () => {
 
   // WikiMore / edge
   it('should take only the pages, the notes and the index as wiki files when the path looks alike', () => {
-    for (const path of [PAGE, NOTE, INDEX]) assert.equal(isWikiFile(path), true, path);
-    for (const path of ['docs/wiki/other.md', 'docs/wiki/experiments/a/b.md', 'docs/wiki/experiments/x.mjs', 'docs/wiki/experiments/.md', 'docs/adr/0001-x.md', `x/${PAGE}`, `x/${NOTE}`, 'docs/wiki/log/a/b.md', 'docs/wiki/log/xmd', 'docs/wiki/experiments/xmd', 'docs/wiki/pages/index.md']) assert.equal(isWikiFile(path), false, path);
+    for (const path of [PAGE, NOTE, INDEX, 'docs/wiki/experiments/บทเรียน é 1.md', 'docs/wiki/log/บทเรียน.md']) assert.equal(isWikiFile(path), true, path);
+    for (const path of ['docs/wiki/other.md', 'docs/wiki/experiments/a/b.md', 'docs/wiki/experiments/x.mjs', 'docs/wiki/experiments/.md', 'docs/adr/0001-x.md', `x/${PAGE}`, `x/${NOTE}`, 'docs/wiki/log/a/b.md', 'docs/wiki/log/xmd', 'docs/wiki/experiments/xmd', 'docs/wiki/pages/index.md', ...['"', '\\', '\n', '\t'].flatMap(c => [`docs/wiki/experiments/a${c}b.md`, `docs/wiki/log/a${c}b.md`])]) assert.equal(isWikiFile(path), false, path);
   });
 });

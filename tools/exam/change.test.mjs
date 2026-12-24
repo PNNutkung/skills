@@ -238,7 +238,7 @@ describe('a change of the proposer or with a wiki page', { concurrency: 3 }, () 
 describe('the commits of one text', { concurrency: 3 }, () => {
   // PageAfter / happy
   it('should go back over the commits when they add only wiki files', () => {
-    const fx = repo(), text = fx.branch({ [SKILL]: 'new\n' }), page = fx.branch({ [PAGE]: 'x\n' }, text), note = fx.branch({ 'docs/wiki/log/n.md': 'x\n', 'docs/wiki/index.md': 'x\n' }, page);
+    const fx = repo(), text = fx.branch({ [SKILL]: 'new\n' }), page = fx.branch({ [PAGE]: 'x\n', 'docs/wiki/experiments/บทเรียน é.md': 'x\n' }, text), note = fx.branch({ 'docs/wiki/log/n.md': 'x\n', 'docs/wiki/index.md': 'x\n' }, page);
     fx.main({ 'README.md': 'main went on\n' });
     assert.deepEqual(commitsOfText(fx.root, note), [note, page, text]);
     assert.deepEqual(commitsOfText(fx.root, text), [text]);

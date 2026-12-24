@@ -222,10 +222,12 @@ async function start(ctx) {
 
 function readCandidate(s, flags) {
   const commit = findCommit(s.root, flags.commit), saved = s.round.candidates.find(c => c.commit === commit) ?? null;
-  const same = commitsOfText(s.root, commit), earlier = s.rounds.find(r => r !== s.round && r.candidates.some(c => same.includes(c.commit) && c.table));
+  const cutCase = flags['cut-case'] ?? saved?.cutCase ?? null, change = { ...readChange(s.root, commit, { cutCase }), spentUsd: s.round.spentUsd };
+  const cases = change.skill && caseFacts(s.root, s.hidden, change.skill).hash;
+  const isSame = c => { const row = c.table?.skills[change.skill]; return c.table && (c.commit === commit || (row?.hash === change.hash && row?.caseHash === cases)); };
+  const earlier = s.rounds.find(r => r.candidates.some(c => c !== saved && isSame(c)));
   if (earlier) throw new Refused(`the text of ${commit.slice(0, 12)} was examined in round ${earlier.id}: a new try needs a new text`);
-  const cutCase = flags['cut-case'] ?? saved?.cutCase ?? null;
-  return { commit, saved, change: { ...readChange(s.root, commit, { cutCase }), spentUsd: s.round.spentUsd } };
+  return { commit, saved, change };
 }
 
 async function tryOne(ctx) {
@@ -329,7 +331,7 @@ function loopCheck(ctx, pull) {
   if (pull.base.ref !== 'main') return red('the base is not main: push a commit after you change it');
   const picked = pickResult(gh.comments(pull.number), { owner: gh.owner, commits: commitsOfText(root, commit) });
   if (!picked) return red('no exam result for this commit');
-  if (picked.edited) return red('a posted exam result was edited: delete that comment, then examine a new commit');
+  if (picked.edited) return red('a posted exam result was edited: delete that comment, then examine a new text');
   const { candidates, spentUsd, cutCase, before, after } = picked.payload;
   const change = { ...readChange(root, commit, { cutCase }), candidates, spentUsd };
   const broken = limitReasons(change, settings.loop, cap())[0] ?? change.stale ?? proofReason(picked.payload, change, ctx);

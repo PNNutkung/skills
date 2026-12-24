@@ -30,13 +30,13 @@ export const repoPath = path => (path.startsWith(SHIPPED) ? `${PROPOSER_FOLDER}/
 export function isInternal(text) {
   const head = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1] ?? '';
   const [, block = ''] = /^metadata:[ \t]*\r?\n((?:[ \t]+.*(?:\r?\n|$))+)/m.exec(head) ?? [], indent = /^[ \t]*/.exec(block)[0]; // a deeper key is not the mark
-  return block.split(/\r?\n/).some(l => l.startsWith(`${indent}internal:`) && /:[ \t]*true[ \t]*$/.test(l));
+  return block.split(/\r?\n/).some(l => l.startsWith(`${indent}internal:`) && l.slice(`${indent}internal:`.length).trim() === 'true');
 }
 
 // ---- the wiki of ADR 0038
 
 const INDEX = 'docs/wiki/index.md';
-const KINDS = [[/^docs\/wiki\/experiments\/[^/]+\.md$/, 'experiment page'], [/^docs\/wiki\/log\/[^/]+\.md$/, 'work note']];
+const KINDS = [[/^docs\/wiki\/experiments\/[^/"\\\p{Cc}]+\.md$/u, 'experiment page'], [/^docs\/wiki\/log\/[^/"\\\p{Cc}]+\.md$/u, 'work note']]; // no name that git log puts in quotes
 const [PAGE_RE] = KINDS[0];
 const INDEX_LOSS_MAX = 3; // `wiki.mjs index` writes the index again: a new page replaces at most a line such as "No page yet"
 

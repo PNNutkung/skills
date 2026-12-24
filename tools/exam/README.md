@@ -63,7 +63,7 @@ node tools/exam/gate.mjs end                                # ends a round with 
 - `start` compares the last merged loop change with the scores of its own posted result. When it is lower, it makes the local branch `revert/loop-<pr>` with one commit. It pushes and merges nothing. No new round opens while main still has that text.
 - A commit that a round examined never gets a second exam, also not with a new wiki page after it: a new try needs a new text.
 - `evals/` and `tools/exam/` of the folder must be the ones of main, and only one gate command runs at a time.
-- Squash-merge a loop pull request. After a rebase merge of several commits the gate makes no revert branch: it asks for a revert by hand.
+- Squash-merge a loop pull request. After a rebase merge of several commits the gate makes no revert branch: it asks for a revert by hand. It can also miss that such a merge made the text smaller, and then the cap stays higher.
 - Exit 0 ok, 1 refused (`reasons`), 2 usage error, 3 not complete: run the same command again.
 
 In CI, `exam-gate.yml` runs `gate.mjs ci` with the code of main. It reads the comment, calculates the hashes and the verdict again, and sets the check `exam-gate`: red with no result, yellow ("not examined") for a normal pull request that changes a skill or rule. Only the first complete comment of the repo owner for the newest text counts, and an edited one refuses the commit. The model, the practice cases and the baseline row must be the ones of main, so a change of the exam on main makes an old result red.

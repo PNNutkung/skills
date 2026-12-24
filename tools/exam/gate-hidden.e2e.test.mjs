@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD, CUT, FULL_USD, PRACTICE_USD, SPOIL, gateFixture, near, opened, refused } from './fixtures/gate-testkit.mjs';
+import { ADD, CUT, FULL_USD, PRACTICE_USD, SPOIL, gateFixture, near, opened, plugin, refused } from './fixtures/gate-testkit.mjs';
 import { TESTS_AT_ONCE, dirOf, expectCode, git, json, put } from './fixtures/testkit.mjs';
 
 describe('the hidden exam of a round', { concurrency: TESTS_AT_ONCE }, () => {
@@ -45,6 +45,30 @@ describe('the hidden exam of a round', { concurrency: TESTS_AT_ONCE }, () => {
     const from = fx.calls().length, note = fx.again(number, { 'docs/wiki/log/n.md': 'x\n' });
     refused(await fx.gate('try', '--commit', note), /was examined in round 1: a new try needs a new text/);
     assert.equal(fx.calls().length, from);
+  });
+
+  // HidOnce / edge
+  it('should refuse the same text in the same round and take the first commit again when a new commit changes only other files', async () => {
+    const fx = await opened(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD });
+    expectCode(await fx.gate('try', '--commit', sha), 0);
+    const from = fx.calls().length, bumped = fx.again(number, plugin('0.0.2'));
+    refused(await fx.gate('try', '--commit', bumped), /was examined in round 1: a new try needs a new text/);
+    expectCode(await fx.gate('try', '--commit', sha), 0);
+    assert.equal(fx.calls().length, from);
+  });
+
+  // HidOnce / happy
+  it('should examine an old text again when its practice cases changed on main', async () => {
+    const fx = await opened(), first = fx.pull('loop/add', { [fx.alpha]: ADD });
+    expectCode(await fx.gate('try', '--commit', first.sha), 0);
+    expectCode(await fx.gate('end'), 0);
+    fx.close(first.number);
+    fx.onMainAndHere({ 'evals/alpha/one/prompt.md': t => `${t}Other words.\n` });
+    expectCode(await fx.gate('start'), 0);
+    const { sha } = fx.pull('loop/next', { [fx.alpha]: ADD });
+    const r = await fx.gate('try', '--commit', sha);
+    assert.doesNotMatch(r.all, /was examined in round/);
+    refused(r, /baseline/);
   });
 
   // HidOnce / edge

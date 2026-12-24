@@ -91,7 +91,7 @@ const WALK_MAX = 50; // a pull request with thousands of commits must not fill t
 
 /** The newest commits of a range (first parents) up to the one that last changed another file than those of the wiki: all of them hold the same text. */
 function sameText(root, range) {
-  const log = git(root, 'log', '--first-parent', '-m', '--no-renames', '--no-ext-diff', '--name-only', `--max-count=${WALK_MAX}`, '--format=%x00%H', range);
+  const log = git(root, '-c', 'core.quotePath=false', 'log', '--first-parent', '-m', '--no-renames', '--no-ext-diff', '--name-only', `--max-count=${WALK_MAX}`, '--format=%x00%H', range);
   const commits = lines(log).map(l => l.split('\n').filter(Boolean)).map(([id, ...paths]) => ({ id, isWiki: paths.every(isWikiFile) }));
   const last = commits.findIndex(c => !c.isWiki);
   return (last < 0 ? commits : commits.slice(0, last + 1)).map(c => c.id);
