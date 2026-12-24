@@ -71,6 +71,14 @@ describe('status', () => {
   });
 
   // Shared / fail
+  // allow: Blank Shared
+  it('should print how to use it when it runs as a process with no command', () => {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./facts.mjs', import.meta.url))], { cwd: feature(), env, encoding: 'utf8' });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(JSON.parse(r.stdout).errors[0], /facts\.mjs status\|/);
+  });
+
+  // Shared / fail
   it('should refuse when there is no repo or no branch', async () => {
     const root = feature();
     for (const cwd of [TMP, join(TMP, 'deleted folder')]) assert.match(await refused(cwd, ['status'], 2), /not inside a git repository/);
@@ -103,6 +111,7 @@ describe('mainBranch', () => {
   });
 
   // Main / happy
+  // allow: Kill Main
   it('should name the default branch when there are commits', () => {
     const root = feature();
     assert.equal(mainBranch(root), 'main');

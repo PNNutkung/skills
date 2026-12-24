@@ -89,6 +89,7 @@ describe('renderMarkdown', () => {
   });
 
   // Cause / edge
+  // allow: Kill Cause
   it('should say what was tried and the answer when the bug cannot be reproduced', () => {
     const text = page({ bug: NOT_REPRODUCED });
     assert.match(text, /## Not reproduced\n\n- tried: ran it 20 times\n- answer of the user: fix it from the log\n/);
@@ -97,6 +98,7 @@ describe('renderMarkdown', () => {
   });
 
   // Skip / happy
+  // allow: Kill Skip
   it('should show the words and the reason when the user skipped the facts', () => {
     assert.match(page({}, { words: 'no facts\nfor this', reason: 'a typo' }), /## Skipped\n\n- words of the user: no facts for this\n- reason: a typo\n/);
     assert.doesNotMatch(page({ common: COMMON }), /Skipped/);

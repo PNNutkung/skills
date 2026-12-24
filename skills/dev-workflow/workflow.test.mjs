@@ -306,6 +306,7 @@ for (const [state, prepare] of [
 }
 
 // Shared / edge
+// allow: Kill Shared
 test('should give null when a skill that this one can use is not installed', async () => {
   assert.equal(await loadOptional('../none/store.mjs'), null);
 });
@@ -329,7 +330,7 @@ for (const [state, prepare] of [['the default branch', ['checkout', '-q', 'main'
       assert.equal((await call(['next'])).out.step, 'dod');
       assert.equal(readState(out.run).branch, 'feat/new');
       git(f.repo, 'checkout', '-qb', 'feat/other');
-      await call(['status']);
+      assert.equal((await call(['status'])).out.evidence.facts, true);
       assert.equal(readState(out.run).branch, 'feat/new', 'a run out of intake keeps its branch');
     } finally { f.done(); }
   });

@@ -75,6 +75,7 @@ test('should run without facts when no branch is checked out', async () => {
 });
 
 // Verify / fail
+// allow: Kill Verify
 test('should refuse a value that is not true or false when the flag is set', () => {
   assert.equal(factsCheckEnabled({}), true);
   assert.equal(factsCheckEnabled({ [FLAG.factsCheck]: 'FALSE' }), false);

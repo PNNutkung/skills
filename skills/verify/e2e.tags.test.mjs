@@ -10,6 +10,7 @@ import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
+clean.VERIFY_FACTS_CHECK_ENABLED = 'false'; // these repos have no facts (ADR 0041)
 clean.REVIEW_PAGE_LANGUAGE = 'en'; // pages in English: this file is not about the page language (ADR 0026)
 
 const TAGGED = `import { describe, it } from 'node:test';
@@ -30,7 +31,7 @@ const FAKE_PYTEST = '#!/bin/sh\necho "tests/test_tool.py::test_should_print_x_wh
 function fixture(files = { 'tool.test.mjs': TAGGED }) {
   const fx = makeRepo({ files: { ...files, 'tests/test_tool.py': PY, 'bin/pytest': FAKE_PYTEST } });
   chmodSync(join(fx.repo, 'bin/pytest'), 0o755);
-  const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', PATH: `${join(fx.repo, 'bin')}:${clean.PATH}`, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
+  const env = { ...clean, PATH: `${join(fx.repo, 'bin')}:${clean.PATH}`, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
   const cli = (args, extra = {}, input) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8', input });
     return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), stderr: r.stderr };
@@ -156,7 +157,7 @@ describe('verify record with tagged tests', () => {
   // Record / happy
   it('should pass a relayed run when the tagged title passes in its output', () => {
     const fx = makeRepo({ booked: '[cloud] here; [nut-wsl] my machine', files: { 'tool.test.mjs': TAGGED } });
-    const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
+    const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
     const cli = (args, input) => { const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env, encoding: 'utf8', input }); return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}') }; };
     const o = cli(['open', '--slug', SLUG]);
     writeFileSync(join(o.out.run, 'answers.md'), 'A1: yes, run it on my machine\n');
@@ -170,7 +171,7 @@ describe('verify record with tagged tests', () => {
   // Record / fail
   it('should fail a relayed run when no passing line holds a tagged title or the id', () => {
     const fx = makeRepo({ booked: '[cloud] here; [nut-wsl] my machine', files: { 'tool.test.mjs': UNTAGGED } });
-    const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
+    const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
     const cli = (args, input) => { const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env, encoding: 'utf8', input }); return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}') }; };
     const o = cli(['open', '--slug', SLUG]);
     writeFileSync(join(o.out.run, 'answers.md'), 'A1: yes\n');
