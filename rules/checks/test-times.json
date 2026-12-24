@@ -328,8 +328,8 @@
   "tools/exam/workflow.e2e.test.mjs": 478,
   "tools/improve/choose.test.mjs": 90,
   "tools/improve/files.test.mjs": 80,
-  "tools/improve/improve.test.mjs": 7000,
   "tools/improve/improve.e2e.test.mjs": 3000,
+  "tools/improve/improve.test.mjs": 7000,
   "tools/improve/report.test.mjs": 8000,
   "tools/improve/result.test.mjs": 9000,
   "tools/improve/signals.test.mjs": 3500
