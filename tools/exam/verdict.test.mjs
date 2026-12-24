@@ -206,7 +206,7 @@ describe('result comment', () => {
   });
 
   // Sender / edge
-  it('should read a result that cost nothing and has rounded scores', () => {
+  it('should read a result when it cost nothing and its scores are rounded', () => {
     const thirds = { practice: 0.5556, cases: { p1: 0.3333, p2: 0.3333, p3: 1 } }, free = payload({ spentUsd: 0, before: table(thirds), after: table(thirds, { commit: 'c1' }) });
     assert.deepEqual(pick(comment(renderComment(free))).payload, free);
   });

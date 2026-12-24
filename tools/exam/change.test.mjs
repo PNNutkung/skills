@@ -208,7 +208,7 @@ describe('the exam on main', { concurrency: true }, () => {
   });
 
   // Status / fail
-  it('should call a case newer until the row of its own skill is renewed', () => {
+  it('should call a case newer when the row of its own skill is still the old one', () => {
     const row = (a, b) => JSON.stringify({ skills: { a: { commit: a }, b: { commit: b } } }), fx = repo();
     fx.main({ 'evals/a/one/prompt.md': 'x\n' });
     assert.equal(isCaseNewer(fx.root, 'a'), true);
