@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-snauhk
-written: "2026-12-24T10:32Z"
-commit: 041633c2d
-code: d808b27fa0e8
+written: "2026-12-24T10:37Z"
+commit: 711081479
+code: 99800af9170e
 state: open
 lessons: ""
 ---
@@ -29,7 +29,7 @@ lessons: ""
 ## Left, and the next step
 
 1. `docs/verify/llm-wiki.md` with `verify.mjs` (plan ready), then `workflow.mjs next`.
-2. Retro, then the merge after #128 and #129.
+2. Retro, then the merge after #129.
 3. PR 2: about 10 topic pages, a test with 10 questions, exam cases of this skill.
 
 ## Skills to use
