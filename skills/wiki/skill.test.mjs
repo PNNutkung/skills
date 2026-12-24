@@ -11,6 +11,7 @@ const NOTE = FENCES.find(t => t.startsWith('## Goal')), PAGE = FENCES.find(t => 
 const BOX_SIGNS = /[■□▶●]/; // the signs of the chat form of Kigou; in Markdown they are headings and lists
 
 // Skill / fail
+// allow: Kill Skill
 it('should name each command that exists, and no other, when SKILL.md tells what to run', () => {
   const named = [...new Set([...SKILL.matchAll(/wiki\.mjs"? ([a-z]+)/g)].map(m => m[1]))].sort();
   const { out } = run(copy(BARE), ['no-such-command']);
@@ -43,6 +44,7 @@ it('should refuse the note template when no line of it is filled in', () => {
 });
 
 // Style / edge
+// allow: Kill Style
 it('should make plain Markdown with no box signs when init and page write files', () => {
   const root = copy(BARE);
   const { created } = ok(root, 'init');

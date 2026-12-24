@@ -121,6 +121,7 @@ describe('buildIndex', () => {
   });
 
   // Index / happy
+  // allow: Kill Index
   it('should say that wiki.mjs index generates the file when it starts', () => {
     const head = buildIndex([]).split('\n').slice(0, 5).join('\n');
     assert.match(head, /wiki\.mjs index/);
@@ -128,6 +129,7 @@ describe('buildIndex', () => {
   });
 
   // Index / edge
+  // allow: Kill Index
   it('should give the same bytes when the same pages come in another order', () => {
     const pages = [topic('b.md', 's', ['x']), exp(2), topic('a.md', 's', ['y']), exp(1), exp(3)];
     assert.equal(buildIndex([...pages].reverse()), buildIndex(pages));

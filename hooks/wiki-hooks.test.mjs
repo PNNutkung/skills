@@ -161,6 +161,7 @@ describe('the hooks as processes', () => {
 
   // Flags / happy
   // allow: Blank Flags
+  // allow: Kill Flags
   it('should start the 3 hooks when the plugin reads hooks.json', () => {
     const { hooks } = JSON.parse(readFileSync(join(HERE, 'hooks.json'), 'utf8'));
     const names = event => hooks[event].filter(h => !h.matcher || h.matcher.split('|').includes('Bash')).flatMap(h => h.hooks.map(x => x.command));
