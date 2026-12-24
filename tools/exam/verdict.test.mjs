@@ -149,6 +149,8 @@ describe('limits of a loop change', () => {
       const sizes = Array.from({ length: i % 5 }, (_, n) => (i * 7919 + n * 104729) % 2000);
       const got = lowerCap(CAP, sizes);
       assert.ok(got <= CAP && sizes.every(s => got <= s), sizes.join());
+      assert.deepEqual(limitReasons(change({ textBytes: got }), LIMITS, got), [], 'a text of exactly the cap');
+      assert.equal(limitReasons(change({ textBytes: got + 1 }), LIMITS, got).length, 1, 'one byte over the cap');
     }
   });
 });

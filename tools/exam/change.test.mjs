@@ -121,8 +121,9 @@ describe('files of a change', { concurrency: true }, () => {
 
   // Unseen / edge
   it('should tell a judged path from another one when it matches the patterns', () => {
-    assert.equal(touches([{ path: 'README.md' }, { path: SKILL }], ['skills/**']), true);
-    assert.equal(touches([{ path: 'README.md' }], ['skills/**']), false);
+    const fx = repo(), isJudged = files => touches(changedFiles(fx.root, fx.branch(files)), ['skills/**']);
+    assert.equal(isJudged({ 'README.md': 'x\n', [SKILL]: 'new\n' }), true);
+    assert.equal(isJudged({ 'README.md': 'x\n' }), false);
     assert.equal(touches([], ['skills/**']), false);
   });
 });
