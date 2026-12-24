@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-h7wo12
-written: "2026-12-24T20:33Z"
-commit: 8cb6f81b8
-code: 0e55f33c3233
+written: "2026-12-24T22:03Z"
+commit: f82fa5dc5
+code: 7644b0d486fe
 state: open
 lessons: ""
 ---
@@ -28,7 +28,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. `workflow.mjs next` (mutation gate): kill the survivors with tests.
+1. The mutation gate is done (score 100).
 2. Real runs with `claude -p` for each kind of work, in `docs/verify/gather-facts.md`.
 
 ## Skills to use
