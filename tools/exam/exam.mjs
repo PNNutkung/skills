@@ -315,8 +315,8 @@ function baseline({ root, flags }) {
     const old = json(file), other = otherSetup(r.table, old);
     if (other.length) return [FAILED, { reason: `${other.join('; ')}: make a baseline of all skills` }];
     const rows = Object.entries(r.table.skills).map(([skill, row]) => [skill, { ...row, commit: r.commit }]);
-    const skills = Object.entries({ ...old.skills, ...Object.fromEntries(rows) }).sort(([a], [b]) => (a < b ? -1 : 1));
-    writeJson(file, { ...old, skills: Object.fromEntries(skills) });
+    const all = { ...old.skills, ...Object.fromEntries(rows) };
+    writeJson(file, { ...old, skills: Object.fromEntries(Object.keys(all).sort().map(skill => [skill, all[skill]])) });
   }
   return [OK, { file, skills: Object.keys(r.table.skills).length }];
 }

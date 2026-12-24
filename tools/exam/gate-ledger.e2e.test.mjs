@@ -5,19 +5,10 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { capNow } from './change.mjs';
-import { ADD, CUT, PRACTICE_USD, gateFixture } from './fixtures/gate-testkit.mjs';
-import { expectCode, git, json, put } from './fixtures/testkit.mjs';
+import { ADD, CUT, PRACTICE_USD, gateFixture, near, opened, refused } from './fixtures/gate-testkit.mjs';
+import { SETTINGS, TESTS_AT_ONCE, expectCode, git, json, put } from './fixtures/testkit.mjs';
 
-const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
-const refused = (r, reason) => { expectCode(r, 1); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); };
-/** A fixture with an open round. */
-async function opened(options) {
-  const fx = await gateFixture(options);
-  expectCode(await fx.gate('start'), 0);
-  return fx;
-}
-
-describe('gate memory of a round', { concurrency: true }, () => {
+describe('gate memory of a round', { concurrency: TESTS_AT_ONCE }, () => {
   // Ledger / happy
   it('should go on with the cost and the candidates of the pushed round when the container is new', async () => {
     const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
@@ -85,7 +76,7 @@ describe('gate memory of a round', { concurrency: true }, () => {
   // Ledger / fail
   it('should count the estimate and keep a readable round when the result of claude has no price or no cases', async () => {
     for (const result of [{ costUsd: null }, { cases: null }]) {
-      const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
+      const fx = await opened({ settings: { loop: { ...SETTINGS.loop, candidatesMax: 1 } } }), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
       fx.control({ result });
       expectCode(await fx.gate('try', '--commit', sha), 3);
       near(fx.round(1).spentUsd, 2 * PRACTICE_USD);

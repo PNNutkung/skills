@@ -16,7 +16,7 @@ export const newRound = (id, recheck) => ({ version: ROUND_VERSION, id, state: '
 
 const isAmount = v => Number.isFinite(v) && v >= 0;
 const isObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-const isCommit = v => typeof v === 'string' && /^[0-9a-f]{40,64}$/.test(v);
+const isCommit = v => typeof v === 'string' && /^[a-f\d]{40,64}$/.test(v);
 const isCandidate = c => isObject(c) && isCommit(c.commit) && typeof c.skill === 'string' && (c.table === null || isObject(c.table));
 
 /** The round of a file's text; throws Refused when a part is missing or wrong, because a guess could forget money or a hidden exam. */
