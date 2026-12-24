@@ -132,6 +132,11 @@ export async function gateFixture({ settings = {} } = {}) {
     },
     close: number => gh(s => { s.pulls[number - 1].state = 'closed'; }),
     round: n => json(join(hidden, 'rounds', `${n}.json`)),
+    /** The money that the round file held before a step of the exam ran. */
+    reserved(step) {
+      const line = git(hidden, 'log', '--format=%H %s').split('\n').find(l => l.includes(`start ${step}`));
+      return JSON.parse(git(hidden, 'show', `${line.split(' ')[0]}:rounds/${/Round (\d+)/.exec(line)[1]}.json`)).reservedUsd;
+    },
     /** A round as the remote has it: what survives a lost container. */
     remoteRound: n => JSON.parse(git(join(base, 'exam.git'), 'show', `main:rounds/${n}.json`)),
   };

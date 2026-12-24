@@ -16,7 +16,7 @@ import { acquire } from './runlock.mjs';
 import { Refused, newRound, openLedger, readRounds, saveRound } from './rounds.mjs';
 import { SettingsError, loadSettings } from './settings.mjs';
 import { compareTables, isOlder, otherSetup } from './table.mjs';
-import { judge, limitReasons, pickResult, renderComment } from './verdict.mjs';
+import { RESULT_VERSION, judge, limitReasons, pickResult, renderComment } from './verdict.mjs';
 
 const OK = 0, REFUSED = 1, USAGE = 2, INCOMPLETE = 3;
 const SETS_MAX = 2; // an unstable case runs a second set (ADR 0035)
@@ -74,7 +74,7 @@ function openSession({ root, env, settings, hidden }) {
 /** The open round. Money that a lost session had reserved counts as spent. */
 function openRound(s) {
   if (!s.round) throw new Refused('no round is open: run gate.mjs start first');
-  if (s.round.reservedUsd > 0) {
+  if (s.round.reservedUsd) {
     s.round.spentUsd = cents(s.round.spentUsd + s.round.reservedUsd);
     s.round.reservedUsd = 0;
     saveRound(s.ledger, s.round, 'count the reserved money of a lost session as spent');
@@ -191,7 +191,7 @@ function makeRevert(root, pull, result) {
   }
 }
 
-const resultOf = (rounds, pull) => rounds.findLast(r => r.pr === pull.number && r.result)?.result;
+const resultOf = (rounds, pull) => rounds.find(r => r.pr === pull.number)?.result; // only `post` sets pr, and it needs a result
 
 /** A change that scored lower stays the text of main until the revert is merged: no candidate may build on it. */
 function refuseWhileOnMain(s, pull) {
@@ -229,7 +229,7 @@ function readCandidate(s, flags) {
 async function tryOne(ctx) {
   const s = openSession(ctx), round = readyRound(s), { loop } = s.settings;
   const { commit, saved, change } = readCandidate(s, ctx.flags), cap = capOf(s);
-  change.candidates = round.candidates.length + (saved ? 0 : 1);
+  change.candidates = round.candidates.length + Number(!saved);
   checkLimits(change, loop, cap);
   const { skill, cutCase } = change, facts = caseFacts(s.root, s.hidden, skill);
   const candidate = saved ?? { commit, skill, cutCase, table: null, practice: null };
@@ -276,7 +276,7 @@ async function final(ctx) {
   const out = await pay(s, { commit, skill, cases, step: `hidden exam of ${commit.slice(0, 12)}` });
   const table = withPractice(out.table, saved.table, skill);
   round.verdict = judge({ change: { ...change, spentUsd: round.spentUsd }, before, after: table, limits: loop, cap });
-  round.result = { version: 1, round: round.id, commit, candidates, spentUsd: round.spentUsd, cutCase, before, after: table };
+  round.result = { version: RESULT_VERSION, round: round.id, commit, candidates, spentUsd: round.spentUsd, cutCase, before, after: table };
   saveRound(s.ledger, round, `verdict of ${commit.slice(0, 12)}`);
   return answer();
 }
@@ -305,7 +305,7 @@ function end(ctx) {
 /** Why the posted tables are not the ones of this commit and of main, or null. */
 function proofReason({ before, after }, change, { root, settings, baseline }) {
   const { skill, mainHash, hash } = change, old = before.skills[skill], now = after.skills[skill];
-  if (!old || !now) return `the exam result is not the one of ${skill}`;
+  if (!now) return `the exam result is not the one of ${skill}`;
   if (now.hash !== hash) return 'the exam result is not the one of this text';
   if (old.hash !== mainHash) return `${skill} changed on main after the exam: examine it again`;
   if (before.model !== settings.model) return `the exam used ${before.model}, main names ${settings.model}`;

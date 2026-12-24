@@ -31,6 +31,7 @@ describe('the exam of the last merged loop change', { concurrency: true }, () =>
     expectCode(r, 0);
     assert.deepEqual([r.out.state, r.out.recheck, r.out.branch], ['open', { pr: number, result: 'same' }, undefined]);
     near(r.out.spentUsd, FULL_USD);
+    near(fx.reserved(`exam of merged pull request ${number}`), 2 * FULL_USD);
     assert.equal(fx.asked(from).length, 4);
     expectCode(await fx.gate('end'), 0);
     assert.equal((await fx.gate('start')).out.recheck, null, 'a round did it already');

@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { capNow } from './change.mjs';
 import { ADD, CUT, PRACTICE_USD, gateFixture } from './fixtures/gate-testkit.mjs';
-import { expectCode, git, json, put } from './fixtures/testkit.mjs';
+import { SETTINGS, expectCode, git, json, put } from './fixtures/testkit.mjs';
 
 const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
 const refused = (r, reason) => { expectCode(r, 1); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); };
@@ -85,7 +85,7 @@ describe('gate memory of a round', { concurrency: true }, () => {
   // Ledger / fail
   it('should count the estimate and keep a readable round when the result of claude has no price or no cases', async () => {
     for (const result of [{ costUsd: null }, { cases: null }]) {
-      const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
+      const fx = await opened({ settings: { loop: { ...SETTINGS.loop, candidatesMax: 1 } } }), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
       fx.control({ result });
       expectCode(await fx.gate('try', '--commit', sha), 3);
       near(fx.round(1).spentUsd, 2 * PRACTICE_USD);

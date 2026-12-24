@@ -2,8 +2,11 @@
 // Run: node --test tools/exam/gate.e2e.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { ADD, BREAK, CUT, FULL_USD, PRACTICE_USD, SPOIL, gateFixture, plugin } from './fixtures/gate-testkit.mjs';
+import { pathToFileURL } from 'node:url';
+import { ADD, BREAK, CUT, FULL_USD, GATE, PRACTICE_USD, SPOIL, gateFixture, plugin } from './fixtures/gate-testkit.mjs';
 import { SECRET, SETTINGS, dirOf, expectCode, git, json, putCase } from './fixtures/testkit.mjs';
 
 const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
@@ -39,6 +42,7 @@ describe('gate commands of a round', { concurrency: true }, () => {
     for (const text of [comment.body, tried.all, done.all, posted.all, JSON.stringify(fx.round(1))]) assert.doesNotMatch(text, SECRET);
     assert.deepEqual([fx.round(1).state, fx.round(1).pr], ['posted', number]);
     refused(await fx.gate('post', '--pr', String(number)), /no round is open/);
+    assert.deepEqual((await fx.gate('ci', '--pr', String(number))).out.checks.map(c => c.state), ['success'], 'CI can read what post wrote');
   });
 
   // Post / fail
@@ -107,6 +111,8 @@ describe('gate commands of a round', { concurrency: true }, () => {
     expectCode(r, 0);
     assert.deepEqual(fx.asked(from).sort(), [dirOf('hidden', 'alpha/velvet-alpha'), ...PRACTICE_OF_ALPHA, ...PRACTICE_OF_ALPHA].sort());
     near(r.out.spentUsd, FULL_USD + PRACTICE_USD);
+    near(fx.reserved('exam of alpha on main'), 2 * FULL_USD);
+    rmSync(fx.cache, { recursive: true });
     const next = fx.pull('loop/next', { [fx.alpha]: t => ADD(CUT(t)) }), before = fx.calls().length;
     expectCode(await fx.gate('try', '--commit', next.sha), 0);
     assert.deepEqual(fx.asked(before).sort(), PRACTICE_OF_ALPHA, 'the scores of main are in the round');
@@ -185,6 +191,11 @@ describe('gate commands of a round', { concurrency: true }, () => {
     expectCode(await fx.gate('final', '--commit', sha), 0);
     const poor = await opened(loopSettings({ costMaxUsd: enough - 0.01 }));
     refused(await poor.gate('try', '--commit', poor.pull('loop/add', { [poor.alpha]: ADD }).sha), /can cost \$0\.18, the round has \$0\.17 left/);
+    const both = await opened(loopSettings({ costMaxUsd: 2 * (FULL_USD + PRACTICE_USD) - 0.01 }));
+    both.onMain({ [both.alpha]: t => `${t}New on main.\n` });
+    const from = both.calls().length;
+    refused(await both.gate('try', '--commit', both.pull('loop/add', { [both.alpha]: ADD }).sha), /can cost \$0\.42, the round has \$0\.41 left/);
+    assert.equal(both.calls().length, from, 'main is not examined when the money is not enough for both exams');
   });
 
   // Limits / edge
@@ -194,6 +205,8 @@ describe('gate commands of a round', { concurrency: true }, () => {
       expectCode(await fx.gate(...args), 2);
     }
     assert.equal(fx.calls().length, calls);
+    const imported = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(GATE).href)})`, GATE.replace('gate.mjs', 'git.mjs')], { encoding: 'utf8' });
+    assert.deepEqual([imported.status, imported.stdout], [0, ''], 'an import runs no command');
     fx.onMainAndHere({ 'tools/exam/baseline.json': '{' });
     const broken = await fx.gate('start');
     expectCode(broken, 2);

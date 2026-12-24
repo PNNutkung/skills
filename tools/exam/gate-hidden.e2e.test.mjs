@@ -97,9 +97,11 @@ describe('the hidden exam of a round', { concurrency: true }, () => {
     expectCode(await fx.gate('try', '--commit', sha), 0);
     fx.control({ version: '2.2.0 (Claude Code)', result: { claudeVersion: '2.2.0' } });
     expectCode(await fx.gate('final', '--commit', sha), 3); // the runs of the old version are dropped, so practice runs are missing
-    expectCode(await fx.gate('final', '--commit', sha), 0);
+    put(join(fx.base, 'fake', 'calls.jsonl'), ''); // the fake answers `flaky` only the first time it sees a case
+    fx.control({ version: '2.2.0 (Claude Code)', result: { claudeVersion: '2.2.0' }, flaky: { [dirOf('practice', 'alpha/one')]: [0, 0, 0] } });
+    refused(await fx.gate('final', '--commit', sha), /alpha scores lower \(failed: one\)/);
     const { before, after } = fx.round(1).result;
-    assert.deepEqual([before.claudeVersion, after.claudeVersion], ['2.2.0', '2.2.0']);
+    assert.deepEqual([before.claudeVersion, after.claudeVersion, after.skills.alpha.practice.cases.one], ['2.2.0', '2.2.0', 0]);
   });
 
   // Ledger / fail
