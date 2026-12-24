@@ -473,6 +473,7 @@ flowchart TD
 - The guard does not see `rm`, the source of `mv`, `git mv`, `git apply`, `patch`, or files that `xargs` gets from a pipe.
 - It also does not see other programs that write files, such as `rsync`, `curl -o`, `tar` or a script of the repo.
 - After the default branch took the work of a branch by a merge commit or a fast-forward, a cited file that the branch changed counts as stale. `recheck` opens it again.
+- A `cd` inside `{ }` that stands in a pipe is read as a `cd` of the whole line.
 - In a command, a path with a variable is not known, so it passes. The file tools are always checked.
 - A branch made on top of another feature branch has the commits of that branch. It gets the warning, not the denial.
 - The cache folder needs a file system with hard links.

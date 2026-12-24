@@ -26,7 +26,7 @@ export function stripHeredocs(command) {
 
 /**
  * The simple commands of a text: [{ words, redirects, inside, own }], inside: the command lists that run in a folder of their own, before or in place of the words;
- * own: the command itself does too, because it is in a pipe or in the background.
+ * own: the command itself does too, because it is in a pipe.
  * Text with a quote or a bracket that never closes is read up to its end.
  */
 function parse(text) {
@@ -35,13 +35,13 @@ function parse(text) {
   /** What a sticky regex matches at i. */
   const sticky = re => { re.lastIndex = i; return re.exec(text)?.[0] ?? ''; };
   const command = () => ({ words: [], redirects: [], inside: [], own: false });
-  const heredocs = []; // the bodies start at the next newline, also when the ( ) of the command is closed by then
-  /** The place after the bracket that brings depth to 0; what stands in quotes is skipped. */
-  function after(at, depth, opens, close) {
+  /** The place after the bracket that brings depth to 0; what stands in quotes is skipped. quoted: it all stands in "...", where a ' is a normal sign. */
+  function after(at, depth, opens, close, quoted) {
     while (text[at] && depth > 0) {
       const c = text[at];
       if (c === '\\') at++;
-      else if (c === "'") at = until("'", at + 1);
+      else if (!quoted && text.startsWith("$'", at)) at = ansiEnd(at + 2);
+      else if (!quoted && c === "'") at = until("'", at + 1);
       else if (c === '"') { at++; while (text[at] && text[at] !== '"') at += text[at] === '\\' ? 2 : 1; }
       else if (text.startsWith(opens, at)) { depth++; at += opens.length - 1; }
       else if (c === close) depth--;
@@ -49,10 +49,14 @@ function parse(text) {
     }
     return at;
   }
+  /** The place of the ' that ends a $'...' text: a backslash keeps the next sign, a quote too. */
+  const ansiEnd = at => { while (text[at] && text[at] !== "'") at += text[at] === '\\' ? 2 : 1; return at; };
   const arithmetic = at => after(at, 2, '(', ')');
 
-  function list(nested) {
-    const out = [];
+  /** outer: the open heredocs of the list around this one; their bodies start at the next newline, also when the ( ) is closed by then. */
+  function list(outer) {
+    const out = [], heredocs = [];
+    let begin = 0; // the first command of the present && || list
     let cmd = command(), word = null, next = null; // next: what the word after an operator is: 'write', 'heredoc' or 'skip'
     const add = s => { word = (word ?? '') + s; };
     const endWord = () => {
@@ -62,7 +66,7 @@ function parse(text) {
     };
     const endCommand = () => { endWord(); next = null; if (cmd.words.length || cmd.redirects.length || cmd.inside.length) out.push(cmd); cmd = command(); };
     const atStart = () => word === null && next === null && cmd.words.every(w => KEYWORDS.has(w));
-    const inside = () => { i++; cmd.inside.push(list(true)); };
+    const inside = () => { i++; cmd.inside.push(list(heredocs)); };
     const backtick = () => {
       const from = ++i;
       while (text[i] && text[i] !== '`') i += text[i] === '\\' ? 2 : 1;
@@ -70,10 +74,10 @@ function parse(text) {
       add(UNKNOWN);
     };
     /** What starts with `$`: arithmetic, a substitution, `${ }`, or the sign itself. */
-    const dollar = () => {
+    const dollar = quoted => {
       if (text.startsWith('$((', i)) { i = arithmetic(i + 3); add(UNKNOWN); }
       else if (text[i + 1] === '(') { i++; inside(); add(UNKNOWN); }
-      else if (text[i + 1] === '{') { i = after(i + 2, 1, '${', '}'); add(UNKNOWN); }
+      else if (text[i + 1] === '{') { i = after(i + 2, 1, '${', '}', quoted); add(UNKNOWN); }
       else { add('$'); i++; }
     };
     const doubleQuoted = () => {
@@ -81,7 +85,7 @@ function parse(text) {
       i++;
       while (text[i] && text[i] !== '"') {
         if (text[i] === '\\') { add(/["\\$`]/.test(text[i + 1] ?? '') ? text[i + 1] : text.slice(i, i + 2)); i += 2; }
-        else if (text[i] === '$') dollar();
+        else if (text[i] === '$') dollar(true);
         else if (text[i] === '`') backtick();
         else add(text[i++]);
       }
@@ -122,19 +126,21 @@ function parse(text) {
       else if (c === '$') dollar();
       else if (c === '`') backtick();
       else if (c === '#' && word === null) i = until('\n', i);
-      else if (c === '\n') { i++; endCommand(); skipBodies(); }
+      else if (c === '\n') { i++; endCommand(); begin = out.length; skipBodies(); }
       else if (/\s/.test(c)) { i++; endWord(); }
       else if (c === '<' || c === '>' || (c === '&' && text[i + 1] === '>')) redirect();
       else if (c === '(' && atStart() && text[i + 1] === '(') i = arithmetic(i + 2);
       else if (c === '(' && atStart()) inside();
-      else if (c === '(') { i++; if (!list(true).length) { cmd = command(); word = null; } } // f() starts a new command; what an array or a pattern holds is no command
-      else if (c === ')') { i++; endCommand(); if (nested) return out; }
+      else if (c === '(') { i++; if (!list(heredocs).length) { cmd = command(); word = null; } } // f() starts a new command; what an array or a pattern holds is no command
+      else if (c === ')') { i++; endCommand(); if (outer) { outer.push(...heredocs); return out; } }
       else if (/[;|&]/.test(c)) {
         const op = sticky(/&&|\|\||\|&|./y), pipe = op === '|' || op === '|&';
         i += op.length;
-        cmd.own ||= pipe || op === '&';
+        cmd.own ||= pipe;
         endCommand();
         cmd.own = pipe;
+        if (op === '&') out.push({ ...command(), inside: [out.splice(begin)] }); // the whole list runs in the background
+        if (op === '&' || op === ';') begin = out.length;
       }
       else if (atStart() && sticky(/\[\[\s/y)) i = until(']]', i) + 2;
       else { add(c); i++; }
@@ -142,7 +148,7 @@ function parse(text) {
     endCommand();
     return out;
   }
-  return list(false);
+  return list(null);
 }
 
 /** The words of a simple command without `NAME=value`, keywords such as `then`, and wrappers such as sudo with their options. */

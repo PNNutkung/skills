@@ -126,7 +126,7 @@ describe('writeTargets', () => {
   // Parser / edge
   it('should stay in the folder when the cd runs in a pipe or in the background, or popd goes back', () => {
     same([
-      ['cd a & touch c', ['c']], ['cd a | cat; touch c', ['c']], ['cat | cd a; touch c', ['c']], ['cat |& cd a; touch c', ['c']], ['cat || cd a; touch c', ['a/c']], ['ls | cat; cd a; touch c', ['a/c']],
+      ['cd a & touch c', ['c']], ['cd a | cat; touch c', ['c']], ['cat | cd a; touch c', ['c']], ['cat |& cd a; touch c', ['c']], ['cd a && sleep 1 & touch c', ['c']], ['cd a\ncd b && touch d & touch c', ['a/b/d', 'a/c']], ['cd a; cd b && touch d & touch c', ['a/b/d', 'a/c']], ['touch b & cd a && touch c & touch d', ['b', 'a/c', 'd']], ['cat || cd a; touch c', ['a/c']], ['ls | cat; cd a; touch c', ['a/c']],
       ['pushd a; popd; touch c', ['c']], ['pushd a; pushd b; popd; touch c', ['a/c']], ['cd a; popd; touch c', ['a/c']],
     ], writeTargets);
   });
@@ -140,6 +140,8 @@ describe('writeTargets', () => {
       ['echo > a\\\nb', ['ab']], ['touch a &> l b', ['l', 'a', 'b']], ['case a in a) touch f;; esac; touch g', ['f', 'g']], ['f () { touch g; }', ['g']], ['function f touch g', ['g']],
       ['find . -name d -exec cd {} \\; ; touch f', ['f']], ['find a -exec touch f', ['f']], ['perl -i -0e s/a/b/ -e s/c/d/ f', ['f']],
       ['echo `cd a \\``; touch f', ['f']], ['[[ a >b]]', []], ['[[ a ]]>f', ['f']],
+      ["echo ${y//$'\\''/} > f", ['f']], ["echo ${y//$'\\\\'/} > f", ['f']], ["echo ${y//$'a}'/} > f", ['f']], ['echo "${MSG:-don\'t}" > f', ['f']], ['echo "${MSG:-$\'t}" > f', ['f']],
+      ['cat <<EOF "$(cat <<B\nx > y\nB\n)"\nq > r\nEOF\ntouch g', ['g']],
       ['function f { cp a g.js; }', ['g.js']], ['coproc cp a f', ['f']], ['find -L src -name a.js -exec sed -i s/a/b/ {} +', ['src/a.js']], ['find -O3 -H src -exec touch {} +', ['src/*']],
     ], writeTargets);
   });
