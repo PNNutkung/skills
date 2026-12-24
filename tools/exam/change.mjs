@@ -18,7 +18,7 @@ export const commitOf = (root, name) => git(root, 'rev-parse', '--verify', '--en
 
 /** The commit of a candidate; one that is not here yet comes from the remote, where a loop/ branch was pushed. */
 export function findCommit(root, name) {
-  if (/^[0-9a-f]{40}$/.test(name) && !exists(root, name)) gitTry(root, ['fetch', '--quiet', 'origin', name]);
+  if (/^[a-f\d]{40}$/.test(name) && !exists(root, name)) gitTry(root, ['fetch', '--quiet', 'origin', name]);
   return commitOf(root, name);
 }
 

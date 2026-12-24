@@ -36,7 +36,8 @@ const refused = (run, reason) => assert.throws(run, e => e instanceof Refused &&
 describe('round files', () => {
   // Ledger / happy
   it('should read back each round in the order of its number when several were saved', () => {
-    const { dir, far } = ledger(), opened = openLedger(dir);
+    const { dir, far } = ledger(), opened = openLedger(dir), { spentUsd, reservedUsd, candidates, state } = newRound(1, null);
+    assert.deepEqual([spentUsd, reservedUsd, candidates, state], [0, 0, [], 'open']);
     assert.deepEqual(opened, { dir, remote: 'origin', ref: 'refs/heads/main' });
     assert.deepEqual(readRounds(opened), []);
     const rounds = [2, 10, 1].map(id => newRound(id, id === 1 ? { pr: 4, result: null } : null));
@@ -75,7 +76,10 @@ describe('round files', () => {
     writeFileSync(join(fx.dir, 'x.md'), 'x');
     refused(() => openLedger(fx.dir), /other changes/);
     git(fx.dir, 'checkout', '-q', '-b', 'mine');
-    assert.throws(() => openLedger(fx.dir), e => e instanceof UsageError && /^branch mine .*push it with -u first$/.test(e.message));
+    const noRemote = () => assert.throws(() => openLedger(fx.dir), e => e instanceof UsageError && /^branch mine .*push it with -u first$/.test(e.message));
+    noRemote();
+    git(fx.dir, 'config', 'branch.mine.remote', 'origin');
+    noRemote();
     rmSync(join(fx.dir, 'cases'), { recursive: true });
     assert.throws(() => openLedger(fx.dir), e => e instanceof UsageError && /no cases\/ folder/.test(e.message));
   });
