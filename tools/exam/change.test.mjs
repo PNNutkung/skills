@@ -204,7 +204,7 @@ describe('a change of the proposer or with a wiki page', { concurrency: 3 }, () 
     const sha = fx.branch({ [PROP]: 'one\n' }), c = readChange(fx.root, sha);
     assert.deepEqual([c.skill, c.isSmaller, c.stale, c.hash], ['improve', true, null, hashAt(fx.root, sha, 'improve')]);
     assert.equal(hasTextOf(fx.root, sha, 'improve'), false);
-    fx.main({ [PROP]: 'one\n' });
+    fx.main({ [PROP]: 'one\n', 'README.md': 'x\n' }); // one more file: in the same second an equal change would be the same commit
     assert.equal(hasTextOf(fx.root, sha, 'improve'), true);
     assert.match(readChange(fx.root, sha).stale, /^main changed improve after/);
   });
