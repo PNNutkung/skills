@@ -2,7 +2,7 @@
 // Run: node --test tools/exam/cases.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,7 +92,8 @@ describe('checking the case count', () => {
   // Cases / happy
   it('should find no error when this repo is checked with its own settings', () => {
     const skills = readdirSync(join(REPO, 'skills'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
-    const { errors } = checkCases({ root: REPO, settings: loadSettings(REPO), skills, known: null, hidden: null });
+    const known = Object.keys(JSON.parse(readFileSync(join(REPO, 'tools', 'exam', 'baseline.json'), 'utf8')).skills); // as exam.mjs check: a new skill has no row and no cases yet
+    const { errors } = checkCases({ root: REPO, settings: loadSettings(REPO), skills, known, hidden: null });
     assert.deepEqual(errors, []);
   });
 

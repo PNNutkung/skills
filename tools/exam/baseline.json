@@ -68,15 +68,16 @@
       }
     },
     "dev-workflow": {
-      "hash": "11add5ceec5c9fa8faca2a13e41dbcb033f335c3203876ee759fda2460b0b56d",
-      "caseHash": "594b3ff4d6df3aa169a56fc236de8f8d6361867e792ffb2e9f59b4af3d5ddea3",
+      "hash": "203f6f08e4e45926c77ffe09a002cad43e34c80276dfa9b85d844c191018e2cf",
+      "caseHash": "66ca86fd3f316eb653443ca35c1d9c2c164ad7679bda52446027f8b159397a4d",
       "noise": 0,
       "practice": {
-        "score": 1,
-        "runs": 9,
+        "score": 0.75,
+        "runs": 12,
         "unstable": 0,
         "cases": {
           "board-answer": 1,
+          "slow-test-file": 0,
           "speed-work": 1,
           "what-can-skip": 1
         }
@@ -85,7 +86,8 @@
         "score": 1,
         "runs": 6,
         "noise": 0
-      }
+      },
+      "commit": "aa841afa0a863d093bc3487487d19f54ca8ee516"
     },
     "mutation": {
       "hash": "3c78a5bb3bb132f7b2e6331c2cc9ff33105b93048c7734742c467ee39f4be943",
