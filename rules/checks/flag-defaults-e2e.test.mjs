@@ -102,7 +102,7 @@ test('should keep a defaults e2e test for every skill with an ON flag when the c
   const out = JSON.parse(r.stdout);
   assert.deepEqual(out.violations, []);
   assert.equal(r.status, 0);
-  assert.deepEqual(Object.keys(out.skills).sort(), ['branch-summary', 'definition-of-done', 'dev-workflow', 'hooks', 'paired-agent-tdd', 'qa-sweep', 'retro', 'ticket-writer', 'verify', 'zero-trust-review']);
+  assert.deepEqual(Object.keys(out.skills).sort(), ['branch-summary', 'definition-of-done', 'dev-workflow', 'hooks', 'paired-agent-tdd', 'qa-sweep', 'retro', 'ticket-writer', 'verify', 'wiki', 'zero-trust-review']);
 });
 
 // ADR 0011 phase 3: the two dev-workflow mutation flags

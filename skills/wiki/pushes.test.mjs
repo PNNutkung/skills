@@ -1,0 +1,136 @@
+// Unit tests for readLine (ADR 0038): what a shell line does with git, gh and glab. The parser and unwrap come from the hooks.
+//   node --test skills/wiki/pushes.test.mjs
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { parse } from '../../hooks/zt-guard.mjs';
+import { unwrap } from '../../hooks/wait-guard.mjs';
+import { readLine } from './pushes.mjs';
+
+const read = line => readLine(line, { parse, unwrap });
+const NONE = { push: false, commit: false, pr: false, branch: null, deletes: false, tags: false, dir: null };
+const gives = (line, over) => assert.deepEqual(read(line), { ...NONE, ...over }, String(line));
+const pushes = line => assert.equal(read(line).push, true, line);
+const quiet = line => assert.deepEqual(read(line), NONE, line);
+
+describe('push', () => {
+  // Push / happy
+  it('should give a push and no branch when the line is a bare git push', () => {
+    gives('git push', { push: true });
+    gives('git push origin', { push: true });
+  });
+
+  // Push / happy
+  it('should find the push when it follows an operator or sits in a group or substitution', () => {
+    for (const c of ['cd . ; git push', 'true && git push', 'false || git push', 'echo x | git push', 'ls, ; git push', 'a & git push', '(git push)', '{ git push; }',
+      'x=$(git push)', 'echo `git push`', 'if true; then git push; fi', 'ls\ngit push']) pushes(c);
+  });
+
+  // Push / edge
+  it('should find the push when a shell, eval or a wrapper runs it', () => {
+    for (const c of ["bash -c 'git push'", 'sh -c "cd . && git push"', "bash -lc 'git push'", 'eval git push', "eval 'git push'", 'env A=1 git push',
+      'timeout 60 git push', 'sudo git push', 'nohup nice -n 5 git push', 'A=1 git push', '/usr/bin/git push']) pushes(c);
+  });
+
+  // Push / edge
+  it('should find the push when git has global options before push', () => {
+    for (const c of ['git -c a.b=c push', 'git --git-dir x push', 'git --git-dir=x push', 'git --no-pager push', 'git --work-tree y push', 'git -C d -c k=v --no-pager push']) pushes(c);
+  });
+
+  // Push / fail
+  it('should give nothing when the line does not push', () => {
+    for (const c of ['', 'ls', 'git status', 'git stash push', 'git stash push -m x', 'echo git push', "echo 'git push'", 'grep "git push" a', 'git log --grep=push',
+      'git push --dry-run', 'git push -n origin main', 'gh pr view', 'gh pr list', 'glab mr view', 'gh issue create']) quiet(c);
+  });
+
+  // Push / edge
+  it('should give a commit and no push when the commit message says git push', () => {
+    gives('git commit -m "git push"', { commit: true });
+  });
+
+  // Private / happy
+  it('should give a commit when the line commits, and none when the commit is a dry run', () => {
+    gives('git commit -am x', { commit: true });
+    gives('git -C sub commit -m x', { commit: true, dir: 'sub' });
+    quiet('git commit --dry-run');
+  });
+
+  // Push / edge
+  it('should give both a commit and a push when one line does both', () => {
+    gives('git commit -m x && git push', { commit: true, push: true });
+  });
+
+  // Push / happy
+  it('should give a pr when gh or glab makes a pull or merge request', () => {
+    for (const c of ['gh pr create', 'gh pr new', 'glab mr create', 'glab mr new', 'gh -R o/r pr create', 'gh pr -R o/r create', 'glab -R o/r mr create',
+      'glab mr -R o/r new', 'gh pr create --fill --title "a b"', "bash -c 'gh pr create'"]) gives(c, { pr: true });
+  });
+});
+
+describe('branch, deletes and tags', () => {
+  // Push / happy
+  it('should give the local side of the refspec when the push names a branch', () => {
+    const cases = { 'git push origin feat/x': 'feat/x', 'git push -u origin a': 'a', 'git push origin a:b': 'a', 'git push origin +a:b': 'a', 'git push origin +a': 'a',
+      'git push origin refs/heads/a': 'a', 'git push --force origin a b': 'a', 'git push origin refs/tags/v1 feat/y': 'feat/y' };
+    for (const [line, branch] of Object.entries(cases)) gives(line, { push: true, branch });
+  });
+
+  // Push / edge
+  it('should give no branch when the refspec is HEAD or the at sign', () => {
+    for (const c of ['git push origin HEAD', 'git push origin HEAD:x', 'git push origin @']) gives(c, { push: true });
+  });
+
+  // Push / happy
+  it('should give deletes when the push only removes branches', () => {
+    for (const c of ['git push --delete origin a', 'git push -d origin a', 'git push origin --delete a b', 'git push origin :a', 'git push origin :a :b', 'git push origin :a && git push -d origin b']) {
+      assert.equal(read(c).push, true, c);
+      assert.equal(read(c).deletes, true, c);
+    }
+  });
+
+  // Push / fail
+  it('should give no deletes when some push also sends commits', () => {
+    for (const c of ['git push origin :a b', 'git push -d origin a && git push', 'git push origin a', 'git push']) assert.equal(read(c).deletes, false, c);
+  });
+
+  // Push / happy
+  it('should give tags when every push sends only tags', () => {
+    for (const c of ['git push --tags', 'git push origin --tags', 'git push origin tag v1', 'git push origin refs/tags/v1 refs/tags/v2', 'git push --tags && git push origin tag v2']) {
+      assert.equal(read(c).push, true, c);
+      assert.equal(read(c).tags, true, c);
+    }
+  });
+
+  // Push / fail
+  it('should give no tags when a push also sends a branch', () => {
+    for (const c of ['git push origin main --tags', 'git push origin refs/tags/v1 main', 'git push --tags && git push', 'git push']) assert.equal(read(c).tags, false, c);
+  });
+});
+
+describe('folder', () => {
+  // Push / happy
+  it('should give the folder when cd or -C names one before the push', () => {
+    assert.equal(read('cd sub && git push').dir, 'sub');
+    assert.equal(read('git -C sub push').dir, 'sub');
+    assert.equal(read('cd /a/b; git push').dir, '/a/b');
+    assert.equal(read('cd "a b/ไทย" && git push').dir, 'a b/ไทย');
+  });
+
+  // Push / edge
+  it('should join the folders when cd and -C both name one', () => {
+    assert.equal(read('cd a && git -C b push').dir, join('a', 'b'));
+  });
+});
+
+describe('bad input', () => {
+  // Push / edge
+  it('should give nothing when the line is not a string', () => {
+    for (const v of [undefined, null, 7, {}, ['git push']]) assert.deepEqual(read(v), NONE);
+  });
+
+  // Push / fail
+  it('should give nothing when the parser cannot read the line', () => {
+    const bad = () => { throw new Error('cannot parse'); };
+    assert.deepEqual(readLine('git push', { parse: bad, unwrap }), NONE);
+  });
+});

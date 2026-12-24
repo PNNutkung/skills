@@ -1,5 +1,5 @@
 // The dev-workflow step table and its gates. Pure: callers gather the evidence (io.mjs) and pass it in.
-// evidence = { facts, measure, dod: {ok, errors}, board: {ok, errors, choice}, adr, pr, review: {ok, errors} (ok null: not checked), verify: {ok, errors}, retro }
+// evidence = { facts, measure, dod: {ok, errors}, board: {ok, errors, choice}, adr, pr, review: {ok, errors} (ok null: not checked), verify: {ok, errors}, retro, wiki: {errors} (none: not checked) }
 
 export const STEPS = ['intake', 'dod', 'board', 'lock', 'tdd', 'review', 'verify', 'retro', 'done'];
 /** Steps no answer can skip: what "done" means, the proof it works, and the look back (A5). */
@@ -27,7 +27,10 @@ const GATES = {
     ...(ev.verify?.ok ? [] : ev.verify?.errors?.length ? ev.verify.errors : ['verify.md is missing']),
     ...(ev.review?.errors ?? []),
   ],
-  retro: ev => (ev.retro ? [] : ['no retro log line for this branch: run the retro skill (retro.mjs log) before merging']),
+  retro: ev => [
+    ...(ev.retro ? [] : ['no retro log line for this branch: run the retro skill (retro.mjs log) before merging']),
+    ...(ev.wiki?.errors ?? []), // ADR 0038 A6: the lessons are in the wiki before the merge
+  ],
 };
 
 /** The reasons the gate out of `step` is closed; [] when it is open. */

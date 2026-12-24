@@ -1,0 +1,132 @@
+// Unit tests for findPrivate (ADR 0038): which text is private, on which line, and never the value.
+// Every fake secret and private path is built from parts, so no secret scanner reads it here.
+//   node --test skills/wiki/private.test.mjs
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { findPrivate } from './private.mjs';
+
+const EMAIL = 'email address', KEY = 'key or token', HOME = 'home folder path', FILES = 'project files path', LINK = 'claude.ai link';
+const at = '@';
+const mail = (local, domain) => local + at + domain;
+const kinds = text => findPrivate(text).map(f => f.kind);
+const one = (text, kind) => assert.deepEqual(findPrivate(text), [{ line: 1, kind }], text);
+const none = text => assert.deepEqual(findPrivate(text), [], text);
+const a1 = n => 'a1'.repeat(n).slice(0, n);
+
+describe('email address', () => {
+  // Private / happy
+  it('should find an email address when the text holds one', () => {
+    for (const d of ['corp.io', 'mail.co.th', 'contest.io', 'latest.dev']) one(`write to ${mail('jane.doe+x', d)} today`, EMAIL);
+    one(`<${mail('jane', 'corp.io')}>`, EMAIL);
+  });
+
+  // Private / edge
+  it('should find nothing when the address is a git remote, a noreply or an example domain', () => {
+    none(`${mail('git', 'github.com')}:owner/repo.git`);
+    none(mail('noreply', 'anthropic.com'));
+    for (const d of ['example.com', 'example.org', 'example.net', 'sub.example.com', 'a.b.example.org', 'corp.example', 'corp.test', 'corp.invalid']) none(mail('jane', d));
+  });
+
+  // Private / edge
+  it('should find nothing when the at sign pins a version', () => {
+    for (const t of [`actions/checkout${at}v5`, `uses: actions/setup-node${at}v4.1.0`, `npm i pkg${at}1.2.3`, `npx ${at}scope/pkg${at}2.0.0`]) none(t);
+  });
+});
+
+describe('key or token', () => {
+  // Private / happy
+  it('should find a key when it has the shape of a known provider', () => {
+    const keys = [
+      ...['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_'].map(p => p + a1(36)),
+      'github_' + 'pat_' + a1(40), 'glp' + 'at-' + a1(20), 's' + 'k-' + a1(40),
+      ...['sk_', 'pk_', 'rk_'].flatMap(p => [p + 'live_' + a1(24), p + 'test_' + a1(24)]),
+      'AK' + 'IA' + 'ABCDEFGH12345678', 'AI' + 'za' + a1(35), 'xo' + 'xb-1234567890-' + a1(24), 'xo' + 'xp-1234567890-' + a1(24), 'np' + 'm_' + a1(36),
+      'ey' + 'JhbGciOiJIUzI1NiJ9.' + 'ey' + 'JzdWIiOiIxMjM0NSJ9.' + a1(43),
+      '-----BEGIN ' + 'PRIVATE KEY-----', '-----BEGIN ' + 'RSA PRIVATE KEY-----', '-----BEGIN ' + 'OPENSSH PRIVATE KEY-----',
+    ];
+    for (const k of keys) one(`use ${k} here`, KEY);
+  });
+
+  // Private / edge
+  it('should find a GitHub or sk- token only when it has 20 or more characters after the prefix', () => {
+    for (const p of ['gh' + 'p_', 's' + 'k-']) {
+      one(p + a1(20), KEY);
+      none(p + a1(19));
+    }
+  });
+
+  // Private / happy
+  it('should find a value when it follows a secret word with = or :', () => {
+    for (const word of ['password', 'passwd', 'secret', 'token', 'api_key', 'api-key', 'apikey']) {
+      one(`${word}=${a1(16)}`, KEY);
+      one(`${word}: ${a1(16)}`, KEY);
+    }
+    one('token = ' + 'Ab1+/_=-'.repeat(2), KEY);
+  });
+
+  // Private / edge
+  it('should find nothing when the value is short or has no digit or no letter', () => {
+    none('password=' + a1(15));
+    none('password=' + 'abcdefgh'.repeat(3));
+    none('token: ' + '12345678'.repeat(3));
+    none('the token expires after one day');
+    none('secret: ${{ secrets.NPM }}');
+  });
+});
+
+describe('paths and links', () => {
+  // Private / happy
+  it('should find a home folder path when it names a user on Linux, macOS, root or Windows', () => {
+    for (const p of ['/ho' + 'me/alice', '/ho' + 'me/alice/x.txt', '/Us' + 'ers/bob/code', '/ro' + 'ot/.ssh', 'C:\\Us' + 'ers\\carol\\x']) one(`see ${p} now`, HOME);
+    one('(`' + '/ho' + 'me/alice`)', HOME);
+  });
+
+  // Private / edge
+  it('should find nothing when the path is a tilde path or part of a URL or a longer path', () => {
+    for (const t of ['~/code/x', 'https://x.dev/ho' + 'me/a', 'src/ho' + 'me/a', 'app/Us' + 'ers/list.js', './ro' + 'ot/x', 'the /home page']) none(t);
+  });
+
+  // Private / happy
+  it('should find a project files path when it is under /mnt', () => {
+    for (const p of ['/mnt/' + 'project-files', '/mnt/' + 'project-files/a b/c.md', '/mnt/' + 'user-data/uploads/x']) one(`read ${p}`, FILES);
+    none('read /mnt/disk/x');
+  });
+
+  // Private / happy
+  it('should find a claude.ai link when a path follows the host', () => {
+    for (const u of ['https://claude' + '.ai/code/session_1', 'claude' + '.ai/chat/abc']) one(`see ${u}`, LINK);
+    none('ask claude.ai about it');
+    none('we use claude.ai.');
+  });
+});
+
+describe('lines and order', () => {
+  // Private / edge
+  it('should give nothing when the text is empty', () => {
+    none('');
+    none('\n\n');
+  });
+
+  // Private / happy
+  it('should number lines from 1 and keep them sorted when the text has CRLF and Thai text', () => {
+    const text = ['สวัสดี', `ติดต่อ ${mail('สมชาย.j', 'corp.io')}`, 'plain', '/mnt/' + 'project-files/งาน ของฉัน.md', mail('jane', 'corp.io')].join('\r\n');
+    assert.deepEqual(findPrivate(text), [{ line: 2, kind: EMAIL }, { line: 4, kind: FILES }, { line: 5, kind: EMAIL }]);
+  });
+
+  // Private / edge
+  it('should give one entry for each line and kind when a line repeats a kind', () => {
+    const t = `${mail('a', 'corp.io')} ${mail('b', 'corp.io')} ${'gh' + 'p_' + a1(30)} ${'gh' + 'o_' + a1(30)}\n${mail('c', 'corp.io')}`;
+    const found = findPrivate(t);
+    assert.deepEqual(found.map(f => f.line), [1, 1, 2]);
+    assert.deepEqual(found.map(f => `${f.line} ${f.kind}`).sort(), [`1 ${EMAIL}`, `1 ${KEY}`, `2 ${EMAIL}`]);
+  });
+
+  // Private / edge
+  it('should name only the line and the kind when it finds a value', () => {
+    const value = 'gh' + 'p_' + a1(36);
+    const found = findPrivate(`x\n${value}`);
+    assert.deepEqual(found, [{ line: 2, kind: KEY }]);
+    assert.equal(JSON.stringify(found).includes(value), false);
+    assert.deepEqual(kinds(value), [KEY]);
+  });
+});

@@ -48,7 +48,7 @@ const MARK = '\u0001';
 const ARRAY_OPEN = /(?<![\w$\]=+-])([A-Za-z_]\w*(?:\[[^\]\s]*\])?\+?=)\(/g; // a=( a+=( a[0]=(
 
 /** The words a segment runs, without control words, assignments and wrappers (with their options); null when it runs nothing (`command -v x`). */
-function unwrap(words) {
+export function unwrap(words) {
   const w = [...words];
   while (w.length) {
     const head = w[0];
