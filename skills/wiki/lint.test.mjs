@@ -31,7 +31,7 @@ describe('source', () => {
     assert.deepEqual(lint(TOPIC_FILE, topic(extra)), { errors: [], warnings: [] });
   });
 
-  // Links / edge
+  // Sources / edge
   it('should read the whole target when a link has angle marks, brackets or a title', () => {
     const files = new Set(['docs/a b.md', 'docs/a(1).md', 'docs/c.md']);
     const check = link => lintPage({ file: TOPIC_FILE, text: topic(`See ${link}.`), exists: p => files.has(p) }).errors;
