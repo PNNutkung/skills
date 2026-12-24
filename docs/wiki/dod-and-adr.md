@@ -1,0 +1,46 @@
+---
+type: topic
+title: Definition of done and ADRs
+summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
+covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
+checked: 3bdb69360
+hash: 7ff5a17b9860
+---
+
+## How it works now
+
+- `dod.mjs check` is the gate. It fails while an item has no quoted source, an assumption is not accepted or a question is open ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- An unstated behaviour is a question to the user, never a guess ([ask-dont-assume.md](../../rules/ask-dont-assume.md)).
+- 5 sections are always needed: feature flag, backward compatibility, non-goals, verify env and test tiers ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- Why, outcomes (metric, today, target, proven by) and the cost of doing nothing are needed too, because the user could not see from a ticket why the work existed ([ADR 12](../adr/0012-ticket-why.md)).
+- An item with a wall-time target needs a measured `timeFloor` (CPU-seconds and cores, [performance.md](../../rules/performance.md)).
+- `dod.mjs adr` writes `docs/adr/NNNN-<slug>.md`. paired-agent-tdd and qa-sweep find it by its `touches` globs ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- To find old decisions for a file, run `dod.mjs adrs --touches <file>`, then read only those ADRs ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- `## Definition of done` in an ADR has a hash. Change the DoD file and run `adr` again; do not edit it by hand ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- `adr` run again keeps only the Interface body and extra `## ` sections ([ADR 23](../adr/0023-adr-keep-interface.md)).
+- Only the user approves the ticket text and the Interface. The agent saves the user's exact line with `approval --line`; a hash ties it to that text ([ADR 33 A23](../adr/0033-question-loop.md)).
+- A run expires after 8 h with no use. `open --resume` copies the files to a new run, but not the ticket approval ([ADR 20](../adr/0020-dod-resume.md)).
+- `dod-guard` is **off** by default (`DOD_GUARD_ENABLED=false`, [README.md](../../README.md)).
+
+## Tried, and it failed
+
+- `adr` run again before ADR 23 → it wiped the approved Interface (PR 74, [ADR 23](../adr/0023-adr-keep-interface.md)).
+- A copy of an expired run by hand → one copy wrote the files to `/`. Use `--resume` ([ADR 20](../adr/0020-dod-resume.md)).
+- A test named with the DoD id → it broke the naming rule; a rename then left 6 of 21 pairs covered. Now the id is in a tag above the test ([ADR 19](../adr/0019-dod-gate-names.md)).
+
+## Traps
+
+- `adr` run again resets a title that was changed by hand, and its index line, and also prose of Context, Decision and Consequences. Read `git diff` after it ([ADR 23 A1](../adr/0023-adr-keep-interface.md)).
+- One code fence that is not closed turns off the fence check for the whole file, so `adr` can cut the Interface early ([ADR 23](../adr/0023-adr-keep-interface.md)).
+- Never write an approval line yourself ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- Two ADRs can get the same number when two branches are open. ADR 16 is not in the index ([#40](https://github.com/PNNutkung/skills/issues/40), [adr/README.md](../adr/README.md)).
+- `dod.mjs questions` stops when the review-page skill is not installed ([ADR 33 A19](../adr/0033-question-loop.md)).
+- For each state that the change reads, ask: what if it is empty, and what if 2 sessions use it at once? Review found both late in PR 70 ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- For each match that gives a pass, ask what must never match (a skipped test, a longer id, [definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+
+## Open work
+
+- Split the skill into one skill for each job ([#48](https://github.com/PNNutkung/skills/issues/48)).
+- Take an ADR number safely and touch only the branch's own index row ([#119](https://github.com/PNNutkung/skills/issues/119)).
+- Read the chosen option from the first word of the answer ([#110](https://github.com/PNNutkung/skills/issues/110)).
+- Ask how an agent can fake the evidence of a guard ([#92](https://github.com/PNNutkung/skills/issues/92)).
