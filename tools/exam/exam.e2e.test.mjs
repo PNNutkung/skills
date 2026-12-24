@@ -281,6 +281,60 @@ describe('exam commands', { concurrency: TESTS_AT_ONCE }, () => {
       assert.deepEqual(fx.asked(before).sort(), [dir, secret].sort());
     });
 
+    // UseLimit / happy
+    it('should start no other skill and do only the missing cases later when the usage limit is hit', async () => {
+      const fx = fixture(), limit = "exit 1: You've hit your weekly limit · resets Oct 5 at 3am (UTC)";
+      fx.control({ error: { [dirOf('practice', 'alpha/two')]: limit } });
+      const r = await fx.run();
+      expectCode(r, 3);
+      assert.deepEqual([r.out.usageLimit, r.out.reason], [true, 'usage limit: run the same command again after the reset']);
+      assert.equal(fx.calls().length, 1);
+      assert.ok(fx.asked().every(d => d.includes('/alpha.')));
+      fx.control({});
+      const again = await fx.run();
+      expectCode(again, 0);
+      assert.equal('usageLimit' in again.out, false);
+      assert.ok(!fx.asked(1).includes(dirOf('practice', 'alpha/one')) && fx.asked(1).includes(dirOf('practice', 'alpha/two')));
+    });
+
+    // UseLimit / fail
+    it('should never call the table complete or give a score of 0 when the usage limit is hit', async () => {
+      const fx = fixture();
+      fx.control({ error: Object.fromEntries(['alpha/one', 'alpha/two'].map(id => [dirOf('practice', id), 'exit 1: You’ve reached your Opus limit'])) });
+      const r = await fx.run(), table = tableOf(r);
+      expectCode(r, 3);
+      assert.deepEqual([table.complete, table.skills.alpha.practice.score], [false, null]);
+      expectCode(await fx.exam('save', '--run', r.out.run), 3);
+    });
+
+    // UseOther / happy
+    it('should go on with the next skill when a run has another error', async () => {
+      for (const text of ['exit 1: crashed', 'timeout after 600 s', 'exit 143: the answer said: You\'ve hit your session limit', "You've hit your session limit"]) {
+        const fx = fixture();
+        fx.control({ error: { [dirOf('practice', 'alpha/two')]: text } });
+        const r = await fx.run();
+        expectCode(r, 3);
+        assert.equal(r.out.usageLimit, undefined, text);
+        assert.equal(fx.calls().length, 2, text);
+      }
+    });
+
+    // UseOther / fail
+    it('should not call it a usage limit when the words are only in the result file beside the error', async () => {
+      const fx = fixture();
+      fx.control({ result: { note: "exit 1: You've hit your session limit" } });
+      const r = await fx.run();
+      expectCode(r, 0);
+      assert.equal(r.out.usageLimit, undefined);
+    });
+
+    // UseOther / edge
+    it('should not call it a usage limit when the words are on a later line of the error', async () => {
+      const fx = fixture();
+      fx.control({ error: { [dirOf('practice', 'alpha/two')]: "exit 1: You've hit your\nsession limit" } });
+      assert.equal((await fx.run()).out.usageLimit, undefined);
+    });
+
     // Partial / edge
     it('should count a failed answer and be complete when a case reached its turn limit', async () => {
       const fx = fixture();

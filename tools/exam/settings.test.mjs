@@ -12,7 +12,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GOOD = Object.freeze({
   model: 'model-x', runsPerCase: 3, maxTurns: 15, practiceMin: 3, hiddenCount: 2, costMaxUsd: 20.5, concurrency: 4, examRepo: 'owner/exam',
   judged: ['skills/**'], locked: ['evals/**'],
-  loop: { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 }, textCapBytes: 1000,
+  loop: { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 }, textCapBytes: 1000, textRoomBytes: 200,
 });
 const TEMP = [];
 after(() => { for (const d of TEMP) rmSync(d, { recursive: true, force: true }); });
@@ -42,6 +42,13 @@ describe('exam settings', () => {
     const s = loadSettings(ROOT);
     assert.deepEqual(s.loop, { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 });
     assert.ok(s.textCapBytes > 100_000 && s.textCapBytes < 1_000_000, String(s.textCapBytes));
+  });
+
+  // Room / happy
+  it('should leave 2,000 bytes for an add and judge the text of the proposer when this repo is read', () => {
+    const s = loadSettings(ROOT);
+    assert.equal(s.textRoomBytes, 2000);
+    assert.ok(s.judged.includes('.claude/skills/improve/**'));
   });
 
   // Limits / fail
@@ -78,7 +85,7 @@ describe('exam settings', () => {
       model: ['', 3, null], runsPerCase: [0, 1.5, '3', -1], maxTurns: [0, 2.5, '15'], practiceMin: [0, '3'], hiddenCount: [0, 0.5],
       costMaxUsd: [0, -1, '20', null], concurrency: [0, 9, 1.5, '4'], examRepo: ['', 'noslash', 'a/b/c', 7],
       judged: [[], 'skills/**', [''], [1]], locked: [[], 'evals/**', [''], [null]],
-      textCapBytes: [0, 1.5, '9', null],
+      textCapBytes: [0, 1.5, '9', null], textRoomBytes: [0, 1.5, '9', null],
     };
     for (const [key, values] of Object.entries(bad)) for (const v of values) refuses({ ...GOOD, [key]: v }, key);
   });

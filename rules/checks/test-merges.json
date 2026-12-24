@@ -67,5 +67,7 @@
   "skills/verify/docs.test.mjs::should point dev-workflow step 5 at verify and own the VERIFY flag prefix when the repo docs are updated (Docs, Standalone)": "skills/verify/docs.test.mjs::should point dev-workflow step 6 at verify and own the VERIFY flag prefix when the repo docs are updated (Docs, Standalone)",
   "tools/exam/noship.test.mjs::should run lock.mjs from main when a pull request changes": "tools/exam/noship.test.mjs::should start from main and set their own check when the test workflow of a pull request starts",
   "tools/exam/noship.test.mjs::should have read permission only when its permissions are read": "tools/exam/noship.test.mjs::should be able to write only commit statuses when their permissions are read",
-  "tools/exam/noship.test.mjs::should never fetch the code of the pull request when its steps are read": "tools/exam/noship.test.mjs::should never check out the pull request or put its text into a script when their steps are read"
+  "tools/exam/noship.test.mjs::should never fetch the code of the pull request when its steps are read": "tools/exam/noship.test.mjs::should never check out the pull request or put its text into a script when their steps are read",
+  "tools/exam/change.test.mjs::should be the size after the smallest merged cut, or the setting when no loop change made the text smaller": "tools/exam/change.test.mjs::should be the size after the smallest merged cut plus the room, or the setting when no loop change made the text smaller",
+  "tools/exam/gate-ledger.e2e.test.mjs::should lower the cap when a cut was merged, and refuse a change over it": "tools/exam/gate-ledger.e2e.test.mjs::should lower the cap to the size plus the room when a cut was merged, and refuse a change over it"
 }

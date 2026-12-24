@@ -7,6 +7,8 @@ import { judge, limitReasons, lowerCap, pickResult, renderComment, skillOf } fro
 
 const LIMITS = Object.freeze({ linesMax: 60, candidatesMax: 3, costMaxUsd: 20 });
 const CAP = 1000;
+const REAL = readFileSync(new URL('./fixtures/comment-139.md', import.meta.url), 'utf8'), REAL_COMMIT = '32fa3225ef7f3a4e43bc03126620e8fc54654d82'; // posted by the gate of ADR 0036
+const PROP = '.claude/skills/improve/SKILL.md';
 const skillFile = (over = {}) => ({ path: 'skills/a/SKILL.md', added: 5, removed: 1, status: 'M', ...over });
 const change = (over = {}) => ({ files: [skillFile()], textBytes: 900, isSmaller: false, candidates: 1, spentUsd: 2, cutCase: null, isCutCaseOnMain: false, ...over });
 const row = ({ practice = 1, hidden = 1, noise = 0, cases = { p1: 1, p2: 1 } } = {}) =>
@@ -131,6 +133,43 @@ describe('limits of a loop change', () => {
     }
   });
 
+  // PropFile / happy
+  it('should have no reason when the one SKILL.md is the one of the proposer', () => {
+    const files = [skillFile({ path: PROP })];
+    assert.equal(skillOf(files), 'improve');
+    assert.deepEqual(reasons({ files }), []);
+  });
+
+  // PropFile / fail
+  it('should refuse the proposer when a skill changes with it, it is new or the plugin gets a new version', () => {
+    assert.match(reasons({ files: [skillFile({ path: PROP }), skillFile()] }).join(), /exactly one SKILL\.md/);
+    assert.match(reasons({ files: [skillFile({ path: PROP, status: 'A' })] }).join(), /exactly one SKILL\.md/);
+    const version = { path: '.claude-plugin/plugin.json', added: 1, removed: 1, status: 'M', versionOnly: true };
+    assert.deepEqual(reasons({ files: [skillFile({ path: PROP }), version] }), ['users do not get the proposer: leave .claude-plugin/plugin.json as it is']);
+  });
+
+  // PropFile / edge
+  it('should hold the proposer to the same limits when its change is too big or has a second file', () => {
+    assert.match(reasons({ files: [skillFile({ path: PROP, added: 60 })] }).join(), /61 changed lines, the limit is 60/);
+    const more = { path: '.claude/skills/improve/more.md', added: 1, removed: 0, status: 'M' };
+    assert.equal(reasons({ files: [skillFile({ path: PROP }), more] }).length, 1);
+  });
+
+  // WikiPage / edge
+  it('should count no line of the wiki files when the page is long', () => {
+    const wiki = [['docs/wiki/experiments/7.md', 'A'], ['docs/wiki/index.md', 'M'], ['docs/wiki/log/7.md', 'A']].map(([path, status]) => ({ path, status, added: 500, removed: 0 }));
+    assert.deepEqual(reasons({ files: [skillFile({ added: 40, removed: 20 }), ...wiki] }), []);
+    assert.equal(skillOf([skillFile(), ...wiki]), 'a');
+  });
+
+  // WikiMore / fail
+  it('should refuse with the reason when an old page or another file of docs/ changes', () => {
+    const wiki = (path, status) => reasons({ files: [skillFile(), { path, status, added: 1, removed: 0 }] });
+    assert.match(wiki('docs/wiki/experiments/7.md', 'D').join(), /^docs\/wiki\/experiments\/7\.md is on main/);
+    assert.deepEqual(wiki('docs/adr/0001-x.md', 'A'), ['docs/adr/0001-x.md is not part of a loop change']);
+    assert.deepEqual(wiki('docs/wiki/other.md', 'A'), ['docs/wiki/other.md is not part of a loop change']);
+  });
+
   // Cap / happy
   it('should pass a change over the cap when it makes the text smaller', () => {
     assert.deepEqual(reasons({ textBytes: CAP + 50, isSmaller: true }), []);
@@ -143,12 +182,14 @@ describe('limits of a loop change', () => {
 
   // Cap / edge
   it('should never make the cap higher when the sizes of merged changes are random', () => {
-    assert.equal(lowerCap(CAP, []), CAP);
-    assert.equal(lowerCap(CAP, [1200, 900, 950]), 900);
+    assert.equal(lowerCap(CAP, [], 0), CAP);
+    assert.equal(lowerCap(CAP, [1200, 900, 950], 0), 900);
+    assert.equal(lowerCap(CAP, [1200, 900, 950], 40), 940);
+    assert.equal(lowerCap(CAP, [990], 40), CAP, 'the room never lifts it over the setting');
     for (let i = 0; i < 100; i++) {
       const sizes = Array.from({ length: i % 5 }, (_, n) => (i * 7919 + n * 104729) % 2000);
-      const got = lowerCap(CAP, sizes);
-      assert.ok(got <= CAP && sizes.every(s => got <= s), sizes.join());
+      const got = lowerCap(CAP, sizes, i);
+      assert.ok(got <= CAP && sizes.every(s => got <= s + i), sizes.join());
       assert.deepEqual(limitReasons(change({ textBytes: got }), LIMITS, got), [], 'a text of exactly the cap');
       assert.equal(limitReasons(change({ textBytes: got + 1 }), LIMITS, got).length, 1, 'one byte over the cap');
     }
@@ -188,7 +229,7 @@ describe('replay of 10 real exam tables', () => {
 const payload = (over = {}) => ({ version: 1, round: 1, commit: 'c1', candidates: 2, spentUsd: 3.456, cutCase: null, before: table(FAILS), after: table({}, { commit: 'c1' }), ...over });
 let clock = 0;
 const comment = (body, over = {}) => { const at = `2026-01-01T00:00:${String(clock++ % 60).padStart(2, '0')}Z`; return { user: { login: 'owner' }, body, created_at: at, updated_at: at, ...over }; };
-const pick = (...comments) => pickResult(comments, { owner: 'Owner', commit: 'c1' });
+const pick = (...comments) => pickResult(comments, { owner: 'Owner', commits: ['c1'] });
 
 describe('result comment', () => {
   // Post / happy
@@ -211,6 +252,34 @@ describe('result comment', () => {
   it('should read a result when it cost nothing and its scores are rounded', () => {
     const thirds = { practice: 0.5556, cases: { p1: 0.3333, p2: 0.3333, p3: 1 } }, free = payload({ spentUsd: 0, before: table(thirds), after: table(thirds, { commit: 'c1' }) });
     assert.deepEqual(pick(comment(renderComment(free))).payload, free);
+  });
+
+  // OldData / happy
+  it('should read the comment of a round from before ADR 0039 when it is asked for its commit', () => {
+    const { payload: old } = pickResult([comment(REAL)], { owner: 'Owner', commits: ['x', REAL_COMMIT] });
+    assert.deepEqual([old.round, old.commit, old.before.skills['dev-workflow'].practice.score, old.after.skills['dev-workflow'].practice.score], [3, REAL_COMMIT, 0.75, 1]);
+    assert.deepEqual(judge({ change: change({ files: [skillFile({ path: 'skills/dev-workflow/SKILL.md' })] }), before: old.before, after: old.after, limits: LIMITS, cap: CAP }), { ok: true, kind: 'add', reasons: [] });
+  });
+
+  // OldData / fail
+  it('should not take an old comment when it is of another commit or cut short', () => {
+    assert.equal(pickResult([comment(REAL)], { owner: 'Owner', commits: ['f'.repeat(40)] }), null);
+    assert.equal(pickResult([comment(REAL.slice(0, -200))], { owner: 'Owner', commits: [REAL_COMMIT] }), null);
+  });
+
+  // PageAfter / happy
+  it('should take the result of an earlier commit when that commit holds the same text', () => {
+    const late = (...comments) => pickResult(comments, { owner: 'Owner', commits: ['c3', 'c2', 'c1'] }), good = comment(renderComment(payload()));
+    assert.deepEqual(late(good).payload, payload());
+    assert.equal(late(good, comment(renderComment(payload({ round: 2 })))).payload.round, 1, 'the oldest one counts');
+  });
+
+  // PageAfter / fail
+  it('should take no result and still see an edited one when the text has other commits', () => {
+    const good = renderComment(payload());
+    assert.equal(pickResult([comment(good)], { owner: 'Owner', commits: ['c3', 'c2'] }), null);
+    const edited = comment(good, { updated_at: '2027-01-01T00:00:00Z' });
+    assert.equal(pickResult([edited], { owner: 'Owner', commits: ['c3', 'c1'] }).edited, true);
   });
 
   // Sender / fail

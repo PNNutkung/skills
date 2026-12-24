@@ -26,7 +26,7 @@ const ask = (tool_name, tool_input, mark = null, { cwd = ROOT, root = ROOT } = {
 const edit = (path, mark, where) => ask('Edit', { file_path: path }, mark, where);
 const bash = (command, mark, where) => ask('Bash', { command }, mark, where);
 const LOCKED = ['tools/exam/settings.json', 'tools/exam/new/deep.mjs', 'evals/alpha/one/prompt.md', 'evals/gamma/new/prompt.md', '.claude/hooks/exam-guard.mjs', '.claude/hooks/exam-guard.test.mjs', '.claude/settings.json', '.github/workflows/exam-lock.yml'];
-const JUDGED = ['skills/alpha/SKILL.md', 'skills/alpha/x.test.mjs', 'skills/alpha/fixtures/f.md', 'skills/new/SKILL.md', 'rules/paths.md'];
+const JUDGED = ['skills/alpha/SKILL.md', 'skills/alpha/x.test.mjs', 'skills/alpha/fixtures/f.md', 'skills/new/SKILL.md', 'rules/paths.md', '.claude/skills/improve/SKILL.md'];
 
 describe('editing files', () => {
   // LockHook / fail

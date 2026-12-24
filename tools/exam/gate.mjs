@@ -8,10 +8,11 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAIN, capNow, changedFiles, commitOf, exists, fetchMain, findCommit, hasTextOf, hashAt, isCaseNewer, practiceNames, readChange, touches } from './change.mjs';
+import { MAIN, capNow, changedFiles, commitOf, commitsOfText, exists, fetchMain, findCommit, hasTextOf, hashAt, isCaseNewer, practiceNames, readChange, textBytes, touches } from './change.mjs';
 import { caseFacts, main as exam } from './exam.mjs';
 import { UsageError, currentBranch, git, gitTry } from './git.mjs';
 import { GitHubError, github } from './github.mjs';
+import { PROPOSER } from './places.mjs';
 import { acquire } from './runlock.mjs';
 import { Refused, newRound, openLedger, readRounds, saveRound } from './rounds.mjs';
 import { SettingsError, loadSettings } from './settings.mjs';
@@ -20,7 +21,7 @@ import { RESULT_VERSION, judge, limitReasons, pickResult, renderComment } from '
 
 const OK = 0, REFUSED = 1, USAGE = 2, INCOMPLETE = 3;
 const SETS_MAX = 2; // an unstable case runs a second set (ADR 0035)
-const MANIFEST = '.claude-plugin/plugin.json';
+const MANIFEST = '.claude-plugin/plugin.json', WIKI = 'docs/wiki';
 
 /** The exam did not finish: the same command goes on. */
 class NotComplete extends Error {}
@@ -177,11 +178,12 @@ function makeRevert(root, pull, result) {
     git(root, 'worktree', 'add', '--quiet', '--detach', tree, MAIN);
     const isMerge = gitTry(root, ['rev-parse', '--verify', '--quiet', `${sha}^2`]).ok;
     gitTry(tree, ['revert', '--no-commit', ...(isMerge ? ['-m', '1'] : []), sha]);
+    gitTry(tree, ['checkout', 'HEAD', '--', WIKI]); // what the loop learned stays; an error: main has no wiki
     git(tree, 'checkout', 'HEAD', '--', MANIFEST); // the old version number never comes back: users would not get the revert
     if (git(tree, 'diff', '--name-only', '--diff-filter=U').trim()) return { reason: `the revert of ${sha.slice(0, 12)} has conflicts: make it by hand` };
     if (gitTry(tree, ['diff', '--quiet', 'HEAD']).ok) return { reason: `the revert of ${sha.slice(0, 12)} changes nothing: main took it back already` };
     const file = join(tree, MANIFEST), text = readFileSync(file, 'utf8');
-    writeFileSync(file, text.replace(/("version"\s*:\s*"\d+\.\d+\.)(\d+)"/, (_, head, patch) => `${head}${Number(patch) + 1}"`));
+    if (skill !== PROPOSER) writeFileSync(file, text.replace(/("version"\s*:\s*"\d+\.\d+\.)(\d+)"/, (_, head, patch) => `${head}${Number(patch) + 1}"`));
     git(tree, 'commit', '--quiet', '--all', '-m', `Revert loop change #${pull.number}\n\nIts exam scores lower than the result it was merged with.\nThis reverts commit ${sha}.`);
     git(root, 'branch', '--force', branch, git(tree, 'rev-parse', 'HEAD').trim());
     return { branch };
@@ -215,7 +217,7 @@ async function start(ctx) {
   }
   const { round } = s;
   const more = round.recheck && !round.recheck.result ? await recheck(s, s.gh.pull(round.recheck.pr)) : {};
-  return [OK, { round: round.id, state: round.state, resumed: isResumed, spentUsd: round.spentUsd, recheck: round.recheck, ...more }];
+  return [OK, { round: round.id, state: round.state, resumed: isResumed, spentUsd: round.spentUsd, recheck: round.recheck, roomBytes: capOf(s) - textBytes(s.root, MAIN), ...more }];
 }
 
 function readCandidate(s, flags) {
@@ -286,7 +288,8 @@ function post(ctx) {
   if (!round.result) throw new Refused(`round ${round.id} has no result: run gate.mjs final first`);
   if (!s.gh.isLoop(pull)) throw new Refused(`#${pull.number} is from ${pull.head.ref}: a loop pull request comes from a loop/ branch`);
   if (pull.state !== 'open') throw new Refused(`#${pull.number} is not open`);
-  if (pull.head.sha !== round.hiddenCommit) throw new Refused(`the newest commit of #${pull.number} is ${pull.head.sha.slice(0, 12)}, the exam was on ${round.hiddenCommit.slice(0, 12)}`);
+  const isExamined = pull.head.sha === round.hiddenCommit || commitsOfText(s.root, findCommit(s.root, pull.head.sha)).includes(round.hiddenCommit);
+  if (!isExamined) throw new Refused(`the newest commit of #${pull.number} is ${pull.head.sha.slice(0, 12)}, the exam was on ${round.hiddenCommit.slice(0, 12)}`);
   s.gh.comment(pull.number, renderComment(round.result));
   Object.assign(round, { state: 'posted', pr: pull.number });
   saveRound(s.ledger, round, `posted on pull request ${pull.number}`);
@@ -324,7 +327,7 @@ function loopCheck(ctx, pull) {
   const { root, settings, gh, cap } = ctx;
   const commit = pull.head.sha, red = description => ({ state: 'failure', description });
   if (pull.base.ref !== 'main') return red('the base is not main: push a commit after you change it');
-  const picked = pickResult(gh.comments(pull.number), { owner: gh.owner, commit });
+  const picked = pickResult(gh.comments(pull.number), { owner: gh.owner, commits: commitsOfText(root, commit) });
   if (!picked) return red('no exam result for this commit');
   if (picked.edited) return red('a posted exam result was edited: delete that comment, then examine a new commit');
   const { candidates, spentUsd, cutCase, before, after } = picked.payload;
