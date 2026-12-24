@@ -1,8 +1,8 @@
 ---
 type: note
 branch: nut/project-thread-h7wo12
-written: "2026-12-24T22:03Z"
-commit: f82fa5dc5
+written: "2026-12-24T22:35Z"
+commit: ec33a9b38
 code: 7644b0d486fe
 state: open
 lessons: ""
@@ -28,8 +28,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The mutation gate is done (score 100).
-2. Real runs with `claude -p` for each kind of work, in `docs/verify/gather-facts.md`.
+1. The mutation gate (score 100) and verify (16 of 16 items, `docs/verify/gather-facts.md`) are done.
+2. Retro: 2 proposals wait for the answer of the user. Then merge, when the user says so.
 
 ## Skills to use
 
