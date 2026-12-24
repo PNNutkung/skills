@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 const [what, base] = process.argv.slice(2);
 const old = mkdtempSync(join(tmpdir(), 'kigou-base-'));
 try {
-  execFileSync('bash', ['-c', `git archive ${base} skills | tar -x -C "${old}"`]);
+  execFileSync('bash', ['-c', `git archive ${base} skills lib | tar -x -C "${old}"`]);
   let n = 0, differ = 0;
   if (what === 'pages') {
     const load = async root => (await import(pathToFileURL(join(root, 'skills/review-page/page.mjs')).href)).renderMarkdown;
@@ -27,7 +27,7 @@ try {
     for (const i of issues) {
       const file = join(old, 'body.md');
       writeFileSync(file, i.body ?? '');
-      const run = root => { const r = spawnSync(process.execPath, [join(root, 'skills/ticket-writer/ticket.mjs'), 'issue-check', '--body', file], { encoding: 'utf8' }); return { code: r.status, ...JSON.parse(r.stdout) }; };
+      const run = root => { const r = spawnSync(process.execPath, [join(root, 'skills/ticket-writer/ticket.mjs'), 'issue-check', '--body', file], { encoding: 'utf8' }); const { template, ...out } = JSON.parse(r.stdout); return { code: r.status, ...out }; }; // template is a path in the root
       const a = run(old), { warnings, ...b } = run(process.cwd());
       n++;
       if (warnings) warned++;
