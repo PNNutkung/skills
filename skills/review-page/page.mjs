@@ -119,9 +119,9 @@ function firstRow(lines) {
   const lastTick = lines.findLastIndex(l => l.includes('`'));
   let open = false; // an odd count of backticks so far
   return lines.findIndex((l, i) => {
-    if (KIGOU.test(l) && !(open && i <= lastTick)) return true;
+    const row = KIGOU.test(l) && !(open && i <= lastTick);
     if (l.split('`').length % 2 === 0) open = !open;
-    return false;
+    return row;
   });
 }
 

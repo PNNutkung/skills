@@ -109,6 +109,12 @@ describe('finding the dense blocks of a text', () => {
   });
 
   // Count / edge
+  it('should warn when a block holds 61 words and skip a fence in a numbered item', () => {
+    assert.deepEqual(denseBlocks(words(61)), [{ line: 1, words: 61 }]);
+    assert.deepEqual(denseBlocks(`1. \`\`\`js\n${dense()}\n   \`\`\``), []);
+  });
+
+  // Count / edge
   it('should count the text when an HTML comment never closes', () => {
     assert.deepEqual(denseBlocks(`<!-- ${dense()} -->\nok <!-- ${dense()}`), [{ line: 2, words: MAX + 2 }]);
     // 800 KB: a regex that looks for the end from each start needs over a minute here, past the time cap of a test file
@@ -196,6 +202,7 @@ describe('writing the warnings', () => {
     for (const v of ['false', 'FALSE', 'False']) assert.deepEqual(layoutWarnings(dense(), env(v)), [], v);
   });
 
+  // allow: Kill Flag
   // Flag / fail
   it('should throw a FlagError with the flag and the value when the flag is not true or false', () => {
     for (const v of ['1', 'off', 'yes']) {

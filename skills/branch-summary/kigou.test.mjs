@@ -41,6 +41,8 @@ function page() {
   new Function(...Object.keys(ctx), script)(...Object.values(ctx));
   return seen;
 }
+// The Kill tags below: these tests run the script inside report-template.html, which the mutation gate does not change,
+// or a flag error that comes from flags.mjs.
 const token = text => ({ type: 'paragraph', raw: text, text, tokens: [{ type: 'text', raw: text, text }] });
 /** What the page's renderer returns for paragraph p, after marked walked the tokens in `walked` (a parent before its children). */
 function rendered(p, walked = [p], links = {}) {
@@ -61,39 +63,46 @@ function paragraph(text) {
 }
 
 describe('showing Kigou lines on the report page', () => {
+  // allow: Kill Report
   // Report / happy
   it('should give each line its own row with its indent when the lines start with a symbol', () => {
     assert.equal(tight(paragraph(`■ Problem\n${J}◆ Two times.\n${J}${J}→ In English.\n① Open it.\n⑳ Done.`)),
       rows([0, '■', 'Problem'], [1, '◆', 'Two times.'], [2, '→', 'In English.'], [0, '①', 'Open it.'], [0, '⑳', 'Done.']));
   });
 
+  // allow: Kill Report
   // Report / happy
   it('should join a line to the row above when it has no symbol', () => {
     assert.equal(tight(paragraph('◆ one\n  two\n□ three\n◇ four\n※ five')), rows([0, '◆', 'one two'], [0, '□', 'three'], [0, '◇', 'four'], [0, '※', 'five']));
   });
 
+  // allow: Kill Report
   // Report / edge
   it('should read the level from the full-width spaces only when other blanks are around the symbol', () => {
     assert.equal(tight(paragraph(`  \t◆a\n ${J} →\t b\n${J.repeat(6)}※${J}c`)), rows([0, '◆', 'a'], [1, '→', 'b'], [4, '※', 'c']));
   });
 
+  // allow: Kill Report
   // Report / edge
   it('should keep the plain line as a paragraph when it comes before the first Kigou line', () => {
     assert.equal(tight(paragraph('Intro\n◆ one')), `<p>Intro</p>${rows([0, '◆', 'one'])}`);
   });
 
+  // allow: Kill Report
   // Report / edge
   it('should show rows when the paragraph is in a quote', () => {
     const p = token('◆ one');
     assert.equal(tight(String(rendered(p, [{ type: 'blockquote', tokens: [p] }]))), rows([0, '◆', 'one']));
   });
 
+  // allow: Kill Report
   // Report / fail
   it('should show HTML as text when it is in a row, a joined line or the line before', () => {
     assert.equal(tight(paragraph('<b>i\n◆ <img src=x onerror=alert(1)>\n<script>')),
       `<p>&lt;b&gt;i</p>${rows([0, '◆', '&lt;img src=x onerror=alert(1)&gt; &lt;script&gt;'])}`);
   });
 
+  // allow: Kill Report
   // Report / edge
   it('should clean the result with the row markup allowed when the page is drawn', () => {
     const { dirty, config } = page();
@@ -103,6 +112,7 @@ describe('showing Kigou lines on the report page', () => {
     assert.ok(!config.ALLOWED_ATTR.includes('style'));
   });
 
+  // allow: Kill Report
   // Report / happy
   it('should have a two-column style for a row when the page is built', () => {
     assert.match(buildReport('# T\n\n◆ a', TEMPLATE), /\.kigou[^{}]*\{[^}]*grid-template-columns/);
@@ -110,6 +120,7 @@ describe('showing Kigou lines on the report page', () => {
 });
 
 describe('links and code spans around the rows of the report page', () => {
+  // allow: Kill Report
   // Report / edge
   it('should keep a reference link when its definition stands anywhere in the report', () => {
     const p = token('◆ see [the doc][d] and [none][x]');
@@ -117,6 +128,7 @@ describe('links and code spans around the rows of the report page', () => {
     assert.equal(tight(String(rendered(p, [p], links))), rows([0, '◆', 'see <a href="https://e.test/">the doc</a> and [none][x]']));
   });
 
+  // allow: Kill Same
   // Same / edge
   it('should leave the paragraph to marked when the symbol is inside a code span that wraps', () => {
     assert.equal(paragraph('a `x\n◆ y` b'), defaultParagraph('a `x\n◆ y` b'));
@@ -127,27 +139,32 @@ describe('links and code spans around the rows of the report page', () => {
 });
 
 describe('report text with no Kigou line', () => {
+  // allow: Kill Same
   // Same / happy
   it('should give the paragraph of marked when the text has no symbol', () => {
     for (const text of ['one', 'one\ntwo', `one\n${J}two`, 'a <b> & "c"']) assert.equal(paragraph(text), defaultParagraph(text), text);
   });
 
+  // allow: Kill Same
   // Same / edge
   it('should give the paragraph of marked when a symbol is only in the middle of a line or in code', () => {
     for (const text of ['a → b\nc ※ d', '`◆ a`', '**■** a', '- ◆ a']) assert.equal(paragraph(text), defaultParagraph(text), text);
   });
 
+  // allow: Kill Same
   // Same / fail
   it('should give the paragraph of marked when a symbol has no text after it or is not a listed one', () => {
     for (const text of ['◆', 'a\n→', `※ ${J}`, '● a', '㉑ a']) assert.equal(paragraph(text), defaultParagraph(text), JSON.stringify(text));
   });
 
+  // allow: Kill Same
   // Same / edge
   it('should leave the paragraph to marked when it is a direct child of a list item', () => {
     const p = token(`◆ one\n${J}→ two`);
     assert.equal(rendered(p, [{ type: 'list_item', tokens: [p] }]), false);
   });
 
+  // allow: Kill Same
   // Same / fail
   it('should leave the paragraph to marked when the walk never saw its token', () => {
     // For a loose list, marked builds new paragraph tokens from finished HTML; that HTML is not Markdown.
@@ -198,6 +215,7 @@ describe('building a report with dense text', () => {
     assert.equal(r.html, null);
   });
 
+  // allow: Kill WarnReport
   // WarnReport / edge
   it('should build the page with no layout warning when ticket-writer is not installed next to the skill', () => {
     const alone = join(dir, 'alone', 'branch-summary');
@@ -234,6 +252,7 @@ describe('building a report with dense text', () => {
     assert.ok(r.html);
   });
 
+  // allow: Kill Flag
   // Flag / fail
   it('should exit 2 with the flag, the value and the fix and write no page when the Kigou flag has another value', () => {
     const r = build('bad', report('short'), { REPLY_STYLE_KIGOU_ENABLED: 'maybe' });
@@ -242,6 +261,7 @@ describe('building a report with dense text', () => {
     assert.equal(r.html, null);
   });
 
+  // allow: Kill Compat
   // Compat / fail
   it('should exit 2 for a bad flag value before it reads the report when the report is missing too', () => {
     const r = spawnSync(process.execPath, [join(HERE, 'build-report.mjs'), join(dir, 'none.md'), join(dir, 'none.html')],

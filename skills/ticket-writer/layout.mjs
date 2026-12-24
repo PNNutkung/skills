@@ -29,8 +29,8 @@ export function countWords(text) {
 function noComments(md) {
   let out = '', at = 0;
   for (;;) {
-    const start = md.indexOf('<!--', at), end = start < 0 ? -1 : md.indexOf('-->', start + 4);
-    if (end < 0) return out + md.slice(at);
+    const start = md.indexOf('<!--', at), end = md.indexOf('-->', start + 4);
+    if (Math.min(start, end) < 0) return out + md.slice(at);
     out += md.slice(at, start) + md.slice(start, end).replace(/[^\n]/g, '');
     at = end + 3;
   }

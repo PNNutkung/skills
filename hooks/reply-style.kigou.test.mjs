@@ -162,11 +162,13 @@ describe('setting the two flags of the hook', () => {
     }
   });
 
+  // allow: Kill Compat
   // Compat / happy
   it('should add nothing when the reply-style flag is false whatever the Kigou flag says', () => {
     for (const v of [undefined, 'true', 'false']) assert.deepEqual(handle(START, { REPLY_STYLE_ENABLED: 'false', REPLY_STYLE_KIGOU_ENABLED: v }), { code: 0 }, String(v));
   });
 
+  // allow: Kill Compat
   // Compat / fail
   it('should ignore a bad Kigou flag when the event is not a session start', () => {
     assert.deepEqual(handle({ hook_event_name: 'PreToolUse' }, { REPLY_STYLE_KIGOU_ENABLED: 'maybe' }), { code: 0 });
