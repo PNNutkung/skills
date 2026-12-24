@@ -4,7 +4,7 @@
 import { basename, isAbsolute, join } from 'node:path';
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
-const KEYWORDS = new Set(['if', 'then', 'elif', 'else', 'while', 'until', 'do', '{', '!']);
+const KEYWORDS = new Set(['if', 'then', 'elif', 'else', 'while', 'until', 'do', '{', '!', 'coproc']);
 /** A program that starts another one -> its options that take a value. */
 const WRAPPERS = { env: /^-[uCS]$/, command: /^-$/, sudo: /^-[ughpCrtTUDR]$/, time: /^-[fo]$/, nohup: /^-$/, exec: /^-a$/, builtin: /^-$/, timeout: /^-[ks]$/, nice: /^-n$/, stdbuf: /^-[ioe]$/, setsid: /^-$/, xargs: /^-[ILnPsEad]$/ };
 const COPIERS = new Set(['cp', 'mv', 'install', 'ln']);
@@ -25,16 +25,32 @@ export function stripHeredocs(command) {
 }
 
 /**
- * The simple commands of a text: [{ words, redirects, inside }], inside: the command lists that run in a folder of their own, before or in place of the words.
+ * The simple commands of a text: [{ words, redirects, inside, own }], inside: the command lists that run in a folder of their own, before or in place of the words;
+ * own: the command itself does too, because it is in a pipe or in the background.
  * Text with a quote or a bracket that never closes is read up to its end.
  */
 function parse(text) {
   let i = 0;
   const until = (end, at) => { const n = text.indexOf(end, at); return n < 0 ? text.length : n; };
-  const command = () => ({ words: [], redirects: [], inside: [] });
+  const command = () => ({ words: [], redirects: [], inside: [], own: false });
+  const heredocs = []; // the bodies start at the next newline, also when the ( ) of the command is closed by then
+  /** The place after the bracket that brings depth to 0; what stands in quotes is skipped. */
+  function after(at, depth, opens, close) {
+    while (at < text.length && depth > 0) {
+      const c = text[at];
+      if (c === '\\') at++;
+      else if (c === "'") at = until("'", at + 1);
+      else if (c === '"') { at++; while (at < text.length && text[at] !== '"') at += text[at] === '\\' ? 2 : 1; }
+      else if (text.startsWith(opens, at)) { depth++; at += opens.length - 1; }
+      else if (c === close) depth--;
+      at++;
+    }
+    return at;
+  }
+  const arithmetic = at => after(at, 2, '(', ')');
 
   function list(nested) {
-    const out = [], heredocs = [];
+    const out = [];
     let cmd = command(), word = null, next = null; // next: what the word after an operator is: 'write', 'heredoc' or 'skip'
     const add = s => { word = (word ?? '') + s; };
     const endWord = () => {
@@ -53,9 +69,9 @@ function parse(text) {
     };
     /** What starts with `$`: arithmetic, a substitution, `${ }`, or the sign itself. */
     const dollar = () => {
-      if (text.startsWith('$((', i)) { i = until('))', i) + 2; add(UNKNOWN); }
+      if (text.startsWith('$((', i)) { i = arithmetic(i + 3); add(UNKNOWN); }
       else if (text[i + 1] === '(') { i++; inside(); add(UNKNOWN); }
-      else if (text[i + 1] === '{') { i = until('}', i) + 1; add(UNKNOWN); }
+      else if (text[i + 1] === '{') { i = after(i + 2, 1, '${', '}'); add(UNKNOWN); }
       else { add('$'); i++; }
     };
     const doubleQuoted = () => {
@@ -107,11 +123,17 @@ function parse(text) {
       else if (c === '\n') { i++; endCommand(); skipBodies(); }
       else if (/\s/.test(c)) { i++; endWord(); }
       else if (c === '<' || c === '>' || (c === '&' && text[i + 1] === '>')) redirect();
-      else if (c === '(' && atStart() && text[i + 1] === '(') i = until('))', i) + 2;
+      else if (c === '(' && atStart() && text[i + 1] === '(') i = arithmetic(i + 2);
       else if (c === '(' && atStart()) inside();
       else if (c === '(') { i++; if (!list(true).length && word !== null) { cmd = command(); word = null; } } // f() starts a new command; an array or a pattern holds none
       else if (c === ')') { i++; endCommand(); if (nested) return out; }
-      else if (/[;|&]/.test(c)) { i++; endCommand(); }
+      else if (/[;|&]/.test(c)) {
+        const [op] = /^(?:&&|\|\||\|&|.)/.exec(text.slice(i, i + 2)), pipe = op === '|' || op === '|&';
+        i += op.length;
+        cmd.own ||= pipe || op === '&';
+        endCommand();
+        cmd.own = pipe;
+      }
       else if (atStart() && /^\[\[\s/.test(text.slice(i, i + 3))) i = until(']]', i) + 2;
       else { add(c); i++; }
     }
@@ -125,7 +147,7 @@ function parse(text) {
 function unwrap(words) {
   let i = 0;
   for (;;) {
-    while (/^[A-Za-z_]\w*=/.test(words[i] ?? '') || KEYWORDS.has(words[i])) i++;
+    while (/^[A-Za-z_]\w*=/.test(words[i] ?? '') || KEYWORDS.has(words[i]) || words[i] === 'function') i += words[i] === 'function' ? 2 : 1;
     const name = basename(words[i] ?? '');
     if (!Object.hasOwn(WRAPPERS, name)) return words.slice(i);
     if (name === 'command' && /^-[vV]$/.test(words[i + 1] ?? '')) return []; // it only looks the program up
@@ -138,6 +160,7 @@ function unwrap(words) {
 /** `find <folder> -name <pattern> -exec <command> {} +` runs the command on `<folder>/<pattern>`. */
 function execOf([prog, ...args]) {
   if (basename(prog ?? '') !== 'find') return [];
+  while (/^-(?:[HLP]|O\d)$/.test(args[0] ?? '')) args.shift();
   const folder = args[0] && !/^[-(!]/.test(args[0]) ? args[0] : '.', named = args.findIndex(a => /^-i?name$/.test(a)), file = join(folder, named < 0 ? '*' : args[named + 1] ?? '*');
   return args.flatMap((a, at) => {
     if (!/^-(?:exec|ok)(?:dir)?$/.test(a)) return [];
@@ -154,19 +177,23 @@ export function commands(line) {
   const out = [];
   function walk(list, start, depth) {
     let dir = start;
-    const run = (words, redirects = []) => {
+    const stack = [];
+    const run = (words, redirects = [], own = false) => {
       const w = unwrap(words), prog = basename(w[0] ?? '');
       out.push({ words: w, redirects, dir });
       for (const inner of execOf(w)) run(inner);
       const at = prog === 'eval' ? 0 : SHELLS.has(prog) ? w.findIndex(t => /^-[a-z]*c$/.test(t)) : -1;
       const script = prog === 'eval' ? w.slice(1).join(' ') : w[at + 1];
       if (at >= 0 && script && depth < SCRIPT_DEPTH_MAX) walk(parse(script), dir, depth + 1);
+      if (own) return;
+      if (prog === 'popd' && stack.length) dir = stack.pop();
+      if (prog === 'pushd') stack.push(dir);
       if (prog === 'cd' || prog === 'pushd') {
         const to = w.slice(1).find(t => t === '-' || !t.startsWith('-')) ?? '~';
         dir = to === '-' ? '$OLDPWD' : from(dir, to);
       }
     };
-    for (const { words, redirects, inside } of list) { for (const l of inside) walk(l, dir, depth); run(words, redirects); }
+    for (const { words, redirects, inside, own } of list) { for (const l of inside) walk(l, dir, depth); run(words, redirects, own); }
   }
   walk(parse(String(line)), null, 0);
   return out;

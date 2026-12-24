@@ -136,6 +136,9 @@ describe('facts-guard on the default branch', () => {
   it('should hold a repo with no commits to the same rule, and be silent when no default branch is known', () => {
     assert.match(deny(write(init('main'), 'a.js')), /main is the default branch/);
     assert.equal(deny(write(init('odd'), 'a.js')), null);
+    const orphan = onMain();
+    git(orphan, 'switch', '-q', '--orphan', 'alone');
+    assert.match(deny(write(orphan, 'src/a.js')), /the branch alone has no facts yet/);
     const loose = feature();
     git(loose, 'checkout', '-q', '--detach');
     assert.equal(deny(write(loose, 'src/a.js')), null);

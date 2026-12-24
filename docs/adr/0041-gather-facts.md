@@ -463,14 +463,16 @@ flowchart TD
 - `shell.mjs` reads a line character by character, as bash splits it. It follows `( )`, `$( )`, `bash -c`, `eval`, `find -exec` and wrappers such as `sudo`.
 - "Product commits" are commits that no default branch has, neither the local one nor the one on `origin`.
 - A `verify` part alone does not start the facts of the code. An old branch keeps its one warning.
-- A cited file stays fresh when the default branch has the same content that a commit of the branch made. This is the normal case after a squash merge.
+- A cited file stays fresh when the default branch has the same content that a commit of the branch made. This is the case after a squash merge.
 - A damaged part file counts as not there. The save before it is used.
-- A `dev-workflow` run that was opened on the default branch, or on no branch, takes the branch that is checked out at its next command in `intake`.
+- A `dev-workflow` run that was opened on the default branch, or on no branch, reads the facts of the branch that is checked out. It takes that branch when `next` opens the gate.
 
 ### Limits
 
 - The hooks see Claude Code only, and they read the text of a command. A write inside a script is not seen.
-- The guard does not see `rm`, the source of `mv`, `git mv`, `git apply`, `patch`, or files that `xargs` gets from a pipe. It guards new and edited code.
+- The guard does not see `rm`, the source of `mv`, `git mv`, `git apply`, `patch`, or files that `xargs` gets from a pipe.
+- It also does not see other programs that write files, such as `rsync`, `curl -o`, `tar` or a script of the repo.
+- After the default branch took the work of a branch by a merge commit or a fast-forward, a cited file that the branch changed counts as stale. `recheck` opens it again.
 - In a command, a path with a variable is not known, so it passes. The file tools are always checked.
 - A branch made on top of another feature branch has the commits of that branch. It gets the warning, not the denial.
 - The cache folder needs a file system with hard links.

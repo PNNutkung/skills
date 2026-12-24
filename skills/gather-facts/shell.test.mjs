@@ -124,6 +124,23 @@ describe('writeTargets', () => {
   });
 
   // Parser / edge
+  it('should stay in the folder when the cd runs in a pipe or in the background, or popd goes back', () => {
+    same([
+      ['cd a & touch c', ['c']], ['cd a | cat; touch c', ['c']], ['cat | cd a; touch c', ['c']], ['cat |& cd a; touch c', ['c']], ['cat || cd a; touch c', ['a/c']], ['ls | cat; cd a; touch c', ['a/c']],
+      ['pushd a; popd; touch c', ['c']], ['pushd a; pushd b; popd; touch c', ['a/c']], ['cd a; popd; touch c', ['a/c']],
+    ], writeTargets);
+  });
+
+  // Parser / edge
+  it('should find the end of arithmetic, a parameter and a heredoc when brackets or quotes stand inside', () => {
+    same([
+      ['(( (a+(b)) > 2 )) && touch f', ['f']], ['echo $(( (a+(b)) > 2 )) > f', ['f']], ["echo ${x%'}'} > f", ['f']], ['echo ${x%"}"} > f', ['f']], ['echo ${x%"\\"}"} > f', ['f']], ['echo ${x%\\}} > f', ['f']], ['echo ${x:-${y}>z} > f', ['f']], ['echo ${x:-{} > f', ['f']],
+      ['(cat <<EOF) > f\na > b\nEOF\ntouch g', ['f', 'g']], ["x=$(cat <<EOF)\nit's\nEOF\ntouch g", ['g']],
+      ['function f { cp a g.js; }', ['g.js']], ['coproc cp a f', ['f']], ['find -L src -name a.js -exec sed -i s/a/b/ {} +', ['src/a.js']], ['find -O3 -H src -exec touch {} +', ['src/*']],
+    ], writeTargets);
+  });
+
+  // Parser / edge
   it('should name the sources when a line copies files', () => {
     assert.deepEqual(writes('cp a/x.md b/y.md .'), [{ path: '.', from: ['a/x.md', 'b/y.md'] }]);
     assert.deepEqual(writes('echo > a'), [{ path: 'a', from: [] }]);

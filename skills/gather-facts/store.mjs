@@ -70,6 +70,7 @@ export function writePart(dir, part, rev, record, branch) {
 
 /** The files that the commits of this branch changed: commits that no default branch has, here or on the remote. */
 export function ownFiles(root) {
+  if (!hasRef(root, 'HEAD')) return []; // an orphan branch before its first commit
   const mains = ['origin/HEAD', `origin/${mainBranch(root)}`, mainBranch(root)].filter(ref => hasRef(root, ref));
   return mains.length ? [...new Set(git(root, ['log', '--no-merges', '--format=', '--name-only', '--no-renames', '-z', 'HEAD', '--not', ...mains]).split('\0').filter(Boolean))] : [];
 }

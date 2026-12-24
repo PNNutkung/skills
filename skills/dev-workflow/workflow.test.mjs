@@ -313,6 +313,11 @@ for (const [state, prepare] of [['the default branch', ['checkout', '-q', 'main'
       const call = argv => main([...argv, '--slug', 'demo'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' });
       git(f.repo, ...prepare);
       const { out } = await call(['open']);
+      const { branch } = readState(out.run);
+      git(f.repo, 'checkout', '-qb', 'feat/unrelated');
+      assert.match((await call(['status'])).out.needs.join(), /^facts of the branch feat\/unrelated: none/);
+      assert.equal((await call(['next'])).code, 1);
+      assert.equal(readState(out.run).branch, branch, 'a look from another branch does not move the run');
       git(f.repo, 'checkout', '-qb', 'feat/new');
       assert.match((await call(['next'])).out.errors.join(), /^facts of the branch feat\/new: none/);
       f.facts();
@@ -320,7 +325,7 @@ for (const [state, prepare] of [['the default branch', ['checkout', '-q', 'main'
       assert.equal(readState(out.run).branch, 'feat/new');
       git(f.repo, 'checkout', '-qb', 'feat/other');
       await call(['status']);
-      assert.equal(readState(out.run).branch, 'feat/new', 'a run keeps its branch');
+      assert.equal(readState(out.run).branch, 'feat/new', 'a run out of intake keeps its branch');
     } finally { f.done(); }
   });
 }
