@@ -123,7 +123,11 @@ describe('lock command line', () => {
 
   // PropLock / fail
   it('should exit 1 when the proposer changes together with its cases or the gate', () => {
-    for (const path of ['evals/improve/one/prompt.md', 'tools/exam/gate.mjs', '.github/workflows/exam-gate.yml']) assert.equal(cli(['.claude/skills/improve/SKILL.md', path]).code, 1, path);
+    for (const path of ['evals/improve/one/prompt.md', 'tools/exam/gate.mjs', '.github/workflows/exam-gate.yml']) {
+      const r = cli(['.claude/skills/improve/SKILL.md', path]);
+      assert.equal(r.code, 1, path);
+      assert.deepEqual(JSON.parse(r.stdout).locked, [path]);
+    }
   });
 
   // PropLock / edge

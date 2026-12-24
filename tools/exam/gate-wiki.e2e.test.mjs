@@ -40,12 +40,13 @@ describe('the wiki page of a round', { concurrency: TESTS_AT_ONCE }, () => {
   });
 
   // PageAfter / fail
-  it('should not post and be red when the text changes after the exam', async () => {
+  it('should post nothing when the text changes after the exam, also when the change is taken back', async () => {
     const { fx, number } = await examined();
     fx.again(number, { ...WIKI, [fx.alpha]: t => `${t}more\n` });
     refused(await fx.gate('post', '--pr', String(number)), /the exam was on/);
     fx.again(number, { [fx.alpha]: t => t.replace('more\n', '') });
     refused(await fx.gate('post', '--pr', String(number)), /the exam was on/);
+    assert.deepEqual([fx.gh().comments, fx.round(1).state], [{}, 'open']);
   });
 
   // PageAfter / edge
