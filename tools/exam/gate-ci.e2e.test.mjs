@@ -115,6 +115,46 @@ describe('the check exam-gate', { concurrency: true }, () => {
     }
   });
 
+  // Status / fail
+  it('should be red when main has a baseline of another Claude Code or a practice case with other words', async () => {
+    const setups = [[{ 'tools/exam/baseline.json': t => t.replace(/"claudeVersion": "2\.1\.\d+"/, '"claudeVersion": "2.2.0"') }, /the baseline of main is from another setup/],
+      [{ 'evals/alpha/one/prompt.md': t => `${t}Other words.\n` }, /a practice case of alpha changed on main after the baseline/]];
+    for (const [files, reason] of setups) {
+      const fx = await ciFixture(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD });
+      fx.say(number, renderComment(fx.result(sha)));
+      assert.equal((await fx.check(number))[0], 'success');
+      fx.onMain(files);
+      git(fx.repo, 'pull', '-q', '--ff-only', 'origin', 'main');
+      red(await fx.check(number), reason);
+    }
+  });
+
+  // Status / edge
+  it('should be red and still count as open when the base of a loop pull request is not main', async () => {
+    const fx = await ciFixture(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD });
+    fx.say(number, renderComment(fx.result(sha)));
+    fx.gh(s => { s.pulls[number - 1].base.ref = 'topic'; });
+    red(await fx.check(number), /^the base is not main/);
+    assert.equal((await fx.gate('ci', '--all')).out.checks.length, 1);
+    git(fx.repo, 'checkout', '-q', 'exam/work');
+    const r = await fx.gate('start');
+    expectCode(r, 1);
+    assert.match(r.out.reasons[0], new RegExp(`#${number} is still open`));
+  });
+
+  // Status / fail
+  it('should replace an old green with an error when the comments cannot be read', async () => {
+    const fx = await ciFixture(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD });
+    fx.say(number, renderComment(fx.result(sha)));
+    assert.equal((await fx.check(number))[0], 'success');
+    fx.gh(s => { s.fail = 'comments'; });
+    expectCode(await fx.gate('ci', '--pr', String(number)), 3);
+    const last = fx.gh().statuses.at(-1);
+    assert.deepEqual([last.sha, last.state], [sha, 'error']);
+    fx.gh(s => { s.fail = 'repos'; });
+    expectCode(await fx.gate('ci', '--pr', String(number)), 3);
+  });
+
   // Status / edge
   it('should accept other old scores when the text of main is not the one of the baseline', async () => {
     const fx = await ciFixture();

@@ -229,6 +229,17 @@ describe('gate commands of a round', { concurrency: true }, () => {
   });
 
   // HidOnce / edge
+  it('should reserve the practice runs too when they are gone, also after a hidden exam that broke off', async () => {
+    const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
+    expectCode(await fx.gate('try', '--commit', sha), 0);
+    rmSync(fx.cache, { recursive: true });
+    fx.control({ crash: 9 });
+    const spent = () => fx.round(1).spentUsd, costs = [];
+    for (let i = 0; i < 2; i++) { const before = spent(); expectCode(await fx.gate('final', '--commit', sha), 3); costs.push(spent() - before); }
+    for (const cost of costs) near(cost, 2 * FULL_USD);
+  });
+
+  // HidOnce / edge
   it('should refuse to start when the exam of the folder is not the one of main or the hidden folder cannot be used', async () => {
     const fx = await gateFixture(), settings = join(fx.repo, 'tools', 'exam', 'settings.json');
     const bad = async reason => { const r = await fx.gate('start'); expectCode(r, 2); assert.match(r.out.reason, reason); };

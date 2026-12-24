@@ -49,6 +49,16 @@ describe('GitHub calls', () => {
     failing('exit 0', /failed: .*ENOENT/, { EXAM_GH_BIN: '/no/such/gh' });
   });
 
+  // Ledger / edge
+  it('should drop the variables that name another repo and keep the ones that reach a remote when git runs', () => {
+    const { root } = repo('https://github.com/o/n'), set = { GIT_DIR: '/no/such', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'exam.kept', GIT_CONFIG_VALUE_0: 'yes' };
+    const old = Object.fromEntries(Object.keys(set).map(key => [key, process.env[key]]));
+    Object.assign(process.env, set);
+    try { assert.equal(git(root, 'config', 'exam.kept').trim(), 'yes'); } finally {
+      for (const [key, value] of Object.entries(old)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+
   // OneRound / edge
   it('should count only merged loop pull requests of this repo when a fork has the same branch name', () => {
     const pull = (number, over) => ({ number, merged_at: `2026-01-0${number}`, head: { ref: 'loop/x', repo: { full_name: 'O/N' } }, ...over });

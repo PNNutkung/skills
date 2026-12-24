@@ -126,6 +126,30 @@ describe('the exam of the last merged loop change', { concurrency: true }, () =>
     refused(await fx.gate('start'), /merge revert\/loop-1 first/);
   });
 
+  // Revert / fail
+  it('should open no round when only a linked rule changed after the change that scored lower', async () => {
+    const { fx } = await mergedRound();
+    spoilNext(fx);
+    expectCode(await fx.gate('start'), 0);
+    fx.onMain({ 'rules/r.md': 'Another rule text.\n' });
+    refused(await fx.gate('start'), /merge revert\/loop-1 first/);
+  });
+
+  // Revert / fail
+  it('should ask for a revert by hand when the lower change was merged as several commits', async () => {
+    const fx = await opened(), { number } = fx.pull('loop/add', { [fx.alpha]: CUT }), sha = fx.again(number, { [fx.alpha]: ADD });
+    for (const args of [['try', '--commit', sha], ['final', '--commit', sha], ['post', '--pr', String(number)]]) expectCode(await fx.gate(...args), 0);
+    fx.merge(number, { isRebase: true });
+    rmSync(fx.cache, { recursive: true }); // here the commit on main has the sha of the pull request, on GitHub it does not
+    spoilNext(fx);
+    const r = await fx.gate('start');
+    assert.deepEqual([r.code, r.out.state, r.out.branch], [0, 'reverted', undefined]);
+    assert.match(r.out.reason, /is not one commit .*by hand/);
+    refused(await fx.gate('start'), /main still has loop change #1, .*by hand/);
+    fx.onMain({ [fx.alpha]: t => t.replace('Say alpha-four.\n', '') });
+    assert.equal((await fx.gate('start')).out.round, 3);
+  });
+
   // Revert / edge
   it('should say unknown and pay nothing when the model is not the one of the posted result', async () => {
     const { fx } = await mergedRound(), file = 'tools/exam/settings.json', calls = fx.calls().length;

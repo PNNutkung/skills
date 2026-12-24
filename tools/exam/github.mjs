@@ -39,7 +39,8 @@ export function github(root, env) {
     owner: repo.split('/')[0],
     isLoop,
     pull: n => api(`repos/${repo}/pulls/${n}`),
-    openLoops: () => all('pulls?state=open&base=main').filter(isLoop),
+    /** Open loop pull requests, with any base: a base can move back to main and starts no workflow. */
+    openLoops: () => all('pulls?state=open').filter(isLoop),
     /** Merged loop pull requests of this repo, the newest merge first. A fork cannot make one. */
     mergedLoops: () => all('pulls?state=closed&base=main').filter(p => p.merged_at && isLoop(p) && p.head.repo?.full_name?.toLowerCase() === repo.toLowerCase())
       .sort((a, b) => (a.merged_at < b.merged_at ? 1 : -1)),

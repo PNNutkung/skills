@@ -29,7 +29,7 @@ if (!where.startsWith(base)) die('other repo ' + where);
 const [kind, id, sub] = where.slice(base.length).split('/');
 const page = list => { const n = Number(q.get('per_page')), p = Number(q.get('page')); if (!n || !p) die('no page'); return list.slice((p - 1) * n, p * n); };
 const say = o => { fs.writeFileSync(file, JSON.stringify(state, null, 1)); console.log(JSON.stringify(o)); };
-if (method === 'GET' && kind === 'pulls' && !id) say(page(state.pulls.filter(p => p.state === q.get('state') && p.base.ref === q.get('base'))));
+if (method === 'GET' && kind === 'pulls' && !id) say(page(state.pulls.filter(p => p.state === q.get('state') && (!q.get('base') || p.base.ref === q.get('base')))));
 else if (method === 'GET' && kind === 'pulls') { const p = state.pulls.find(x => x.number === Number(id)); if (p) say(p); else die('HTTP 404'); }
 else if (kind === 'issues' && sub === 'comments' && method === 'GET') say(page(state.comments[id] || []));
 else if (kind === 'issues' && sub === 'comments' && method === 'POST') {
@@ -121,10 +121,11 @@ export async function gateFixture({ settings = {} } = {}) {
       return sha;
     },
     /** Squash-merges a pull request -> the commit on main */
-    merge(number, { isSquash = true } = {}) {
+    merge(number, { isSquash = true, isRebase = false } = {}) {
       git(dev, 'checkout', '-q', '-B', 'main', 'origin/main');
-      git(dev, 'merge', '-q', ...(isSquash ? ['--squash'] : ['--no-ff', '-m', `merge ${number}`]), gh().pulls[number - 1].head.sha);
-      const sha = isSquash ? commitAll(dev, `merge ${number}`) : git(dev, 'rev-parse', 'HEAD');
+      if (isRebase) git(dev, 'merge', '-q', '--ff-only', gh().pulls[number - 1].head.sha);
+      else git(dev, 'merge', '-q', ...(isSquash ? ['--squash'] : ['--no-ff', '-m', `merge ${number}`]), gh().pulls[number - 1].head.sha);
+      const sha = isSquash && !isRebase ? commitAll(dev, `merge ${number}`) : git(dev, 'rev-parse', 'HEAD');
       git(dev, 'push', '-q', 'origin', 'main');
       gh(s => Object.assign(s.pulls[number - 1], { state: 'closed', merged_at: new Date(1.8e12 + 1000 * s.clock++).toISOString(), merge_commit_sha: sha }));
       return sha;

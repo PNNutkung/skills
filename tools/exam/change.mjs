@@ -7,6 +7,7 @@ import { lowerCap, skillOf } from './verdict.mjs';
 export const MAIN = 'refs/remotes/origin/main';
 const MANIFEST = '.claude-plugin/plugin.json';
 const SETTINGS = 'tools/exam/settings.json';
+const BASELINE = 'tools/exam/baseline.json';
 const isText = path => (/^skills\/.*\.md$/.test(path) || /^rules\/[^/]+\.md$/.test(path)) && !/(^|\/)fixtures\//.test(path);
 
 export function fetchMain(root) {
@@ -92,5 +93,11 @@ export function capNow(root, settings, mergeCommits) {
 
 /** The names of the practice cases of a skill on main, sorted. */
 export const practiceNames = (root, skill) => lines(git(root, 'ls-tree', '-z', '--name-only', MAIN, '--', `evals/${skill}/`)).map(p => p.split('/').at(-1)).sort();
+
+/** Did a practice case of the skill change on main after the last edit of the baseline? */
+export function isCaseNewer(root, skill) {
+  const last = path => git(root, 'log', '-1', '--format=%H', MAIN, '--', path).trim();
+  return !gitTry(root, ['merge-base', '--is-ancestor', last(`evals/${skill}/`), last(BASELINE)]).ok;
+}
 
 export const touches = (files, globs) => files.some(f => matches(f.path, globs));

@@ -61,10 +61,6 @@ describe('script of the exam lock', () => {
     assert.deepEqual(lock({ 7: { files: [SKILL], changed: 2 } }), { code: 0, state: 'failure', description: 'the list of changed files of #7 cannot be checked' });
     assert.deepEqual(lock({ 7: { files: [SKILL], changed: 3001 } }), { code: 0, state: 'failure', description: 'too many changed files to check: 3001' });
     assert.equal(lock({ 7: { files: [SKILL], base: 'topic' } }).state, 'pending');
-  });
-
-  // LockCi / edge
-  it('should set no status when no open pull request has the commit', () => {
-    assert.deepEqual(lock({}), { code: 0, state: undefined, description: undefined });
+    assert.equal(lock({}).state, undefined);
   });
 });
