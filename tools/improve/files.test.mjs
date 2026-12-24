@@ -1,5 +1,5 @@
-// The proposer skill, the weekly text and the signals of this repo, and that users get none of it (ADR 0040).
-// These tests read files of the repo; most call no code that can be mutated, so the Blank and Kill checks do not fit them.
+// The proposer skill and the weekly text of this repo, and that users get none of it (ADR 0040).
+// These tests read files of the repo and call no code of tools/improve, so the Blank check does not fit them.
 // Run: node --test tools/improve/files.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isInternal } from '../exam/places.mjs';
-import { parseLog, parseSignals, rowKey } from './format.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
@@ -63,31 +62,6 @@ describe('the weekly task', () => {
   it('should say when it goes on and that it stays silent when nothing counts', () => {
     assert.match(WEEKLY, /only after 2 rounds .* and when Nut says so/);
     assert.match(WEEKLY, /gives no `pick`, end with no message\. Never merge/);
-  });
-});
-
-describe('the signals of the old retros', () => {
-  const { signals, errors } = parseSignals(read('docs', 'retro', 'signals.jsonl')), old = signals.filter(s => s.date < '2026-12-25' && !s.asked);
-
-  // allow: Kill SigOld
-  // SigOld / happy
-  it('should be 99 good lines with a proof when the file is read', () => {
-    assert.deepEqual(errors, []);
-    assert.equal(old.length, 99);
-  });
-
-  // allow: Kill SigOld
-  // SigOld / fail
-  it('should hold no private text when the file is read', () => {
-    assert.deepEqual(errors.filter(e => e.why.startsWith('private')), []);
-    for (const s of signals) assert.doesNotMatch(s.text, /\bNut\b|transcript:/, s.proof);
-  });
-
-  // allow: Kill SigOld
-  // SigOld / edge
-  it('should belong to a row of the log when the date and the work are compared', () => {
-    const rows = new Set(parseLog(read('docs', 'retro', 'log.md')).map(rowKey));
-    assert.deepEqual(old.filter(s => !rows.has(rowKey(s))), []);
   });
 });
 

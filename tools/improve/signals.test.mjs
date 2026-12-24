@@ -269,6 +269,12 @@ describe('the check of CI', () => {
   });
 
   // SigCheck / edge
+  it('should not ask for a line when an old row has no new finding', () => { // a lost line is the work of lostRows
+    const log = parseLog(row('2026-02-01', 'a', 1));
+    assert.deepEqual(missingRows({ oldLog: log, log, oldSignals: [signal({ date: '2026-02-01', work: 'a' })], signals: [] }), []);
+  });
+
+  // SigCheck / edge
   it('should add up the findings when two retros have the same date and work', () => {
     const log = parseLog(row('2026-02-01', 'a', 2) + row('2026-02-01', 'a', 3) + row('2026-02-01', 'b', 0) + '| date | work |\n'), of = n => Array.from({ length: n }, () => signal({ date: '2026-02-01', work: 'a' }));
     const missing = n => missingRows({ oldLog: [], log, oldSignals: [], signals: of(n) });
