@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { hashAt } from './change.mjs';
+import { hashAt, textBytes } from './change.mjs';
 import { gateFixture, plugin, refused } from './fixtures/gate-testkit.mjs';
 import { TESTS_AT_ONCE, commitAll, dirOf, expectCode, fixture, git, json, put, putCase, tableOf } from './fixtures/testkit.mjs';
 
@@ -114,6 +114,16 @@ describe('the proposer in a round', { concurrency: TESTS_AT_ONCE }, () => {
     expectCode(await fx.gate('start'), 0);
     const { sha } = fx.pull('loop/improve', { [PROP]: t => t.replace(FILL, ''), ...plugin('0.0.2') }), from = fx.calls().length;
     refused(await fx.gate('try', '--commit', sha, '--cut-case', 'improve/one'), /users do not get the proposer/);
+    assert.equal(fx.calls().length, from);
+  });
+
+  // RoomProp / fail
+  it('should refuse a longer proposer with no model call when the text goes one byte over the cap', async () => {
+    const fx = await withProposer(), size = textBytes(fx.repo, 'HEAD');
+    fx.onMainAndHere({ 'tools/exam/settings.json': t => ({ ...JSON.parse(t), textCapBytes: size + 4 }) });
+    expectCode(await fx.gate('start'), 0);
+    const { sha } = fx.pull('loop/improve', { [PROP]: t => `${t}more\n` }), from = fx.calls().length;
+    refused(await fx.gate('try', '--commit', sha), new RegExp(`would have ${size + 5} bytes, the cap is ${size + 4}`));
     assert.equal(fx.calls().length, from);
   });
 

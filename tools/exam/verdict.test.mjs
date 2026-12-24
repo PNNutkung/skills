@@ -155,6 +155,11 @@ describe('limits of a loop change', () => {
     assert.equal(reasons({ files: [skillFile({ path: PROP }), more] }).length, 1);
   });
 
+  // WikiPage / fail
+  it('should refuse when a wiki page comes with no change of a skill', () => {
+    assert.match(reasons({ files: [{ path: 'docs/wiki/experiments/7.md', status: 'A', added: 5, removed: 0 }] }).join(), /exactly one SKILL\.md/);
+  });
+
   // WikiPage / edge
   it('should count no line of the wiki files when the page is long', () => {
     const wiki = [['docs/wiki/experiments/7.md', 'A'], ['docs/wiki/index.md', 'M'], ['docs/wiki/log/7.md', 'A']].map(([path, status]) => ({ path, status, added: 500, removed: 0 }));

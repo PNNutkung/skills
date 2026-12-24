@@ -78,6 +78,12 @@ describe('the wiki files of a loop change', () => {
     assert.deepEqual(wikiReasons([{ ...file('skills/a/x'), isLink: true }]), []);
   });
 
+  // WikiMore / happy
+  it('should give each reason one time when two rules are broken', () => {
+    const reasons = wikiReasons([file(PAGE, 'M'), file(INDEX, 'M'), file(NOTE)]);
+    assert.deepEqual(reasons, ['docs/wiki/experiments/7-verify.md is on main: a loop change only adds a new experiment page', 'docs/wiki/index.md may change only together with a new experiment page']);
+  });
+
   // WikiMore / edge
   it('should take only the pages, the notes and the index as wiki files when the path looks alike', () => {
     for (const path of [PAGE, NOTE, INDEX, 'docs/wiki/experiments/บทเรียน é 1.md', 'docs/wiki/log/บทเรียน.md']) assert.equal(isWikiFile(path), true, path);
