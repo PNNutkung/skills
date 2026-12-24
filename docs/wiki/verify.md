@@ -3,14 +3,15 @@ type: topic
 title: verify
 summary: How verify.mjs plans, runs and records evidence, what it refuses, and the mistakes that make every item fail.
 covers: ["skills/verify/SKILL.md", "skills/verify/verify.mjs", "hooks/verify-guard.mjs"]
-checked: 3bdb69360
-hash: ab3bc8efd1df
+checked: 4b0a6f454
+hash: cc3aad315328
 ---
 
 ## How it works now
 
 - The agent writes `plan.json`; code runs each command and writes `docs/verify/<slug>.md`. No result is typed by hand ([ADR 9](../adr/0009-verify-skill.md)).
 - Commands: `open`, `claims` (no ADR: lists what the branch adds), `plan`, `run`, `seen`, `record`, `status`, `close` ([verify/SKILL.md](../../skills/verify/SKILL.md)).
+- `run` refuses until the `verify` part of the facts is saved: how to reach each environment, the flags, the commands ([ADR 41](../adr/0041-gather-facts.md)).
 - For known test runners (`node --test`, pytest, vitest, jest, `go test -v`) code fills in the expect. A passing test credits an item by the tag `// <Id> / <kind>` above it, or by the id in its name ([ADR 24](../adr/0024-verify-preset-tags.md)).
 - `go test` has no tags: the id must be in the name ([ADR 24 A6](../adr/0024-verify-preset-tags.md)).
 - Each new flag runs 3 times: unset, flipped and invalid. There is no switch for this ([ADR 9 A15](../adr/0009-verify-skill.md)).
