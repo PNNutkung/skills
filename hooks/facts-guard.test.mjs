@@ -157,7 +157,7 @@ describe('what needs no facts', () => {
     const root = feature();
     put(root, '.gitignore', 'build/\n*.log\n');
     for (const line of ['cat src/a.js', 'npm test 2>&1', 'git commit -m "a > b"', 'echo > /tmp/x', 'echo > $OUT/x', 'echo > docs/x', 'touch src/a.test.js', 'cp /tmp/x.md .', 'cp src/a.js docs', 'mv a.js /tmp', 'npm run x > out.log', 'mkdir -p build && echo > build/x.js', 'cp $A src', 'cp /tmp/$A src/', 'echo > .git/x', 'cd /tmp && echo > src/a.js', 'cp -r /tmp/out/. docs/', 'cp -r /tmp/out docs', 'cp -t docs src/a.js', 'touch build/a.js build/b.js']) assert.equal(judge(bash(root, line), env), null, line);
-    for (const input of [write(root, 'src/a.js', 'Read'), write(root, undefined), write(root, ''), write(root, '/tmp/x.js'), write(root, '~/x.js')]) assert.equal(judge(input, env), null);
+    for (const input of [write(root, 'src/a.js', 'Read'), write(root, undefined), write(root, ''), write(root, '/tmp/x.js'), write(root, '~/x.js'), write(root, root)]) assert.equal(judge(input, env), null);
   });
 
   // Free / edge

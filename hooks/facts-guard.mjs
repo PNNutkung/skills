@@ -88,8 +88,8 @@ export function judge(input, env = process.env, loaded = mods) {
   if (!loaded) return null;
   const cwd = input.cwd ?? process.cwd(), repos = new Map();
   for (const file of new Set(targetsOf({ ...input, cwd }))) {
-    const root = repoOf(file, cwd, env), name = root && (file.slice(root.length + 1) || '.');
-    if (root && !isFree(name) && !(isFolder(file) && isFree(`${name}/`))) repos.set(root, [...(repos.get(root) ?? []), name]);
+    const root = repoOf(file, cwd, env), name = root && file.slice(root.length + 1);
+    if (name && !isFree(name) && !(isFolder(file) && isFree(`${name}/`))) repos.set(root, [...(repos.get(root) ?? []), name]);
   }
   let warn = null;
   for (const [root, names] of repos) {
