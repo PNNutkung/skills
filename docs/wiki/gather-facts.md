@@ -3,8 +3,8 @@ type: topic
 title: gather-facts
 summary: How the facts of a branch are saved and checked, what the guard denies, and the traps of its shell reader and store.
 covers: ["skills/gather-facts/SKILL.md", "skills/gather-facts/store.mjs", "skills/gather-facts/shell.mjs", "hooks/facts-guard.mjs"]
-checked: 4b0a6f454
-hash: 06f31ad58381
+checked: 8cb6f81b8
+hash: 8e4185ba3886
 ---
 
 ## How it works now

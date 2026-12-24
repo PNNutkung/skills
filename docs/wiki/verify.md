@@ -3,7 +3,7 @@ type: topic
 title: verify
 summary: How verify.mjs plans, runs and records evidence, what it refuses, and the mistakes that make every item fail.
 covers: ["skills/verify/SKILL.md", "skills/verify/verify.mjs", "hooks/verify-guard.mjs"]
-checked: 4b0a6f454
+checked: 8cb6f81b8
 hash: cc3aad315328
 ---
 
