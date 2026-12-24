@@ -7,7 +7,7 @@ import { cpSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMMON, TMP, env, feature, fresh, git, init, mergeMain, ok, onMain, save } from '../skills/gather-facts/fixtures/repos.mjs';
-import { handle } from './facts-remind.mjs';
+import { handle, loadMods } from './facts-remind.mjs';
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), 'facts-remind.mjs');
 const start = (cwd, more = {}) => handle({ hook_event_name: 'SessionStart', source: 'startup', cwd }, { ...env, ...more });
@@ -83,6 +83,7 @@ describe('after a command', () => {
 const spawn = (script, input, more = {}) => spawnSync(process.execPath, [script], { input: typeof input === 'string' ? input : JSON.stringify(input), env: { ...env, ...more }, encoding: 'utf8' });
 
 // Remind / happy
+// allow: Blank Remind
 // flags: defaults
 it('should print the reminder when the hook runs as a process with no flag set', () => {
   const r = spawn(HOOK, { hook_event_name: 'SessionStart', cwd: feature() });
@@ -91,13 +92,15 @@ it('should print the reminder when the hook runs as a process with no flag set',
 });
 
 // Remind / edge
-it('should not stop the session when the payload is broken or the hook is copied without its skill', () => {
+it('should not stop the session when the payload is broken or the hook is copied without its skill', async () => {
   const broken = spawn(HOOK, '{');
   assert.deepEqual([broken.status, broken.stdout], [0, '']);
   assert.match(broken.stderr, /^facts-remind: /);
   const input = { hook_event_name: 'SessionStart', cwd: feature() }, alone = fresh('alone');
   const bad = spawn(HOOK, input, { FACTS_GUARD_ENABLED: 'no' });
   assert.deepEqual([bad.status, bad.stdout, bad.stderr], [2, '', 'facts-remind: FACTS_GUARD_ENABLED=no is not valid: use true or false\n']);
+  assert.equal(await loadMods(alone), null);
+  assert.deepEqual(handle(input, env, null), { code: 0 });
   mkdirSync(alone); cpSync(HOOK, join(alone, 'facts-remind.mjs'));
   const r = spawn(join(alone, 'facts-remind.mjs'), input);
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);

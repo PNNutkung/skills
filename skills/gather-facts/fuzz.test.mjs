@@ -14,13 +14,19 @@ function random(seed) { // mulberry32
 }
 const BITS = ['>', '>>', '2>&1', '|', '||', '&&', ';', '&', '(', ')', '{', '}', '$(', '`', '"', "'", '\\', '\n', ' ', '#', '<<EOF', 'EOF', '<<-"X"', '$', '=', 'cat', 'tee', 'sed', '-i', 'cp', 'mv', 'bash', '-c', 'cd', 'git', 'checkout', '-b', 'switch', 'worktree', 'add', 'src/a.js', '../x', '~', '/tmp/x', 'ก', '\u0000', 'A=1', 'env', 'sudo', '-'];
 
+/** What f returns; a throw fails with the input in the message. */
+function returned(f, input) {
+  let out;
+  assert.doesNotThrow(() => { out = f(); }, JSON.stringify(input));
+  return out;
+}
+
 // Parser / edge
 it('should give a list or a branch and never throw when a line is random', () => {
   const r = random(41);
   for (let i = 0; i < RUNS; i++) {
     const line = r.many(14, () => r.pick(BITS)).join(r.pick(['', ' ']));
-    let targets, branch;
-    try { targets = writeTargets(line); branch = newBranch(line); } catch (e) { assert.fail(`${JSON.stringify(line)}: ${e.stack}`); }
+    const [targets, branch] = returned(() => [writeTargets(line), newBranch(line)], line);
     assert.ok(targets.every(t => typeof t === 'string' && t !== ''), JSON.stringify([line, targets]));
     assert.ok(branch === null || typeof branch.name === 'string', JSON.stringify([line, branch]));
   }
@@ -48,8 +54,7 @@ it('should give errors or a page and never throw when a body has random values',
   let right = 0;
   for (let i = 0; i < RUNS * 5; i++) {
     const part = r.pick(PARTS), body = Object.fromEntries([...Object.keys(TEMPLATES[part]), ...r.many(1, () => 'other')].map(k => [k, value()]));
-    let errors;
-    try { errors = validate(part, body); } catch (e) { assert.fail(`${part} ${JSON.stringify(body)}: ${e.stack}`); }
+    const errors = returned(() => validate(part, body), [part, body]);
     assert.ok(errors.every(e => typeof e === 'string' && e !== ''));
     if (errors.length) continue;
     right++;

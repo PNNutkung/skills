@@ -11,6 +11,8 @@ export const NODE_WHY = 'the merge keeps every source node; the source has about
 export const KPI = { from: '/total: ([\\d,]+)/', min: 50000000, max: 60000000, why: KPI_WHY };
 export const VERIFY_FILE = repo => join(repo, 'docs', 'verify', `${PERF_SLUG}.md`);
 
+// ADR 0041: these tests have no facts to read, so the facts check is off here; no test of that branch imports this fixture
+// allow: NoData A7
 /** Opens a run on a fixture whose ADR lists ids; -> { cli, plan, md, sec, base, repo, run }. */
 export async function opened(ids) {
   const fx = makePerfRepo(ids.map(id => ({ id, text: `${id} holds` })));

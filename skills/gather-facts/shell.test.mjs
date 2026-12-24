@@ -57,7 +57,7 @@ describe('writeTargets', () => {
   it('should name no file when a sign that looks like a redirect is a comparison, quoted, or closes a stream', () => {
     same([
       '(( n > 3 ))', '((n>3)) && true', 'if (( n > 3 )); then ls; fi', '[[ a > b ]]', 'while [[ $x > b ]]; do ls; done', 'x=$((1 > 2))', 'echo $((1 << 2))', 'echo \\> b', 'echo "say \\"a > b\\" now"', 'echo "${x:->}"',
-      'exec 3>&-', 'ls 2>&1-', 'x < a <> b', "echo $'a > b'", 'f() { ls; }', 'a=(x y)', 'touch -d now', 'touch -r a', 'command -v tee f', 'dd if=a', 'find . -name a', 'find . -exec', 'cp -t', 'cp -t dir', 'timeout 5', 'cat <(sort a)',
+      'exec 3>&-', 'ls 2>&1-', 'x < a <> b', "echo $'a > b'", 'f() { ls; }', 'a=(x y)', 'touch -d now', 'touch -r a', 'command -v tee f', 'dd if=a', 'find', 'find . -name a', 'find . -exec', 'cp -t', 'cp -t dir', 'timeout 5', 'cat <(sort a)',
     ].map(line => [line, []]), writeTargets);
   });
 

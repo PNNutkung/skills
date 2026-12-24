@@ -10,11 +10,11 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'gather-facts');
-// A hook copied without its skill must not crash on import: judge() then allows everything.
-let mods = null;
-try {
-  mods = Object.assign({}, ...await Promise.all(['flags', 'paths', 'shell', 'store'].map(f => import(join(SKILL, `${f}.mjs`)))), await import(join(SKILL, '..', 'wiki', 'repo.mjs')));
-} catch { mods = null; }
+/** The modules of the skill, or null: a hook copied without its skill must not crash on import, judge() then allows everything. */
+export async function loadMods(skill = SKILL) {
+  try { return Object.assign({}, ...await Promise.all(['flags.mjs', 'paths.mjs', 'shell.mjs', 'store.mjs', '../wiki/repo.mjs'].map(f => import(join(skill, f))))); } catch { return null; }
+}
+const mods = await loadMods();
 const FACTS = `node "${join(SKILL, 'facts.mjs')}"`;
 
 const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -84,8 +84,8 @@ function judgeRepo(root, name, command, env) {
 }
 
 /** input: the PreToolUse payload. -> null (allow), { deny } or { warn }. */
-export function judge(input, env = process.env) {
-  if (!mods) return null;
+export function judge(input, env = process.env, loaded = mods) {
+  if (!loaded) return null;
   const cwd = input.cwd ?? process.cwd(), repos = new Map();
   for (const file of new Set(targetsOf({ ...input, cwd }))) {
     const root = repoOf(file, cwd, env), name = root && (file.slice(root.length + 1) || '.');

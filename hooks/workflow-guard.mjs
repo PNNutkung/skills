@@ -24,7 +24,8 @@ const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const MERGES = { gh: ['pr', 'merge'], glab: ['mr', 'merge'] };
 const VALUE_FLAGS = new Set(['-R', '--repo', '--hostname']);
 // the shared shell reader (ADR 0041 A12); verify-guard takes these 2 from here
-export const { stripHeredocs, writeTargets } = mods ?? {};
+export const stripHeredocs = command => mods.stripHeredocs(command);
+export const writeTargets = command => mods.writeTargets(command);
 
 const positionals = args => { const out = []; for (let i = 0; i < args.length; i++) { if (VALUE_FLAGS.has(args[i])) { i++; continue; } if (!args[i].startsWith('-')) out.push(args[i]); } return out; };
 

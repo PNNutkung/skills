@@ -8,8 +8,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'gather-facts');
-let mods = null;
-try { mods = Object.assign({}, ...await Promise.all(['flags', 'shell', 'store'].map(f => import(join(SKILL, `${f}.mjs`))))); } catch { mods = null; }
+/** The modules of the skill, or null when the hook was copied without it: handle() then says nothing. */
+export async function loadMods(skill = SKILL) {
+  try { return Object.assign({}, ...await Promise.all(['flags.mjs', 'shell.mjs', 'store.mjs'].map(f => import(join(skill, f))))); } catch { return null; }
+}
+const mods = await loadMods();
 const STATUS = `node "${join(SKILL, 'facts.mjs')}" status`;
 
 const DO = 'gather the facts with the gather-facts skill before you brainstorm, grill, design or change code';
@@ -25,9 +28,9 @@ function textFor(dir, env, want = null) {
 }
 
 /** -> { code, stdout?: object, stderr?: string } for one hook event. */
-export function handle(input, env = process.env) {
+export function handle(input, env = process.env, loaded = mods) {
   const event = input?.hook_event_name;
-  if (!mods) return { code: 0 };
+  if (!loaded) return { code: 0 };
   const made = event === 'PostToolUse' && input.tool_name === 'Bash' ? mods.newBranch(input.tool_input.command) : null;
   if (event !== 'SessionStart' && !made) return { code: 0 };
   const text = textFor(made?.dir ? resolve(input.cwd, made.dir.replace(/^~(?=\/|$)/, homedir())) : input.cwd, env, made?.name);

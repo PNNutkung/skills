@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from './workflow.mjs';
-import { SIBLING_DOD, cacheBase, openRuns, readState, runDir, writeState } from './io.mjs';
+import { SIBLING_DOD, cacheBase, loadOptional, openRuns, readState, runDir, writeState } from './io.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FACTS = join(HERE, '..', 'gather-facts', 'facts.mjs');
@@ -304,6 +304,11 @@ for (const [state, prepare] of [
     } finally { f.done(); }
   });
 }
+
+// Shared / edge
+test('should give null when a skill that this one can use is not installed', async () => {
+  assert.equal(await loadOptional('../none/store.mjs'), null);
+});
 
 // Shared / happy
 for (const [state, prepare] of [['the default branch', ['checkout', '-q', 'main']], ['no branch', ['checkout', '-q', '--detach']]]) {

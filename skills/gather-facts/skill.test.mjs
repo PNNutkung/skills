@@ -29,6 +29,7 @@ it('should list the parts that the code asks for when SKILL.md shows a kind of w
 });
 
 // Roles / happy
+// allow: Blank Roles
 it('should give the search to a low-tier subagent and the judging to the session when SKILL.md splits the work', () => {
   assert.match(rows(SKILL, 'search')[0], /low-tier, read-only subagent/);
   assert.match(rows(SKILL, 'judge')[0], /this session/);
@@ -36,6 +37,7 @@ it('should give the search to a low-tier subagent and the judging to the session
 });
 
 // Readme / happy
+// allow: Blank Readme
 it('should explain the difference with ECC GateGuard and how to turn each off when the README is read', () => {
   const part = read('../../README.md').split('### Gather facts next to ECC GateGuard')[1].split('\n### ')[0];
   assert.match(part, /FACTS_GUARD_ENABLED=false/);

@@ -19,7 +19,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ME = join(HERE, 'facts.mjs');
 export const PROBE_SECONDS_MAX = 30;
 /** A module of another skill; a usage error with the install line when that skill is not there. */
-async function sibling(spec, skill) {
+export async function sibling(spec, skill) {
   try { return await import(spec); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; throw new Usage(install(skill)); }
 }
 const install = skill => `the ${skill} skill is not installed next to gather-facts: npx skills add PNNutkung/skills --skill ${skill}`;
@@ -121,8 +121,8 @@ async function command({ cmd, v }, { env, cwd, now }) {
   if (cmd === 'skip') {
     if (!v.words.trim() || !v.reason.trim()) throw new Refused('a skip needs the words of the user and a reason');
     if (branch === store.mainBranch(root)) throw new Refused(`${branch} is the default branch: a skip does not open it. Make a new branch first`);
-    const record = { savedAt: now().toISOString(), cited: {}, body: { words: v.words, reason: v.reason } };
-    if (!store.writePart(dir, store.SKIP, store.readParts(dir)[store.SKIP]?.rev ?? 0, record, branch)) throw new Refused('another session saved a skip at the same time: run status');
+    const last = store.readParts(dir)[store.SKIP]?.rev ?? 0, record = { savedAt: now().toISOString(), cited: {}, body: { words: v.words, reason: v.reason } };
+    if (!store.writePart(dir, store.SKIP, last, record, branch)) throw new Refused('another session saved a skip at the same time: run status');
     return status();
   }
 

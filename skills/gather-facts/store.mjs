@@ -68,11 +68,11 @@ export function writePart(dir, part, rev, record, branch) {
   return true;
 }
 
-/** The files that the commits of this branch changed: commits that no default branch has, here or on the remote. */
+/** The files that the commits of this branch changed: commits that no default branch has, here or on the remote. The repo has a default branch. */
 export function ownFiles(root) {
   if (!hasRef(root, 'HEAD')) return []; // an orphan branch before its first commit
   const mains = ['origin/HEAD', `origin/${mainBranch(root)}`, mainBranch(root)].filter(ref => hasRef(root, ref));
-  return mains.length ? [...new Set(git(root, ['log', '--no-merges', '--format=', '--name-only', '--no-renames', '-z', 'HEAD', '--not', ...mains]).split('\0').filter(Boolean))] : [];
+  return [...new Set(git(root, ['log', '--no-merges', '--format=', '--name-only', '--no-renames', '-z', 'HEAD', '--not', ...mains]).split('\0').filter(Boolean))];
 }
 
 /** The commit where the branch left the default branch, or null. */

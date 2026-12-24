@@ -14,7 +14,7 @@ import { REVIEW_FILE, judgeReview, parseReview } from './review.mjs';
 let tw = null;
 try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
 // gather-facts too (ADR 0041): with it, the facts of a run are the facts of its branch; without it, RUN/facts.md as before
-const loadOptional = async spec => { try { return await import(spec); } catch { return null; } };
+export const loadOptional = async spec => { try { return await import(spec); } catch { return null; } };
 export const FACTS_MJS = join(dirname(fileURLToPath(import.meta.url)), '..', 'gather-facts', 'facts.mjs');
 export const factsStore = await loadOptional('../gather-facts/store.mjs');
 

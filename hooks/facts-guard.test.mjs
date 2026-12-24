@@ -7,7 +7,7 @@ import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADR, BUG, COMMON, TMP, commit, env, feature, fresh, git, init, mergeMain, ok, onMain, put, save, VERIFY } from '../skills/gather-facts/fixtures/repos.mjs';
-import { isFree, judge, respond } from './facts-guard.mjs';
+import { isFree, judge, loadMods, respond } from './facts-guard.mjs';
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), 'facts-guard.mjs');
 const write = (root, file, tool = 'Write', cwd = root) => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { [tool === 'NotebookEdit' ? 'notebook_path' : 'file_path']: file }, cwd });
@@ -196,6 +196,7 @@ describe('what needs no facts', () => {
 });
 
 // Free / edge
+// allow: Blank Free
 it('should ask git once for a repo when a line writes to many files', () => {
   const root = feature(), bin = fresh('bin'), log = join(TMP, 'git.log');
   put(root, '.gitignore', 'build/\n');
@@ -225,9 +226,11 @@ describe('the hook', () => {
   });
 
   // Guard / edge
-  it('should print nothing when the payload is broken or the hook is copied without its skill', () => {
+  it('should print nothing when the payload is broken or the hook is copied without its skill', async () => {
     for (const raw of ['', '{', 'null', '{}', '{"tool_name":"Bash"}', '{"tool_name":"Write","cwd":"/"}']) assert.equal(respond(raw, env), '', raw);
     const root = feature(), alone = fresh('alone');
+    assert.equal(await loadMods(alone), null);
+    assert.equal(judge(write(root, 'src/a.js'), env, null), null);
     mkdirSync(alone); cpSync(HOOK, join(alone, 'facts-guard.mjs'));
     const r = spawnSync(process.execPath, [join(alone, 'facts-guard.mjs')], { input: JSON.stringify(write(root, 'src/a.js')), env, encoding: 'utf8' });
     assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
@@ -235,6 +238,7 @@ describe('the hook', () => {
 });
 
 // Guard / happy
+// allow: Blank Guard
 // flags: defaults
 it('should print the denial and exit 0 when the hook runs as a process with no flag set', () => {
   const root = feature(), link = `${fresh('hook')}.mjs`;

@@ -7,10 +7,10 @@ import { cpSync, existsSync, readdirSync, symlinkSync, writeFileSync } from 'nod
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADR, BUG, COMMON, NONE, REF, SECURITY, TMP, VERIFY, body, commit, env, feature, fresh, get, git, init, mergeMain, ok, onMain, put, refused, run, save } from './fixtures/repos.mjs';
-import { PROBE_SECONDS_MAX, main } from './facts.mjs';
-import { realPathLoose } from './paths.mjs';
+import { PROBE_SECONDS_MAX, main, sibling } from './facts.mjs';
+import { isInside, realPathLoose } from './paths.mjs';
 import { NOTES, PARTS, TEMPLATES } from './format.mjs';
-import { branchDir, mainBranch, readParts, state, writePart } from './store.mjs';
+import { SKIP, branchDir, mainBranch, readParts, state, writePart } from './store.mjs';
 
 const dirOf = root => branchDir(root, 'feat/x', env);
 
@@ -73,7 +73,7 @@ describe('status', () => {
   // Shared / fail
   it('should refuse when there is no repo or no branch', async () => {
     const root = feature();
-    assert.match(await refused(TMP, ['status'], 2), /not inside a git repository/);
+    for (const cwd of [TMP, join(TMP, 'deleted folder')]) assert.match(await refused(cwd, ['status'], 2), /not inside a git repository/);
     git(root, 'checkout', '-q', '--detach');
     assert.match(await refused(root, ['status']), /no branch is checked out/);
   });
@@ -116,6 +116,7 @@ describe('mainBranch', () => {
 
 describe('template', () => {
   // Kinds / happy
+  // allow: Pin Kinds
   it('should give the empty body, the rules and the rev when a part is named', async () => {
     const root = feature();
     await ok(root, ...save('common', COMMON));
@@ -209,6 +210,13 @@ describe('the verify part', () => {
   });
 
   // Verify / fail
+  it('should name the missing skill, and pass on any other error, when a module does not load', async () => {
+    await assert.rejects(sibling('../none/x.mjs', 'none'), /^Error: the none skill is not installed next to gather-facts: npx skills add PNNutkung\/skills --skill none$/);
+    await assert.rejects(sibling('data:text/javascript,throw new RangeError("broken")', 'none'), RangeError);
+  });
+
+  // Verify / fail
+  // allow: Blank Verify
   it('should give the install line when the verify skill is not next to it', () => {
     const root = feature(), alone = fresh('skills'), from = dirname(dirname(fileURLToPath(import.meta.url)));
     for (const skill of ['gather-facts', 'wiki']) cpSync(join(from, skill), join(alone, skill), { recursive: true });
@@ -353,6 +361,7 @@ describe('the store', () => {
   // Free / edge
   it('should give the path as it is when no part of it exists', () => {
     assert.equal(realPathLoose('/none/a/../b.js'), '/none/b.js');
+    assert.deepEqual([isInside('/a', '/'), isInside('/ab', '/a'), isInside('/a/b', '/a')], [true, false, true]);
   });
 });
 
@@ -399,6 +408,14 @@ describe('skip', () => {
     for (const argv of [skip(' ', 'x'), skip('x', ' ')]) assert.equal(await refused(root, argv), 'a skip needs the words of the user and a reason');
     assert.match(await refused(root, ['skip', '--words', 'x'], 2), /skip needs --reason/);
     assert.equal((await ok(root, 'status')).state, 'none');
+  });
+
+  // Skip / edge
+  it('should refuse the skip when another session skips at the same time', async () => {
+    const root = feature(), other = { savedAt: 't', cited: {}, body: { words: 'first', reason: 'r' } };
+    const r = await main(skip('second', 'r'), { cwd: root, env, now: () => { writePart(dirOf(root), SKIP, 0, other, 'feat/x'); return new Date(); } });
+    assert.deepEqual([r.code, r.out.errors], [1, ['another session saved a skip at the same time: run status']]);
+    assert.equal(readParts(dirOf(root))[SKIP].body.words, 'first');
   });
 
   // Main / fail
