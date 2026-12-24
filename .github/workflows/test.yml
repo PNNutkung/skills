@@ -24,14 +24,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         node: [22, 24, 26]
-        # The capped job runs as 2 shards side by side (ADR 0017): its CPU floor (CPU-s / 4 cores) passed 120 s, so one runner cannot get under the cap.
+        # The capped job runs as 3 shards side by side (ADR 0017): the CPU floor of the suite (CPU-s / 4 cores) is over 120 s, and one of 2 shards took over 100 s.
         # Each shard keeps the 30 s file cap and the 120 s suite cap; run-tests.mjs --shard deals the files so the shards take about the same time.
         exclude:
           - os: ubuntu-latest
             node: 24
         include:
-          - { os: ubuntu-latest, node: 24, shard: 1, shards: 2 }
-          - { os: ubuntu-latest, node: 24, shard: 2, shards: 2 }
+          - { os: ubuntu-latest, node: 24, shard: 1, shards: 3 }
+          - { os: ubuntu-latest, node: 24, shard: 2, shards: 3 }
+          - { os: ubuntu-latest, node: 24, shard: 3, shards: 3 }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -73,7 +74,7 @@ jobs:
       - name: Run tests
         shell: bash
         env:
-          # empty outside the 2 node 24 Ubuntu shards: the whole suite
+          # empty outside the node 24 Ubuntu shards: the whole suite
           SHARD: ${{ matrix.shard && format('--shard {0}/{1}', matrix.shard, matrix.shards) || '' }}
           # Linux: TMPDIR is a symlink of a real temp folder, so every temp path is a linked one as /var -> /private/var on macOS and a path compare
           # without realpath fails here too, in the first CI minutes (rules/paths.md, retro P2); macOS has the real link already

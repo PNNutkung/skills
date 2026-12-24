@@ -38,6 +38,8 @@ node tools/exam/exam.mjs close
 - `baseline --run <run folder>` writes `baseline.json` from a saved run of all skills. With a saved run of one skill it renews only the row of that skill, and the row names its own commit.
 - The hash of a skill counts its own files and only the rules that its `SKILL.md` links to. An edit of another rule does not make a score old.
 - `run` stops at `costMaxUsd` of [`settings.json`](./settings.json); `--cost-max <usd>` sets another limit for one run.
+- The proposer of the loop is `.claude/skills/improve/SKILL.md` ([ADR 0039](../../docs/adr/0039-rsi-gate-files.md)). The exam loads it as the skill `improve`, with cases in `evals/improve/`. The plugin does not ship it, and its front matter needs `metadata: internal: true`, or `npx skills add` shows it. No skill of `skills/` may have this name.
+- At the first usage limit of the account `run` starts no other skill. It exits with 3 and `usageLimit: true`: run the same command again after the reset.
 - Never copy a case name, a prompt or a raw output of a hidden case into this repo, a pull request or a chat.
 
 ## Run a loop round (the gate)
@@ -54,16 +56,17 @@ node tools/exam/gate.mjs end                                # ends a round with 
 
 - **Add**: a practice case on main that the skill fails must now pass. So first an exam pull request adds the case and renews that baseline row, then the loop pull request changes the text.
 - **Cut**: all scores stay the same and the text is shorter. `--cut-case` names the practice case on main that tests the cut text.
-- One change edits one `SKILL.md`, and at most the plugin version. The exam cannot see other files, so the gate refuses them. The limits are in `loop` of [`settings.json`](./settings.json).
-- `textCapBytes` is the cap on all `.md` text of the skills and rules. A merged cut makes it lower with no edit of the setting. Only an exam pull request can raise it, also after the revert of a cut.
+- One change edits one `SKILL.md`, and at most the plugin version. The exam cannot see other files, so the gate refuses them. A change of the proposer leaves the plugin version as it is. The limits are in `loop` of [`settings.json`](./settings.json).
+- A change may also add one page in `docs/wiki/experiments/`, its line in `docs/wiki/index.md` and one work note in `docs/wiki/log/`. They count for no limit. A commit that only adds or edits these files after the exam needs no second exam. A revert keeps them.
+- `textCapBytes` is the cap on all `.md` text of the skills, the rules and the proposer. After a merged cut the cap is the new size plus `textRoomBytes` when that is lower, with no edit of the setting. `start` prints the free bytes as `roomBytes`. Only an exam pull request can raise it, also after the revert of a cut.
 - The round is in `rounds/<n>.json` of the private repo: cost, candidates and the use of the hidden exam. Each step is one commit and one push, so a new container goes on where the last one stopped.
 - `start` compares the last merged loop change with the scores of its own posted result. When it is lower, it makes the local branch `revert/loop-<pr>` with one commit. It pushes and merges nothing. No new round opens while main still has that text.
-- A commit that a round examined never gets a second exam: a new try needs a new commit.
+- A commit that a round examined never gets a second exam, also not with a new wiki page after it: a new try needs a new text.
 - `evals/` and `tools/exam/` of the folder must be the ones of main, and only one gate command runs at a time.
-- Squash-merge a loop pull request. After a rebase merge of several commits the gate makes no revert branch: it asks for a revert by hand.
+- Squash-merge a loop pull request. After a rebase merge of several commits the gate makes no revert branch: it asks for a revert by hand. It can also miss that such a merge made the text smaller, and then the cap stays higher.
 - Exit 0 ok, 1 refused (`reasons`), 2 usage error, 3 not complete: run the same command again.
 
-In CI, `exam-gate.yml` runs `gate.mjs ci` with the code of main. It reads the comment, calculates the hashes and the verdict again, and sets the check `exam-gate`: red with no result, yellow ("not examined") for a normal pull request that changes a skill or rule. Only the first complete comment of the repo owner for the newest commit counts, and an edited one refuses the commit. The model, the practice cases and the baseline row must be the ones of main, so a change of the exam on main makes an old result red.
+In CI, `exam-gate.yml` runs `gate.mjs ci` with the code of main. It reads the comment, calculates the hashes and the verdict again, and sets the check `exam-gate`: red with no result, yellow ("not examined") for a normal pull request that changes a skill or rule. Only the first complete comment of the repo owner for the newest text counts, and an edited one refuses the commit. The model, the practice cases and the baseline row must be the ones of main, so a change of the exam on main makes an old result red.
 
 ## The lock
 

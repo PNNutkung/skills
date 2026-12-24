@@ -2,10 +2,10 @@
 // Run: node --test tools/exam/change.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { MAIN, capNow, changedFiles, commitOf, exists, fetchMain, findCommit, hasTextOf, hashAt, isCaseNewer, practiceNames, readChange, textBytes, touches } from './change.mjs';
+import { MAIN, capNow, changedFiles, commitOf, commitsOfText, exists, fetchMain, findCommit, hasTextOf, hashAt, isCaseNewer, practiceNames, readChange, textBytes, touches } from './change.mjs';
 import { UsageError, git } from './git.mjs';
 import { hashSkill } from './table.mjs';
 
@@ -13,6 +13,7 @@ const TEMP = [];
 after(() => { for (const d of TEMP) rmSync(d, { recursive: true, force: true }); });
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'exam-change-')); TEMP.push(d); return d; };
 const SKILL = 'skills/a/SKILL.md', MANIFEST = '.claude-plugin/plugin.json', SETTINGS = 'tools/exam/settings.json', BASELINE = 'tools/exam/baseline.json';
+const PROP = '.claude/skills/improve/SKILL.md', PAGE = 'docs/wiki/experiments/7.md';
 const TEXT = 'See rules/r.md.\none\ntwo\n';
 const START = {
   [SKILL]: TEXT, 'skills/a/more.md': 'more\n', 'skills/a/tool.mjs': 'code\n', 'skills/a/fixtures/x.md': 'fixture\n', 'skills/b/SKILL.md': 'b\n', 'rules/r.md': 'rule\n', 'rules/checks/deep.md': 'deep\n',
@@ -82,6 +83,26 @@ describe('text size and hashes', { concurrency: 3 }, () => {
     assert.equal(textBytes(root, MAIN), Buffer.byteLength(TEXT) + 'more\n'.length + 'b\n'.length + 'rule\n'.length);
   });
 
+  // RoomProp / happy
+  it('should count the .md files of the proposer when it measures a commit', () => {
+    const fx = repo(), before = textBytes(fx.root, MAIN);
+    assert.equal(textBytes(fx.root, fx.branch({ [PROP]: 'prop\n', '.claude/skills/improve/more.md': 'more\n' })), before + 10);
+  });
+
+  // RoomProp / edge
+  it('should count nothing else of .claude/ when it measures a commit', () => {
+    const fx = repo(), before = textBytes(fx.root, MAIN);
+    assert.equal(textBytes(fx.root, fx.branch({ '.claude/skills/improve/run.mjs': 'x\n', '.claude/skills/improve/fixtures/x.md': 'x\n', '.claude/skills/other/SKILL.md': 'x\n', '.claude/notes.md': 'x\n' })), before);
+  });
+
+  // PropExam / happy
+  it('should change only the hash of the proposer when its file changes', () => {
+    const fx = repo(), old = fx.main({ [PROP]: 'See rules/r.md.\n' }), next = fx.branch({ [PROP]: 'See rules/r.md.\nnew\n' });
+    assert.notEqual(hashAt(fx.root, old, 'improve'), hashAt(fx.root, next, 'improve'));
+    assert.equal(hashAt(fx.root, old, 'a'), hashAt(fx.root, next, 'a'));
+    assert.notEqual(hashAt(fx.root, old, 'improve'), hashAt(fx.root, fx.branch({ 'rules/r.md': 'other\n' }), 'improve'), 'its linked rule counts');
+  });
+
   // LinkedHash / happy
   it('should give the hash of the files of the skill and its linked rule when it reads a commit', () => {
     const fx = repo(), data = path => ({ path, data: Buffer.from(START[path]) });
@@ -100,6 +121,18 @@ describe('files of a change', { concurrency: 3 }, () => {
     fx.main({ 'later.md': 'main went on\n' });
     const byPath = Object.fromEntries(changedFiles(fx.root, sha).map(f => [f.path, [f.status, f.added, f.removed]]));
     assert.deepEqual(byPath, { [SKILL]: ['M', 2, 1], 'skills/a/more.md': ['D', 0, 1], 'skills/a/moved.md': ['A', 1, 0], 'odd "name\t.txt': ['A', 1, 0], 'bin.dat': ['A', Infinity, Infinity] });
+  });
+
+  // WikiMore / edge
+  it('should mark a symlink and a submodule as links when a change adds them as wiki pages', () => {
+    const fx = repo();
+    fx.branch({ [PAGE]: 'x\n' });
+    symlinkSync('../../../../etc/passwd', join(fx.root, 'docs/wiki/experiments/8.md'));
+    git(fx.root, 'update-index', '--add', '--cacheinfo', `160000,${commitOf(fx.root, MAIN)},docs/wiki/experiments/9.md`);
+    git(fx.root, 'add', 'docs/wiki/experiments/8.md');
+    git(fx.root, 'commit', '-q', '-m', 'links');
+    const links = changedFiles(fx.root, commitOf(fx.root, 'HEAD')).map(f => [f.path.at(-4), f.status, f.isLink]);
+    assert.deepEqual(links, [['7', 'A', undefined], ['8', 'A', true], ['9', 'A', true]]);
   });
 
   // Limits / edge
@@ -175,16 +208,108 @@ describe('a loop change', { concurrency: 3 }, () => {
   });
 });
 
+describe('a change of the proposer or with a wiki page', { concurrency: 3 }, () => {
+  // PropFile / happy
+  it('should read the skill, its size and its hashes when the proposer of main is edited', () => {
+    const fx = repo();
+    fx.main({ [PROP]: 'one\ntwo\n' });
+    const sha = fx.branch({ [PROP]: 'one\n' }), c = readChange(fx.root, sha);
+    assert.deepEqual([c.skill, c.isSmaller, c.stale, c.hash], ['improve', true, null, hashAt(fx.root, sha, 'improve')]);
+    assert.equal(hasTextOf(fx.root, sha, 'improve'), false);
+    fx.main({ [PROP]: 'one\n', 'README.md': 'x\n' }); // one more file: in the same second an equal change would be the same commit
+    assert.equal(hasTextOf(fx.root, sha, 'improve'), true);
+    assert.match(readChange(fx.root, sha).stale, /^main changed improve after/);
+  });
+
+  // PropFile / fail
+  it('should read no skill when the proposer is not on main yet', () => {
+    const fx = repo();
+    assert.equal(readChange(fx.root, fx.branch({ [PROP]: 'one\n' })).skill, null);
+  });
+
+  // WikiPage / happy
+  it('should keep the hash, the size and the skill when a page comes with the change', () => {
+    const fx = repo(), sha = fx.branch({ [SKILL]: `${TEXT}x\n` }), more = fx.branch({ [PAGE]: 'page\n', 'docs/wiki/index.md': 'line\n' }, sha);
+    const [a, b] = [sha, more].map(c => { const { files, ...rest } = readChange(fx.root, c); return rest; });
+    assert.deepEqual(a, b);
+  });
+});
+
+describe('the commits of one text', { concurrency: 3 }, () => {
+  // PageAfter / happy
+  it('should go back over the commits when they add only wiki files', () => {
+    const fx = repo(), text = fx.branch({ [SKILL]: 'new\n' }), page = fx.branch({ [PAGE]: 'x\n', 'docs/wiki/experiments/บทเรียน é.md': 'x\n' }, text), note = fx.branch({ 'docs/wiki/log/n.md': 'x\n', 'docs/wiki/index.md': 'x\n' }, page);
+    fx.main({ 'README.md': 'main went on\n' });
+    assert.deepEqual(commitsOfText(fx.root, note), [note, page, text]);
+    assert.deepEqual(commitsOfText(fx.root, text), [text]);
+  });
+
+  // PageAfter / fail
+  it('should stop at the commit when any other file changed after it', () => {
+    for (const path of [SKILL, 'rules/r.md', 'docs/adr/1.md', MANIFEST]) {
+      const fx = repo(), text = fx.branch({ [SKILL]: 'new\n' }), other = fx.branch({ [path]: 'other\n' }, text), page = fx.branch({ [PAGE]: 'x\n' }, other);
+      assert.deepEqual(commitsOfText(fx.root, page), [page, other], path);
+    }
+  });
+
+  // PageAfter / fail
+  it('should stop at the commit when a later one moves a file into the wiki or merges main', () => {
+    const fx = repo(), text = fx.branch({ [SKILL]: 'new\n' }), move = fx.branch({ 'skills/a/more.md': null, [PAGE]: 'more\n' }, text);
+    assert.deepEqual(commitsOfText(fx.root, move), [move]);
+    fx.main({ 'skills/b/SKILL.md': 'other\n' });
+    const page = fx.branch({ [PAGE]: 'x\n' }, text);
+    git(fx.root, 'merge', '-q', '--no-ff', '-m', 'main', MAIN);
+    const merged = commitOf(fx.root, 'HEAD');
+    assert.deepEqual(commitsOfText(fx.root, merged), [merged], 'the text of main came in');
+    assert.deepEqual(commitsOfText(fx.root, page), [page, text]);
+  });
+
+  // PageAfter / edge
+  it('should follow only the own line of the branch when it merged another line with wiki files', () => {
+    const fx = repo(), text = fx.branch({ [SKILL]: 'new\n' }), side = fx.branch({ 'docs/wiki/log/side.md': 'x\n' });
+    fx.branch({ [PAGE]: 'x\n' }, text);
+    const page = commitOf(fx.root, 'HEAD');
+    git(fx.root, 'merge', '-q', '--no-ff', '-m', 'side', side);
+    assert.deepEqual(commitsOfText(fx.root, 'HEAD').slice(1), [commitOf(fx.root, 'HEAD'), page, text]);
+  });
+
+  // PageAfter / edge
+  it('should look at no more than 50 commits when a pull request has more', () => {
+    const fx = repo(), first = fx.branch({ [SKILL]: 'new\n' }), tree = `${first}^{tree}`;
+    let head = first;
+    for (let i = 0; i < 50; i++) head = git(fx.root, 'commit-tree', tree, '-p', head, '-m', String(i)).trim();
+    const found = commitsOfText(fx.root, head);
+    assert.deepEqual([found.length, found.includes(first)], [50, false]);
+  });
+
+  // PageAfter / edge
+  it('should not go over a commit when a later one takes it back, or past the start of the branch', () => {
+    const fx = repo(), text = fx.branch({ [SKILL]: 'new\n' }), other = fx.branch({ [SKILL]: 'x\n' }, text), back = fx.branch({ [SKILL]: 'new\n' }, other);
+    assert.deepEqual(commitsOfText(fx.root, back), [back]);
+    const page = fx.branch({ [PAGE]: 'x\n' });
+    assert.deepEqual(commitsOfText(fx.root, page), [page], 'main itself is no commit of the change');
+    assert.deepEqual(commitsOfText(fx.root, commitOf(fx.root, MAIN)), [commitOf(fx.root, MAIN)]);
+  });
+});
+
 describe('the cap of today', { concurrency: 3 }, () => {
-  const cap = (fx, commits) => capNow(fx.root, { textCapBytes: 1000 }, commits);
+  const cap = (fx, commits) => capNow(fx.root, { textCapBytes: 1000, textRoomBytes: 7 }, commits);
 
   // Cap / happy
-  it('should be the size after the smallest merged cut, or the setting when no loop change made the text smaller', () => {
+  it('should be the size after the smallest merged cut plus the room, or the setting when no loop change made the text smaller', () => {
     const fx = repo(), cut = fx.main({ [SKILL]: 'one\n' }), small = textBytes(fx.root, MAIN), grow = fx.main({ [SKILL]: `${TEXT}more text\n` });
     assert.equal(cap(fx, []), 1000);
     assert.equal(cap(fx, [grow]), 1000);
-    assert.equal(cap(fx, [cut, grow]), small);
+    assert.equal(cap(fx, [cut, grow]), small + 7);
     assert.equal(cap(fx, [fx.main({ 'README.md': 'x\n' })]), 1000, 'the same size is no cut');
+  });
+
+  // Cap / edge
+  it('should see a merged cut when a rebase merge ends with the commit of the wiki page', () => {
+    const fx = repo();
+    fx.main({ [SKILL]: 'one\n' });
+    const size = textBytes(fx.root, MAIN);
+    assert.equal(cap(fx, [fx.main({ [PAGE]: 'page\n' })]), size + 7);
   });
 
   // Cap / edge

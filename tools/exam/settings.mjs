@@ -23,6 +23,7 @@ const KEYS = {
   locked: [globs, 'a list of globs'],
   loop: [loop, '{linesMax, candidatesMax, costMaxUsd}: whole numbers from 1 and a number above 0'],
   textCapBytes: [whole, 'a whole number from 1'],
+  textRoomBytes: [whole, 'a whole number from 1'],
 };
 
 export function parseSettings(raw, file) {

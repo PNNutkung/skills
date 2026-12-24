@@ -12,15 +12,18 @@ import { fileURLToPath } from 'node:url';
 import { checkCases, listCases } from './cases.mjs';
 import { UsageError, currentBranch, git, gitTry, lines } from './git.mjs';
 import { matches } from './lock.mjs';
+import { PROPOSER, PROPOSER_FOLDER, TEXT_FOLDERS, repoPath, skillsIn } from './places.mjs';
 import { acquire } from './runlock.mjs';
 import { SettingsError, loadSettings } from './settings.mjs';
 import { buildTable, compareTables, hashSkill, isUnstable, otherSetup } from './table.mjs';
 
 const OK = 0, FAILED = 1, USAGE = 2, INCOMPLETE = 3;
 const PLUGIN_PARTS = ['.claude-plugin', 'skills', 'rules', 'hooks', 'lib'];
-const HASHED_PARTS = ['skills', 'rules'];
+const HASHED_PARTS = ['skills', 'rules']; // of the temporary plugin, which holds the proposer in skills/
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const TURNS_RE = /maximum number of turns/i; // the skill ran out of turns: a real failed answer, not a broken run
+const LIMIT_RE = /^exit \d+: (?:You['’]ve (?:hit|reached) your [^\n]*\blimit\b|(?:You['’]re|Your org(?:anization)? is) out of (?:extra )?usage\b)/i; // the program says this, not the agent in its answer
+const USAGE_LIMIT = 'usage limit: run the same command again after the reset';
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
 /** Written whole and then renamed: a killed process never leaves half a file. */
@@ -40,9 +43,9 @@ function changedFiles(root) {
 /** The skill names of a commit, or of the work tree when commit is null. */
 function skillNames(root, commit) {
   const paths = commit
-    ? lines(git(root, 'ls-tree', '-r', '-z', '--name-only', commit, '--', 'skills'))
-    : lines(git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'skills')).filter(p => existsSync(join(root, p)));
-  return [...new Set(paths.map(p => /^skills\/([^/]+)\/SKILL\.md$/.exec(p)?.[1]).filter(Boolean))].sort();
+    ? lines(git(root, 'ls-tree', '-r', '-z', '--name-only', commit, '--', 'skills', PROPOSER_FOLDER))
+    : lines(git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'skills', PROPOSER_FOLDER)).filter(p => existsSync(join(root, p)));
+  return skillsIn(paths);
 }
 
 function hashEntries(dir, paths) {
@@ -101,7 +104,8 @@ function findDamage(root, id) {
 }
 
 function buildPlugin(tmp, root, commit, damage) {
-  const parts = lines(git(root, 'ls-tree', '-z', '--name-only', commit)).filter(p => PLUGIN_PARTS.includes(p));
+  const parts = lines(git(root, 'ls-tree', '-z', '--name-only', commit, '--', ...PLUGIN_PARTS, PROPOSER_FOLDER));
+  if (/^120000 /m.test(git(root, 'ls-tree', '-r', commit, '--', PROPOSER_FOLDER))) throw new UsageError(`${PROPOSER_FOLDER} holds a symlink: it breaks in the copy that the exam loads`);
   const tar = join(tmp, 'commit.tar'), plugin = join(tmp, 'plugin');
   mkdirSync(plugin);
   git(root, 'archive', '--format=tar', '-o', tar, commit, '--', ...parts);
@@ -111,8 +115,13 @@ function buildPlugin(tmp, root, commit, damage) {
     if (pieces.length !== 2) throw new UsageError(`damage ${damage.id}: its text is ${pieces.length - 1} times in ${damage.file}, it must be there once`);
     writeFileSync(file, pieces.join(''));
   }
+  if (parts.includes(PROPOSER_FOLDER)) renameSync(join(plugin, PROPOSER_FOLDER), join(plugin, 'skills', PROPOSER)); // so the agent loads it like the others
   return plugin;
 }
+
+const runsOf = (data, c) => data.cases.find(x => x.dir === `evals/${c.key}`)?.arms?.with;
+
+const isLimited = runs => Array.isArray(runs) && runs.some(r => LIMIT_RE.test(r?.error ?? ''));
 
 /** Runs of one case as [{passed}], or null when a run is missing or broke before the skill could answer. */
 function readRuns(runs, want) {
@@ -175,10 +184,11 @@ async function fill({ state, cases, skills, settings, costMax, save, ...rest }) 
       if (state.claudeVersion !== data.claudeVersion) state.sets = {}; // scores of two versions never mix in one table
       state.claudeVersion = data.claudeVersion;
       for (const c of need) {
-        const runs = readRuns(data.cases.find(x => x.dir === `evals/${c.key}`)?.arms?.with, settings.runsPerCase);
+        const runs = readRuns(runsOf(data, c), settings.runsPerCase);
         if (runs) state.sets[c.key] = { ...state.sets[c.key], [set]: runs };
       }
       save();
+      if (need.some(c => isLimited(runsOf(data, c)))) return end(USAGE_LIMIT);
       if (data.partial) return end(left <= 0 ? `the cost limit of $${costMax} is reached` : 'claude plugin eval stopped before the end (cost or usage limit)');
     }
   }
@@ -254,7 +264,8 @@ async function run(ctx) {
     const asked = practiceOnly ? cases.filter(c => !c.hidden) : cases;
     const { stopped, spentUsd } = await fill({ state, cases: asked, skills, settings, plugin, folder, costMax: flags['cost-max'] ?? settings.costMaxUsd,
       claude: env.EXAM_CLAUDE_BIN || 'claude', save: () => writeJson(stateFile, state) });
-    const entries = hashEntries(plugin, HASHED_PARTS.filter(p => existsSync(join(plugin, p))).flatMap(p => filesOf(join(plugin, p))).map(f => f.slice(plugin.length + 1)));
+    const entries = hashEntries(plugin, HASHED_PARTS.filter(p => existsSync(join(plugin, p))).flatMap(p => filesOf(join(plugin, p))).map(f => f.slice(plugin.length + 1)))
+      .map(({ path, data }) => ({ path: repoPath(path), data }));
     const table = buildTable({
       commit, model, claudeVersion: state.claudeVersion, damage: damage?.id ?? null, costUsd: state.costUsd, skills, expected, practiceOnly,
       results: cases.filter(c => state.sets[c.key]?.first).map(c => ({ skill: c.skill, name: c.name, hidden: c.hidden, first: state.sets[c.key].first, second: state.sets[c.key].second ?? null })),
@@ -264,7 +275,7 @@ async function run(ctx) {
     writeJson(join(folder, practiceOnly ? 'practice.json' : 'table.json'), table); // a practice exam never replaces the whole table
     writeJson(join(folder, 'run.json'), { commit, hidden });
     const reason = table.complete ? null : stopped ?? (hidden ? 'some cases have no full result: run the same command again' : 'the hidden cases were not run: give --hidden <folder>');
-    return [table.complete ? OK : INCOMPLETE, { run: folder, table, missing: missingOf(asked, state), spentUsd, reason }];
+    return [table.complete ? OK : INCOMPLETE, { run: folder, table, missing: missingOf(asked, state), spentUsd, reason, ...(stopped === USAGE_LIMIT && { usageLimit: true }) }];
   } finally {
     rmSync(tmp, { recursive: true, force: true });
     lock.release();
@@ -333,7 +344,7 @@ function tableCheck({ root, flags }) {
   let table;
   try { table = json(resolve(flags.cwd, flags.file)); } catch (e) { throw new UsageError(`cannot read the table: ${e.message}`); }
   if (!table?.skills || !Object.keys(table.skills).length) throw new UsageError('the file is not a score table');
-  const entries = hashEntries(root, lines(git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...HASHED_PARTS)));
+  const entries = hashEntries(root, lines(git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...TEXT_FOLDERS)));
   const stale = Object.keys(table.skills).filter(s => table.skills[s].hash !== hashSkill(s, entries)).sort();
   if (stale.length) return [FAILED, { stale }];
   return table.complete ? [OK, { stale }] : [INCOMPLETE, { stale, reason: 'the table is not complete' }];

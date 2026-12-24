@@ -134,7 +134,7 @@ test('should run every CI test step through run-tests.mjs with no filter and kee
   assert.doesNotMatch(steps[1] + steps[2], /--shard/, 'asdf and wsl run the whole suite');
   assert.match(steps[0], /SHARD: \$\{\{ matrix\.shard && format\('--shard \{0\}\/\{1\}', matrix\.shard, matrix\.shards\) \|\| '' \}\}/);
   assert.match(steps[0], /--test-reporter-destination=test-time\.jsonl \$SHARD 2>&3/);
-  assert.match(yml, /exclude:\n\s+- os: ubuntu-latest\n\s+node: 24\n\s+include:\n\s+- \{ os: ubuntu-latest, node: 24, shard: 1, shards: 2 \}\n\s+- \{ os: ubuntu-latest, node: 24, shard: 2, shards: 2 \}/, 'the capped job runs as 2 shards');
+  assert.match(yml, /exclude:\n\s+- os: ubuntu-latest\n\s+node: 24\n\s+include:\n\s+- \{ os: ubuntu-latest, node: 24, shard: 1, shards: 3 \}\n\s+- \{ os: ubuntu-latest, node: 24, shard: 2, shards: 3 \}\n\s+- \{ os: ubuntu-latest, node: 24, shard: 3, shards: 3 \}/, 'the capped job runs as 3 shards');
   assert.match(steps[0], /--test-reporter=spec --test-reporter-destination=stdout/);
   assert.match(steps[0], /--test-reporter=\.\/rules\/checks\/test-time\.mjs --test-reporter-destination=test-time\.jsonl/);
   assert.match(steps[1], /command -v node \| grep -q '\/\.asdf\/shims\/node'/);

@@ -151,13 +151,13 @@ describe('gate memory of a round', { concurrency: TESTS_AT_ONCE }, () => {
     git(fx.dev, 'fetch', '-q');
     const raise = fx.pull('exam/raise', { 'tools/exam/settings.json': t => t.replace('5000', '6000') });
     fx.merge(fx.pull('loop/cut', { [fx.alpha]: CUT }).number);
-    assert.ok(capNow(fx.dev, { textCapBytes: 5000 }, [fx.gh().pulls[1].merge_commit_sha]) < 5000);
+    assert.ok(capNow(fx.dev, { textCapBytes: 5000, textRoomBytes: 5 }, [fx.gh().pulls[1].merge_commit_sha]) < 5000);
     fx.merge(raise.number, { isSquash: false });
-    assert.equal(capNow(fx.dev, { textCapBytes: 6000 }, [fx.gh().pulls[1].merge_commit_sha]), 6000);
+    assert.equal(capNow(fx.dev, { textCapBytes: 6000, textRoomBytes: 5 }, [fx.gh().pulls[1].merge_commit_sha]), 6000);
   });
 
   // Cap / fail
-  it('should lower the cap when a cut was merged, and refuse a change over it', async () => {
+  it('should lower the cap to the size plus the room when a cut was merged, and refuse a change over it', async () => {
     const size = text => Buffer.byteLength(text), probe = await gateFixture();
     const main = ['skills/alpha/SKILL.md', 'skills/beta/SKILL.md', 'rules/r.md'].reduce((n, f) => n + size(`${git(probe.repo, 'show', `HEAD:${f}`)}\n`), 0);
     const fx = await opened({ settings: { textCapBytes: main + 20 } });
@@ -165,7 +165,7 @@ describe('gate memory of a round', { concurrency: TESTS_AT_ONCE }, () => {
     expectCode(await fx.gate('try', '--commit', fits.sha), 0);
     fx.merge(fx.pull('loop/cut', { [fx.alpha]: CUT }).number);
     const cut = main - 'Filler text that no case asks for.\n'.length, late = fx.pull('loop/late', { [fx.alpha]: ADD });
-    refused(await fx.gate('try', '--commit', late.sha), new RegExp(`would have ${cut + 'Say alpha-four.\n'.length} bytes, the cap is ${cut}`));
+    refused(await fx.gate('try', '--commit', late.sha), new RegExp(`would have ${cut + 'Say alpha-four.\n'.length} bytes, the cap is ${cut + 5}`));
     fx.onMainAndHere({ 'tools/exam/settings.json': t => t.replace(/"textCapBytes": \d+/, `"textCapBytes": ${main}`) });
     const calls = fx.calls().length;
     expectCode(await fx.gate('try', '--commit', late.sha), 0);
