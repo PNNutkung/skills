@@ -220,7 +220,7 @@ describe('result comment', () => {
       'other table commit': { after: table() }, 'partial before': { before: table({}, { complete: false }) }, 'no before': { before: null }, 'no skill': { after: table({}, { commit: 'c1', skills: {} }) },
       'two skills': { after: table({}, { commit: 'c1', skills: { a: row(), b: row() } }) }, 'other skill': { after: table({}, { commit: 'c1', skills: { b: row() } }) },
       'other cases': { after: table({ cases: { p1: 1 } }, { commit: 'c1' }) }, 'no hidden': { after: hidden({ hidden: null }) }, 'no noise': { after: hidden({ noise: null }) },
-      'score is not the mean': { after: table({ practice: 0.9 }, { commit: 'c1' }) }, 'score is almost the mean': { after: table({ practice: 1 - 2 ** -10 }, { commit: 'c1' }) }, 'score over 1': { after: table({ practice: 2 }, { commit: 'c1' }) }, 'no hash': { after: hidden({ hash: '' }) }, 'case not a number': { after: table({ cases: { p1: 1, p2: 'x' } }, { commit: 'c1' }) },
+      'score is not the mean': { after: table({ practice: 0.9 }, { commit: 'c1' }) }, 'score is almost the mean': { after: table({ practice: 1 - 2 ** -10 }, { commit: 'c1' }) }, 'score over 1': { after: table({ practice: 2 }, { commit: 'c1' }) }, 'no hash': { after: hidden({ hash: '' }) }, 'a score that is an object': { after: table({ practice: { toString: 1, valueOf: 1 } }, { commit: 'c1' }) }, 'case not a number': { after: table({ cases: { p1: 1, p2: 'x' } }, { commit: 'c1' }) },
     };
     for (const [what, over] of Object.entries(bad)) assert.equal(pick(comment(renderSafe(payload(over)))), null, what);
     const good = renderComment(payload());

@@ -726,7 +726,9 @@ describe('exam commands', { concurrency: true }, () => {
       const r = await fx.exam('run', '--commit', fx.sha, '--practice-only', 'true');
       expectCode(r, 2);
       assert.match(r.out.reason, /--hidden/);
-      expectCode(await fx.exam('run', '--commit', fx.sha, '--hidden', fx.base, '--practice-only', 'true'), 3);
+      const unread = await fx.exam('run', '--commit', fx.sha, '--hidden', fx.base, '--practice-only', 'true');
+      expectCode(unread, 3);
+      assert.equal(unread.out.spentUsd, 0);
       assert.deepEqual(fx.calls(), []);
     });
 

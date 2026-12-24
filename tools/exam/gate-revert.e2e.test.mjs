@@ -85,6 +85,23 @@ describe('the exam of the last merged loop change', { concurrency: true }, () =>
   });
 
   // Revert / edge
+  it('should compare with the result of the last round when a closed pull request was opened again for another change', async () => {
+    const fx = await opened(), pr = fx.pull('loop/again', { [fx.alpha]: ADD });
+    const round = async (sha, ...flags) => { for (const args of [['try', ...flags], ['final']]) expectCode(await fx.gate(...args, '--commit', sha), 0); };
+    await round(pr.sha);
+    expectCode(await fx.gate('post', '--pr', String(pr.number)), 0);
+    fx.close(pr.number);
+    expectCode(await fx.gate('start'), 0);
+    const sha = fx.again(pr.number, { [fx.alpha]: text => CUT(text).replace('Say alpha-four.\n', '') });
+    await round(sha, '--cut-case', 'alpha/one');
+    fx.gh(s => { s.pulls[pr.number - 1].state = 'open'; });
+    expectCode(await fx.gate('post', '--pr', String(pr.number)), 0);
+    fx.merge(pr.number);
+    const r = await fx.gate('start');
+    assert.deepEqual([r.code, r.out.state, r.out.recheck], [0, 'open', { pr: pr.number, result: 'same' }]);
+  });
+
+  // Revert / edge
   it('should finish the exam of the merged change first when it was cut short', async () => {
     const { fx, number } = await mergedRound(), { sha } = fx.pull('loop/next', { [fx.alpha]: CUT });
     fx.close(2);

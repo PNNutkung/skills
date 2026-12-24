@@ -88,9 +88,9 @@ const isObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 function isRow(row) {
   if (!isObject(row) || !isObject(row.practice) || !isObject(row.hidden) || !isObject(row.practice.cases)) return false;
   const cases = Object.values(row.practice.cases);
+  if (![...cases, row.practice.score, row.hidden.score, row.noise, row.hidden.noise].every(isScore)) return false; // first: the mean needs numbers
   const isMean = Math.abs(cases.reduce((a, b) => a + b, 0) / cases.length - row.practice.score) < MEAN_SLACK; // no case: NaN, so false
-  return isMean && [row.hash, row.caseHash].every(h => typeof h === 'string' && h) && cases.every(isScore)
-    && [row.practice, row.hidden].every(side => isScore(side.score) && isCount(side.runs)) && [row.noise, row.hidden.noise].every(isScore);
+  return isMean && [row.hash, row.caseHash].every(h => typeof h === 'string' && h) && [row.practice, row.hidden].every(side => isCount(side.runs));
 }
 
 const isWhole = t => isObject(t) && t.complete === true && t.damage === null && !t.practiceOnly

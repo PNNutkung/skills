@@ -191,7 +191,7 @@ function makeRevert(root, pull, result) {
   }
 }
 
-const resultOf = (rounds, pull) => rounds.find(r => r.pr === pull.number)?.result; // only `post` sets pr, and it needs a result
+const resultOf = (rounds, pull) => rounds.findLast(r => r.pr === pull.number)?.result; // the last one: a pull request that is closed and opened again can have two rounds
 
 /** A change that scored lower stays the text of main until the revert is merged: no candidate may build on it. */
 function refuseWhileOnMain(s, pull) {
