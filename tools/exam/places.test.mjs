@@ -23,7 +23,7 @@ describe('the folder of a skill', () => {
 
   // PropExam / fail
   it('should throw a usage error when a skill of the plugin has the name of the proposer', () => {
-    assert.throws(() => skillsIn(['skills/improve/x.md']), e => e instanceof UsageError && /give the skill another name/.test(e.message));
+    for (const path of ['skills/improve/x.md', 'skills/improve']) assert.throws(() => skillsIn([path]), e => e instanceof UsageError && /give the skill another name/.test(e.message));
     assert.deepEqual(skillsIn(['skills/improve-more/SKILL.md']), ['improve-more']);
   });
 
@@ -37,13 +37,13 @@ describe('the folder of a skill', () => {
 describe('the internal mark of a skill', () => {
   // PropShip / happy
   it('should see the mark when the metadata of the front matter has it', () => {
-    for (const text of ['---\nname: x\nmetadata:\n  internal: true\n---\nbody\n', '---\r\nmetadata:\r\n  owner: me\r\n  internal: true\r\nname: x\r\n---', '---\nmetadata:\n  internal: true \n---\n']) assert.equal(isInternal(text), true, text);
+    for (const text of ['---\nname: x\nmetadata:\n  internal: true\n---\nbody\n', '---\r\nmetadata:\r\n  owner: me\r\n  internal: true\r\nname: x\r\n---', '---\nmetadata:\n  internal: true \n---\n', '---\nmetadata:\n  a:\n    b: c\n  internal: true\n---\n']) assert.equal(isInternal(text), true, text);
   });
 
   // PropShip / edge
   it('should not see the mark when it is false, in the body or under another key', () => {
     const bad = ['', 'metadata:\n  internal: true\n', '---\nname: x\n---\nmetadata:\n  internal: true\n', '---\nmetadata:\n  internal: false\n---\n', '---\nmetadata:\n  internal: trueish\n---\n',
-      '---\ninternal: true\n---\n', '---\nother:\n  internal: true\n---\n', '---\nmetadata:\n  a: b\nother:\n  internal: true\n---\n', '---\nmetadata:\n  not-internal: true\n---\n'];
+      '---\ninternal: true\n---\n', '---\nother:\n  internal: true\n---\n', '---\nmetadata:\n  a: b\nother:\n  internal: true\n---\n', '---\nmetadata:\n  not-internal: true\n---\n', '---\nmetadata:\n  owner:\n    internal: true\n---\n', '---\nmetadata:\n  internal: true # x\n    no\n---\n'];
     for (const text of bad) assert.equal(isInternal(text), false, text);
   });
 });
@@ -66,6 +66,15 @@ describe('the wiki files of a loop change', () => {
     one([file(INDEX, 'M')], /index\.md may change only together with a new experiment page/);
     one([file(INDEX, 'M'), file(NOTE)], /index\.md may change only/);
     for (const status of ['A', 'D']) one([file(PAGE), file(INDEX, status)], /index\.md may change only/);
+  });
+
+  // WikiMore / fail
+  it('should refuse the index when it loses more than 3 lines, and any wiki file that is a link', () => {
+    const index = removed => wikiReasons([file(PAGE), { ...file(INDEX, 'M'), removed }]);
+    assert.deepEqual([index(0), index(3)], [[], []]);
+    assert.deepEqual(index(4), ['docs/wiki/index.md loses 4 lines: write it again with wiki.mjs index']);
+    for (const path of [PAGE, NOTE]) assert.deepEqual(wikiReasons([{ ...file(path), isLink: true }]), [`${path} is a link, not a text file`]);
+    assert.deepEqual(wikiReasons([{ ...file('skills/a/x'), isLink: true }]), []);
   });
 
   // WikiMore / edge

@@ -61,7 +61,7 @@ node tools/exam/gate.mjs end                                # ends a round with 
 - `textCapBytes` is the cap on all `.md` text of the skills, the rules and the proposer. After a merged cut the cap is the new size plus `textRoomBytes` when that is lower, with no edit of the setting. `start` prints the free bytes as `roomBytes`. Only an exam pull request can raise it, also after the revert of a cut.
 - The round is in `rounds/<n>.json` of the private repo: cost, candidates and the use of the hidden exam. Each step is one commit and one push, so a new container goes on where the last one stopped.
 - `start` compares the last merged loop change with the scores of its own posted result. When it is lower, it makes the local branch `revert/loop-<pr>` with one commit. It pushes and merges nothing. No new round opens while main still has that text.
-- A commit that a round examined never gets a second exam: a new try needs a new commit.
+- A commit that a round examined never gets a second exam, also not with a new wiki page after it: a new try needs a new text.
 - `evals/` and `tools/exam/` of the folder must be the ones of main, and only one gate command runs at a time.
 - Squash-merge a loop pull request. After a rebase merge of several commits the gate makes no revert branch: it asks for a revert by hand.
 - Exit 0 ok, 1 refused (`reasons`), 2 usage error, 3 not complete: run the same command again.

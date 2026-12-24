@@ -22,7 +22,7 @@ const PLUGIN_PARTS = ['.claude-plugin', 'skills', 'rules', 'hooks', 'lib'];
 const HASHED_PARTS = ['skills', 'rules']; // of the temporary plugin, which holds the proposer in skills/
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const TURNS_RE = /maximum number of turns/i; // the skill ran out of turns: a real failed answer, not a broken run
-const LIMIT_RE = /^exit \d+: You['’]ve (?:hit|reached) your [^\n]*\blimit\b/i; // the program says this, not the agent in its answer
+const LIMIT_RE = /^exit \d+: (?:You['’]ve (?:hit|reached) your [^\n]*\blimit\b|(?:You['’]re|Your org(?:anization)? is) out of (?:extra )?usage\b)/i; // the program says this, not the agent in its answer
 const USAGE_LIMIT = 'usage limit: run the same command again after the reset';
 
 const json = file => JSON.parse(readFileSync(file, 'utf8'));
@@ -105,6 +105,7 @@ function findDamage(root, id) {
 
 function buildPlugin(tmp, root, commit, damage) {
   const parts = lines(git(root, 'ls-tree', '-z', '--name-only', commit, '--', ...PLUGIN_PARTS, PROPOSER_FOLDER));
+  if (/^120000 /m.test(git(root, 'ls-tree', '-r', commit, '--', PROPOSER_FOLDER))) throw new UsageError(`${PROPOSER_FOLDER} holds a symlink: it breaks in the copy that the exam loads`);
   const tar = join(tmp, 'commit.tar'), plugin = join(tmp, 'plugin');
   mkdirSync(plugin);
   git(root, 'archive', '--format=tar', '-o', tar, commit, '--', ...parts);
@@ -119,6 +120,8 @@ function buildPlugin(tmp, root, commit, damage) {
 }
 
 const runsOf = (data, c) => data.cases.find(x => x.dir === `evals/${c.key}`)?.arms?.with;
+
+const isLimited = runs => Array.isArray(runs) && runs.some(r => LIMIT_RE.test(r?.error ?? ''));
 
 /** Runs of one case as [{passed}], or null when a run is missing or broke before the skill could answer. */
 function readRuns(runs, want) {
@@ -185,7 +188,7 @@ async function fill({ state, cases, skills, settings, costMax, save, ...rest }) 
         if (runs) state.sets[c.key] = { ...state.sets[c.key], [set]: runs };
       }
       save();
-      if (need.some(c => runsOf(data, c)?.some(r => LIMIT_RE.test(r.error ?? '')))) return end(USAGE_LIMIT);
+      if (need.some(c => isLimited(runsOf(data, c)))) return end(USAGE_LIMIT);
       if (data.partial) return end(left <= 0 ? `the cost limit of $${costMax} is reached` : 'claude plugin eval stopped before the end (cost or usage limit)');
     }
   }

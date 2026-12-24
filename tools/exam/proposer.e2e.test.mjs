@@ -2,7 +2,7 @@
 // Run: node --test tools/exam/proposer.e2e.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { hashAt } from './change.mjs';
 import { gateFixture, plugin, refused } from './fixtures/gate-testkit.mjs';
@@ -56,6 +56,17 @@ describe('the proposer in the exam', { concurrency: TESTS_AT_ONCE }, () => {
     const r = await fx.exam('run', '--commit', commitAll(fx.repo, 'same name'), '--hidden', fx.hidden);
     expectCode(r, 2);
     assert.match(r.all, /give the skill another name/);
+    assert.equal(fx.calls().length, 0);
+  });
+
+  // PropExam / edge
+  it('should exit 2 and ask nothing when the folder of the proposer holds a symlink', async () => {
+    const fx = fixture();
+    addProposer(fx);
+    symlinkSync('../../../rules/r.md', join(fx.repo, '.claude', 'skills', 'improve', 'r.md'));
+    const r = await fx.exam('run', '--commit', commitAll(fx.repo, 'link'), '--hidden', fx.hidden);
+    expectCode(r, 2);
+    assert.match(r.all, /improve holds a symlink/);
     assert.equal(fx.calls().length, 0);
   });
 

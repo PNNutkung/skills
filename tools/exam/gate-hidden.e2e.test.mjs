@@ -31,8 +31,20 @@ describe('the hidden exam of a round', { concurrency: TESTS_AT_ONCE }, () => {
     fx.close(spoil.number);
     expectCode(await fx.gate('start'), 0);
     const calls = fx.calls().length;
-    for (const command of ['try', 'final']) refused(await fx.gate(command, '--commit', spoil.sha), /was examined in round 1: a new try needs a new commit/);
+    for (const command of ['try', 'final']) refused(await fx.gate(command, '--commit', spoil.sha), /was examined in round 1: a new try needs a new text/);
     assert.equal(fx.calls().length, calls);
+  });
+
+  // PageAfter / edge
+  it('should refuse the same text when only a work note came after the commit of an earlier round', async () => {
+    const fx = await opened(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD });
+    expectCode(await fx.gate('try', '--commit', sha), 0);
+    expectCode(await fx.gate('end'), 0);
+    fx.close(number);
+    expectCode(await fx.gate('start'), 0);
+    const from = fx.calls().length, note = fx.again(number, { 'docs/wiki/log/n.md': 'x\n' });
+    refused(await fx.gate('try', '--commit', note), /was examined in round 1: a new try needs a new text/);
+    assert.equal(fx.calls().length, from);
   });
 
   // HidOnce / edge

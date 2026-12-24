@@ -222,8 +222,8 @@ async function start(ctx) {
 
 function readCandidate(s, flags) {
   const commit = findCommit(s.root, flags.commit), saved = s.round.candidates.find(c => c.commit === commit) ?? null;
-  const earlier = s.rounds.find(r => r !== s.round && r.candidates.some(c => c.commit === commit && c.table));
-  if (earlier) throw new Refused(`${commit.slice(0, 12)} was examined in round ${earlier.id}: a new try needs a new commit`);
+  const same = commitsOfText(s.root, commit), earlier = s.rounds.find(r => r !== s.round && r.candidates.some(c => same.includes(c.commit) && c.table));
+  if (earlier) throw new Refused(`the text of ${commit.slice(0, 12)} was examined in round ${earlier.id}: a new try needs a new text`);
   const cutCase = flags['cut-case'] ?? saved?.cutCase ?? null;
   return { commit, saved, change: { ...readChange(s.root, commit, { cutCase }), spentUsd: s.round.spentUsd } };
 }

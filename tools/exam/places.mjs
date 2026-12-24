@@ -19,7 +19,7 @@ export function skillAt(path) {
 
 /** The skills of these paths, sorted. */
 export function skillsIn(paths) {
-  if (paths.some(p => p.startsWith(SHIPPED))) throw new UsageError(`${SHIPPED} has the name of the proposer (${PROPOSER_FOLDER}): give the skill another name`);
+  if (paths.some(p => p === SHIPPED.slice(0, -1) || p.startsWith(SHIPPED))) throw new UsageError(`${SHIPPED} has the name of the proposer (${PROPOSER_FOLDER}): give the skill another name`);
   return [...new Set(paths.map(skillAt).filter(Boolean))].sort();
 }
 
@@ -29,7 +29,8 @@ export const repoPath = path => (path.startsWith(SHIPPED) ? `${PROPOSER_FOLDER}/
 /** Does the front matter hide the skill from `npx skills add`? That tool also lists the skills of .claude/skills/. */
 export function isInternal(text) {
   const head = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1] ?? '';
-  return /^metadata:[ \t]*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+internal:[ \t]*true[ \t]*$/m.test(head);
+  const [, block = ''] = /^metadata:[ \t]*\r?\n((?:[ \t]+.*(?:\r?\n|$))+)/m.exec(head) ?? [], indent = /^[ \t]*/.exec(block)[0]; // a deeper key is not the mark
+  return block.split(/\r?\n/).some(l => l.startsWith(`${indent}internal:`) && /:[ \t]*true[ \t]*$/.test(l));
 }
 
 // ---- the wiki of ADR 0038
@@ -37,12 +38,13 @@ export function isInternal(text) {
 const INDEX = 'docs/wiki/index.md';
 const KINDS = [[/^docs\/wiki\/experiments\/[^/]+\.md$/, 'experiment page'], [/^docs\/wiki\/log\/[^/]+\.md$/, 'work note']];
 const [PAGE_RE] = KINDS[0];
+const INDEX_LOSS_MAX = 3; // `wiki.mjs index` writes the index again: a new page replaces at most a line such as "No page yet"
 
 export const isWikiFile = path => path === INDEX || KINDS.some(([re]) => re.test(path));
 
-/** Why the wiki files of a loop change ({path, status}) are more than one new page, its line in the index and one new work note. */
+/** Why the wiki files of a loop change ({path, status, removed, isLink}) are more than one new page, its line in the index and one new work note. */
 export function wikiReasons(files) {
-  const reasons = [];
+  const reasons = files.filter(f => f.isLink && isWikiFile(f.path)).map(f => `${f.path} is a link, not a text file`);
   for (const [re, what] of KINDS) {
     const found = files.filter(f => re.test(f.path));
     reasons.push(...found.filter(f => f.status !== 'A').map(f => `${f.path} is on main: a loop change only adds a new ${what}`));
@@ -50,5 +52,6 @@ export function wikiReasons(files) {
   }
   const index = files.find(f => f.path === INDEX);
   if (index && !(index.status === 'M' && files.some(f => PAGE_RE.test(f.path) && f.status === 'A'))) reasons.push(`${INDEX} may change only together with a new experiment page`);
+  if (index?.removed > INDEX_LOSS_MAX) reasons.push(`${INDEX} loses ${index.removed} lines: write it again with wiki.mjs index`);
   return reasons;
 }

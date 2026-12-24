@@ -9,6 +9,7 @@ export const MAIN = 'refs/remotes/origin/main';
 const MANIFEST = '.claude-plugin/plugin.json';
 const SETTINGS = 'tools/exam/settings.json';
 const BASELINE = 'tools/exam/baseline.json';
+const LINK_MODES = ['120000', '160000']; // a symlink, a submodule
 const isText = path => (/^skills\/.*\.md$/.test(path) || /^rules\/[^/]+\.md$/.test(path) || (path.startsWith(`${PROPOSER_FOLDER}/`) && path.endsWith('.md'))) && !/(^|\/)fixtures\//.test(path);
 
 export function fetchMain(root) {
@@ -53,16 +54,19 @@ function isVersionOnly(root, base, commit) {
   } catch { return false; }
 }
 
-/** The files that a commit changes since it left main: [{path, status, added, removed, versionOnly?}]; a rename is a D and an A. */
+/** The files that a commit changes since it left main: [{path, status, added, removed, isLink?, versionOnly?}]; a rename is a D and an A. */
 export function changedFiles(root, commit) {
   const from = gitTry(root, ['merge-base', MAIN, commit]);
   if (!from.ok) throw new UsageError(`${commit.slice(0, 12)} has no common commit with main`);
   const base = from.out.trim(), diff = kind => lines(git(root, 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', kind, '-z', base, commit));
-  const states = diff('--name-status'), status = new Map();
-  while (states.length) { const [state, path] = states.splice(0, 2); status.set(path, state); }
+  const states = diff('--raw'), found = new Map();
+  while (states.length) {
+    const [state, path] = states.splice(0, 2), [, mode, , , status] = state.split(' ');
+    found.set(path, { status, ...(LINK_MODES.includes(mode) && { isLink: true }) });
+  }
   return diff('--numstat').map(l => /^(\S+)\t(\S+)\t([\s\S]+)$/.exec(l)).map(([, added, removed, path]) => {
     const count = n => (n === '-' ? Infinity : Number(n)); // git counts no lines in a binary file, so it is never under the limit
-    return { path, status: status.get(path), added: count(added), removed: count(removed), ...(path === MANIFEST && { versionOnly: isVersionOnly(root, base, commit) }) };
+    return { path, ...found.get(path), added: count(added), removed: count(removed), ...(path === MANIFEST && { versionOnly: isVersionOnly(root, base, commit) }) };
   });
 }
 
@@ -83,19 +87,26 @@ export function readChange(root, commit, { cutCase = null } = {}) {
     stale: isStale ? `main changed ${skill} after this branch started: merge main into the branch first` : null };
 }
 
-/** The commits of a branch, from the newest back, that differ from it only in wiki files: an exam of one of them is an exam of this text. */
-export function commitsOfText(root, commit) {
-  const older = git(root, 'rev-list', '--first-parent', `${MAIN}..${commit}`).split('\n').filter(c => c && c !== commit);
-  const end = older.findIndex(c => !lines(git(root, 'diff', '--name-only', '--no-renames', '-z', c, commit)).every(isWikiFile));
-  return [commit, ...(end < 0 ? older : older.slice(0, end))];
+const WALK_MAX = 50; // a pull request with thousands of commits must not fill the time of the CI job
+
+/** The newest commits of a range (first parents) up to the one that last changed another file than those of the wiki: all of them hold the same text. */
+function sameText(root, range) {
+  const log = git(root, 'log', '--first-parent', '-m', '--no-renames', '--no-ext-diff', '--name-only', `--max-count=${WALK_MAX}`, '--format=%x00%H', range);
+  const commits = lines(log).map(l => l.split('\n').filter(Boolean)).map(([id, ...paths]) => ({ id, isWiki: paths.every(isWikiFile) }));
+  const last = commits.findIndex(c => !c.isWiki);
+  return (last < 0 ? commits : commits.slice(0, last + 1)).map(c => c.id);
 }
+
+/** A commit and the older ones of its branch that differ from it only in wiki files: an exam of one of them is an exam of this text. */
+export const commitsOfText = (root, commit) => [...new Set([commit, ...sameText(root, `${MAIN}..${commit}`)])];
 
 /** The cap of today: the setting, or less when a loop change that was merged after the last edit of the setting made the text smaller.
  *  First parents only: the order in which the changes reached main. */
 export function capNow(root, settings, mergeCommits) {
   const edit = git(root, 'log', '-1', '--first-parent', '-m', '--format=%H', '-G"textCapBytes"', MAIN, '--', SETTINGS).trim();
   const after = new Set(git(root, 'rev-list', '--first-parent', `${edit}..${MAIN}`).split('\n'));
-  const sizes = mergeCommits.filter(c => after.has(c)).map(c => [textBytes(root, `${c}^`), textBytes(root, c)]).filter(([old, now]) => now < old).map(([, now]) => now);
+  const start = c => sameText(root, `${edit}..${c}`).at(-1); // a rebase merge can end with the commit of the wiki page
+  const sizes = mergeCommits.filter(c => after.has(c)).map(c => [textBytes(root, `${start(c)}^`), textBytes(root, c)]).filter(([old, now]) => now < old).map(([, now]) => now);
   return lowerCap(settings.textCapBytes, sizes, settings.textRoomBytes);
 }
 

@@ -307,6 +307,22 @@ describe('exam commands', { concurrency: TESTS_AT_ONCE }, () => {
       expectCode(await fx.exam('save', '--run', r.out.run), 3);
     });
 
+    // UseLimit / edge
+    it('should see a limit when the account has no usage left, and go on when a run list has an odd form', async () => {
+      for (const text of ["You're out of extra usage · resets 3pm", 'You’re out of usage credits. Run /usage', 'Your organization is out of usage credits.', 'Your org is out of usage']) {
+        const fx = fixture();
+        fx.control({ error: { [dirOf('practice', 'alpha/two')]: `exit 1: ${text}` } });
+        assert.equal((await fx.run()).out.usageLimit, true, text);
+      }
+      for (const odd of [{}, [null], 'x', null]) {
+        const fx = fixture();
+        fx.control({ result: { cases: [{ dir: dirOf('practice', 'alpha/two'), arms: { with: odd } }] } });
+        const r = await fx.run();
+        expectCode(r, 3);
+        assert.match(r.out.reason, /no full result/, JSON.stringify(odd));
+      }
+    });
+
     // UseOther / happy
     it('should go on with the next skill when a run has another error', async () => {
       for (const text of ['exit 1: crashed', 'timeout after 600 s', 'exit 143: the answer said: You\'ve hit your session limit', "You've hit your session limit"]) {
