@@ -29,6 +29,7 @@ describe('the folder of a skill', () => {
 
   // PropExam / edge
   it('should give the path of the repo when a file of the temporary plugin belongs to the proposer', () => {
+    for (const name of ['improve', 'verify']) assert.equal(repoPath(`skills/${name}/a/b.md`), `${folderOf(name)}/a/b.md`);
     assert.equal(repoPath('skills/improve/a/b.md'), '.claude/skills/improve/a/b.md');
     for (const path of ['skills/improver/x.md', 'rules/skills/improve/x.md', 'skills/a/SKILL.md']) assert.equal(repoPath(path), path);
   });
