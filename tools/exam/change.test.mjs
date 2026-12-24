@@ -1,0 +1,239 @@
+// Tests for change.mjs: what the gate reads from git about a loop change (integration with small git repos, in this process; ADR 0036).
+// Run: node --test tools/exam/change.test.mjs
+import { after, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { MAIN, capNow, changedFiles, commitOf, exists, fetchMain, findCommit, hasTextOf, hashAt, isCaseNewer, practiceNames, readChange, textBytes, touches } from './change.mjs';
+import { UsageError, git } from './git.mjs';
+import { hashSkill } from './table.mjs';
+
+const TEMP = [];
+after(() => { for (const d of TEMP) rmSync(d, { recursive: true, force: true }); });
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'exam-change-')); TEMP.push(d); return d; };
+const SKILL = 'skills/a/SKILL.md', MANIFEST = '.claude-plugin/plugin.json', SETTINGS = 'tools/exam/settings.json', BASELINE = 'tools/exam/baseline.json';
+const TEXT = 'See rules/r.md.\none\ntwo\n';
+const START = {
+  [SKILL]: TEXT, 'skills/a/more.md': 'more\n', 'skills/a/tool.mjs': 'code\n', 'skills/a/fixtures/x.md': 'fixture\n', 'skills/b/SKILL.md': 'b\n', 'rules/r.md': 'rule\n', 'rules/checks/deep.md': 'deep\n',
+  [MANIFEST]: '{"name":"p","version":"1.0.0"}', [SETTINGS]: '{\n"textCapBytes": 100\n}\n', [BASELINE]: '{"skills":{"a":{"commit":"1"},"b":{"commit":"1"}}}',
+};
+
+/** A repo whose main holds START; main and work are written with put(). */
+let template = null;
+function repo(files) {
+  const root = tmp();
+  if (files || !template) {
+    git(root, 'init', '-q', '-b', 'work');
+    for (const [key, value] of [['user.name', 't'], ['user.email', 't@example.invalid'], ['commit.gpgsign', 'false']]) git(root, 'config', key, value);
+  } else cpSync(template, root, { recursive: true });
+  const commit = changes => {
+    for (const [path, text] of Object.entries(changes)) {
+      if (text === null) { rmSync(join(root, path)); continue; }
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '--allow-empty', '-m', 'x');
+    return git(root, 'rev-parse', 'HEAD').trim();
+  };
+  const setMain = sha => { git(root, 'update-ref', MAIN, sha); return sha; };
+  if (files || !template) setMain(commit(files ?? START));
+  if (!files && !template) cpSync(root, template = tmp(), { recursive: true });
+  return {
+    root, commit,
+    /** A commit on main -> its sha */
+    main(changes) { git(root, 'checkout', '-q', '--detach', MAIN); return setMain(commit(changes)); },
+    /** A commit on a new branch from main, or from a commit */
+    branch(changes, from = MAIN) { git(root, 'checkout', '-q', '--detach', from); return commit(changes); },
+    /** A true merge commit of a branch commit into main */
+    merge(sha) {
+      git(root, 'checkout', '-q', '--detach', MAIN);
+      git(root, 'merge', '-q', '--no-ff', '-m', 'merge', sha);
+      return setMain(git(root, 'rev-parse', 'HEAD').trim());
+    },
+  };
+}
+
+describe('commits of a change', { concurrency: true }, () => {
+  // OldText / happy
+  it('should fetch main and a pushed commit when they are only on the remote', () => {
+    const far = repo(), here = tmp();
+    git(far.root, 'update-ref', 'refs/heads/main', MAIN);
+    git(here, 'clone', '-q', '--branch', 'main', '--single-branch', far.root, 'copy');
+    const root = join(here, 'copy'), next = far.main({ [SKILL]: 'new\n' }), loose = far.branch({ 'x.md': 'x\n' });
+    git(far.root, 'update-ref', 'refs/heads/main', next);
+    git(far.root, 'update-ref', 'refs/heads/loop/x', loose);
+    fetchMain(root);
+    assert.equal(commitOf(root, MAIN), next);
+    assert.equal(exists(root, loose), false);
+    assert.equal(findCommit(root, loose), loose);
+    assert.equal(findCommit(root, 'HEAD'), commitOf(root, 'HEAD'));
+    assert.deepEqual([exists(root, next, SKILL), exists(root, next, 'skills/none')], [true, false]);
+    assert.throws(() => findCommit(root, 'f'.repeat(40)), UsageError);
+  });
+});
+
+describe('text size and hashes', { concurrency: true }, () => {
+  // Cap / edge
+  it('should count only the .md text of skills and rules when it measures a commit', () => {
+    const { root } = repo();
+    assert.equal(textBytes(root, MAIN), Buffer.byteLength(TEXT) + 'more\n'.length + 'b\n'.length + 'rule\n'.length);
+  });
+
+  // LinkedHash / happy
+  it('should give the hash of the files of the skill and its linked rule when it reads a commit', () => {
+    const fx = repo(), data = path => ({ path, data: Buffer.from(START[path]) });
+    const want = hashSkill('a', [SKILL, 'skills/a/fixtures/x.md', 'skills/a/more.md', 'skills/a/tool.mjs', 'rules/checks/deep.md', 'rules/r.md'].map(data));
+    assert.equal(hashAt(fx.root, MAIN, 'a'), want);
+    assert.notEqual(hashAt(fx.root, fx.branch({ 'skills/a/tool.mjs': 'other\n' }), 'a'), want);
+    assert.equal(hashAt(fx.root, fx.branch({ 'rules/other.md': 'x\n' }), 'a'), want);
+  });
+});
+
+describe('files of a change', { concurrency: true }, () => {
+  // Limits / happy
+  it('should give each file with its state and line counts when a commit adds, edits, deletes and moves files', () => {
+    const fx = repo();
+    const sha = fx.branch({ [SKILL]: 'See rules/r.md.\none\nTWO\nthree\n', 'skills/a/more.md': null, 'skills/a/moved.md': 'more\n', 'odd "name\t.txt': 'x\n', 'bin.dat': Buffer.from([0, 1, 2]) });
+    fx.main({ 'later.md': 'main went on\n' });
+    const byPath = Object.fromEntries(changedFiles(fx.root, sha).map(f => [f.path, [f.status, f.added, f.removed]]));
+    assert.deepEqual(byPath, { [SKILL]: ['M', 2, 1], 'skills/a/more.md': ['D', 0, 1], 'skills/a/moved.md': ['A', 1, 0], 'odd "name\t.txt': ['A', 1, 0], 'bin.dat': ['A', Infinity, Infinity] });
+  });
+
+  // Limits / edge
+  it('should tell a change of only the version from any other edit when the plugin file changes', () => {
+    const only = text => { const fx = repo(); return changedFiles(fx.root, fx.branch({ [MANIFEST]: text }))[0].versionOnly; };
+    assert.equal(only('{"name":"p","version":"1.0.1"}'), true);
+    for (const text of ['{"name":"q","version":"1.0.1"}', '{"name":"p","version":2}', '{"name":"p"}', '{', null]) assert.equal(only(text), false, String(text));
+    const fx = repo();
+    assert.equal('versionOnly' in changedFiles(fx.root, fx.branch({ 'x.md': 'x\n' }))[0], false);
+  });
+
+  // Limits / fail
+  it('should throw a usage error when the commit has no common commit with main', () => {
+    const fx = repo();
+    git(fx.root, 'checkout', '-q', '--orphan', 'alone');
+    const sha = fx.commit({ 'alone.md': 'x\n' });
+    assert.throws(() => changedFiles(fx.root, sha), e => e instanceof UsageError && e.message.startsWith(`${sha.slice(0, 12)} has no common`));
+  });
+
+  // Unseen / edge
+  it('should tell a judged path from another one when it matches the patterns', () => {
+    assert.equal(touches([{ path: 'README.md' }, { path: SKILL }], ['skills/**']), true);
+    assert.equal(touches([{ path: 'README.md' }], ['skills/**']), false);
+    assert.equal(touches([], ['skills/**']), false);
+  });
+});
+
+describe('a loop change', { concurrency: true }, () => {
+  const total = fx => textBytes(fx.root, MAIN);
+
+  // CutPass / happy
+  it('should give the size and both hashes when a branch makes one skill shorter', () => {
+    const fx = repo(), sha = fx.branch({ [SKILL]: 'See rules/r.md.\none\n' }), at = total(fx);
+    fx.main({ 'README.md': 'main went on\n', 'evals/a/one/prompt.md': 'x\n' });
+    const c = readChange(fx.root, sha, { cutCase: 'a/one' });
+    assert.deepEqual([c.skill, c.cutCase, c.isCutCaseOnMain, c.textBytes, c.isSmaller, c.stale], ['a', 'a/one', true, at - 'two\n'.length, true, null]);
+    assert.equal(c.mainHash, hashAt(fx.root, MAIN, 'a'));
+    assert.equal(c.hash, hashAt(fx.root, sha, 'a'));
+    assert.deepEqual(c.files.map(f => f.path), [SKILL]);
+  });
+
+  // NewCase / edge
+  it('should not call a text smaller when it is longer or has the same size', () => {
+    const fx = repo(), at = total(fx);
+    const longer = readChange(fx.root, fx.branch({ [SKILL]: `${TEXT}more\n` })), equal = readChange(fx.root, fx.branch({ [SKILL]: TEXT.replace('two', 'TWO') }));
+    assert.deepEqual([longer.isSmaller, longer.textBytes, equal.isSmaller, equal.textBytes], [false, at + 5, false, at]);
+    assert.deepEqual([longer.cutCase, longer.isCutCaseOnMain], [null, false]);
+  });
+
+  // CutPass / fail
+  it('should not take a cut case when its name is no case of main', () => {
+    const fx = repo(), sha = fx.branch({ [SKILL]: 'one\n' });
+    fx.main({ 'evals/a/one/prompt.md': 'x\n' });
+    for (const cutCase of ['a/two', 'a', '../evals/a/one', 'a/one/..', '']) assert.equal(readChange(fx.root, sha, { cutCase }).isCutCaseOnMain, false, cutCase);
+  });
+
+  // Unseen / edge
+  it('should give no hashes when the change edits no skill or more than one', () => {
+    const fx = repo();
+    for (const files of [{ 'x.md': 'x\n' }, { [SKILL]: 'x\n', 'skills/b/SKILL.md': 'x\n' }]) {
+      const c = readChange(fx.root, fx.branch(files));
+      assert.deepEqual([c.skill, c.mainHash, c.hash, c.stale, c.isSmaller, c.textBytes], [null, null, null, null, false, total(fx)]);
+    }
+  });
+
+  // OldText / fail
+  it('should be stale when main changed the text, another file of the skill or its rule, or deleted the skill', () => {
+    const after = changes => { const fx = repo(), sha = fx.branch({ [SKILL]: `${TEXT}x\n` }); fx.main(changes); return readChange(fx.root, sha).stale; };
+    for (const changes of [{ [SKILL]: `0\n${TEXT}` }, { 'skills/a/tool.mjs': 'new\n' }, { 'rules/r.md': 'new\n' }]) assert.match(after(changes), /^main changed a after this branch started/);
+    assert.equal(after({ [SKILL]: null }), `main has no ${SKILL}`);
+    assert.equal(after({ 'skills/b/SKILL.md': 'new\n' }), null);
+  });
+});
+
+describe('the cap of today', { concurrency: true }, () => {
+  const cap = (fx, commits) => capNow(fx.root, { textCapBytes: 1000 }, commits);
+
+  // Cap / happy
+  it('should be the size after the smallest merged cut, or the setting when no loop change made the text smaller', () => {
+    const fx = repo(), cut = fx.main({ [SKILL]: 'one\n' }), small = textBytes(fx.root, MAIN), grow = fx.main({ [SKILL]: `${TEXT}more text\n` });
+    assert.equal(cap(fx, []), 1000);
+    assert.equal(cap(fx, [grow]), 1000);
+    assert.equal(cap(fx, [cut, grow]), small);
+    assert.equal(cap(fx, [fx.main({ 'README.md': 'x\n' })]), 1000, 'the same size is no cut');
+  });
+
+  // Cap / edge
+  it('should forget the cuts from before the last edit of the cap, also when a merge commit brought it', () => {
+    const fx = repo(), raise = fx.branch({ [SETTINGS]: '{\n"textCapBytes": 200\n}\n' }), cut = fx.main({ [SKILL]: 'one\n' });
+    assert.ok(cap(fx, [cut]) < 1000);
+    fx.merge(raise);
+    assert.equal(cap(fx, [cut]), 1000);
+    const late = fx.main({ 'skills/a/more.md': '' });
+    fx.main({ [SETTINGS]: '{\n"textCapBytes": 200\n\n}\n' });
+    assert.ok(cap(fx, [late]) < 1000, 'an edit of another line');
+  });
+});
+
+describe('the exam on main', { concurrency: true }, () => {
+  // Status / happy
+  it('should give the sorted case names of one skill when main has several', () => {
+    const fx = repo();
+    fx.main({ 'evals/a/two/prompt.md': 'x\n', 'evals/a/one/prompt.md': 'x\n', 'evals/ab/three/prompt.md': 'x\n' });
+    assert.deepEqual(practiceNames(fx.root, 'a'), ['one', 'two']);
+    assert.deepEqual(practiceNames(fx.root, 'none'), []);
+  });
+
+  // Status / fail
+  it('should call a case newer until the row of its own skill is renewed', () => {
+    const row = (a, b) => JSON.stringify({ skills: { a: { commit: a }, b: { commit: b } } }), fx = repo();
+    fx.main({ 'evals/a/one/prompt.md': 'x\n' });
+    assert.equal(isCaseNewer(fx.root, 'a'), true);
+    fx.main({ [BASELINE]: row('1', '2') });
+    assert.equal(isCaseNewer(fx.root, 'a'), true, 'the row of another skill');
+    fx.main({ [BASELINE]: row('2', '2') });
+    assert.equal(isCaseNewer(fx.root, 'a'), false);
+    fx.main({ 'evals/a/one/prompt.md': 'y\n', [BASELINE]: row('3', '2') });
+    assert.equal(isCaseNewer(fx.root, 'a'), false, 'one commit with both');
+  });
+
+  // Status / edge
+  it('should not call a case newer when it came before the first baseline', () => {
+    const { [BASELINE]: text, ...rest } = START, fx = repo({ ...rest, 'evals/a/one/prompt.md': 'x\n' });
+    assert.equal(isCaseNewer(fx.root, 'a'), false, 'main starts with the case');
+    fx.main({ 'evals/a/one/prompt.md': 'y\n' });
+    fx.main({ [BASELINE]: text });
+    assert.equal(isCaseNewer(fx.root, 'a'), false);
+  });
+
+  // Revert / edge
+  it('should see the text of a commit on main when only other files changed', () => {
+    const fx = repo(), old = fx.main({ [SKILL]: 'new\n' });
+    fx.main({ 'rules/r.md': 'x\n' });
+    assert.equal(hasTextOf(fx.root, old, 'a'), true);
+    fx.main({ [SKILL]: 'newer\n' });
+    assert.equal(hasTextOf(fx.root, old, 'a'), false);
+  });
+});
