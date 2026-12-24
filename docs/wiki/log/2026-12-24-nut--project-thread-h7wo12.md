@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-h7wo12
-written: "2026-12-24T18:56Z"
-commit: d6cc563ac
-code: 20ee4a0f2cfb
+written: "2026-12-24T19:04Z"
+commit: 1e6f49726
+code: d81391e995a3
 state: open
 lessons: ""
 ---
@@ -17,7 +17,7 @@ lessons: ""
 - `skills/gather-facts`: `facts.mjs` saves one facts file for each branch and checks every `file:line` → `node --test skills/gather-facts/*.test.mjs`.
 - `hooks/facts-guard.mjs` and `hooks/facts-remind.mjs` → `node --test hooks/facts-*.test.mjs`.
 - dev-workflow, definition-of-done and verify read the facts of the branch → `workflow.test.mjs`, `skills/verify/facts-check.test.mjs`.
-- Review round 1: 13 findings, all fixed with tests. `shell.mjs` is now a lexer; random lines gave the same files as a real `bash`.
+- Review: 2 rounds, 19 findings, all fixed with tests or written in Limits of the ADR. `shell.mjs` is now a lexer; random lines gave the same files as a real `bash`.
 - Issue #149 holds the other copies of the shell parser.
 
 ## Tried, and it failed
@@ -28,7 +28,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Review round 2 of the fixes, then `workflow.mjs next` (mutation gate).
+1. `workflow.mjs next` (mutation gate): kill the survivors with tests.
 2. Real runs with `claude -p` for each kind of work, in `docs/verify/gather-facts.md`.
 
 ## Skills to use
