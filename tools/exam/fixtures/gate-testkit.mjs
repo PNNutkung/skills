@@ -1,5 +1,6 @@
 // Shared by the end-to-end tests of gate.mjs (ADR 0036): the fixture of testkit.mjs with bare remotes, a clone that plays the developer and a
 // fake `gh` program that keeps its pull requests, comments and statuses in gh.json. No network and no model.
+import assert from 'node:assert/strict';
 import { chmodSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -161,3 +162,18 @@ export const BREAK = text => text.replace('Say alpha-one.\n', '');
 /** Breaks only what the hidden case asks for, and helps the practice side. */
 export const SPOIL = text => ADD(text).replace('Say alpha-three.\n', '');
 export const plugin = version => ({ '.claude-plugin/plugin.json': { name: 'tiny', version } });
+
+export const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
+export const refused = (r, reason) => { expectCode(r, 1); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); };
+/** A fixture with an open round. */
+export async function opened(options) {
+  const fx = await gateFixture(options);
+  expectCode(await fx.gate('start'), 0);
+  return fx;
+}
+/** A fixture whose first round merged an add; -> { fx, number, merged } */
+export async function mergedRound(how) {
+  const fx = await opened(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD, ...plugin('0.0.2') });
+  for (const args of [['try', '--commit', sha], ['final', '--commit', sha], ['post', '--pr', String(number)]]) expectCode(await fx.gate(...args), 0);
+  return { fx, number, merged: fx.merge(number, how) };
+}

@@ -7,7 +7,7 @@ import { chmodSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { ENV, EXAM, PRACTICE, RUN_USD, SECRET, SETTINGS, commitAll, dirOf, expectCode, fixture, git, json, put, putCase, tableOf, until } from './fixtures/testkit.mjs';
+import { ENV, EXAM, PRACTICE, RUN_USD, SECRET, SETTINGS, TESTS_AT_ONCE, commitAll, dirOf, expectCode, fixture, git, json, put, putCase, tableOf, until } from './fixtures/testkit.mjs';
 
 /** A fixture with the baseline of both skills. */
 async function withBaseline() {
@@ -46,8 +46,8 @@ const flow = () => (shared ??= (async () => {
   return s;
 })());
 
-describe('exam commands', { concurrency: true }, () => {
-  describe('one whole exam', { concurrency: true }, () => {
+describe('exam commands', { concurrency: TESTS_AT_ONCE }, () => {
+  describe('one whole exam', { concurrency: TESTS_AT_ONCE }, () => {
     // LockHook / happy
     it('should mark the branch in the git config when the exam is opened', async () => {
       const s = await flow();
@@ -199,7 +199,7 @@ describe('exam commands', { concurrency: true }, () => {
     });
   });
 
-  describe('a table that no longer fits', { concurrency: true }, () => {
+  describe('a table that no longer fits', { concurrency: TESTS_AT_ONCE }, () => {
     // Proof / fail
     it('should name the stale skill when its text changed after the run', async () => {
       const fx = fixture();
@@ -232,7 +232,7 @@ describe('exam commands', { concurrency: true }, () => {
     });
   });
 
-  describe('a run that does not finish', { concurrency: true }, () => {
+  describe('a run that does not finish', { concurrency: TESTS_AT_ONCE }, () => {
     // Partial / edge
     it('should ask only for the missing cases when a partial run is started again', async () => {
       const fx = fixture();
@@ -334,7 +334,7 @@ describe('exam commands', { concurrency: true }, () => {
     });
   });
 
-  describe('the cost limit', { concurrency: true }, () => {
+  describe('the cost limit', { concurrency: TESTS_AT_ONCE }, () => {
     // Run / edge
     it('should pass on what is left of the limit when each skill starts', async () => {
       const fx = fixture(), plain = fixture();
@@ -390,7 +390,7 @@ describe('exam commands', { concurrency: true }, () => {
     });
   });
 
-  describe('two runs at the same time', { concurrency: true }, () => {
+  describe('two runs at the same time', { concurrency: TESTS_AT_ONCE }, () => {
     /** A run that waits inside the fake program until the hold file is gone. */
     async function heldRun(fx) {
       const hold = join(fx.base, 'hold');
@@ -424,7 +424,7 @@ describe('exam commands', { concurrency: true }, () => {
     });
   });
 
-  describe('commands that refuse', { concurrency: true }, () => {
+  describe('commands that refuse', { concurrency: TESTS_AT_ONCE }, () => {
     // Small / fail
     it('should fail the check and name the problem when a case has no grader or too many turns', async () => {
       const fx = fixture();

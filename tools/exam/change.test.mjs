@@ -55,7 +55,7 @@ function repo(files) {
   };
 }
 
-describe('commits of a change', { concurrency: true }, () => {
+describe('commits of a change', { concurrency: 3 }, () => {
   // OldText / happy
   it('should fetch main and a pushed commit when they are only on the remote', () => {
     const far = repo(), here = tmp();
@@ -75,7 +75,7 @@ describe('commits of a change', { concurrency: true }, () => {
   });
 });
 
-describe('text size and hashes', { concurrency: true }, () => {
+describe('text size and hashes', { concurrency: 3 }, () => {
   // Cap / edge
   it('should count only the .md text of skills and rules when it measures a commit', () => {
     const { root } = repo();
@@ -92,7 +92,7 @@ describe('text size and hashes', { concurrency: true }, () => {
   });
 });
 
-describe('files of a change', { concurrency: true }, () => {
+describe('files of a change', { concurrency: 3 }, () => {
   // Limits / happy
   it('should give each file with its state and line counts when a commit adds, edits, deletes and moves files', () => {
     const fx = repo();
@@ -128,7 +128,7 @@ describe('files of a change', { concurrency: true }, () => {
   });
 });
 
-describe('a loop change', { concurrency: true }, () => {
+describe('a loop change', { concurrency: 3 }, () => {
   const total = fx => textBytes(fx.root, MAIN);
 
   // CutPass / happy
@@ -175,7 +175,7 @@ describe('a loop change', { concurrency: true }, () => {
   });
 });
 
-describe('the cap of today', { concurrency: true }, () => {
+describe('the cap of today', { concurrency: 3 }, () => {
   const cap = (fx, commits) => capNow(fx.root, { textCapBytes: 1000 }, commits);
 
   // Cap / happy
@@ -199,7 +199,7 @@ describe('the cap of today', { concurrency: true }, () => {
   });
 });
 
-describe('the exam on main', { concurrency: true }, () => {
+describe('the exam on main', { concurrency: 3 }, () => {
   // Status / happy
   it('should give the sorted case names of one skill when main has several', () => {
     const fx = repo();

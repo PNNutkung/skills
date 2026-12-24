@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { ADD, BREAK, CUT, gateFixture, plugin } from './fixtures/gate-testkit.mjs';
-import { commitAll, expectCode, git, json, put, putCase } from './fixtures/testkit.mjs';
+import { TESTS_AT_ONCE, commitAll, expectCode, git, json, put, putCase } from './fixtures/testkit.mjs';
 import { hashAt, textBytes } from './change.mjs';
 import { renderComment } from './verdict.mjs';
 
@@ -39,7 +39,7 @@ async function ciFixture(options) {
 }
 const red = ([state, description], reason, label) => { assert.equal(state, 'failure', label); assert.match(description, reason, label); };
 
-describe('the check exam-gate', { concurrency: true }, () => {
+describe('the check exam-gate', { concurrency: TESTS_AT_ONCE }, () => {
   // Status / happy
   it('should be green for an add and for a cut when the posted scores pass', async () => {
     const fx = await ciFixture(), add = fx.pull('loop/add', { [fx.alpha]: ADD, ...plugin('0.0.2') }), cut = fx.pull('loop/cut', { [fx.alpha]: CUT });

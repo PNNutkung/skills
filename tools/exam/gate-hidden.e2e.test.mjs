@@ -4,19 +4,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD, CUT, FULL_USD, PRACTICE_USD, SPOIL, gateFixture } from './fixtures/gate-testkit.mjs';
-import { dirOf, expectCode, git, json, put } from './fixtures/testkit.mjs';
+import { ADD, CUT, FULL_USD, PRACTICE_USD, SPOIL, gateFixture, near, opened, refused } from './fixtures/gate-testkit.mjs';
+import { TESTS_AT_ONCE, dirOf, expectCode, git, json, put } from './fixtures/testkit.mjs';
 
-const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
-const refused = (r, reason) => { expectCode(r, 1); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); };
-/** A fixture with an open round. */
-async function opened(options) {
-  const fx = await gateFixture(options);
-  expectCode(await fx.gate('start'), 0);
-  return fx;
-}
-
-describe('the hidden exam of a round', { concurrency: true }, () => {
+describe('the hidden exam of a round', { concurrency: TESTS_AT_ONCE }, () => {
   // HidOnce / fail
   it('should refuse the hidden exam when another candidate of the round already took it', async () => {
     const fx = await opened(), one = fx.pull('loop/one', { [fx.alpha]: ADD }), two = fx.pull('loop/two', { [fx.alpha]: t => ADD(CUT(t)) });

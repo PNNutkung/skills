@@ -22,6 +22,8 @@ export const put = (file, data) => { mkdirSync(dirname(file), { recursive: true 
 export const SECRET = /velvet|WALRUS/; // a part of each hidden case name and of each hidden prompt
 export const PRACTICE = ['alpha/one', 'alpha/two', 'beta/one', 'beta/two'];
 export const RUN_USD = 0.01;
+/** Tests of one file that run at the same time. With no limit they start so many programs that the other test files of a CI job get no CPU. */
+export const TESTS_AT_ONCE = 3;
 export const SETTINGS = {
   model: 'fake-model-1', runsPerCase: 3, maxTurns: 15, practiceMin: 2, hiddenCount: 1, costMaxUsd: 7, concurrency: 2, examRepo: 'owner/skills-exam',
   judged: ['skills/**', 'rules/*.md'], locked: ['evals/**', 'tools/exam/**'], loop: { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 }, textCapBytes: 100000,
