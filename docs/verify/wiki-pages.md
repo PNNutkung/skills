@@ -48,5 +48,6 @@ The whole test cost $7.19 with the marking. The limit was $10.
 
 ## Limits
 
+- After the test, two pages changed because main changed (`ci.md`: 3 shards; `retro-and-exam.md`: the new rules of the gate). The test did not run again.
 - Each question ran one time in each arm and round, so a difference of one answer can be chance. The same is true for part of the token difference.
 - The questions ask for facts. The test does not measure if an agent makes fewer mistakes in real work.

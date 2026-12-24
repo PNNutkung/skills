@@ -3,8 +3,8 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: 3bdb69360
-hash: dea78e57f8de
+checked: 29d75e246
+hash: 3ad9ce88c90d
 ---
 
 ## How it works now
@@ -34,10 +34,10 @@ hash: dea78e57f8de
 
 - A skill or rule and the exam never change in one pull request. A new skill comes first, its cases in the next one ([exam/README.md](../../tools/exam/README.md)).
 - Never write a name, a prompt or raw output of a hidden case in this repo or a chat ([exam/README.md](../../tools/exam/README.md)).
-- The exam sees only `SKILL.md` and `rules/reply-style.md`. A loop change may edit one `SKILL.md` and the plugin version, nothing else: an exam of `reply-style.md` costs more than the limit ([ADR 36 A18](../adr/0036-rsi-gate.md)).
+- The exam sees only `SKILL.md` and `rules/reply-style.md`. A loop change may edit one `SKILL.md` and the plugin version. It may add one experiment page, its index line and one work note in `docs/wiki/` ([exam/README.md](../../tools/exam/README.md)).
 - An edit of a rule that a `SKILL.md` links to makes the baseline of that skill old ([ADR 36 A11](../adr/0036-rsi-gate.md)).
 - A normal pull request can grow the `.md` text over `textCapBytes`. Then the gate refuses each loop change that does not make the text smaller. Only an exam pull request can raise the cap ([ADR 36 A8](../adr/0036-rsi-gate.md), [verdict.mjs](../../tools/exam/verdict.mjs)).
-- A commit gets one exam only. A new try needs a new commit ([ADR 36 A12](../adr/0036-rsi-gate.md)).
+- A text gets one exam only. A new try needs a new text: a commit that only adds wiki files does not count as one ([exam/README.md](../../tools/exam/README.md)).
 - Moved violations raise the count of the new file. Use `ratchet.mjs accept` with a reason ([retro/SKILL.md](../../skills/retro/SKILL.md)).
 - No text of a transcript goes into the repo. The report stays in the run folder ([retro/SKILL.md](../../skills/retro/SKILL.md)).
 
