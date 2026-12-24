@@ -16,7 +16,7 @@ const STRICT = { VERIFY_PERF_RUNS_MIN: '7', VERIFY_PERF_P_MAX: '0.001' };
 
 function fixture(id, repoOpts) {
   const fx = makePerfRepo([{ id, text: `${id} holds for the tool` }], repoOpts);
-  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `perf-e2e-${Math.random().toString(16).slice(2)}` };
+  const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `perf-e2e-${Math.random().toString(16).slice(2)}` };
   const cli = (args, extra = {}) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), stderr: r.stderr };

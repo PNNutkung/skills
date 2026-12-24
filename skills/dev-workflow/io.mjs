@@ -13,6 +13,10 @@ import { REVIEW_FILE, judgeReview, parseReview } from './review.mjs';
 // ticket-writer is a sibling skill (ADR 0012). Installed alone (npx skills add), this skill still runs, without the 4 ticket sections.
 let tw = null;
 try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
+// gather-facts too (ADR 0041): with it, the facts of a run are the facts of its branch; without it, RUN/facts.md as before
+const loadOptional = async spec => { try { return await import(spec); } catch { return null; } };
+export const FACTS_MJS = join(dirname(fileURLToPath(import.meta.url)), '..', 'gather-facts', 'facts.mjs');
+export const factsStore = await loadOptional('../gather-facts/store.mjs');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SIBLING_DOD = join(HERE, '..', 'definition-of-done', 'dod.mjs');
@@ -181,8 +185,16 @@ export function wikiEvidence(root, { env = process.env, wikiMjs = SIBLING_WIKI }
   };
 }
 
+/** The facts of a run: { ok, why }. A run that `open` marked reads the facts of its branch (ADR 0041 A9); an older one, or one without gather-facts, RUN/facts.md. */
+function factsEvidence(state, run, root, env, facts) {
+  if (!state.sharedFacts || !facts) return { ok: FILE_LINE_RE.test(readOr(join(run, 'facts.md'))), why: null };
+  if (!state.branch) return { ok: false, why: 'facts: no branch is checked out: make a branch, then open the run on it' };
+  const f = facts.state(root, state.branch, env), what = f.state === 'stale' ? [...new Set(f.stale.map(s => s.file))].join(', ') : f.missing.join(', ');
+  return { ok: ['ok', 'skipped'].includes(f.state), why: `facts: ${f.state} (${what}): use the gather-facts skill (node ${FACTS_MJS} status) before the first question` };
+}
+
 /** Everything the gates read, for one run. */
-export function evidence(state, run, root, { env = process.env, dodMjs, gh, wikiMjs } = {}) {
+export function evidence(state, run, root, { env = process.env, dodMjs, gh, wikiMjs, facts = factsStore } = {}) {
   // the DoD run's answers.md (next to the DoD JSON) holds the board choice and skips, so the ADR keeps them; the run's own file may add more
   const answers = { ...(state.dod ? parseAnswers(readOr(join(dirname(resolve(state.dod)), 'answers.md'))) : {}), ...parseAnswers(readOr(join(run, 'answers.md'))) };
   let board = { ok: false, errors: ['board.json is missing: the subagent writes it with the concept board'], choice: null };
@@ -199,9 +211,11 @@ export function evidence(state, run, root, { env = process.env, dodMjs, gh, wiki
   const pr = state.pr ?? (gh === false ? null : prFromGh(root, branch, gh ? { run: gh } : {}));
   const prOn = readFlags(env).prWhy;
   const prBody = !prOn || !pr ? null : state.prBodyFile ? readOr(state.prBodyFile, null) : gh === false ? null : prBodyFromGh(root, pr, gh ? { run: gh } : {});
+  const gathered = factsEvidence(state, run, root, env, facts);
   const retro = Boolean(branch) && readOr(retroLog(root)).split('\n').some(l => l.split('|').map(c => c.trim())[2] === branch);
   return {
-    facts: FILE_LINE_RE.test(readOr(join(run, 'facts.md'))),
+    facts: gathered.ok,
+    factsWhy: gathered.why,
     measure: readOr(join(run, 'measure.md')).trim() !== '',
     dod: dodEvidence(state.dod, { env, dodMjs, cwd: root }),
     board,

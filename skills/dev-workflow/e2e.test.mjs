@@ -11,6 +11,8 @@ import { FLAG } from './flags.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, 'workflow.mjs');
 const HOOK = join(HERE, '..', '..', 'hooks', 'workflow-guard.mjs');
+const GIT = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+const FACTS = join(HERE, '..', 'gather-facts', 'facts.mjs');
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore' });
 
 function setup(flag) {
@@ -18,15 +20,18 @@ function setup(flag) {
   const repo = join(base, 'repo');
   mkdirSync(join(repo, 'src'), { recursive: true });
   git(repo, 'init', '-q', '-b', 'feat/e2e');
-  // PATH holds only node: no gh, so nothing reaches the network; the PR comes from next --pr, as in a session without gh
+  // PATH holds only node and git: no gh, so nothing reaches the network; the PR comes from next --pr, as in a session without gh
   const bin = join(base, 'bin');
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, 'node'));
+  symlinkSync(GIT, join(bin, 'git')); // the facts store asks git for the branch
   const env = { PATH: bin, HOME: base, XDG_CACHE_HOME: join(base, 'cache') };
   if (flag !== undefined) env[FLAG.guard] = flag;
   const cli = (...a) => { const r = spawnSync(process.execPath, [CLI, ...a], { cwd: repo, env, encoding: 'utf8' }); return { code: r.status, out: JSON.parse(r.stdout) }; };
   const hook = input => { const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ cwd: repo, ...input }), env, encoding: 'utf8' }); return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'allow'; };
-  return { base, repo, cli, hook, done: () => rmSync(base, { recursive: true, force: true }) };
+  // the facts of the branch: the user skips them in words, the shortest real way through the gate (ADR 0041)
+  const facts = () => { const r = spawnSync(process.execPath, [FACTS, 'skip', '--words', 'skip the facts', '--reason', 'an empty repo'], { cwd: repo, env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr); };
+  return { base, repo, cli, hook, facts, done: () => rmSync(base, { recursive: true, force: true }) };
 }
 
 function walk(f, guarded) {
@@ -36,7 +41,10 @@ function walk(f, guarded) {
   assert.equal(o.ok, true);
   const run = o.run;
   assert.equal(f.hook(write), guarded ? 'deny' : 'allow');
-  writeFileSync(join(run, 'facts.md'), 'src/app.js:1 is empty\n');
+  const shut = f.cli('next');
+  assert.equal(shut.code, 1);
+  assert.match(shut.out.errors[0], /^facts: none \(common\): use the gather-facts skill/);
+  f.facts();
   assert.equal(f.cli('next').out.step, 'dod');
   const dod = join(f.base, 'dod.json');
   writeFileSync(dod, JSON.stringify({ slug: 'e2e', items: [{ id: 'Works' }], unconfirmed: [] }));

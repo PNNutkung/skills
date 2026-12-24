@@ -27,7 +27,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BASE_REF_NAMES, baseRef } from './branch.mjs';
 import { FLAG, FlagError, readFlags } from './flags.mjs';
 import { QUICK_FILE, envSha, quickKey, readQuick } from './quick.mjs';
-import { SLUG_RE, currentBranch, evidence, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
+import { SLUG_RE, currentBranch, evidence, factsStore, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
 import { TEST_FILE } from './review.mjs';
 import { STEPS, advance, gate, inferStep, skip } from './steps.mjs';
 import { checkBoard } from './check.mjs';
@@ -325,8 +325,8 @@ async function testQualityKill(before, { env, root, run, state, branchMin }) {
   return { errors: s.errors };
 }
 
-/** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, dodMjs, wikiMjs, mutationRunner } (mutationRunner: tests only, another runner file). */
-export async function main(argv, { env = process.env, cwd = process.cwd(), gh, dodMjs, wikiMjs, mutationRunner } = {}) {
+/** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, dodMjs, wikiMjs, mutationRunner, facts } (mutationRunner, facts: tests only, another runner file, and the store of gather-facts or null). */
+export async function main(argv, { env = process.env, cwd = process.cwd(), gh, dodMjs, wikiMjs, mutationRunner, facts = factsStore } = {}) {
   try {
     cwd = realCwd(cwd);
     const flags = readFlags(env);
@@ -336,22 +336,23 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     const { cmd, v } = parse(argv);
     const root = repoRoot(cwd);
     if (!root) throw new Usage('not inside a git repository');
-    const deps = { env, gh, dodMjs, wikiMjs };
+    const deps = { env, gh, dodMjs, wikiMjs, facts };
+    const fresh = () => ({ slug: v.slug, repo: realpathSync(root), branch: currentBranch(root), step: 'intake', measure: Boolean(v.measure), ...(facts ? { sharedFacts: true } : {}), skipped: {}, opened: new Date().toISOString() });
 
     if (cmd === 'open') {
       if (!v.slug || !SLUG_RE.test(v.slug)) throw new Usage('open needs --slug S (lowercase letters, digits and -)');
       const run = runDir(env, root, v.slug);
       const old = readState(run);
       if (old && !old.closed) return { code: 1, out: { ok: false, errors: [`a run for ${v.slug} is already open at step ${old.step}: use status`], run } };
-      const state = { slug: v.slug, repo: realpathSync(root), branch: currentBranch(root), step: 'intake', measure: Boolean(v.measure), skipped: {}, opened: new Date().toISOString() };
+      const state = fresh();
       writeState(run, state);
-      return { code: 0, out: { ok: true, run, step: state.step, files: ['facts.md', ...(state.measure ? ['measure.md'] : []), 'answers.md', 'board.json'].map(f => join(run, f)) } };
+      return { code: 0, out: { ok: true, run, step: state.step, facts: facts && state.branch ? facts.state(root, state.branch, env).file : join(run, 'facts.md'), files: [...(facts ? [] : ['facts.md']), ...(state.measure ? ['measure.md'] : []), 'answers.md', 'board.json'].map(f => join(run, f)) } };
     }
 
     let { run, state } = pick(env, root, v.slug);
     if (!state && cmd === 'status') {
       // the run folder is gone (A18): resume from what the repo shows
-      state = { slug: v.slug, repo: realpathSync(root), branch: currentBranch(root), step: 'intake', measure: false, skipped: {}, opened: new Date().toISOString() };
+      state = fresh();
       state.step = inferStep(evidence(state, run, root, deps));
       state.resumed = true;
       writeState(run, state);

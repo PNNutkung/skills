@@ -14,7 +14,7 @@ export const VERIFY_FILE = repo => join(repo, 'docs', 'verify', `${PERF_SLUG}.md
 /** Opens a run on a fixture whose ADR lists ids; -> { cli, plan, md, sec, base, repo, run }. */
 export async function opened(ids) {
   const fx = makePerfRepo(ids.map(id => ({ id, text: `${id} holds` })));
-  const env = { PATH: process.env.PATH, HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, VERIFY_REVIEW_HTML_ENABLED: 'false' };
+  const env = { PATH: process.env.PATH, VERIFY_FACTS_CHECK_ENABLED: 'false', HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, VERIFY_REVIEW_HTML_ENABLED: 'false' };
   const cli = (argv, extra = {}) => main(argv, { env, cwd: fx.repo, ...extra });
   const o = await cli(['open', '--slug', PERF_SLUG]);
   assert.equal(o.code, 0, JSON.stringify(o.out));

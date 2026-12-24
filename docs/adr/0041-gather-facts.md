@@ -450,6 +450,15 @@ flowchart TD
   code --> vfacts[verify part] --> verify[verify.mjs run]
 ```
 
+### Added while building
+
+- `skills/gather-facts/paths.mjs` holds `realPathLoose` and `isInside`, which `workflow-guard` had. Both guards use them now.
+- A file that git ignores is free too: it is never committed, so it is not product code.
+- The guard judges only the repo where the session works. A clone in another folder is not its job.
+- `save` works on the default branch, so `verify` can run there. A skip and a product edit stay refused.
+- `status` prints `revs` (the current `rev` of each part) and `verify` (`none`, `skipped` or `ok`) too.
+- `gather-facts` needs the `verify` skill next to it to save a `verify` part: it runs each probe with the runner of that skill.
+
 ### Limits
 
 - The hooks see Claude Code only, and they read the text of a command. A write inside a script is not seen.

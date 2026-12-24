@@ -25,7 +25,7 @@ Put that line at the top of each Bash call. `<run>` is the absolute run folder `
 
 ```
 - [ ] 1 dod.mjs open; <run> noted
-- [ ] 2 facts gathered by a low-tier subagent; ticket saved to <run>/ticket.md
+- [ ] 2 facts.md of gather-facts read; ticket saved to <run>/ticket.md
 - [ ] 3 grill rounds until the frontier is empty; questions in <run>/questions.md, answers in <run>/answers.md
 - [ ] 4 the DoD JSON written; dod.mjs check passes
 - [ ] 5 the user confirms the DoD (the .md check wrote)
@@ -41,7 +41,7 @@ A run expires after 8 h idle; then every command says `run expired` and names th
 
 ## 2. Facts first
 
-Facts are your job, never the user's. Send a low-tier subagent (haiku, read-only) to find what the code does today, which specs and ADRs exist, and what the ticket says; it reports facts with `file:line`. Judgment and every question to the user stay in this session. Save the ticket word for word: `gh issue view <n> --comments > <run>/ticket.md` (GitLab `glab issue view`, Jira `acli jira workitem view`), or the Write tool for a pasted ticket or one read through MCP.
+Facts are your job, never the user's. Save them with [gather-facts](../gather-facts/SKILL.md), read its `facts.md`, and ask only what it does not say. Not installed: a low-tier subagent (haiku, read-only) finds the code, specs and ADRs, with `file:line`. Judgment and every question to the user stay in this session. Save the ticket word for word: `gh issue view <n> --comments > <run>/ticket.md` (GitLab `glab issue view`, Jira `acli jira workitem view`), or the Write tool for a pasted ticket or one read through MCP.
 
 ## 3. Grill in rounds
 
