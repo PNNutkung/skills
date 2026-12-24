@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-snauhk
-written: "2026-12-24T10:37Z"
-commit: 711081479
-code: 99800af9170e
-state: open
-lessons: ""
+written: "2026-12-24T15:13Z"
+commit: 53c2e2292
+code: 8241b414fb55
+state: closed
+lessons: "none: the first topic pages come in PR 2"
 ---
 
 ## Goal
@@ -28,9 +28,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. `docs/verify/llm-wiki.md` with `verify.mjs` (plan ready), then `workflow.mjs next`.
-2. Retro, then the merge after #129.
-3. PR 2: about 10 topic pages, a test with 10 questions, exam cases of this skill.
+1. PR 2: about 10 topic pages, a test with 10 questions, exam cases of this skill.
+2. [Issue 142](https://github.com/PNNutkung/skills/issues/142): a stopped mutation gate continues.
 
 ## Skills to use
 
