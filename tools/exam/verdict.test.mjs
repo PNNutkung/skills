@@ -70,6 +70,12 @@ describe('verdict of a change', () => {
     refused(judge(input), /practice results only/);
   });
 
+  // Unseen / fail
+  it('should give only the reasons of the files when no single SKILL.md changed', () => {
+    const v = verdictOf({ files: [{ path: 'rules/r.md', added: 1, removed: 0, status: 'M' }] }, { before: FAILS });
+    assert.deepEqual([v.ok, v.kind, v.reasons.length], [false, null, 2]);
+  });
+
   // Sender / fail
   it('should refuse when the tables are of another skill, partial or of another setup', () => {
     const b = { ...table(), skills: { b: row() } }, two = { ...table(), skills: { a: row(), b: row() } };
@@ -208,7 +214,7 @@ describe('result comment', () => {
       'other table commit': { after: table() }, 'partial before': { before: table({}, { complete: false }) }, 'no before': { before: null }, 'no skill': { after: table({}, { commit: 'c1', skills: {} }) },
       'two skills': { after: table({}, { commit: 'c1', skills: { a: row(), b: row() } }) }, 'other skill': { after: table({}, { commit: 'c1', skills: { b: row() } }) },
       'other cases': { after: table({ cases: { p1: 1 } }, { commit: 'c1' }) }, 'no hidden': { after: hidden({ hidden: null }) }, 'no noise': { after: hidden({ noise: null }) },
-      'score over 1': { after: table({ practice: 2 }, { commit: 'c1' }) }, 'no hash': { after: hidden({ hash: '' }) }, 'case not a number': { after: table({ cases: { p1: 1, p2: 'x' } }, { commit: 'c1' }) },
+      'score is not the mean': { after: table({ practice: 0.9 }, { commit: 'c1' }) }, 'score over 1': { after: table({ practice: 2 }, { commit: 'c1' }) }, 'no hash': { after: hidden({ hash: '' }) }, 'case not a number': { after: table({ cases: { p1: 1, p2: 'x' } }, { commit: 'c1' }) },
     };
     for (const [what, over] of Object.entries(bad)) assert.equal(pick(comment(renderSafe(payload(over)))), null, what);
     const good = renderComment(payload());
@@ -250,6 +256,8 @@ describe('result comment', () => {
     const text = renderComment(payload()), edited = { created_at: '2026-01-01T00:00:01Z', updated_at: '2026-01-01T00:09:00Z' };
     assert.deepEqual(pick(comment(text, edited)), { edited: true });
     assert.deepEqual(pick(comment(text), comment(text, edited)), { edited: true });
+    assert.deepEqual(pick(comment(text), comment(text.replaceAll('c1', ''), edited)), { edited: true }, 'the commit was taken out');
+    assert.deepEqual(pick(comment(text), comment(`${text.split('\n')[0]}\ngone`, edited)), { edited: true }, 'the data was taken out');
     assert.equal(pick(comment(text), comment(text, { ...edited, user: { login: 'other' } })).payload.commit, 'c1', 'an edit of another account');
   });
 

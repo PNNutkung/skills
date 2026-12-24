@@ -3,8 +3,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { ADD, BREAK, CUT, gateFixture, plugin } from './gate-testkit.mjs';
-import { commitAll, expectCode, git, json, put } from './testkit.mjs';
+import { ADD, BREAK, CUT, gateFixture, plugin } from './fixtures/gate-testkit.mjs';
+import { commitAll, expectCode, git, json, put, putCase } from './fixtures/testkit.mjs';
 import { hashAt, textBytes } from './change.mjs';
 import { renderComment } from './verdict.mjs';
 
@@ -99,6 +99,32 @@ describe('the check exam-gate', { concurrency: true }, () => {
     red(await fx.check(number), /not the one of alpha/);
   });
 
+  // Status / fail
+  it('should be red when the cases or the model of main are not the ones of the posted result', async () => {
+    const setups = [[fx => putCase(join(fx.dev, 'evals'), 'alpha', 'five', 'alpha-five'), {}, /practice cases of alpha are not the ones on main/],
+      [() => {}, { 'tools/exam/baseline.json': t => t.replace(/"caseHash": "\w+"/, '"caseHash": "other"') }, /renew its baseline row first/], [() => {}, { 'tools/exam/settings.json': t => t.replace('fake-model-1', 'fake-model-2') }, /the exam used fake-model-1, main names fake-model-2/]];
+    for (const [prepare, files, reason] of setups) {
+      const fx = await ciFixture(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD });
+      fx.say(number, renderComment(fx.result(sha)));
+      assert.equal((await fx.check(number))[0], 'success');
+      git(fx.dev, 'checkout', '-q', '-B', 'main', 'origin/main');
+      prepare(fx);
+      fx.onMain(files);
+      git(fx.repo, 'pull', '-q', '--ff-only', 'origin', 'main');
+      red(await fx.check(number), reason);
+    }
+  });
+
+  // Status / edge
+  it('should accept other old scores when the text of main is not the one of the baseline', async () => {
+    const fx = await ciFixture();
+    fx.onMain({ [fx.alpha]: t => `First.\n${t}` });
+    const { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD }), result = fx.result(sha);
+    result.before.skills.alpha = { ...result.before.skills.alpha, hash: hashAt(fx.dev, 'origin/main', 'alpha') };
+    fx.say(number, renderComment(result));
+    assert.equal((await fx.check(number))[0], 'success');
+  });
+
   // Sender / fail
   it('should be red when the only result is of another account, partial, damaged, of another commit or broken', async () => {
     const fx = await ciFixture(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD }), good = fx.result(sha), text = renderComment(good);
@@ -164,6 +190,18 @@ describe('the check exam-gate', { concurrency: true }, () => {
     expectCode(r, 0);
     assert.deepEqual(r.out.checks.map(c => [c.pr, c.state]), [[lost, 'failure'], [one.number, 'success']]);
     assert.match(r.out.checks[0].description, /no common commit/);
+  });
+
+  // LoopOnly / edge
+  it('should still check the others and exit 3 when one pull request cannot be checked, and leave a closed one alone', async () => {
+    const fx = await ciFixture(), late = fx.pull('loop/late', { [fx.alpha]: ADD }), one = fx.pull('loop/one', { [fx.alpha]: ADD }), old = fx.pull('loop/old', { [fx.alpha]: ADD });
+    fx.gh(s => { s.pulls[0].head.sha = 'f'.repeat(40); });
+    fx.close(old.number);
+    const r = await fx.gate('ci', '--all');
+    expectCode(r, 3);
+    assert.deepEqual(r.out.checks.map(c => [c.pr, c.state]), [[one.number, 'failure']]);
+    assert.match(r.out.reason, new RegExp(`^#${late.number}: it got a new commit just now$`));
+    assert.equal(await fx.check(old.number), null);
   });
 
   // Cap / fail

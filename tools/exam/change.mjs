@@ -1,6 +1,6 @@
 // Reads a loop change from git, only as data (ADR 0036): its files, the hashes of the skill before and after, the text size and the cap.
 import { matches } from './lock.mjs';
-import { UsageError, git, gitTry, lines } from './git.mjs';
+import { UsageError, git, gitTry, gitWith, lines } from './git.mjs';
 import { hashSkill } from './table.mjs';
 import { lowerCap, skillOf } from './verdict.mjs';
 
@@ -27,19 +27,18 @@ export const exists = (root, commit, path) => gitTry(root, ['cat-file', '-e', pa
 /** The bytes of all .md text of the skills and rules at a commit. */
 export function textBytes(root, commit) {
   return lines(git(root, 'ls-tree', '-r', '-l', '-z', commit, '--', 'skills', 'rules'))
-    .map(l => /^\S+ \S+ \S+ +(\S+)\t([\s\S]+)$/.exec(l)).filter(m => isText(m[2])).reduce((n, m) => n + (Number(m[1]) || 0), 0);
+    .map(l => /^\S+ blob \S+ +(\d+)\t([\s\S]+)$/.exec(l)).filter(m => m && isText(m[2])).reduce((n, m) => n + Number(m[1]), 0);
 }
 
 /** The files that the exam hashes for a skill, as { path, data }, read with one git call. */
 function entriesOf(root, commit, skill) {
   const files = lines(git(root, 'ls-tree', '-r', '-z', commit, '--', `skills/${skill}`, 'rules')).map(l => /^\S+ blob (\S+)\t([\s\S]+)$/.exec(l)).filter(Boolean);
-  const r = gitTry(root, ['cat-file', '--batch'], { input: Buffer.from(files.map(([, id]) => `${id}\n`).join('')), encoding: 'buffer' });
-  if (!r.ok) throw new UsageError('git cat-file failed');
+  const out = gitWith({ input: Buffer.from(files.map(([, id]) => `${id}\n`).join('')), encoding: 'buffer' }, root, 'cat-file', '--batch');
   let at = 0;
   return files.map(([, , path]) => {
-    const start = r.out.indexOf(10, at) + 1, size = Number(r.out.toString('latin1', at, start).split(' ')[2]); // "<id> blob <size>", then the bytes and a line end
+    const start = out.indexOf(10, at) + 1, size = Number(out.toString('latin1', at, start).split(' ')[2]); // "<id> blob <size>", then the bytes and a line end
     at = start + size + 1;
-    return { path, data: r.out.subarray(start, start + size) };
+    return { path, data: out.subarray(start, start + size) };
   });
 }
 
@@ -77,17 +76,21 @@ export function readChange(root, commit, { cutCase = null } = {}) {
   const start = blob(root, git(root, 'merge-base', MAIN, commit).trim(), path);
   const entries = entriesOf(root, MAIN, skill), mainHash = hashSkill(skill, entries);
   const hash = hashSkill(skill, entries.map(e => (e.path === path ? { path, data: now } : e)));
-  const isStale = !start?.equals(old) || hash !== hashAt(root, commit, skill);
+  const isStale = !start.equals(old) || hash !== hashAt(root, commit, skill);
   return { ...facts, textBytes: total - old.length + now.length, isSmaller: now.length < old.length, mainHash, hash,
     stale: isStale ? `main changed ${skill} after this branch started: merge main into the branch first` : null };
 }
 
-/** The cap of today: the setting, or less when a loop change that was merged after the last edit of the setting made the text smaller. */
+/** The cap of today: the setting, or less when a loop change that was merged after the last edit of the setting made the text smaller.
+ *  First parents only: the order in which the changes reached main. */
 export function capNow(root, settings, mergeCommits) {
-  const edit = git(root, 'log', '-1', '--format=%H', '-G"textCapBytes"', MAIN, '--', SETTINGS).trim();
-  const after = new Set(edit ? git(root, 'rev-list', `${edit}..${MAIN}`).split('\n').filter(Boolean) : []);
+  const edit = git(root, 'log', '-1', '--first-parent', '-m', '--format=%H', '-G"textCapBytes"', MAIN, '--', SETTINGS).trim();
+  const after = new Set(git(root, 'rev-list', '--first-parent', `${edit}..${MAIN}`).split('\n'));
   const sizes = mergeCommits.filter(c => after.has(c)).map(c => [textBytes(root, `${c}^`), textBytes(root, c)]).filter(([old, now]) => now < old).map(([, now]) => now);
   return lowerCap(settings.textCapBytes, sizes);
 }
+
+/** The names of the practice cases of a skill on main, sorted. */
+export const practiceNames = (root, skill) => lines(git(root, 'ls-tree', '-z', '--name-only', MAIN, '--', `evals/${skill}/`)).map(p => p.split('/').at(-1)).sort();
 
 export const touches = (files, globs) => files.some(f => matches(f.path, globs));

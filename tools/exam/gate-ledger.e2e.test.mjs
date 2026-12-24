@@ -2,10 +2,11 @@
 // Run: node --test tools/exam/gate-ledger.e2e.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD, CUT, PRACTICE_USD, gateFixture } from './gate-testkit.mjs';
-import { expectCode, git, json, put } from './testkit.mjs';
+import { capNow } from './change.mjs';
+import { ADD, CUT, PRACTICE_USD, gateFixture } from './fixtures/gate-testkit.mjs';
+import { expectCode, git, json, put } from './fixtures/testkit.mjs';
 
 const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
 const refused = (r, reason) => { expectCode(r, 1); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); };
@@ -81,6 +82,50 @@ describe('gate memory of a round', { concurrency: true }, () => {
     assert.deepEqual([git(fx.hidden, 'rev-parse', 'HEAD'), git(fx.hidden, 'status', '--porcelain'), fx.calls().length], [head, '', calls]);
   });
 
+  // Ledger / fail
+  it('should count the estimate and keep a readable round when the result of claude has no price or no cases', async () => {
+    for (const result of [{ costUsd: null }, { cases: null }]) {
+      const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
+      fx.control({ result });
+      expectCode(await fx.gate('try', '--commit', sha), 3);
+      near(fx.round(1).spentUsd, 2 * PRACTICE_USD);
+      assert.equal(fx.round(1).reservedUsd, 0);
+      fx.control({});
+      expectCode(await fx.gate('try', '--commit', sha), 0);
+    }
+  });
+
+  // Ledger / edge
+  it('should count nothing and wait when another gate command or another exam runs', async () => {
+    const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD }), held = { pid: process.pid, at: Date.now() };
+    const gateLock = join(fx.hidden, '.git', 'exam-gate.lock'), examLock = join(fx.cache, 'run.lock');
+    put(gateLock, held);
+    const busy = await fx.gate('try', '--commit', sha);
+    expectCode(busy, 3);
+    assert.match(busy.out.reason, new RegExp(`another gate command is running \\(process ${process.pid}\\)`));
+    rmSync(gateLock);
+    put(examLock, held);
+    expectCode(await fx.gate('try', '--commit', sha), 3);
+    assert.equal(fx.round(1).spentUsd, 0);
+    rmSync(examLock);
+    expectCode(await fx.gate('try', '--commit', sha), 0);
+    assert.equal(existsSync(gateLock), false);
+  });
+
+  // Ledger / fail
+  it('should exit 2 and count nothing when the claude program is missing or has no version', async () => {
+    const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
+    fx.control({ version: 'dev' });
+    const bin = join(fx.base, 'only-node'); // node for the fake gh, no claude
+    mkdirSync(bin);
+    symlinkSync(process.execPath, join(bin, 'node'));
+    for (const r of [await fx.gate('try', '--commit', sha), await fx.gateWith({ EXAM_CLAUDE_BIN: '', PATH: `${bin}:/usr/bin:/bin` }, 'try', '--commit', sha)]) {
+      expectCode(r, 2);
+      assert.match(r.out.reason, /gave no version/);
+    }
+    assert.equal(fx.round(1).spentUsd, 0);
+  });
+
   // OneRound / fail
   it('should not open a round when a loop pull request is open, and name it', async () => {
     const fx = await gateFixture(), { number } = fx.pull('loop/open', { [fx.alpha]: ADD });
@@ -109,6 +154,17 @@ describe('gate memory of a round', { concurrency: true }, () => {
     assert.deepEqual([(await fx.gate('start')).out.resumed, fx.round(1).state], [true, 'open']);
   });
 
+  // Cap / edge
+  it('should take the raised cap when it reached main by a merge commit after a cut', async () => {
+    const fx = await opened({ settings: { textCapBytes: 5000 } });
+    git(fx.dev, 'fetch', '-q');
+    const raise = fx.pull('exam/raise', { 'tools/exam/settings.json': t => t.replace('5000', '6000') });
+    fx.merge(fx.pull('loop/cut', { [fx.alpha]: CUT }).number);
+    assert.ok(capNow(fx.dev, { textCapBytes: 5000 }, [fx.gh().pulls[1].merge_commit_sha]) < 5000);
+    fx.merge(raise.number, { isSquash: false });
+    assert.equal(capNow(fx.dev, { textCapBytes: 6000 }, [fx.gh().pulls[1].merge_commit_sha]), 6000);
+  });
+
   // Cap / fail
   it('should lower the cap when a cut was merged, and refuse a change over it', async () => {
     const size = text => Buffer.byteLength(text), probe = await gateFixture();
@@ -119,9 +175,8 @@ describe('gate memory of a round', { concurrency: true }, () => {
     fx.merge(fx.pull('loop/cut', { [fx.alpha]: CUT }).number);
     const cut = main - 'Filler text that no case asks for.\n'.length, late = fx.pull('loop/late', { [fx.alpha]: ADD });
     refused(await fx.gate('try', '--commit', late.sha), new RegExp(`would have ${cut + 'Say alpha-four.\n'.length} bytes, the cap is ${cut}`));
-    fx.onMain({ 'tools/exam/settings.json': t => t.replace(/"textCapBytes": \d+/, `"textCapBytes": ${main}`) }, 'raise the cap');
+    fx.onMainAndHere({ 'tools/exam/settings.json': t => t.replace(/"textCapBytes": \d+/, `"textCapBytes": ${main}`) });
     const calls = fx.calls().length;
-    put(join(fx.repo, 'tools', 'exam', 'settings.json'), { ...json(join(fx.repo, 'tools', 'exam', 'settings.json')), textCapBytes: main });
     expectCode(await fx.gate('try', '--commit', late.sha), 0);
     assert.ok(fx.calls().length > calls);
   });

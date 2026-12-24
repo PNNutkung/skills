@@ -87,7 +87,8 @@ const isObject = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 function isRow(row) {
   if (!isObject(row) || !isObject(row.practice) || !isObject(row.hidden) || !isObject(row.practice.cases)) return false;
   const cases = Object.values(row.practice.cases);
-  return [row.hash, row.caseHash].every(h => typeof h === 'string' && h) && cases.length > 0 && cases.every(isScore)
+  const isMean = Math.abs(cases.reduce((a, b) => a + b, 0) / cases.length - row.practice.score) < 1e-3; // both are rounded
+  return isMean && [row.hash, row.caseHash].every(h => typeof h === 'string' && h) && cases.length > 0 && cases.every(isScore)
     && [row.practice, row.hidden].every(side => isScore(side.score) && isCount(side.runs)) && [row.noise, row.hidden.noise].every(isScore);
 }
 
@@ -102,7 +103,7 @@ function isResult(p) {
 }
 
 function payloadOf(body) {
-  if (!/^<!-- exam-gate -->\r?\n/.test(body ?? '')) return null;
+  if (!/^<!-- exam-gate -->\r?\n/.test(body)) return null;
   const blocks = [...body.matchAll(/^```json\r?\n([\s\S]*?)\r?\n```\s*$/gm)];
   if (blocks.length !== 1) return null;
   try { return JSON.parse(blocks[0][1]); } catch { return null; }
@@ -111,7 +112,8 @@ function payloadOf(body) {
 /** The result that counts for a commit: the oldest whole one of the owner -> { payload }, { edited: true } when one was changed later, or null. */
 export function pickResult(comments, { owner, commit }) {
   const mine = comments.filter(c => c.user?.login?.toLowerCase() === owner.toLowerCase() && c.body?.startsWith(MARK));
-  if (mine.some(c => c.updated_at !== c.created_at && c.body.includes(commit))) return { edited: true };
+  // an edit that breaks a result could hide that it was one of this commit
+  if (mine.some(c => c.updated_at !== c.created_at && (c.body.includes(commit) || !isResult(payloadOf(c.body))))) return { edited: true };
   const found = mine.map(c => ({ at: c.created_at, payload: payloadOf(c.body) })).filter(({ payload }) => isResult(payload) && payload.commit === commit);
   found.sort((a, b) => (a.at < b.at ? -1 : 1));
   return found.length ? { payload: found[0].payload } : null;

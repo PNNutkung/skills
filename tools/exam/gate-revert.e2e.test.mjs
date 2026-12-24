@@ -2,10 +2,10 @@
 // Run: node --test tools/exam/gate-revert.e2e.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD, CUT, FULL_USD, gateFixture, plugin } from './gate-testkit.mjs';
-import { dirOf, expectCode, git, json, put, putCase } from './testkit.mjs';
+import { ADD, CUT, FULL_USD, gateFixture, plugin } from './fixtures/gate-testkit.mjs';
+import { dirOf, expectCode, git, json, put, putCase } from './fixtures/testkit.mjs';
 
 const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
 const refused = (r, reason) => { expectCode(r, 1); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); };
@@ -18,10 +18,10 @@ async function opened(options) {
 
 describe('the exam of the last merged loop change', { concurrency: true }, () => {
   /** A fixture whose first round merged an add; -> { fx, number, merged } */
-  async function mergedRound() {
+  async function mergedRound(how) {
     const fx = await opened(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD, ...plugin('0.0.2') });
     for (const args of [['try', '--commit', sha], ['final', '--commit', sha], ['post', '--pr', String(number)]]) expectCode(await fx.gate(...args), 0);
-    return { fx, number, merged: fx.merge(number) };
+    return { fx, number, merged: fx.merge(number, how) };
   }
 
   // Revert / happy
@@ -58,7 +58,7 @@ describe('the exam of the last merged loop change', { concurrency: true }, () =>
 
   // Revert / edge
   it('should say why there is no revert branch when main changed the same text or took it back', async () => {
-    for (const [edit, reason] of [[t => t.replace('Say alpha-four.', 'Say it now.'), /has conflicts/], [t => t.replace('Say alpha-four.\n', ''), /no longer has the change/]]) {
+    for (const [edit, reason] of [[t => t.replace('Say alpha-four.', 'Say it now.'), /has conflicts/], [t => t.replace('Say alpha-four.\n', ''), /changes nothing/]]) {
       const { fx } = await mergedRound();
       fx.onMain({ [fx.alpha]: edit });
       fx.control({ flaky: { [dirOf('practice', 'alpha/one')]: [0, 0, 0] } });
@@ -94,5 +94,43 @@ describe('the exam of the last merged loop change', { concurrency: true }, () =>
     fx.control({});
     const r = await fx.gate('start');
     assert.deepEqual([r.code, r.out.resumed, r.out.recheck.result], [0, true, 'same']);
+  });
+
+  /** The fake fails the case `one` the next time it sees it. */
+  const spoilNext = fx => {
+    fx.control({ flaky: { [dirOf('practice', 'alpha/one')]: [0, 0, 0] } });
+    put(join(fx.base, 'fake', 'calls.jsonl'), '');
+  };
+
+  // Revert / fail
+  it('should open no round when main still has the change that scored lower, and make its revert branch again', async () => {
+    const { fx, number, merged } = await mergedRound({ isSquash: false }), branch = `revert/loop-${number}`;
+    spoilNext(fx);
+    assert.equal((await fx.gate('start')).out.branch, branch);
+    git(fx.repo, 'branch', '-D', branch);
+    refused(await fx.gate('start'), new RegExp(`main still has loop change #${number}, .*merge ${branch} first`));
+    assert.equal(git(fx.repo, 'show', `${branch}:${fx.alpha}`), git(fx.repo, 'show', `${merged}^:${fx.alpha}`), 'a merge commit is reverted whole');
+    assert.equal(existsSync(join(fx.hidden, 'rounds', '3.json')), false);
+    git(fx.repo, 'push', '-q', 'origin', `${branch}:main`);
+    const r = await fx.gate('start');
+    assert.deepEqual([r.code, r.out.round, r.out.recheck], [0, 3, null]);
+  });
+
+  // Revert / fail
+  it('should name the revert branch when other commits passed over the text but main has the change again', async () => {
+    const { fx } = await mergedRound();
+    spoilNext(fx);
+    expectCode(await fx.gate('start'), 0);
+    fx.onMain({ [fx.alpha]: t => t.replace('Say alpha-four.', 'Say it now.') });
+    fx.onMain({ [fx.alpha]: t => t.replace('Say it now.', 'Say alpha-four.') });
+    refused(await fx.gate('start'), /merge revert\/loop-1 first/);
+  });
+
+  // Revert / edge
+  it('should say unknown and pay nothing when the model is not the one of the posted result', async () => {
+    const { fx } = await mergedRound(), file = 'tools/exam/settings.json', calls = fx.calls().length;
+    fx.onMainAndHere({ [file]: { ...json(join(fx.repo, file)), model: 'fake-model-2' } });
+    const r = await fx.gate('start');
+    assert.deepEqual([r.code, r.out.recheck.result, r.out.spentUsd, fx.calls().length], [0, 'unknown', 0, calls]);
   });
 });

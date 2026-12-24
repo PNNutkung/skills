@@ -148,7 +148,11 @@ async function evalCases({ plugin, folder, settings, cases, left, claude }) {
   const log = join(folder, 'claude.log');
   writeFileSync(log, `--- ${n}: exit ${r.status}\n${r.text}\n`, { flag: 'a' });
   if (r.stopped) return { problem: `stopped by ${r.stopped}` };
-  try { return { data: json(file) }; } catch {
+  try {
+    const data = json(file);
+    if (!Number.isFinite(data.costUsd) || !Array.isArray(data.cases)) throw new Error('no cost or no cases'); // half a result: its price is not known
+    return { data };
+  } catch {
     writeJson(file, { exit: r.status }); // keeps the number of this call taken
     return { problem: `claude plugin eval gave no result (exit ${r.status}); its output is in ${log}` };
   }
@@ -236,11 +240,11 @@ async function run(ctx) {
   if (practiceOnly && !flags.hidden) throw new UsageError('--practice-only needs --hidden too: the hidden cases are checked but not run');
   const cache = env.EXAM_CACHE_DIR || join(homedir(), '.cache', 'skills-exam-runs');
   const lock = acquire(join(cache, 'run.lock'));
-  if (!lock.ok) return [INCOMPLETE, { reason: `another exam run is open (process ${lock.pid}): wait for it to end, then run again` }];
+  if (!lock.ok) return [INCOMPLETE, { spentUsd: 0, reason: `another exam run is open (process ${lock.pid}): wait for it to end, then run again` }];
   const tmp = mkdtempSync(join(tmpdir(), 'skills-exam-'));
   try {
     const { commit, damage, skills, hidden, cases, expected, problems } = planRun(ctx);
-    if (problems.length) return [INCOMPLETE, { run: null, table: null, missing: missingOf(cases, { sets: {} }), reason: problems.join('; ') }];
+    if (problems.length) return [INCOMPLETE, { run: null, table: null, missing: missingOf(cases, { sets: {} }), spentUsd: 0, reason: problems.join('; ') }];
     const { model, runsPerCase } = settings;
     const folder = join(cache, runName({ commit, damage, skills, hidden: Boolean(hidden), model, runsPerCase }, cases));
     mkdirSync(join(folder, 'raw'), { recursive: true });

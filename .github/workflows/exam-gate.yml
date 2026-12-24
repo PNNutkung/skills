@@ -40,5 +40,7 @@ jobs:
             workflow_run)
               # the event does not name the pull request of a fork, so find it by its newest commit
               gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.head.sha == env.SHA) | .number' > "$RUNNER_TEMP/pulls"
-              while read -r number; do node tools/exam/gate.mjs ci --pr "$number"; done < "$RUNNER_TEMP/pulls" ;;
+              failed=0
+              while read -r number; do node tools/exam/gate.mjs ci --pr "$number" || failed=1; done < "$RUNNER_TEMP/pulls"
+              exit "$failed" ;;
           esac

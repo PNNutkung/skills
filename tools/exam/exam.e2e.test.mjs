@@ -1,4 +1,4 @@
-// End-to-end tests of exam.mjs with the temp repo, the hidden repo and the fake `claude` program of testkit.mjs (ADR 0035). No model is called.
+// End-to-end tests of exam.mjs with the temp repo, the hidden repo and the fake `claude` program of fixtures/testkit.mjs (ADR 0035). No model is called.
 // Run: node --test tools/exam/exam.e2e.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { chmodSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync,
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { ENV, EXAM, PRACTICE, RUN_USD, SECRET, SETTINGS, commitAll, dirOf, expectCode, fixture, git, json, put, putCase, tableOf, until } from './testkit.mjs';
+import { ENV, EXAM, PRACTICE, RUN_USD, SECRET, SETTINGS, commitAll, dirOf, expectCode, fixture, git, json, put, putCase, tableOf, until } from './fixtures/testkit.mjs';
 
 /** A fixture with the baseline of both skills. */
 async function withBaseline() {

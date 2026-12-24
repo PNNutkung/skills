@@ -32,13 +32,18 @@ jobs:
           # the event does not name the pull request of a fork, so find it by its newest commit
           gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" --jq '.[] | select(.head.sha == env.SHA) | .number' > "$RUNNER_TEMP/pulls"
           while read -r number; do
-            changed=$(gh api "repos/$REPO/pulls/$number" --jq .changed_files)
+            read -r changed base < <(gh api "repos/$REPO/pulls/$number" --jq '"\(.changed_files) \(.base.ref)"')
+            # its file list is against that other branch, and a later move to main starts nothing: never green
+            [ "$base" = main ] || { answer pending "the base is not main: push a commit after you change it"; exit 0; }
             # GitHub lists at most 3000 files, so a larger pull request cannot be proven
             [ "$changed" -le 3000 ] || { answer failure "too many changed files to check: $changed"; exit 0; }
             gh api --paginate "repos/$REPO/pulls/$number/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files"
-            if ! node tools/exam/lock.mjs --expect "$changed" < "$RUNNER_TEMP/files"; then
-              answer failure "#$number changes skills or rules and also their exam: split it"
-              exit 0
-            fi
+            code=0
+            node tools/exam/lock.mjs --expect "$changed" < "$RUNNER_TEMP/files" || code=$?
+            case "$code" in
+              0) ;;
+              1) answer failure "#$number changes skills or rules and also their exam: split it"; exit 0 ;;
+              *) answer failure "the list of changed files of #$number cannot be checked"; exit 0 ;;
+            esac
           done < "$RUNNER_TEMP/pulls"
           if [ -s "$RUNNER_TEMP/pulls" ]; then answer success "skills and their exam are not changed together"; fi

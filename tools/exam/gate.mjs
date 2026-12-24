@@ -4,14 +4,15 @@
 // Usage: node tools/exam/gate.mjs start | try --commit <sha> [--cut-case <skill>/<case>] | final --commit <sha> | post --pr <n> | end | ci --pr <n> | ci --all
 // Prints one JSON line. Exit 0 ok, 1 refused (reasons), 2 usage or settings error, 3 not complete: run the same command again.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAIN, capNow, changedFiles, commitOf, exists, fetchMain, findCommit, readChange, touches } from './change.mjs';
+import { MAIN, capNow, changedFiles, commitOf, exists, fetchMain, findCommit, hashAt, practiceNames, readChange, touches } from './change.mjs';
 import { caseFacts, main as exam } from './exam.mjs';
 import { UsageError, currentBranch, git, gitTry } from './git.mjs';
 import { GitHubError, github } from './github.mjs';
+import { acquire } from './runlock.mjs';
 import { Refused, newRound, openLedger, readRounds, saveRound } from './rounds.mjs';
 import { SettingsError, loadSettings } from './settings.mjs';
 import { compareTables, otherSetup } from './table.mjs';
@@ -33,23 +34,39 @@ function loadBaseline(root) {
   try { return JSON.parse(readFileSync(join(root, 'tools', 'exam', 'baseline.json'), 'utf8')); } catch { throw new UsageError('tools/exam/baseline.json cannot be read'); }
 }
 
-/** The baseline as a table of one skill, when its row is the score of the text on main; else null. facts: what else must be equal. */
-function baselineRow(baseline, skill, mainHash, { caseHash, model, claudeVersion }) {
-  const row = Object.hasOwn(baseline.skills, skill) ? baseline.skills[skill] : null;
-  const fits = row && row.hash === mainHash && row.caseHash === caseHash && !otherSetup({ model, claudeVersion }, baseline).length;
-  return fits ? oneSkill(baseline, skill) : null;
+/** The baseline as a table of one skill, when its row is the score of the text on main with this model and Claude Code; else null. */
+function baselineRow(baseline, { skill, mainHash }, setup) {
+  return baseline.skills[skill]?.hash === mainHash && !otherSetup(setup, baseline).length ? oneSkill(baseline, skill) : null;
+}
+
+/** Why the cases of an exam are not the ones that the baseline of main knows, or null. */
+function caseReason(baseline, skill, caseHash) {
+  const row = baseline.skills[skill];
+  return row && row.caseHash !== caseHash ? `the cases of ${skill} are not the ones of the baseline on main: renew its baseline row first` : null;
 }
 
 // ---- a session command
 
-function openSession({ root, env, settings }) {
-  const branch = currentBranch(root);
-  const mark = key => { const r = gitTry(root, ['config', `branch.${branch}.${key}`]); return r.ok ? r.out.trim() : null; };
-  const hidden = mark('examHidden');
-  if (mark('exam') !== 'hidden' || !hidden) throw new UsageError('open the exam on this branch first: node tools/exam/exam.mjs open --hidden <folder>');
+/** The hidden folder that `exam.mjs open` named for this branch. */
+function hiddenFolder(root) {
+  const branch = currentBranch(root), mark = key => gitTry(root, ['config', `branch.${branch}.${key}`]).out?.trim();
+  if (mark('exam') !== 'hidden') throw new UsageError('open the exam on this branch first: node tools/exam/exam.mjs open --hidden <folder>');
+  return mark('examHidden');
+}
+
+/** Runs a round command alone: two at a time in one folder would overwrite each other's step. */
+const alone = command => async ctx => {
+  const hidden = hiddenFolder(ctx.root), gitDir = gitTry(hidden, ['rev-parse', '--absolute-git-dir']);
+  if (!gitDir.ok) throw new UsageError('the hidden folder is not a git repo that can be read');
+  const lock = acquire(join(gitDir.out.trim(), 'exam-gate.lock'));
+  if (!lock.ok) throw new NotComplete(`another gate command is running (process ${lock.pid}): wait for it to end`);
+  try { return await command({ ...ctx, hidden }); } finally { lock.release(); }
+};
+
+function openSession({ root, env, settings, hidden }) {
   fetchMain(root);
-  const isOther = !gitTry(root, ['diff', '--quiet', MAIN, '--', 'evals']).ok || git(root, 'ls-files', '--others', '--', 'evals').trim();
-  if (isOther) throw new UsageError('the practice cases of this folder are not the ones of main: update the branch first');
+  const isOther = !gitTry(root, ['diff', '--quiet', MAIN, '--', 'evals', 'tools/exam']).ok || git(root, 'ls-files', '--others', '--', 'evals', 'tools/exam').trim();
+  if (isOther) throw new UsageError('the exam of this folder (evals/, tools/exam/) is not the one of main: update the branch first');
   const ledger = openLedger(hidden), rounds = readRounds(ledger);
   return { root, env, settings, hidden, ledger, rounds, gh: github(root, env), baseline: loadBaseline(root), round: rounds.find(r => r.state === 'open') ?? null };
 }
@@ -90,7 +107,7 @@ async function pay(s, { commit, skill, cases, practiceOnly = false, step }) {
   round.reservedUsd = need;
   saveRound(ledger, round, `start ${step}`);
   const { code, out } = await exam(['run', '--commit', commit, '--skill', skill, '--hidden', s.hidden, '--cost-max', String(left), ...(practiceOnly ? ['--practice-only', 'true'] : [])], { cwd: s.root, env: s.env });
-  round.spentUsd = cents(round.spentUsd + (out.spentUsd === undefined ? 0 : out.spentUsd ?? need)); // null: a call ended with no cost, so the estimate counts
+  round.spentUsd = cents(round.spentUsd + (code === USAGE ? 0 : out.spentUsd ?? need)); // no number: a call ended with no price, so the estimate counts
   round.reservedUsd = 0;
   if (code !== OK) {
     saveRound(ledger, round, `${step} stopped`);
@@ -103,10 +120,13 @@ const claudeVersion = env => {
   try { return /\d+\.\d+\.\d+/.exec(execFileSync(env.EXAM_CLAUDE_BIN || 'claude', ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))[0]; } catch { throw new UsageError('claude --version gave no version'); }
 };
 
+const setupOf = s => ({ model: s.settings.model, claudeVersion: claudeVersion(s.env) });
+
 /** The table of main that the round has for this skill, or null when main must be examined first. */
 function knownBefore(s, change, facts) {
-  const setup = { caseHash: facts.hash, model: s.settings.model, claudeVersion: claudeVersion(s.env) };
-  const row = baselineRow(s.baseline, change.skill, change.mainHash, setup);
+  const reason = caseReason(s.baseline, change.skill, facts.hash);
+  if (reason) throw new Refused(reason);
+  const setup = setupOf(s), row = baselineRow(s.baseline, change, setup);
   if (row) return row;
   const table = s.round.before[change.skill], own = table?.skills[change.skill];
   return own && own.hash === change.mainHash && own.caseHash === facts.hash && !otherSetup(setup, table).length ? table : null;
@@ -134,12 +154,12 @@ function checkLimits(change, limits, cap) {
 /** The change of a merged loop pull request scored `after`; is that still so? The exam runs on the merge commit, against the posted result.
  *  -> what makeRevert() gives when it scores lower, else {} */
 async function recheck(s, pull) {
-  const { round, ledger, rounds } = s, old = rounds.findLast(r => r.pr === pull.number && r.result)?.result.after;
+  const { round, ledger, rounds } = s, old = resultOf(rounds, pull);
   const skill = old && Object.keys(old.skills)[0], facts = old && caseFacts(s.root, s.hidden, skill);
-  let result = 'unknown'; // no saved result, or other cases: nothing to compare with
-  if (old && facts.hash === old.skills[skill].caseHash) {
+  let result = 'unknown'; // no saved result, or other cases, model or Claude Code: nothing to compare with
+  if (old && facts.hash === old.skills[skill].caseHash && !otherSetup(setupOf(s), old).length) {
     const { table } = await pay(s, { commit: pull.merge_commit_sha, skill, cases: facts.practice + facts.hidden, step: `exam of merged pull request ${pull.number}` });
-    result = compareTables(table, old).skills[skill]?.result ?? 'unknown';
+    result = compareTables(table, old).skills[skill].result;
   }
   round.recheck = { pr: pull.number, result };
   const revert = result === 'lower' ? makeRevert(s.root, pull) : {}; // before the save: a lost session makes it again
@@ -157,7 +177,7 @@ function makeRevert(root, pull) {
     gitTry(tree, ['revert', '--no-commit', ...(isMerge ? ['-m', '1'] : []), sha]);
     git(tree, 'checkout', 'HEAD', '--', MANIFEST); // the old version number never comes back: users would not get the revert
     if (git(tree, 'diff', '--name-only', '--diff-filter=U').trim()) return { reason: `the revert of ${sha.slice(0, 12)} has conflicts: make it by hand` };
-    if (gitTry(tree, ['diff', '--quiet', 'HEAD']).ok) return { reason: `main no longer has the change of ${sha.slice(0, 12)}: there is nothing to revert` };
+    if (gitTry(tree, ['diff', '--quiet', 'HEAD']).ok) return { reason: `the revert of ${sha.slice(0, 12)} changes nothing: main took it back already, or it was not a squash merge; look at main by hand` };
     const file = join(tree, MANIFEST), text = readFileSync(file, 'utf8');
     writeFileSync(file, text.replace(/("version"\s*:\s*"\d+\.\d+\.)(\d+)"/, (_, head, patch) => `${head}${Number(patch) + 1}"`));
     git(tree, 'commit', '--quiet', '--all', '-m', `Revert loop change #${pull.number}\n\nIts exam scores lower than the result it was merged with.\nThis reverts commit ${sha}.`);
@@ -169,6 +189,16 @@ function makeRevert(root, pull) {
   }
 }
 
+const resultOf = (rounds, pull) => rounds.findLast(r => r.pr === pull.number && r.result)?.result.after;
+
+/** A change that scored lower stays the text of main until the revert is merged: no candidate may build on it. */
+function refuseWhileOnMain(s, pull) {
+  const [skill] = Object.keys(resultOf(s.rounds, pull).skills);
+  if (hashAt(s.root, MAIN, skill) !== hashAt(s.root, pull.merge_commit_sha, skill)) return;
+  const { branch, reason } = makeRevert(s.root, pull);
+  throw new Refused(`main still has loop change #${pull.number}, which scored lower: ${branch ? `merge ${branch} first` : reason}`);
+}
+
 async function start(ctx) {
   const s = openSession(ctx), isResumed = Boolean(s.round);
   const last = s.gh.mergedLoops()[0] ?? null;
@@ -176,8 +206,9 @@ async function start(ctx) {
   else {
     const open = s.gh.openLoops().filter(p => p.head.repo?.full_name?.toLowerCase() === s.gh.repo.toLowerCase());
     if (open.length) throw new Refused(...open.map(p => `loop pull request #${p.number} is still open: merge or close it first`));
-    const isNew = last && !s.rounds.some(r => r.recheck?.pr === last.number && r.recheck.result);
-    s.round = newRound((s.rounds.at(-1)?.id ?? 0) + 1, isNew ? { pr: last.number, result: null } : null);
+    const done = last && s.rounds.find(r => r.recheck?.pr === last.number && r.recheck.result)?.recheck;
+    if (done?.result === 'lower') refuseWhileOnMain(s, last);
+    s.round = newRound((s.rounds.at(-1)?.id ?? 0) + 1, last && !done ? { pr: last.number, result: null } : null);
     saveRound(s.ledger, s.round, 'open');
   }
   const { round } = s;
@@ -187,6 +218,8 @@ async function start(ctx) {
 
 function readCandidate(s, flags) {
   const commit = findCommit(s.root, flags.commit), saved = s.round.candidates.find(c => c.commit === commit) ?? null;
+  const earlier = s.rounds.find(r => r !== s.round && r.candidates.some(c => c.commit === commit && c.table));
+  if (earlier) throw new Refused(`${commit.slice(0, 12)} was examined in round ${earlier.id}: a new try needs a new commit`);
   const cutCase = flags['cut-case'] ?? saved?.cutCase ?? null;
   return { commit, saved, change: { ...readChange(s.root, commit, { cutCase }), spentUsd: s.round.spentUsd } };
 }
@@ -204,12 +237,22 @@ async function tryOne(ctx) {
   }
   const before = await examineMain(s, change, facts);
   if (!saved) round.candidates.push(candidate);
-  if (!candidate.table) candidate.table = (await pay(s, { commit, skill, cases: facts.practice, practiceOnly: true, step: `practice exam of ${commit.slice(0, 12)}` })).table;
+  if (!candidate.table) {
+    const out = await pay(s, { commit, skill, cases: facts.practice, practiceOnly: true, step: `practice exam of ${commit.slice(0, 12)}` });
+    Object.assign(candidate, { table: out.table, run: out.run });
+  }
   candidate.cutCase = cutCase;
   // the money was checked before the exam: what this exam did cost never refuses its own result
   candidate.practice = judge({ change, before, after: candidate.table, limits: loop, cap, practiceOnly: true });
   saveRound(s.ledger, round, `practice result of ${commit.slice(0, 12)}`);
   return [candidate.practice.ok ? OK : REFUSED, { round: round.id, commit, skill, practice: candidate.practice, reasons: candidate.practice.reasons, spentUsd: round.spentUsd }];
+}
+
+/** The whole table with the practice scores that `try` measured: a second draw of them never counts. */
+function withPractice(table, tried, skill) {
+  const now = table.skills[skill], old = tried.skills[skill];
+  if (old.caseHash !== now.caseHash || otherSetup(table, tried).length) return table;
+  return { ...table, skills: { [skill]: { ...now, noise: old.noise, practice: old.practice } } };
 }
 
 async function final(ctx) {
@@ -224,9 +267,11 @@ async function final(ctx) {
   change.candidates = candidates;
   checkLimits(change, loop, cap);
   const facts = caseFacts(s.root, s.hidden, skill), before = await examineMain(s, change, facts);
-  checkMoney(s, estimate(s, facts.hidden));
+  const cases = facts.hidden + (existsSync(saved.run) ? 0 : facts.practice); // the runs of `try` are gone with a lost container
+  checkMoney(s, estimate(s, cases));
   round.hiddenCommit = commit; // saved with the reserved money, before the first hidden run
-  const { table } = await pay(s, { commit, skill, cases: facts.hidden, step: `hidden exam of ${commit.slice(0, 12)}` });
+  const out = await pay(s, { commit, skill, cases, step: `hidden exam of ${commit.slice(0, 12)}` });
+  const table = withPractice(out.table, saved.table, skill);
   round.verdict = judge({ change: { ...change, spentUsd: round.spentUsd }, before, after: table, limits: loop, cap });
   round.result = { version: 1, round: round.id, commit, candidates, spentUsd: round.spentUsd, cutCase, before, after: table };
   saveRound(s.ledger, round, `verdict of ${commit.slice(0, 12)}`);
@@ -255,30 +300,37 @@ function end(ctx) {
 // ---- the check, in CI with the code of main
 
 /** Why the posted tables are not the ones of this commit and of main, or null. */
-function proofReason({ before, after }, change, baseline) {
+function proofReason({ before, after }, change, { root, settings, baseline }) {
   const { skill, mainHash, hash } = change, old = before.skills[skill], now = after.skills[skill];
   if (!old || !now) return `the exam result is not the one of ${skill}`;
   if (now.hash !== hash) return 'the exam result is not the one of this text';
   if (old.hash !== mainHash) return `${skill} changed on main after the exam: examine it again`;
-  const row = baselineRow(baseline, skill, mainHash, { caseHash: old.caseHash, model: before.model, claudeVersion: before.claudeVersion });
+  if (before.model !== settings.model) return `the exam used ${before.model}, main names ${settings.model}`;
+  if (!same(Object.keys(now.practice.cases).sort(), practiceNames(root, skill))) return `the practice cases of ${skill} are not the ones on main: examine it again`;
+  const reason = caseReason(baseline, skill, old.caseHash);
+  if (reason) return reason;
+  const row = baselineRow(baseline, change, before);
   return row && !same(row.skills[skill], old) ? 'the old scores are not the ones of the baseline' : null;
 }
 
-function loopCheck({ root, settings, gh, baseline, cap }, pull) {
+function loopCheck(ctx, pull) {
+  const { root, settings, gh, cap } = ctx;
   const commit = pull.head.sha, red = description => ({ state: 'failure', description });
   const picked = pickResult(gh.comments(pull.number), { owner: gh.owner, commit });
   if (!picked) return red('no exam result for this commit');
   if (picked.edited) return red('the exam result was edited after it was posted: examine a new commit');
   const { candidates, spentUsd, cutCase, before, after } = picked.payload;
   const change = { ...readChange(root, commit, { cutCase }), candidates, spentUsd };
-  const broken = limitReasons(change, settings.loop, cap())[0] ?? change.stale ?? proofReason(picked.payload, change, baseline);
+  const broken = limitReasons(change, settings.loop, cap())[0] ?? change.stale ?? proofReason(picked.payload, change, ctx);
   if (broken) return red(broken);
   const v = judge({ change, before, after, limits: settings.loop, cap: cap() });
   return v.ok ? { state: 'success', description: v.kind === 'add' ? `add: ${change.skill} scores higher` : `cut: same scores, less text (${cutCase})` } : red(v.reasons[0]);
 }
 
-/** One pull request that git cannot compare is red; it does not stop the check of the others. */
-function safeLoopCheck(ctx, pull) {
+/** The check that a pull request needs, or null. One that git cannot compare is red. */
+function checkOf(ctx, pull) {
+  const { root, settings, gh } = ctx;
+  if (!gh.isLoop(pull)) return touches(changedFiles(root, pull.head.sha), settings.judged) ? { state: 'pending', description: 'not examined' } : null;
   try { return loopCheck(ctx, pull); } catch (e) {
     if (e instanceof UsageError) return { state: 'failure', description: `cannot be read: ${e.message}` };
     throw e;
@@ -288,29 +340,31 @@ function safeLoopCheck(ctx, pull) {
 function ci({ root, env, settings, flags }) {
   if (Boolean(flags.pr) === Boolean(flags.all)) throw new UsageError('ci needs --pr <n> or --all');
   fetchMain(root);
-  const gh = github(root, env), checks = [];
+  const gh = github(root, env), checks = [], problems = [];
   let known = null;
   const cap = () => (known ??= capNow(root, settings, gh.mergedLoops().map(p => p.merge_commit_sha)));
   const ctx = { root, settings, gh, baseline: loadBaseline(root), cap };
-  for (const pull of flags.all ? gh.openLoops() : [gh.pull(flags.pr)]) {
+  const pulls = flags.all ? gh.openLoops() : [gh.pull(flags.pr)].filter(p => p.state === 'open'); // a closed one keeps its last check
+  for (const pull of pulls) {
     const commit = pull.head.sha;
-    git(root, 'fetch', '--quiet', 'origin', `refs/pull/${pull.number}/head`);
-    if (!exists(root, commit)) throw new NotComplete(`#${pull.number} got a new commit just now`);
-    const check = gh.isLoop(pull) ? safeLoopCheck(ctx, pull) : touches(changedFiles(root, commit), settings.judged) ? { state: 'pending', description: 'not examined' } : null;
-    if (!check) continue;
-    checks.push({ pr: pull.number, commit, state: check.state, description: gh.status(commit, check) });
+    try {
+      git(root, 'fetch', '--quiet', 'origin', `refs/pull/${pull.number}/head`);
+      if (!exists(root, commit)) throw new NotComplete('it got a new commit just now');
+      const check = checkOf(ctx, pull);
+      if (check) checks.push({ pr: pull.number, commit, state: check.state, description: gh.status(commit, check) });
+    } catch (e) { problems.push(`#${pull.number}: ${e.message}`); } // the others still get their check
   }
-  return [OK, { checks }];
+  return problems.length ? [INCOMPLETE, { checks, reason: problems.join('; ') }] : [OK, { checks }];
 }
 
 // ---- command line
 
 const COMMANDS = {
-  start: { run: start },
-  try: { run: tryOne, must: ['commit'], may: ['cut-case'] },
-  final: { run: final, must: ['commit'] },
-  post: { run: post, must: ['pr'] },
-  end: { run: end },
+  start: { run: alone(start) },
+  try: { run: alone(tryOne), must: ['commit'], may: ['cut-case'] },
+  final: { run: alone(final), must: ['commit'] },
+  post: { run: alone(post), must: ['pr'] },
+  end: { run: alone(end) },
   ci: { run: ci, may: ['pr'], bare: ['all'] },
 };
 

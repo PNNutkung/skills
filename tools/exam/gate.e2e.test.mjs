@@ -4,8 +4,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD, BREAK, CUT, FULL_USD, PRACTICE_USD, SPOIL, gateFixture, plugin } from './gate-testkit.mjs';
-import { SECRET, SETTINGS, dirOf, expectCode, git, json, put, putCase } from './testkit.mjs';
+import { ADD, BREAK, CUT, FULL_USD, PRACTICE_USD, SPOIL, gateFixture, plugin } from './fixtures/gate-testkit.mjs';
+import { SECRET, SETTINGS, dirOf, expectCode, git, json, put, putCase } from './fixtures/testkit.mjs';
 
 const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-6, `${label ?? 'cost'}: got ${got}, want ${want}`);
 const refused = (r, reason) => { expectCode(r, 1); assert.equal(r.out.ok, false); assert.match(r.out.reasons.join('\n'), reason); };
@@ -137,15 +137,33 @@ describe('gate commands of a round', { concurrency: true }, () => {
   });
 
   // OldText / edge
-  it('should run main again when the cases or the model are not the ones of the baseline', async () => {
-    for (const change of [fx => putCase(join(fx.hidden, 'cases'), 'alpha', 'velvet-more', 'alpha-three', 'WALRUS two. '), fx => put(join(fx.repo, 'tools', 'exam', 'settings.json'), { ...json(join(fx.repo, 'tools', 'exam', 'settings.json')), model: 'fake-model-2', hiddenCount: 1 })]) {
+  it('should run main again when the model is not the one of the baseline or the skill has no baseline row', async () => {
+    const settings = 'tools/exam/settings.json', file = 'tools/exam/baseline.json';
+    const setups = [fx => ({ [settings]: { ...json(join(fx.repo, settings)), model: 'fake-model-2' } }), fx => ({ [file]: { ...fx.table, skills: { beta: fx.table.skills.beta } } })];
+    for (const setup of setups) {
       const fx = await opened();
-      change(fx);
-      if (git(fx.hidden, 'status', '--porcelain')) { git(fx.hidden, 'add', '-A'); git(fx.hidden, 'commit', '-q', '-m', 'case'); }
+      fx.onMainAndHere(setup(fx));
       const { sha } = fx.pull('loop/add', { [fx.alpha]: ADD }), from = fx.calls().length;
       expectCode(await fx.gate('try', '--commit', sha), 0);
       assert.equal(fx.asked(from).filter(d => d === dirOf('practice', 'alpha/one')).length, 2);
     }
+  });
+
+  // OldText / fail
+  it('should refuse with no model call when the cases are newer than the baseline row or main has no such skill', async () => {
+    const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD }), from = fx.calls().length;
+    putCase(join(fx.hidden, 'cases'), 'alpha', 'velvet-more', 'alpha-three', 'WALRUS two. ');
+    git(fx.hidden, 'add', '-A');
+    git(fx.hidden, 'commit', '-q', '-m', 'case');
+    const r = await fx.gate('try', '--commit', sha);
+    refused(r, /renew its baseline row first/);
+    assert.doesNotMatch(r.all, SECRET);
+    git(fx.dev, 'checkout', '-q', '-B', 'main', 'origin/main');
+    git(fx.dev, 'rm', '-q', '-r', 'skills/alpha');
+    git(fx.dev, 'commit', '-q', '-m', 'no alpha');
+    git(fx.dev, 'push', '-q', 'origin', 'main');
+    refused(await fx.gate('try', '--commit', sha), /main has no skills\/alpha\/SKILL\.md/);
+    assert.equal(fx.calls().length, from);
   });
 
   // Unseen / fail
@@ -184,21 +202,53 @@ describe('gate commands of a round', { concurrency: true }, () => {
     refused(await poor.gate('try', '--commit', poor.pull('loop/add', { [poor.alpha]: ADD }).sha), /can cost \$0\.18, the round has \$0\.17 left/);
   });
 
+  // HidOnce / fail
+  it('should refuse a commit when an earlier round examined it', async () => {
+    const fx = await opened(), spoil = fx.pull('loop/spoil', { [fx.alpha]: SPOIL });
+    expectCode(await fx.gate('try', '--commit', spoil.sha), 0);
+    refused(await fx.gate('final', '--commit', spoil.sha), /scores lower/);
+    expectCode(await fx.gate('end'), 0);
+    fx.close(spoil.number);
+    expectCode(await fx.gate('start'), 0);
+    const calls = fx.calls().length;
+    for (const command of ['try', 'final']) refused(await fx.gate(command, '--commit', spoil.sha), /was examined in round 1: a new try needs a new commit/);
+    assert.equal(fx.calls().length, calls);
+  });
+
   // HidOnce / edge
-  it('should refuse to start when the branch has no exam mark, other cases or a hidden folder with no remote', async () => {
-    const fx = await gateFixture(), bad = async reason => { const r = await fx.gate('start'); expectCode(r, 2); assert.match(r.out.reason, reason); };
+  it('should keep the practice scores of the try and count the whole price when the container was lost before the hidden exam', async () => {
+    const fx = await opened(), { sha } = fx.pull('loop/add', { [fx.alpha]: ADD });
+    expectCode(await fx.gate('try', '--commit', sha), 0);
+    rmSync(fx.cache, { recursive: true });
+    put(join(fx.base, 'fake', 'calls.jsonl'), ''); // the fake answers `flaky` only the first time it sees a case
+    fx.control({ flaky: { [dirOf('practice', 'alpha/one')]: [0, 0, 0] } });
+    const r = await fx.gate('final', '--commit', sha);
+    expectCode(r, 0);
+    assert.equal(fx.round(1).result.after.skills.alpha.practice.cases.one, 1, 'a second draw does not count');
+    near(r.out.spentUsd, PRACTICE_USD + FULL_USD);
+  });
+
+  // HidOnce / edge
+  it('should refuse to start when the exam of the folder is not the one of main or the hidden folder cannot be used', async () => {
+    const fx = await gateFixture(), settings = join(fx.repo, 'tools', 'exam', 'settings.json');
+    const bad = async reason => { const r = await fx.gate('start'); expectCode(r, 2); assert.match(r.out.reason, reason); };
     put(join(fx.repo, 'evals', 'alpha', 'extra', 'prompt.md'), 'x');
-    await bad(/not the ones of main/);
+    await bad(/not the one of main/);
     rmSync(join(fx.repo, 'evals', 'alpha', 'extra'), { recursive: true });
-    putCase(join(fx.repo, 'evals'), 'alpha', 'one', 'alpha-two');
-    await bad(/not the ones of main/);
-    git(fx.repo, 'checkout', '-q', '--', 'evals');
+    put(settings, { ...json(settings), loop: { linesMax: 999, candidatesMax: 99, costMaxUsd: 999 } });
+    await bad(/not the one of main/);
+    git(fx.repo, 'checkout', '-q', '--', 'tools');
     git(fx.hidden, 'branch', '--unset-upstream');
     await bad(/no remote branch/);
-    git(fx.repo, 'config', 'branch.exam/work.examHidden', fx.base);
+    const mark = value => git(fx.repo, 'config', 'branch.exam/work.examHidden', value);
+    mark(fx.base);
+    await bad(/not a git repo/);
+    mark(fx.dev);
     await bad(/no cases\/ folder/);
-    git(fx.repo, 'config', 'branch.exam/work.exam', 'cases');
-    await bad(/open the exam on this branch first/);
+    for (const args of [['branch.exam/work.exam', 'cases'], ['--unset', 'branch.exam/work.exam']]) {
+      git(fx.repo, 'config', ...args);
+      await bad(/open the exam on this branch first/);
+    }
   });
 
   // Limits / edge
@@ -208,7 +258,9 @@ describe('gate commands of a round', { concurrency: true }, () => {
       expectCode(await fx.gate(...args), 2);
     }
     assert.equal(fx.calls().length, calls);
-    rmSync(join(fx.repo, 'tools', 'exam', 'baseline.json'));
-    expectCode(await fx.gate('start'), 2);
+    fx.onMainAndHere({ 'tools/exam/baseline.json': '{' });
+    const broken = await fx.gate('start');
+    expectCode(broken, 2);
+    assert.match(broken.out.reason, /baseline\.json cannot be read/);
   });
 });

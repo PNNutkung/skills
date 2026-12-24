@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RUN_USD, commitAll, expectCode, fixture, git, json, put, putCase } from './testkit.mjs';
 
-export const GATE = join(dirname(fileURLToPath(import.meta.url)), 'gate.mjs');
+export const GATE = join(dirname(fileURLToPath(import.meta.url)), '..', 'gate.mjs');
 export const REPO = 'owner/skills';
 const FILL = 'Filler text that no case asks for.\n';
 export const FULL_USD = 12 * RUN_USD, PRACTICE_USD = 9 * RUN_USD; // alpha has 3 practice cases and 1 hidden one
@@ -82,11 +82,12 @@ export async function gateFixture({ settings = {} } = {}) {
   const gh = change => { const s = json(ghFile); if (change) { change(s); put(ghFile, s); } return s; };
   const more = { EXAM_GH_BIN: join(fake, 'gh'), GITHUB_REPOSITORY: REPO };
   const gate = (...args) => fx.start(args, { program: GATE, more }).done;
+  const gateWith = (env, ...args) => fx.start(args, { program: GATE, more: { ...more, ...env } }).done;
   const push = number => { git(dev, 'push', '-q', '--force', 'origin', `HEAD:refs/pull/${number}/head`); return git(dev, 'rev-parse', 'HEAD'); };
   const edit = files => { for (const [path, to] of Object.entries(files)) put(join(dev, path), typeof to === 'function' ? to(git(dev, 'show', `HEAD:${path}`) + '\n') : to); };
 
   return {
-    ...fx, dev, gate, gh, table, alpha,
+    ...fx, dev, gate, gateWith, gh, table, alpha,
     /** Opens a pull request with these files (text, or old text -> new text) -> { sha, number } */
     pull(ref, files, { full_name = REPO } = {}) {
       git(dev, 'checkout', '-q', '-B', ref, 'origin/main');
@@ -113,11 +114,17 @@ export async function gateFixture({ settings = {} } = {}) {
       git(dev, 'push', '-q', 'origin', 'main');
       return sha;
     },
+    /** onMain(), then the exam branch takes it over. */
+    onMainAndHere(files) {
+      const sha = this.onMain(files);
+      git(repo, 'pull', '-q', '--ff-only', 'origin', 'main');
+      return sha;
+    },
     /** Squash-merges a pull request -> the commit on main */
-    merge(number) {
+    merge(number, { isSquash = true } = {}) {
       git(dev, 'checkout', '-q', '-B', 'main', 'origin/main');
-      git(dev, 'merge', '-q', '--squash', gh().pulls[number - 1].head.sha);
-      const sha = commitAll(dev, `merge ${number}`);
+      git(dev, 'merge', '-q', ...(isSquash ? ['--squash'] : ['--no-ff', '-m', `merge ${number}`]), gh().pulls[number - 1].head.sha);
+      const sha = isSquash ? commitAll(dev, `merge ${number}`) : git(dev, 'rev-parse', 'HEAD');
       git(dev, 'push', '-q', 'origin', 'main');
       gh(s => Object.assign(s.pulls[number - 1], { state: 'closed', merged_at: new Date(1.8e12 + 1000 * s.clock++).toISOString(), merge_commit_sha: sha }));
       return sha;

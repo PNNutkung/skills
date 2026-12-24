@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const EXAM = join(dirname(fileURLToPath(import.meta.url)), 'exam.mjs');
+export const EXAM = join(dirname(fileURLToPath(import.meta.url)), '..', 'exam.mjs');
 export const TEMP = [], CHILDREN = new Set();
 after(() => {
   for (const c of CHILDREN) c.kill('SIGKILL');
@@ -27,12 +27,13 @@ export const SETTINGS = {
   judged: ['skills/**', 'rules/*.md'], locked: ['evals/**', 'tools/exam/**'], loop: { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 }, textCapBytes: 100000,
 };
 
-// The fake reads control.json next to it: flaky {<dir>: [score per run] of the first time}, error {<dir>: text}, skip [<dir>], hold: <file>, crash: <exit code>.
+// The fake reads control.json next to it: flaky {<dir>: [score per run] of the first time}, error {<dir>: text}, skip [<dir>], hold: <file>, crash: <exit code>, result: {keys that replace those of the result}, version: text of --version.
 // calls.jsonl gets one line per call. A flag that the contract does not name is an error.
 const FAKE = `#!/usr/bin/env node
 const fs = require('node:fs'), path = require('node:path');
 const argv = process.argv.slice(2);
-if (argv[0] === '--version') { console.log('2.1.357 (Claude Code)'); process.exit(0); }
+const control = JSON.parse(fs.readFileSync(path.join(__dirname, 'control.json'), 'utf8'));
+if (argv[0] === '--version') { console.log(control.version || '2.1.357 (Claude Code)'); process.exit(0); }
 const die = m => { console.error('fake claude: ' + m); process.exit(64); };
 if (argv[0] !== 'plugin' || argv[1] !== 'eval') die('unknown command ' + argv.join(' '));
 const plugin = argv[2], o = {}, WITH = ['--ablation', '--runs', '-j', '--model', '--max-cost-usd', '--json'], BARE = ['--trust-plugin', '--no-publish'];
@@ -43,7 +44,6 @@ for (let i = 3; i < argv.length; i++) {
 }
 for (const f of [...WITH, ...BARE]) if (o[f] === undefined) die('missing flag ' + f);
 if (!fs.existsSync(path.join(plugin, '.claude-plugin', 'plugin.json'))) die('no plugin manifest');
-const control = JSON.parse(fs.readFileSync(path.join(__dirname, 'control.json'), 'utf8'));
 const log = path.join(__dirname, 'calls.jsonl');
 const before = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\\n').filter(Boolean).flatMap(l => JSON.parse(l).dirs) : [];
 const dirs = ['practice', 'hidden'].flatMap(k => {
@@ -74,7 +74,7 @@ for (const dir of dirs) {
   cases.push({ name: path.basename(dir), dir, arms: { with: list }, aggregates: { score, passRate: list.filter(r => r.passed).length / runs } });
 }
 const finish = () => {
-  fs.writeFileSync(o['--json'], JSON.stringify({ schemaVersion: 1, claudeVersion: '2.1.357', costUsd, partial, partialReason: partial ? 'cost ceiling' : null, cases }));
+  fs.writeFileSync(o['--json'], JSON.stringify({ schemaVersion: 1, claudeVersion: '2.1.357', costUsd, partial, partialReason: partial ? 'cost ceiling' : null, cases, ...control.result }));
   process.exit(partial ? 2 : cases.every(c => c.aggregates.passRate === 1) ? 0 : 1);
 };
 if (control.hold) { const t = setInterval(() => { if (!fs.existsSync(control.hold)) { clearInterval(t); finish(); } }, 20); } else finish();
