@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-snauhk
-written: "2026-12-24T09:27Z"
-commit: 8d33ffefc
-code: a0a4b29ad27f
+written: "2026-12-24T10:10Z"
+commit: 85ca85dd4
+code: 3576dbc70082
 state: open
 lessons: ""
 ---
@@ -28,8 +28,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The mutation gate (`workflow.mjs next`), run in the background: it can take more than 2 hours.
-2. `docs/verify/llm-wiki.md`, retro, then the merge after #128 and #129.
+1. `docs/verify/llm-wiki.md` with `verify.mjs` (plan ready), then `workflow.mjs next`.
+2. Retro, then the merge after #128 and #129.
 3. PR 2: about 10 topic pages, a test with 10 questions, exam cases of this skill.
 
 ## Skills to use
