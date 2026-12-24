@@ -2,9 +2,9 @@
 // Run: node --test tools/exam/github.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { UsageError, git } from './git.mjs';
 import { GitHubError, github, repoName } from './github.mjs';
 
@@ -51,12 +51,27 @@ describe('GitHub calls', () => {
 
   // Ledger / edge
   it('should drop the variables that name another repo and keep the ones that reach a remote when git runs', () => {
-    const { root } = repo('https://github.com/o/n'), set = { GIT_DIR: '/no/such', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'exam.kept', GIT_CONFIG_VALUE_0: 'yes' };
+    const { root } = repo('https://github.com/o/n'), set = { GIT_DIR: '/no/such', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'exam.kept', GIT_CONFIG_VALUE_0: 'yes', HOME: root };
+    writeFileSync(join(root, '.gitconfig'), '[exam]\nhome = yes\n');
     const old = Object.fromEntries(Object.keys(set).map(key => [key, process.env[key]]));
     Object.assign(process.env, set);
-    try { assert.equal(git(root, 'config', 'exam.kept').trim(), 'yes'); } finally {
+    try { assert.deepEqual(['exam.kept', 'exam.home'].map(key => git(root, 'config', key).trim()), ['yes', 'yes']); } finally {
       for (const [key, value] of Object.entries(old)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
+  });
+
+  // Status / happy
+  it('should send one status and one comment with the whole text when the gate answers', () => {
+    const { root, env } = repo('https://github.com/Owner/n', 'for a in "$@"; do case "$a" in body=@*) cat "${a#body=@}" >> sent; echo "${a#body=@}" > file ;; *) echo "$a" >> sent ;; esac; done; echo {}');
+    const gh = github(root, env), sent = () => { const text = readFileSync(join(root, 'sent'), 'utf8').split('\n'); rmSync(join(root, 'sent')); return text; };
+    assert.equal(gh.owner, 'Owner');
+    for (const [size, want] of [[140, 'x'.repeat(140)], [141, `${'x'.repeat(139)}…`]]) {
+      assert.equal(gh.status('abc', { state: 'failure', description: 'x'.repeat(size) }), want);
+      assert.deepEqual(sent(), ['api', '-X', 'POST', 'repos/Owner/n/statuses/abc', '-f', 'state=failure', '-f', 'context=exam-gate', '-f', `description=${want}`, '']);
+    }
+    gh.comment(7, '@not a file\nsecond line\n');
+    assert.deepEqual(sent(), ['api', '-X', 'POST', 'repos/Owner/n/issues/7/comments', '-F', '@not a file', 'second line', '']);
+    assert.equal(existsSync(dirname(readFileSync(join(root, 'file'), 'utf8').trim())), false, 'its temp folder is gone');
   });
 
   // Status / edge
@@ -70,7 +85,7 @@ describe('GitHub calls', () => {
   it('should count only merged loop pull requests of this repo when a fork has the same branch name', () => {
     const pull = (number, over) => ({ number, merged_at: `2026-01-0${number}`, head: { ref: 'loop/x', repo: { full_name: 'O/N' } }, ...over });
     const pulls = [pull(1), pull(3), pull(2), pull(4, { merged_at: null }), pull(5, { head: { ref: 'loop/x', repo: null } }), pull(6, { head: { ref: 'loop/x', repo: { full_name: 'f/n' } } }), pull(7, { head: { ref: 'topic', repo: { full_name: 'o/n' } } })];
-    const { root, env } = repo('https://github.com/o/n', `cat <<'E'\n${JSON.stringify(pulls)}\nE`);
+    const { root, env } = repo('https://github.com/o/n', `case "$2" in *page=1) ;; *) exit 1 ;; esac\ncat <<'E'\n${JSON.stringify(pulls)}\nE`);
     assert.deepEqual(github(root, env).mergedLoops().map(p => p.number), [3, 2, 1]);
   });
 });

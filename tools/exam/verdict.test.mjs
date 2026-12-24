@@ -149,6 +149,8 @@ describe('limits of a loop change', () => {
       const sizes = Array.from({ length: i % 5 }, (_, n) => (i * 7919 + n * 104729) % 2000);
       const got = lowerCap(CAP, sizes);
       assert.ok(got <= CAP && sizes.every(s => got <= s), sizes.join());
+      assert.deepEqual(limitReasons(change({ textBytes: got }), LIMITS, got), [], 'a text of exactly the cap');
+      assert.equal(limitReasons(change({ textBytes: got + 1 }), LIMITS, got).length, 1, 'one byte over the cap');
     }
   });
 });
@@ -205,6 +207,12 @@ describe('result comment', () => {
     assert.deepEqual(pick(comment(renderComment(payload()).replaceAll('\n', '\r\n'))).payload, payload());
   });
 
+  // Sender / edge
+  it('should read a result when it cost nothing and its scores are rounded', () => {
+    const thirds = { practice: 0.5556, cases: { p1: 0.3333, p2: 0.3333, p3: 1 } }, free = payload({ spentUsd: 0, before: table(thirds), after: table(thirds, { commit: 'c1' }) });
+    assert.deepEqual(pick(comment(renderComment(free))).payload, free);
+  });
+
   // Sender / fail
   it('should give no result when the sender, the commit or the table is wrong', () => {
     const hidden = o => { const t = table({}, { commit: 'c1' }); t.skills.a = { ...t.skills.a, ...o }; return t; };
@@ -214,7 +222,7 @@ describe('result comment', () => {
       'other table commit': { after: table() }, 'partial before': { before: table({}, { complete: false }) }, 'no before': { before: null }, 'no skill': { after: table({}, { commit: 'c1', skills: {} }) },
       'two skills': { after: table({}, { commit: 'c1', skills: { a: row(), b: row() } }) }, 'other skill': { after: table({}, { commit: 'c1', skills: { b: row() } }) },
       'other cases': { after: table({ cases: { p1: 1 } }, { commit: 'c1' }) }, 'no hidden': { after: hidden({ hidden: null }) }, 'no noise': { after: hidden({ noise: null }) },
-      'score is not the mean': { after: table({ practice: 0.9 }, { commit: 'c1' }) }, 'score over 1': { after: table({ practice: 2 }, { commit: 'c1' }) }, 'no hash': { after: hidden({ hash: '' }) }, 'case not a number': { after: table({ cases: { p1: 1, p2: 'x' } }, { commit: 'c1' }) },
+      'score is not the mean': { after: table({ practice: 0.9 }, { commit: 'c1' }) }, 'score is almost the mean': { after: table({ practice: 1 - 2 ** -10 }, { commit: 'c1' }) }, 'score over 1': { after: table({ practice: 2 }, { commit: 'c1' }) }, 'no hash': { after: hidden({ hash: '' }) }, 'a score that is an object': { after: table({ practice: { toString: 1, valueOf: 1 } }, { commit: 'c1' }) }, 'case not a number': { after: table({ cases: { p1: 1, p2: 'x' } }, { commit: 'c1' }) },
     };
     for (const [what, over] of Object.entries(bad)) assert.equal(pick(comment(renderSafe(payload(over)))), null, what);
     const good = renderComment(payload());

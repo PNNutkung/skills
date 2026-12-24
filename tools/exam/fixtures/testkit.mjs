@@ -3,7 +3,7 @@
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,8 @@ export const put = (file, data) => { mkdirSync(dirname(file), { recursive: true 
 export const SECRET = /velvet|WALRUS/; // a part of each hidden case name and of each hidden prompt
 export const PRACTICE = ['alpha/one', 'alpha/two', 'beta/one', 'beta/two'];
 export const RUN_USD = 0.01;
+/** Tests of one file that run at the same time. With no limit they start so many programs that the other test files of a CI job get no CPU. */
+export const TESTS_AT_ONCE = 3;
 export const SETTINGS = {
   model: 'fake-model-1', runsPerCase: 3, maxTurns: 15, practiceMin: 2, hiddenCount: 1, costMaxUsd: 7, concurrency: 2, examRepo: 'owner/skills-exam',
   judged: ['skills/**', 'rules/*.md'], locked: ['evals/**', 'tools/exam/**'], loop: { linesMax: 60, candidatesMax: 3, costMaxUsd: 20 }, textCapBytes: 100000,
@@ -95,11 +97,13 @@ export function repoAt(dir) {
 }
 export const commitAll = (dir, message) => { git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', message); return git(dir, 'rev-parse', 'HEAD'); };
 
-/** A repo on branch exam/work, the hidden repo, the fake program, and helpers bound to them. */
-export function fixture() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'exam-e2e-')));
-  TEMP.push(base);
-  const repo = join(base, 'repo'), hidden = join(base, 'skills-exam'), fake = join(base, 'fake'), cache = join(base, 'cache');
+export const tempDir = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'exam-e2e-'))); TEMP.push(d); return d; };
+const partsOf = base => ({ repo: join(base, 'repo'), hidden: join(base, 'skills-exam'), fake: join(base, 'fake'), cache: join(base, 'cache') });
+
+/** The files and repos of a fixture, made one time for each process and then copied: a copy starts no git process. */
+let world = null;
+function makeWorld() {
+  const base = tempDir(), { repo, hidden, fake } = partsOf(base);
   repoAt(repo);
   put(join(repo, '.claude-plugin', 'plugin.json'), { name: 'tiny', version: '0.0.1' });
   put(join(repo, 'hooks', 'hooks.json'), { hooks: {} });
@@ -125,8 +129,16 @@ export function fixture() {
   put(bin, FAKE);
   put(join(fake, 'package.json'), { type: 'commonjs' });
   chmodSync(bin, 0o755);
+  put(join(fake, 'control.json'), {});
+  return { base, sha };
+}
+
+/** A repo on branch exam/work, the hidden repo, the fake program, and helpers bound to them. from: another folder to copy, with the same parts. */
+export function fixture({ from = (world ??= makeWorld()).base } = {}) {
+  const base = tempDir(), { repo, hidden, fake, cache } = partsOf(base), bin = join(fake, 'claude');
+  cpSync(from, base, { recursive: true });
+  const { sha } = world ??= makeWorld();
   const control = c => put(join(fake, 'control.json'), c);
-  control({});
   const env = { ...ENV, EXAM_CLAUDE_BIN: bin, EXAM_CACHE_DIR: cache };
   const start = (args, { program = EXAM, cwd = repo, more = {} } = {}) => {
     const child = spawn(process.execPath, [program, ...args], { cwd, env: { ...env, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
