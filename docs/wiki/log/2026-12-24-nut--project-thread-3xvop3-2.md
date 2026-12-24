@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-24T18:34Z"
-commit: 678547371
-code: bb95b126ce1c
+written: "2026-12-24T18:50Z"
+commit: a85546f29
+code: ccfbcc8defea
 state: open
 lessons: ""
 ---
@@ -20,6 +20,7 @@ lessons: ""
 ## Tried, and it failed
 
 - A round that trusts the words "pass" of a result file → a made-up file passed; now the scores are judged again.
+- One test file with all tests of a command → over 30 s where each git call is slow; keep one file for each subject.
 - Tests that share a finding id → the second line was dropped; give each signal its own id.
 
 ## Left, and the next step
