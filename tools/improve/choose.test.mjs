@@ -106,6 +106,11 @@ describe('a problem that was tried', () => {
     assert.equal(after({ proof: `${URL}/pull/50` }).pick, null);
   });
 
+  // PickTried / fail
+  it('should wait when the newer signal has a proof that was there before the page', () => {
+    assert.equal(after({ proof: `${URL}/pull/2` }).pick, null);
+  });
+
   // PickTried / edge
   it('should look at the last page when a problem was tried two times', () => {
     const pages = [page('a', { date: '2026-02-03' }), page('a')], signals = [...seen, line('a', 60, { date: '2026-02-02' })];

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { hashAt } from '../../exam/change.mjs';
 import { main as wiki } from '../../../skills/wiki/wiki.mjs';
 import { lineOf } from '../format.mjs';
 import { main as improve } from '../improve.mjs';
@@ -29,9 +30,9 @@ export const file = (...list) => list.map(lineOf).join('');
 export const TWICE = [signal(), signal({ date: '2026-01-05', work: 'nut/two', proof: `${URL}/pull/2` })];
 
 const side = cases => ({ score: Object.values(cases).reduce((a, b) => a + b, 0) / Object.keys(cases).length, runs: 9, cases });
-export const table = (commit, cases, hidden = 1) => ({
+export const table = (commit, cases, { hidden = 1, hash = 'h' } = {}) => ({
   version: 1, commit, model: 'm', claudeVersion: '2', damage: null, complete: true, costUsd: 1,
-  skills: { alpha: { hash: 'h', caseHash: 'c', noise: 0, practice: side(cases), hidden: { score: hidden, runs: 6, noise: 0 } } },
+  skills: { alpha: { hash, caseHash: 'c', noise: 0, practice: side(cases), hidden: { score: hidden, runs: 6, noise: 0 } } },
 });
 const SETTINGS = {
   model: 'm', runsPerCase: 3, maxTurns: 15, practiceMin: 2, hiddenCount: 1, costMaxUsd: 7, concurrency: 2, examRepo: 'owner/exam', judged: ['skills/**'], locked: ['evals/**'],
@@ -52,7 +53,7 @@ function makeWorld() {
   for (const name of ['slow-ci', 'fine']) put(repo, `evals/alpha/${name}/prompt.md`, name);
   git(repo, 'add', '-A');
   git(repo, 'commit', '-qm', 'base');
-  put(repo, 'tools/exam/baseline.json', table('b', { 'slow-ci': 0, fine: 1 }));
+  put(repo, 'tools/exam/baseline.json', table('b', { 'slow-ci': 0, fine: 1 }, { hash: hashAt(repo, 'HEAD', 'alpha') }));
   put(repo, LOG, LOG_HEAD + row('2026-01-01', 'nut/zero', 4));
   assert.equal(wiki(['init'], { cwd: repo }).code, 0);
   git(repo, 'add', '-A');
@@ -95,6 +96,11 @@ export function fixture({ signals: given = [], files = {} } = {}) {
       git(repo, 'checkout', '-q', branch);
     },
     result(data) { put(base, 'result.json', data); return join(base, 'result.json'); },
+    /** What `gate.mjs final` and the round file say of a commit that passes slow-ci. */
+    whole: (sha, cases = { 'slow-ci': 1, fine: 1 }) => ({
+      version: 1, round: 1, commit: sha, candidates: 1, spentUsd: 1.5, cutCase: null,
+      before: table('b', { 'slow-ci': 0, fine: 1 }), after: table(sha, cases, { hash: hashAt(repo, sha, 'alpha') }),
+    }),
     /** A retro run folder. */
     run({ work = 'nut/new', findings, entries, proposals = [], answers = '' }) {
       put(base, 'run/collect.json', { work: { label: work } });

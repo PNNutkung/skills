@@ -5,11 +5,11 @@ const PULLS_MIN = 2;
 const compare = (a, b) => (a < b ? -1 : Number(a > b));
 const newest = list => list.reduce((a, b) => (b.date >= a.date ? b : a)); // the last line of the same day wins
 
-/** The signals that came after the last try: a later day and another pull request. */
+/** The signals that came after the last try: a later day, and a pull request or issue that was no proof before it. */
 function freshOf(signals, pages) {
   if (!pages.length) return signals;
-  const last = pages.map(p => String(p.date)).sort().at(-1), tried = new Set(pages.map(p => String(p.pr)));
-  return signals.filter(s => s.date > last && !tried.has(s.proof));
+  const last = pages.map(p => String(p.date)).sort().at(-1), old = new Set([...pages.map(p => String(p.pr)), ...signals.filter(s => s.date <= last).map(s => s.proof)]);
+  return signals.filter(s => s.date > last && !old.has(s.proof));
 }
 
 function problemOf(name, signals, pages) {

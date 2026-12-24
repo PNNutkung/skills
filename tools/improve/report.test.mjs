@@ -2,10 +2,9 @@
 // Run: node --test tools/improve/report.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { hashAt } from '../exam/change.mjs';
 import { parsePage } from '../../skills/wiki/format.mjs';
 import { main as wiki } from '../../skills/wiki/wiki.mjs';
-import { ALPHA, LATER, TWICE, URL, fixture, get, git, opened, passed, refused, signal, table } from './fixtures/kit.mjs';
+import { ALPHA, LATER, TWICE, URL, fixture, get, git, opened, passed, put, refused, signal } from './fixtures/kit.mjs';
 
 const CODE = [signal({ finding: 'F7', problem: 'bad-tool', skill: 'none', fix: 'code' })];
 /** An open round with one candidate -> { fx, commit, report(result, ...more) } */
@@ -16,13 +15,12 @@ function examined() {
 }
 const takeBack = fx => { git(fx.repo, 'checkout', '-q', '-B', 'report/x', 'origin/main'); };
 const read = (fx, name) => parsePage(get(fx.repo, `docs/wiki/experiments/${name}.md`));
-const tables = commit => ({ before: table('b', { 'slow-ci': 0, fine: 1 }), after: table(commit, { 'slow-ci': 1, fine: 1 }) });
 
 describe('the page of a round', () => {
   // Report / happy
   it('should hold the problem, the scores, the cost and the tokens when the gate said pass', () => {
     const { fx, commit, report } = examined();
-    const out = passed(report({ ok: true, commit, verdict: { ok: true, kind: 'add', reasons: [] }, spentUsd: 1.5, result: tables(commit) }, '--pr', '12'));
+    const out = passed(report({ ok: true, commit, verdict: { ok: true, kind: 'add', reasons: [] }, spentUsd: 1.5, result: fx.whole(commit) }, '--pr', '12'));
     assert.deepEqual([out.file, out.verdict, out.needsCode.map(p => p.problem)], ['docs/wiki/experiments/slow-ci-1.md', 'pass', ['bad-tool']]);
     const { data, body } = read(fx, 'slow-ci-1');
     assert.deepEqual(data, { type: 'experiment', date: '2026-03-04', skill: 'alpha', kind: 'add', case: 'slow-ci', commit, pr: `${URL}/pull/12`, verdict: 'pass', reasons: 'none', practice: '0.5 -> 1', hidden: '1 -> 1', costUsd: '1.5', id: 'slow-ci-1' });
@@ -34,18 +32,49 @@ describe('the page of a round', () => {
 
   // Report / happy
   it('should judge the scores itself when the file is the posted result', () => {
-    const { fx, commit, report } = examined(), posted = { version: 1, round: 1, commit, candidates: 1, spentUsd: 2, cutCase: null, ...tables(commit) };
-    posted.after.skills.alpha.hash = hashAt(fx.repo, commit, 'alpha');
-    assert.equal(passed(report(posted, '--pr', '12')).verdict, 'pass');
+    const { fx, commit, report } = examined();
+    assert.equal(passed(report(fx.whole(commit), '--pr', '12')).verdict, 'pass');
     assert.equal(read(fx, 'slow-ci-1').data.kind, 'add');
+  });
+
+  // Report / fail
+  it('should not take a pass when a part of the result is missing, wrong or of another text', () => {
+    const { fx, commit, report } = examined(), good = fx.whole(commit), yes = { ok: true, kind: 'add', reasons: [] }, bad = change => { const r = structuredClone(good); change(r); return r; };
+    for (const data of [{ commit, spentUsd: 1, verdict: yes }, { commit, spentUsd: 1, verdict: { ...yes, ok: 'false' } }, bad(r => { r.after.commit = 'a'.repeat(40); }), bad(r => { delete r.candidates; }), bad(r => { r.after.complete = false; }), { commit, spentUsd: 1, verdict: yes, result: bad(r => { r.commit = r.after.commit = 'a'.repeat(40); }) }]) {
+      refused(report(data, '--pr', '12'), /no whole result for this commit/);
+    }
+    refused(report(bad(r => { r.after.skills.alpha.hash = 'x'; }), '--pr', '12'), /another text than the commit/);
+    for (const spentUsd of [undefined, null, -1, '1']) refused(report({ ...good, spentUsd }, '--pr', '12'), /has no cost/, 2);
+    for (const reasons of [undefined, [], [1]]) refused(report({ commit, spentUsd: 1, verdict: { ok: false, reasons } }), /says no and gives no reasons/, 2);
+    assert.ok(fx.hasRound());
+  });
+
+  // Report / fail
+  it('should record a refusal when any part of the file says no or the scores are lower', () => {
+    const { fx, commit, report } = examined(), no = { ok: false, reasons: ['alpha scores lower'] }, low = fx.whole(commit, { 'slow-ci': 1, fine: 0 });
+    takeBack(fx);
+    for (const data of [{ ...no, commit, spentUsd: 1, verdict: { ok: true, reasons: ['alpha scores lower'] } }, low, { commit, spentUsd: 1, verdict: { ok: true, reasons: [] }, result: low }]) {
+      const round = get(fx.repo, '.git/improve-round.json'), out = passed(report(data));
+      assert.equal(out.verdict, 'refused');
+      assert.match(out.reasons.join(), /lower|no score is higher/);
+      git(fx.repo, 'clean', '-fdq');
+      put(fx.repo, '.git/improve-round.json', round);
+    }
   });
 
   // Report / fail
   it('should write only the page when the round did not pass and the change is taken back', () => {
     const { fx, commit, report } = examined(), bad = { ok: false, commit, practice: { ok: false, kind: null, reasons: ['alpha scores lower'] }, spentUsd: 1 };
-    refused(report(bad), /did not pass, and the branch still changes skills\/alpha\/SKILL\.md/);
+    refused(report(bad), /did not pass, and this branch or folder still changes skills\/alpha\/SKILL\.md/);
+    git(fx.repo, 'restore', '--source=origin/main', '--worktree', ALPHA);
+    refused(report(bad), /still changes skills\/alpha\/SKILL\.md/);
     assert.ok(fx.hasRound());
-    takeBack(fx);
+    git(fx.repo, 'checkout', '-q', '-f', '-B', 'report/x', 'origin/main');
+    put(fx.repo, 'skills/alpha/extra.md', 'x');
+    put(fx.repo, '.claude-plugin/plugin.json', { name: 'tiny', version: '0.0.2' });
+    refused(report(bad), /still changes \.claude-plugin\/plugin\.json, skills\/alpha\/extra\.md/);
+    git(fx.repo, 'clean', '-fdq');
+    git(fx.repo, 'checkout', '-q', '.');
     assert.deepEqual(passed(report(bad)).reasons, ['alpha scores lower']);
     const { data } = read(fx, 'slow-ci-1');
     assert.deepEqual([data.verdict, data.kind, data.reasons, data.practice, data.hidden, data.pr], ['refused', 'none', 'alpha scores lower', 'not measured', 'not measured', 'none']);
@@ -54,9 +83,9 @@ describe('the page of a round', () => {
 
   // Report / fail
   it('should refuse when the result is not one of this round or the exam is not finished', () => {
-    const { fx, commit, report } = examined(), pass = { commit, verdict: { ok: true, kind: 'add', reasons: [] } };
+    const { fx, commit, report } = examined(), pass = fx.whole(commit);
     refused(report({ ...pass, commit: 'a'.repeat(40) }), /aaaaaaaaaaaa is not a candidate of this round/);
-    refused(report({ commit, practice: { ok: true, kind: 'add', reasons: [] } }), /run gate\.mjs final first/);
+    refused(report({ commit, spentUsd: 1, practice: { ok: true, kind: 'add', reasons: [] } }), /after gate\.mjs final/);
     refused(report(pass), /give --pr N/);
     refused(report({}), /it has no commit/, 2);
     refused(fx.improve('report'), /--result FILE or --stopped/, 2);
@@ -79,6 +108,7 @@ describe('the page of a round', () => {
     const fx = fixture({ signals: TWICE.map(s => ({ ...s, problem: 'fine' })) });
     refused(fx.improve('start'), /or report --stopped puts the problem aside/);
     passed(fx.improve('report', '--stopped', 'no case can show it'));
+    refused(fx.improve('report', '--stopped', 'again'), /fine-1\.md is not on main yet/);
     assert.deepEqual([read(fx, 'fine-1').data.verdict, read(fx, 'fine-1').data.case], ['stopped', 'fine']);
     refused(fixture().improve('report', '--stopped', 'x'), /no round is open/);
   });
@@ -99,7 +129,23 @@ describe('the page of a round', () => {
   it('should list what needs code and open nothing when a round ends', () => {
     const { fx } = examined();
     takeBack(fx);
-    assert.deepEqual(passed(fx.improveAt(LATER, 'report', '--stopped', 'x')).needsCode, [{ problem: 'bad-tool', skill: 'none', times: 1, proof: `${URL}/pull/1` }]);
+    refused(fx.improveAt(LATER, 'report', '--stopped', 'x'), /the exam of 1 candidates can have a cost: give --cost/);
+    refused(fx.improveAt(LATER, 'report', '--stopped', 'x', '--cost', 'much'), /give an amount in USD/, 2);
+    const out = passed(fx.improveAt(LATER, 'report', '--stopped', 'x', '--cost', '2.5'));
+    assert.equal(read(fx, 'slow-ci-1').data.costUsd, '2.5');
+    assert.deepEqual(out.needsCode, [{ problem: 'bad-tool', skill: 'none', times: 1, proof: `${URL}/pull/1` }]);
+  });
+
+  // Report / edge
+  it('should fit the size limit of the wiki when texts, reasons and code problems are many', () => {
+    const long = Array.from({ length: 10 }, (_, i) => signal({ finding: `L${i}`, text: `${i}${'ก'.repeat(280)}`, proof: `${URL}/pull/${i + 1}` }));
+    const code = Array.from({ length: 60 }, (_, i) => signal({ finding: `C${i}`, problem: `bad-tool-with-a-long-name-${i}`, skill: 'none', fix: 'code' }));
+    const fx = opened({ signals: [...long, ...code] });
+    passed(fx.improveAt(LATER, 'report', '--stopped', 'ข'.repeat(2000)));
+    const text = get(fx.repo, 'docs/wiki/experiments/slow-ci-1.md');
+    assert.ok(Buffer.byteLength(text) <= 6144, `${Buffer.byteLength(text)} bytes`);
+    for (const part of ['9กก', '| 50 more |']) assert.ok(text.includes(part), part);
+    assert.equal(wiki(['check'], { cwd: fx.repo }).code, 0);
   });
 
   // Report / fail

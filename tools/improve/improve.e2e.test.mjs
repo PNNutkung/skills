@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOG, SIGNALS, TWICE, URL, fixture, get, git, put, row, signal, table } from './fixtures/kit.mjs';
+import { LOG, SIGNALS, TWICE, URL, fixture, get, git, put, row, signal } from './fixtures/kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const start = (fx, program, ...args) => {
@@ -32,7 +32,7 @@ describe('one whole round', () => {
     fx.session('s', { input_tokens: 7 }, { at: new Date().toISOString() });
     const commit = fx.edit('Two.\n');
     assert.equal(start(fx, 'improve.mjs', 'candidate', '--commit', commit).out.tokens, 7);
-    const file = fx.result({ commit, verdict: { ok: true, kind: 'add', reasons: [] }, spentUsd: 1, result: { before: table('b', { 'slow-ci': 0 }), after: table(commit, { 'slow-ci': 1 }) } });
+    const file = fx.result({ commit, verdict: { ok: true, kind: 'add', reasons: [] }, spentUsd: 1, result: fx.whole(commit) });
     const done = start(fx, 'improve.mjs', 'report', '--result', file, '--pr', '12');
     assert.deepEqual([done.code, done.out.file, done.out.verdict], [0, 'docs/wiki/experiments/slow-ci-1.md', 'pass']);
   });

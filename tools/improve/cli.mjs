@@ -12,7 +12,7 @@ function parse(argv, commands) {
   const { needs = [], takes = [] } = command, flags = {};
   for (let i = 0; i < rest.length; i += 2) {
     const flag = rest[i].replace(/^--/, '');
-    if (!rest[i].startsWith('--') || ![...needs, ...takes].includes(flag) || flag in flags) throw new UsageError(`${name}: ${rest[i]} is not a flag here, or is there two times`);
+    if (!rest[i].startsWith('--') || ![...needs, ...takes].includes(flag) || flag in flags) throw new UsageError(`${name}: argument ${i + 1} is not a flag of it, or is there two times (put a text in quotes)`); // not the value: it could be private
     if (rest[i + 1] === undefined || rest[i + 1].startsWith('--')) throw new UsageError(`${name}: ${rest[i]} needs a value`);
     flags[flag] = rest[i + 1];
   }
@@ -49,6 +49,6 @@ export function textAt(root, commit, path) {
 export const onMain = (root, path) => textAt(root, MAIN, path);
 
 export function wholeNumber(value, flag) {
-  if (!/^[1-9]\d*$/.test(value)) throw new UsageError(`--${flag} ${value}: give a number`);
+  if (!/^[1-9]\d*$/.test(value)) throw new UsageError(`--${flag}: give a number`);
   return Number(value);
 }

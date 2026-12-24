@@ -34,11 +34,14 @@ export function signalErrors(s) {
     ...(isProof(kind, s.proof) ? [] : [`"proof" must be a link ${REPO_URL}/${kind}/<number>`]),
     ...MARKS.filter(key => key in s && s[key] !== true).map(key => `"${key}" is true or not there`),
     ...((s.asked === true) === (s.work === ASKED) ? [] : [`"asked" and the work "${ASKED}" come together`]),
-    ...Object.keys(s).filter(key => !(key in FIELDS) && key !== 'proof' && !MARKS.includes(key)).map(key => `"${key}" is not a field`),
+    ...(Object.keys(s).every(key => key in FIELDS || key === 'proof' || MARKS.includes(key)) ? [] : ['it has a field that is not known']), // no name: it could be private
   ];
 }
 
-const keyOf = s => JSON.stringify([s.date, s.work, s.finding, s.proof]);
+/** What makes a signal the same one: a later day or another pull request does not make a new finding. */
+export const keyOf = s => JSON.stringify(s.asked ? [ASKED, s.finding, s.problem] : [s.work, s.finding, s.text]);
+/** The kinds of private text in a line, also in a value that JSON writes with escapes. */
+const privateKinds = (raw, value) => [...new Set([raw, ...Object.values(value ?? {}).filter(v => typeof v === 'string')].flatMap(findPrivate).map(p => p.kind))];
 /** The row of the retro log that a signal belongs to. */
 export const rowKey = ({ date, work }) => JSON.stringify([date, work]);
 
@@ -48,10 +51,10 @@ export function parseSignals(text) {
   text.split('\n').forEach((raw, i) => {
     if (raw.trim() === '') return;
     const line = i + 1;
-    errors.push(...findPrivate(raw).map(({ kind }) => ({ line, why: `private text: ${kind}` })));
-    let s;
-    try { s = JSON.parse(raw); } catch { errors.push({ line, why: 'it is not JSON' }); return; }
-    const bad = signalErrors(s);
+    let s = null, isJson = true;
+    try { s = JSON.parse(raw); } catch { isJson = false; }
+    errors.push(...privateKinds(raw, s).map(kind => ({ line, why: `private text: ${kind}` })));
+    const bad = isJson ? signalErrors(s) : ['it is not JSON'];
     errors.push(...bad.map(why => ({ line, why })));
     if (bad.length) return;
     if (seen.has(keyOf(s))) errors.push({ line, why: `the same signal as line ${seen.get(keyOf(s))}` });
@@ -61,7 +64,6 @@ export function parseSignals(text) {
   return { signals, errors };
 }
 
-export const isSame = (a, b) => keyOf(a) === keyOf(b);
 export const lineOf = s => `${JSON.stringify(s)}\n`;
 
 /** The rows of the retro log: [{ date, work, findings }]. */
@@ -70,11 +72,17 @@ export const parseLog = text => text.split('\n').map(l => l.split('|').map(c => 
 
 const countBy = (list, keyFn, amount = () => 1) => list.reduce((m, x) => m.set(keyFn(x), (m.get(keyFn(x)) ?? 0) + amount(x)), new Map());
 
-/** The rows that are new since the base and have fewer new signals than findings: [{ date, work, findings, signals }]. */
+/** The rows that are new since the base and have fewer new signals than findings: [{ date, work, findings, signals }]; findings is NaN when the row has no number. */
 export function missingRows({ oldLog, log, oldSignals, signals }) {
   const findings = r => r.findings, before = countBy(oldLog, rowKey, findings), had = countBy(oldSignals, rowKey), have = countBy(signals, rowKey);
   return [...countBy(log, rowKey, findings)].map(([key, n]) => {
     const [date, work] = JSON.parse(key);
     return { date, work, findings: n - (before.get(key) ?? 0), signals: (have.get(key) ?? 0) - (had.get(key) ?? 0) };
-  }).filter(r => r.findings > 0 && r.signals < r.findings);
+  }).filter(r => !(r.findings <= 0) && !(r.signals >= r.findings));
+}
+
+/** The rows that have fewer signals than at the base: a signal may get a better text, but none goes away. */
+export function lostRows(oldSignals, signals) {
+  const have = countBy(signals, rowKey);
+  return [...countBy(oldSignals, rowKey)].filter(([key, n]) => (have.get(key) ?? 0) < n).map(([key, n]) => { const [date, work] = JSON.parse(key); return { date, work, lost: n - (have.get(key) ?? 0) }; });
 }

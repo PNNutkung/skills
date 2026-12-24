@@ -4,18 +4,18 @@
 //   start                                     opens the round for that pick; main must have a practice case that the skill fails
 //   candidate --commit SHA                    before each exam: the tokens, the number of candidates and the limits of the gate
 //   report --result FILE [--pr N]             the page of the round; FILE is what gate.mjs printed, or the result that it posted
-//   report --stopped "<reason>"               the page of a round that ends with no exam result; with no open round, of the problem that next picks,
+//   report --stopped "<reason>" [--cost USD]  the page of a round that ends with no exam result; with no open round, of the problem that next picks,
 //                                             so a problem that no case can show does not stay the first one for ever
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { MAIN, capNow, fetchMain, findCommit, isCaseNewer, practiceNames, readChange } from '../exam/change.mjs';
+import { MAIN, capNow, fetchMain, findCommit, hashAt, isCaseNewer, practiceNames, readChange } from '../exam/change.mjs';
 import { UsageError, git, lines } from '../exam/git.mjs';
-import { TEXT_FOLDERS, folderOf } from '../exam/places.mjs';
+import { folderOf, isWikiFile } from '../exam/places.mjs';
 import { Refused } from '../exam/rounds.mjs';
 import { parseSettings } from '../exam/settings.mjs';
-import { judge, limitReasons } from '../exam/verdict.mjs';
-import { parsePage, writePage } from '../../skills/wiki/format.mjs';
+import { judge, limitReasons, pickResult, renderComment } from '../exam/verdict.mjs';
+import { LIMITS, parsePage, writePage } from '../../skills/wiki/format.mjs';
 import { main as wiki } from '../../skills/wiki/wiki.mjs';
 import { choose } from './choose.mjs';
 import { answer, onMain, runWhenMain, wholeNumber } from './cli.mjs';
@@ -25,16 +25,24 @@ import { tokensSince } from './tokens.mjs';
 export const TOKENS_MAX = 10_000_000;
 const PAGES = 'docs/wiki/experiments', SETTINGS = 'tools/exam/settings.json', BASELINE = 'tools/exam/baseline.json';
 const NOT_MEASURED = 'not measured';
-const SEEN_MAX = 10; // the page has a size limit
+const SEEN_MAX = 5, CODE_MAX = 10, REASON_MAX = 400; // the page has a size limit
+const ID_ROOM = 200; // bytes: the wiki adds the id
 
 // ---- the open round: a file in the git folder, so it is never a part of a change
 
 const roundFile = root => resolve(root, git(root, 'rev-parse', '--git-common-dir').trim(), 'improve-round.json');
 
+const isText = v => typeof v === 'string' && v !== '';
+const isRound = r => Boolean(r) && [r.problem, r.skill, r.startedAt].every(isText) && !Number.isNaN(Date.parse(r.startedAt)) && [r.seen, r.candidates].every(Array.isArray)
+  && r.seen.every(s => isText(s?.text) && isText(s.proof)) && r.candidates.every(isText);
+
 function openRound(root) {
   const file = roundFile(root);
   if (!existsSync(file)) return null;
-  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { throw new UsageError(`${file} is broken: end the round by hand, then delete the file`); }
+  let round = null;
+  try { round = JSON.parse(readFileSync(file, 'utf8')); } catch { /* refused below */ }
+  if (!isRound(round)) throw new UsageError('improve-round.json in the git folder is broken: its tokens and candidates cannot be guessed, write the page of the round by hand and delete the file');
+  return round;
 }
 const saveRound = (root, round) => writeFileSync(roundFile(root), `${JSON.stringify(round, null, 2)}\n`);
 
@@ -46,7 +54,14 @@ function needRound(root) {
 
 // ---- main
 
-const pagesOnMain = root => lines(git(root, 'ls-tree', '-z', '--name-only', MAIN, '--', `${PAGES}/`)).filter(p => p.endsWith('.md')).map(p => parsePage(onMain(root, p)).data);
+/** The front matter of the pages; one that cannot be read stops the command, because its problem would look like a new one. */
+function pagesOnMain(root) {
+  return lines(git(root, 'ls-tree', '-z', '--name-only', MAIN, '--', `${PAGES}/`)).filter(p => p.endsWith('.md')).map(path => {
+    const { data } = parsePage(onMain(root, path));
+    if (!isText(data.case) || Number.isNaN(Date.parse(data.date))) throw new Refused(`${path} on main has no case or no date in its front matter: repair it first`);
+    return data;
+  });
+}
 
 function chosen(root) {
   fetchMain(root);
@@ -66,12 +81,17 @@ function next({ root }) {
   return { ...chosen(root), ...(round && { round }) };
 }
 
+function baselineOf(root) {
+  try { return JSON.parse(onMain(root, BASELINE)) ?? {}; } catch { throw new UsageError(`${BASELINE} on main is not JSON`); }
+}
+
 /** Why main has no proof that the skill fails the problem, or null. */
 function caseReason(root, { skill, problem }) {
   const path = `evals/${skill}/${problem}`, todo = `an exam session writes the practice case ${path}/ and renews the baseline row of ${skill}, in a pull request that Nut merges`;
   if (!practiceNames(root, skill).includes(problem)) return `main has no practice case ${path}/: ${todo}`;
-  const score = JSON.parse(onMain(root, BASELINE)).skills[skill]?.practice.cases[problem];
-  if (score === undefined || isCaseNewer(root, skill)) return `the baseline does not know the case ${path}/ of today: ${todo}`;
+  const row = baselineOf(root).skills?.[skill], score = row?.practice?.cases?.[problem];
+  if (row && row.hash !== hashAt(root, MAIN, skill)) return `the baseline has the score of an older text of ${skill}: an exam session renews its row first`;
+  if (!(score >= 0) || !Number.isFinite(score) || isCaseNewer(root, skill)) return `the baseline does not know the case ${path}/ of today: ${todo}`;
   return score < 1 ? null : `${skill} passes ${path}/ on main: either ${todo}, with a case that shows the problem, or report --stopped puts the problem aside`;
 }
 
@@ -117,17 +137,34 @@ function candidate({ root, env, now, flags }) {
 function readResult(file) {
   let given = null;
   try { given = JSON.parse(readFileSync(file, 'utf8')); } catch { /* refused below */ }
-  if (typeof given?.commit !== 'string') throw new UsageError(`${file} is not what gate.mjs printed or posted: it has no commit`);
+  if (typeof given?.commit !== 'string') throw new UsageError('the result file is not what gate.mjs printed or posted: it has no commit');
+  if (!(given.spentUsd >= 0) || !Number.isFinite(given.spentUsd)) throw new UsageError('the result file has no cost (spentUsd)');
   return given;
 }
 
-/** The verdict of a gate output, or of a posted result, which holds only the scores. */
-function verdictOf(root, given) {
-  if (given.verdict) return given.verdict;
-  if (given.practice?.ok === false) return given.practice;
-  if (!given.before || !given.after) throw new Refused('the exam did not finish: run gate.mjs final first');
-  const settings = settingsOf(root), { commit, before, after, cutCase = null, candidates, spentUsd } = given;
-  return judge({ change: { ...readChange(root, findCommit(root, commit), { cutCase }), candidates, spentUsd }, before, after, limits: settings.loop, cap: capOf(root, settings) });
+/** The reasons of the exam against this commit, or null when it gave none. */
+function refusalOf({ ok, verdict, practice, reasons }) {
+  const isNo = [ok, verdict?.ok, practice?.ok].includes(false), all = verdict?.reasons ?? practice?.reasons ?? reasons;
+  if (!isNo) return null;
+  if (!Array.isArray(all) || !all.length || !all.every(isText)) throw new UsageError('the result file says no and gives no reasons');
+  return all;
+}
+
+/** The whole result of a round, read as the gate reads its comment; a missing part or another commit is not a pass. */
+function wholeResult(payload, commit) {
+  const at = '2000-01-01T00:00:00Z';
+  try { return pickResult([{ user: { login: 'x' }, body: renderComment(payload), created_at: at, updated_at: at }], { owner: 'x', commits: [commit] })?.payload ?? null; } catch { return null; }
+}
+
+/** Only the scores make a pass, and only of the text of this commit: the words of the file are not enough. */
+function verdictOf(root, given, skill) {
+  const reasons = refusalOf(given);
+  if (reasons) return { ok: false, kind: null, reasons };
+  const whole = wholeResult(given.result ?? given, given.commit);
+  if (!whole) throw new Refused('the file has no whole result for this commit: after gate.mjs final, take the `result` of the round');
+  const commit = findCommit(root, given.commit), settings = settingsOf(root), { before, after, cutCase, candidates, spentUsd } = whole;
+  if (after.skills[skill]?.hash !== hashAt(root, commit, skill)) throw new Refused('the exam in this file had another text than the commit');
+  return judge({ change: { ...readChange(root, commit, { cutCase }), candidates, spentUsd }, before, after, limits: settings.loop, cap: capOf(root, settings) });
 }
 
 /** "0.67 -> 1" for the practice or the hidden side: only totals, never a hidden name. */
@@ -139,34 +176,53 @@ function scoreOf({ before, after }, skill, side) {
 function examined(root, round, file) {
   const given = readResult(file), tables = given.result ?? given;
   if (!round.candidates.includes(given.commit)) throw new Refused(`${given.commit.slice(0, 12)} is not a candidate of this round`);
-  const { ok, kind, reasons } = verdictOf(root, given);
+  const { ok, kind, reasons } = verdictOf(root, given, round.skill);
   return {
-    verdict: ok ? 'pass' : 'refused', kind: kind ?? 'none', reasons, commit: given.commit, costUsd: given.spentUsd ?? 0,
+    verdict: ok ? 'pass' : 'refused', kind: kind ?? 'none', reasons, commit: given.commit, costUsd: given.spentUsd,
     practice: scoreOf(tables, round.skill, 'practice'), hidden: scoreOf(tables, round.skill, 'hidden'),
   };
 }
 
-const stopped = (round, reason) => ({ verdict: 'stopped', kind: 'none', reasons: [reason], commit: round.candidates.at(-1) ?? 'none', costUsd: 0, practice: NOT_MEASURED, hidden: NOT_MEASURED });
+function stopped(round, { stopped: reason, cost }) {
+  if (cost === undefined && round.candidates.length) throw new Refused(`the exam of ${round.candidates.length} candidates can have a cost: give --cost <usd>`);
+  if (!/^\d+(\.\d+)?$/.test(cost ?? '0')) throw new UsageError('--cost: give an amount in USD');
+  return { verdict: 'stopped', kind: 'none', reasons: [reason], commit: round.candidates.at(-1) ?? 'none', costUsd: Number(cost ?? 0), practice: NOT_MEASURED, hidden: NOT_MEASURED };
+}
 
 const cell = v => String(v).replace(/\s+/g, ' ').replaceAll('|', '\\|');
 const tableOf = (head, rows) => [head, head.map(() => '---'), ...rows].map(r => `| ${r.map(cell).join(' | ')} |`).join('\n');
 
+const shorten = text => { const chars = [...text]; return chars.length > REASON_MAX ? `${chars.slice(0, REASON_MAX).join('')}...` : text; };
+
 function pageOf({ n, round, result, pr, tokens, needsCode, now }) {
-  const { verdict, kind, reasons, commit, practice, hidden, costUsd } = result;
-  const data = { type: 'experiment', date: now.toISOString().slice(0, 10), skill: round.skill, kind, case: round.problem, commit, pr, verdict, reasons: reasons.join('; ') || 'none', practice, hidden, costUsd };
-  const results = { try: `round ${n} for ${round.problem}`, verdict: [verdict, ...reasons].join('; '), change: kind, candidates: round.candidates.length, practice, 'hidden (total)': hidden, 'exam cost': `$${costUsd}`, 'tokens of the proposer': tokens ?? 'unknown' };
-  return writePage(data, [
-    `## Problem\n\n${round.seen.slice(-SEEN_MAX).map(s => `- ${s.text} ([proof](${s.proof}))`).join('\n')}`,
+  const { verdict, kind, reasons, commit, practice, hidden, costUsd } = result, more = needsCode.length - CODE_MAX;
+  const data = { type: 'experiment', date: now.toISOString().slice(0, 10), skill: round.skill, kind, case: round.problem, commit, pr, verdict, reasons: shorten(reasons.join('; ')) || 'none', practice, hidden, costUsd };
+  const results = { try: `round ${n} for ${round.problem}`, verdict, change: kind, candidates: round.candidates.length, practice, 'hidden (total)': hidden, 'exam cost': `$${costUsd}`, 'tokens of the proposer': tokens ?? 'unknown' };
+  const code = [...needsCode.slice(0, CODE_MAX).map(p => [p.problem, p.skill, p.times, `[proof](${p.proof})`]), ...(more > 0 ? [[`${more} more`, '', '', '`improve.mjs next` lists them']] : [])];
+  const page = seen => writePage(data, [
+    `## Problem\n\n${round.seen.slice(-seen).map(s => `- ${s.text} ([proof](${s.proof}))`).join('\n')}`,
     `## Change\n\n${commit === 'none' ? 'None.' : `The commit that counts: [${commit.slice(0, 12)}](${REPO_URL}/commit/${commit})`}`,
     `## Result\n\n${tableOf(['what', 'value'], Object.entries(results))}`,
-    `## Needs code\n\n${needsCode.length ? tableOf(['problem', 'skill', 'pull requests', 'newest proof'], needsCode.map(p => [p.problem, p.skill, p.times, `[proof](${p.proof})`])) : 'None.'}`,
+    `## Needs code\n\n${code.length ? tableOf(['problem', 'skill', 'pull requests', 'newest proof'], code) : 'None.'}`,
   ].join('\n\n'));
+  let seen = SEEN_MAX;
+  while (seen > 1 && Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM) seen--;
+  return page(seen);
 }
 
+/** The number of the next page. A page that is not on main yet is the one of this round or of the last one: no second page for it. */
 function freeNumber(root, problem) {
   let n = 1;
-  while (existsSync(join(root, PAGES, `${problem}-${n}.md`)) || onMain(root, `${PAGES}/${problem}-${n}.md`) !== null) n++;
+  while (onMain(root, `${PAGES}/${problem}-${n}.md`) !== null) n++;
+  if (existsSync(join(root, PAGES, `${problem}-${n}.md`))) throw new Refused(`${PAGES}/${problem}-${n}.md is not on main yet: merge its pull request first, or delete it`);
   return n;
+}
+
+/** The files that this branch or folder changes and that are not of the wiki. */
+function otherFiles(root) {
+  const base = git(root, 'merge-base', MAIN, 'HEAD').trim(), diff = (...args) => lines(git(root, 'diff', '--name-only', '--no-renames', '-z', ...args, '--'));
+  const all = [...diff(base, 'HEAD'), ...diff('--cached', base), ...diff(base), ...lines(git(root, 'ls-files', '-o', '--exclude-standard', '-z', '--full-name', ':/'))];
+  return [...new Set(all)].filter(p => !isWikiFile(p)).sort();
 }
 
 function writeExperiment(root, name, text) {
@@ -185,10 +241,10 @@ function report({ root, cwd, env, now, flags }) {
   const { pick, needsCode } = chosen(root), aside = flags.stopped !== undefined && pick ? newRound(pick, now) : null;
   const round = openRound(root) ?? aside ?? needRound(root);
   const pr = flags.pr === undefined ? 'none' : `${REPO_URL}/pull/${wholeNumber(flags.pr, 'pr')}`;
-  const result = flags.stopped === undefined ? examined(root, round, resolve(cwd, flags.result)) : stopped(round, flags.stopped);
+  const result = flags.stopped === undefined ? examined(root, round, resolve(cwd, flags.result)) : stopped(round, flags);
   if (result.verdict === 'pass' && pr === 'none') throw new Refused('a passed round has a pull request: give --pr N');
-  const base = git(root, 'merge-base', MAIN, 'HEAD').trim(), changed = lines(git(root, 'diff', '--name-only', '-z', base, '--', ...TEXT_FOLDERS));
-  if (result.verdict !== 'pass' && changed.length) throw new Refused(`the round did not pass, and the branch still changes ${changed.join(', ')}: take that back first, the pull request has only the page`);
+  const others = result.verdict === 'pass' ? [] : otherFiles(root);
+  if (others.length) throw new Refused(`the round did not pass, and this branch or folder still changes ${others.join(', ')}: its pull request has only the page`);
   const n = freeNumber(root, round.problem);
   const file = writeExperiment(root, `${round.problem}-${n}`, pageOf({ n, round, result, pr, tokens: tokensOf(root, round, { env, now }), needsCode, now }));
   rmSync(roundFile(root), { force: true });
@@ -199,7 +255,7 @@ const COMMANDS = {
   next: { run: next },
   start: { run: start },
   candidate: { run: candidate, needs: ['commit'] },
-  report: { run: report, takes: ['result', 'stopped', 'pr'] },
+  report: { run: report, takes: ['result', 'stopped', 'cost', 'pr'] },
 };
 export const main = (argv, options) => answer(argv, COMMANDS, options);
 runWhenMain(import.meta.url, COMMANDS);

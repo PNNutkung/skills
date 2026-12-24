@@ -37,9 +37,9 @@ Never touch `evals/`, `tools/`, `rules/` or a setting. Never open, ask for or gu
 
 ## 4. Report
 
-Save the JSON that the exam session gives you, with the `result` of the round when there is one.
+Save the JSON that the exam session gives you outside the repo folder. For a pass, the `result` of the round must be in it.
 
 - **Passed**: open the pull request from the loop branch, then run `report --result <file> --pr <n>` and push the page to it. The exam session posts the result there.
-- **Not passed or stopped**: make a branch from `origin/main` with no skill change, run `report --result <file>` or `report --stopped "<reason>"`, and open a pull request with only the page.
+- **Not passed or stopped**: make a branch from `origin/main` with no skill change, run `report --result <file>` or `report --stopped "<reason>" --cost <usd>`, and open a pull request with only the page.
 
 Tell the user in a few lines: the problem, the change, the scores before and after, the cost, and the list of `needsCode`. The user decides about the merge.

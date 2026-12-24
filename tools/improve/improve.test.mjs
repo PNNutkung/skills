@@ -2,6 +2,7 @@
 // Run: node --test tools/improve/improve.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { hashAt } from '../exam/change.mjs';
 import { TOKENS_MAX } from './improve.mjs';
 import { ALPHA, LATER, NOW, SIGNALS, TWICE, URL, file, fixture, git, opened, passed, put, refused, signal, table } from './fixtures/kit.mjs';
 
@@ -57,8 +58,17 @@ describe('improve.mjs next', () => {
     const files = { 'docs/wiki/experiments/slow-ci-1.md': pageText('slow-ci', '2026-02-01') };
     const out = passed(fixture({ signals: TWICE, files }).improve('next'));
     assert.deepEqual([out.pick, out.waiting[0].why], [null, 'tried, and no new proof since']);
-    const more = signal({ date: '2026-02-02', proof: `${URL}/pull/8` });
+    const more = signal({ finding: 'F8', date: '2026-02-02', proof: `${URL}/pull/8` });
     assert.equal(passed(fixture({ signals: [...TWICE, more], files }).improve('next')).pick.problem, 'slow-ci');
+  });
+});
+
+describe('a page of main that cannot be read', () => {
+  // PickTried / fail
+  it('should stop and name the page when it has no case or no date', () => {
+    for (const text of ['no front matter\n', pageText('slow-ci', 'soon'), pageText('', '2026-02-01')]) {
+      refused(fixture({ signals: TWICE, files: { 'docs/wiki/experiments/slow-ci-1.md': text } }).improve('next'), /slow-ci-1\.md on main has no case or no date/);
+    }
   });
 });
 
@@ -96,6 +106,17 @@ describe('improve.mjs start', () => {
     refused(older.improve('start'), /the baseline does not know the case evals\/alpha\/slow-ci\/ of today/);
     const noRow = fixture({ signals: TWICE, files: { 'tools/exam/baseline.json': { ...table('b', { fine: 1 }), skills: {} } } });
     refused(noRow.improve('start'), /the baseline does not know/);
+    for (const score of [null, -1, 'x']) {
+      const base = table('b', { 'slow-ci': 0, fine: 1 }, { hash: hashAt(older.repo, 'HEAD', 'alpha') });
+      base.skills.alpha.practice.cases['slow-ci'] = score;
+      refused(fixture({ signals: TWICE, files: { 'tools/exam/baseline.json': base } }).improve('start'), /the baseline does not know/);
+    }
+    refused(fixture({ signals: TWICE, files: { 'tools/exam/baseline.json': '{' } }).improve('start'), /baseline\.json on main is not JSON/, 2);
+  });
+
+  // CaseFirst / edge
+  it('should refuse when the baseline has the score of an older text of the skill', () => {
+    refused(fixture({ signals: TWICE, files: { [ALPHA]: 'A better text.\n' } }).improve('start'), /the score of an older text of alpha/);
   });
 });
 
@@ -128,6 +149,27 @@ describe('improve.mjs candidate', () => {
     refused(fx.improveAt(LATER, 'candidate', '--commit', 'HEAD'), /tokens of this round cannot be counted/);
   });
 
+  // Tokens / edge
+  it('should refuse when a part of a transcript of the round cannot be read', () => {
+    const lineOf = more => JSON.stringify({ type: 'assistant', sessionId: 'x', message: { id: 'x', model: 'm', usage: used(50) }, ...more });
+    for (const text of ['{"type":"assist', lineOf(), lineOf({ timestamp: 'soon' })]) {
+      const fx = opened(), good = lineOf({ cwd: fx.repo, timestamp: '2026-03-04T12:10:00Z' });
+      put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${good}\n${text}\n`);
+      refused(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n')), /cannot be counted/);
+    }
+    const fx = opened();
+    put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${lineOf({ cwd: fx.repo })}\n`);
+    refused(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n')), /cannot be counted/);
+  });
+
+  // Tokens / happy
+  it('should leave out a transcript without a time when it is of another folder or has no tokens', () => {
+    const fx = opened();
+    put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${JSON.stringify({ type: 'assistant', cwd: '/tmp/other', message: { id: 'x', model: 'm', usage: used(50) } })}\n`);
+    put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/y.jsonl', `${JSON.stringify({ type: 'summary', cwd: fx.repo })}\n`);
+    assert.equal(passed(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n'))).tokens, 1000);
+  });
+
   // Prop / fail
   it('should refuse when the change is over a limit of the gate or is another skill', () => {
     const try1 = make => { const fx = opened(); return refused(fx.improveAt(LATER, 'candidate', '--commit', make(fx)), /./).join('\n'); };
@@ -150,7 +192,10 @@ describe('improve.mjs candidate', () => {
   it('should refuse when no round is open or its file is broken', () => {
     const fx = fixture({ signals: TWICE });
     refused(fx.improve('candidate', '--commit', 'HEAD'), /no round is open/);
-    put(fx.repo, '.git/improve-round.json', '{');
-    refused(fx.improve('candidate', '--commit', 'HEAD'), /is broken/, 2);
+    const round = { problem: 'slow-ci', skill: 'alpha', seen: [], startedAt: NOW.toISOString(), candidates: [] };
+    for (const bad of ['{', 'null', '{}', { ...round, startedAt: '' }, { ...round, startedAt: 'soon' }, { ...round, skill: 1 }, { ...round, candidates: 'x' }, { ...round, candidates: [1] }, { ...round, seen: [{}] }]) {
+      put(fx.repo, '.git/improve-round.json', bad);
+      for (const args of [['candidate', '--commit', 'HEAD'], ['next'], ['start']]) refused(fx.improve(...args), /improve-round\.json in the git folder is broken/, 2);
+    }
   });
 });
