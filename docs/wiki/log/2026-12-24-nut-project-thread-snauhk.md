@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-snauhk
-written: "2026-12-24T15:13Z"
-commit: 53c2e2292
-code: 8241b414fb55
+written: "2026-12-24T15:46Z"
+commit: deb4e208a
+code: b50a3b5fc794
 state: closed
 lessons: "none: the first topic pages come in PR 2"
 ---
