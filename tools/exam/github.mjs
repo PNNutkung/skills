@@ -27,11 +27,11 @@ export function github(root, env) {
   };
   const all = path => {
     const found = [];
-    for (let page = 1; ; page++) {
-      const part = api(`repos/${repo}/${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`);
+    for (let page = 1, part = null; !part || part.length === PAGE; page++) {
+      part = api(`repos/${repo}/${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`);
       found.push(...part);
-      if (part.length < PAGE) return found;
     }
+    return found;
   };
   const isLoop = pr => pr.head.ref.startsWith('loop/');
   return {

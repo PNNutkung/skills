@@ -394,17 +394,20 @@ function parseFlags(name, args) {
   return { command, flags };
 }
 
+/** The exit code and the object to print for an error. */
+function failure(e) {
+  if (e instanceof Refused) return [REFUSED, { reasons: e.reasons }];
+  if (e instanceof UsageError || e instanceof SettingsError) return [USAGE, { reason: e.message }];
+  if (e instanceof NotComplete || e instanceof GitHubError) return [INCOMPLETE, { reason: e.message }];
+  return [INCOMPLETE, { reason: `unexpected error ${e.code ?? e.name}` }]; // its message can hold the path of a hidden case
+}
+
 async function answer(argv, { cwd = process.cwd(), env = process.env } = {}) {
   try {
     const { command, flags } = parseFlags(argv[0], argv.slice(1));
     const root = git(cwd, 'rev-parse', '--show-toplevel').trim();
     return await command.run({ root, env, flags, settings: loadSettings(root) });
-  } catch (e) {
-    if (e instanceof Refused) return [REFUSED, { reasons: e.reasons }];
-    if (e instanceof UsageError || e instanceof SettingsError) return [USAGE, { reason: e.message }];
-    if (e instanceof NotComplete || e instanceof GitHubError) return [INCOMPLETE, { reason: e.message }];
-    return [INCOMPLETE, { reason: `unexpected error ${e.code ?? e.name}` }]; // its message can hold the path of a hidden case
-  }
+  } catch (e) { return failure(e); }
 }
 
 /** -> { code, out }: the exit code and the object to print. */
