@@ -146,6 +146,8 @@ describe('the exam of the last merged loop change', { concurrency: true }, () =>
     assert.deepEqual([r.code, r.out.state, r.out.branch], [0, 'reverted', undefined]);
     assert.match(r.out.reason, /is not one commit .*by hand/);
     refused(await fx.gate('start'), /main still has loop change #1, .*by hand/);
+    fx.onMain({ 'rules/r.md': 'Another rule text.\n' });
+    refused(await fx.gate('start'), /main still has loop change #1, .*by hand/);
     fx.onMain({ [fx.alpha]: t => t.replace('Say alpha-four.\n', '') });
     assert.equal((await fx.gate('start')).out.round, 3);
   });

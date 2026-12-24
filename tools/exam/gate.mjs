@@ -8,14 +8,14 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAIN, capNow, changedFiles, commitOf, exists, fetchMain, findCommit, hashAt, isCaseNewer, practiceNames, readChange, touches } from './change.mjs';
+import { MAIN, capNow, changedFiles, commitOf, exists, fetchMain, findCommit, hasTextOf, hashAt, isCaseNewer, practiceNames, readChange, touches } from './change.mjs';
 import { caseFacts, main as exam } from './exam.mjs';
 import { UsageError, currentBranch, git, gitTry } from './git.mjs';
 import { GitHubError, github } from './github.mjs';
 import { acquire } from './runlock.mjs';
 import { Refused, newRound, openLedger, readRounds, saveRound } from './rounds.mjs';
 import { SettingsError, loadSettings } from './settings.mjs';
-import { compareTables, otherSetup } from './table.mjs';
+import { compareTables, isOlder, otherSetup } from './table.mjs';
 import { judge, limitReasons, pickResult, renderComment } from './verdict.mjs';
 
 const OK = 0, REFUSED = 1, USAGE = 2, INCOMPLETE = 3;
@@ -197,7 +197,7 @@ const resultOf = (rounds, pull) => rounds.findLast(r => r.pr === pull.number && 
 function refuseWhileOnMain(s, pull) {
   const result = resultOf(s.rounds, pull), [skill] = Object.keys(result.after.skills), { branch, reason } = makeRevert(s.root, pull, result);
   // no clean revert: the text was taken back or written again by hand, unless it is still the merged one
-  if (!branch && hashAt(s.root, MAIN, skill) !== result.after.skills[skill].hash) return;
+  if (!branch && !hasTextOf(s.root, pull.merge_commit_sha, skill)) return;
   throw new Refused(`main still has loop change #${pull.number}, which scored lower: ${branch ? `merge ${branch} first` : reason}`);
 }
 
@@ -270,7 +270,7 @@ async function final(ctx) {
   checkLimits(change, loop, cap);
   const facts = caseFacts(s.root, s.hidden, skill), before = await examineMain(s, change, facts);
   // the runs of `try` are gone with a lost container, and the exam throws them away for another Claude Code
-  const isKept = existsSync(join(saved.run, 'practice.json')) && !otherSetup(setupOf(s), saved.table).length, cases = facts.hidden + (isKept ? 0 : facts.practice);
+  const isKept = existsSync(join(saved.run, 'practice.json')) && setupOf(s).claudeVersion === saved.table.claudeVersion, cases = facts.hidden + (isKept ? 0 : facts.practice);
   checkMoney(s, estimate(s, cases));
   round.hiddenCommit = commit; // saved with the reserved money, before the first hidden run
   const out = await pay(s, { commit, skill, cases, step: `hidden exam of ${commit.slice(0, 12)}` });
@@ -314,8 +314,9 @@ function proofReason({ before, after }, change, { root, settings, baseline }) {
   const reason = caseReason(baseline, skill, old.caseHash);
   if (reason) return reason;
   if (baseline.skills[skill]?.hash !== mainHash) return null; // main has a newer text than the baseline: the exam ran main itself
-  const other = otherSetup(before, baseline)[0];
-  if (other) return `the baseline of main is from another setup (${other}): examine it again`;
+  // a baseline of an older setup: the exam ran main itself. A newer one replaced the old scores of this result
+  if (isOlder(before.claudeVersion, baseline.claudeVersion)) return `the baseline of main is newer (Claude Code ${baseline.claudeVersion}, the exam used ${before.claudeVersion}): examine it again`;
+  if (otherSetup(before, baseline).length) return null;
   return same(baseline.skills[skill], old) ? null : 'the old scores are not the ones of the baseline';
 }
 
@@ -361,7 +362,7 @@ function ci({ root, env, settings, flags }) {
       if (check) checks.push({ pr: pull.number, commit, state: check.state, description: gh.status(commit, check) });
     } catch (e) { // the others still get their check
       problems.push(`#${pull.number}: ${e.message}`);
-      try { gh.status(commit, { state: 'error', description: 'could not be checked: run the exam-gate job again' }); } catch { /* the job is red */ } // an old green must not stay
+      if (gh.isLoop(pull)) try { gh.status(commit, { state: 'error', description: 'could not be checked: run the exam-gate job again' }); } catch { /* the job is red */ } // an old green must not stay
     }
   }
   return problems.length ? [INCOMPLETE, { checks, reason: problems.join('; ') }] : [OK, { checks }];
@@ -399,7 +400,7 @@ function failure(e) {
   if (e instanceof Refused) return [REFUSED, { reasons: e.reasons }];
   if (e instanceof UsageError || e instanceof SettingsError) return [USAGE, { reason: e.message }];
   if (e instanceof NotComplete || e instanceof GitHubError) return [INCOMPLETE, { reason: e.message }];
-  return [INCOMPLETE, { reason: `unexpected error ${e.code ?? e.name}` }]; // its message can hold the path of a hidden case
+  return [INCOMPLETE, { reason: `unexpected ${[e.name, e.code].filter(Boolean).join(' ')}` }]; // its message can hold the path of a hidden case
 }
 
 async function answer(argv, { cwd = process.cwd(), env = process.env } = {}) {

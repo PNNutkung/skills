@@ -64,6 +64,9 @@ export function buildTable({ commit, model, claudeVersion, damage, costUsd, skil
 
 const minor = version => String(version).split('.').slice(0, 2).join('.');
 
+/** Is Claude Code `a` an older minor version than `b`? */
+export const isOlder = (a, b) => minor(a).localeCompare(minor(b), 'en', { numeric: true }) < 0;
+
 /** Why the scores of two tables cannot stand side by side: another model or another minor version of Claude Code. */
 export function otherSetup(table, baseline) {
   const errors = [];

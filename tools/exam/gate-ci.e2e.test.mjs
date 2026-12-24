@@ -117,8 +117,9 @@ describe('the check exam-gate', { concurrency: true }, () => {
 
   // Status / fail
   it('should be red when main has a baseline of another Claude Code or a practice case with other words', async () => {
-    const setups = [[{ 'tools/exam/baseline.json': t => t.replace(/"claudeVersion": "2\.1\.\d+"/, '"claudeVersion": "2.2.0"') }, /the baseline of main is from another setup/],
+    const setups = [[{ 'tools/exam/baseline.json': t => t.replace(/"claudeVersion": "2\.1\.\d+"/, '"claudeVersion": "2.2.0"') }, /the baseline of main is newer \(Claude Code 2\.2\.0/],
       [{ 'evals/alpha/one/prompt.md': t => `${t}Other words.\n` }, /a practice case of alpha changed on main after the baseline/]];
+    const otherRow = t => { const b = JSON.parse(t); b.skills.beta.commit = 'other'; return b; };
     for (const [files, reason] of setups) {
       const fx = await ciFixture(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD });
       fx.say(number, renderComment(fx.result(sha)));
@@ -126,6 +127,20 @@ describe('the check exam-gate', { concurrency: true }, () => {
       fx.onMain(files);
       git(fx.repo, 'pull', '-q', '--ff-only', 'origin', 'main');
       red(await fx.check(number), reason);
+      fx.onMain({ 'tools/exam/baseline.json': otherRow });
+      git(fx.repo, 'pull', '-q', '--ff-only', 'origin', 'main');
+      red(await fx.check(number), reason, 'a new row of another skill changes nothing');
+    }
+  });
+
+  // Status / edge
+  it('should be green when the exam used a newer Claude Code or another model than an old baseline', async () => {
+    for (const files of [{ 'tools/exam/baseline.json': t => t.replace(/"claudeVersion": "2\.1\.\d+"/, '"claudeVersion": "2.0.9"') }, { 'tools/exam/baseline.json': t => t.replace('"model": "fake-model-1"', '"model": "fake-model-0"') }]) {
+      const fx = await ciFixture(), { sha, number } = fx.pull('loop/add', { [fx.alpha]: ADD });
+      fx.say(number, renderComment(fx.result(sha)));
+      fx.onMain(files);
+      git(fx.repo, 'pull', '-q', '--ff-only', 'origin', 'main');
+      assert.equal((await fx.check(number))[0], 'success');
     }
   });
 
@@ -151,6 +166,10 @@ describe('the check exam-gate', { concurrency: true }, () => {
     expectCode(await fx.gate('ci', '--pr', String(number)), 3);
     const last = fx.gh().statuses.at(-1);
     assert.deepEqual([last.sha, last.state], [sha, 'error']);
+    const normal = fx.pull('topic', { 'README.md': 'x\n' });
+    fx.gh(s => { s.pulls[normal.number - 1].head.sha = 'f'.repeat(40); });
+    expectCode(await fx.gate('ci', '--pr', String(normal.number)), 3);
+    assert.equal(fx.gh().statuses.at(-1).sha, sha, 'a pull request that needs no check gets no error');
     fx.gh(s => { s.fail = 'repos'; });
     expectCode(await fx.gate('ci', '--pr', String(number)), 3);
   });

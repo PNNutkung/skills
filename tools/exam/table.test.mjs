@@ -2,7 +2,7 @@
 // Run: node --test tools/exam/table.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTable, caseScore, compareTables, hashSkill, isUnstable } from './table.mjs';
+import { buildTable, caseScore, compareTables, hashSkill, isOlder, isUnstable } from './table.mjs';
 
 const near = (got, want, label) => assert.ok(Math.abs(got - want) < 1e-3, `${label ?? ''} got ${got}, want ${want}`);
 const runs = (...scores) => scores.map(score => ({ score, passed: score === 1 }));
@@ -238,6 +238,11 @@ const tableOf = (skills, over = {}) => ({ version: 1, commit: 'c', model: 'model
 const one = (now, base) => { const r = compareTables(tableOf({ a: skillOf(now) }), tableOf({ a: skillOf(base) })); return { ok: r.ok, errors: r.errors, ...r.skills.a }; };
 
 describe('comparing two tables', () => {
+  // OldText / edge
+  it('should tell the older minor version by its numbers when the texts sort the other way', () => {
+    assert.deepEqual([['2.9.1', '2.10.0'], ['2.10.0', '2.9.1'], ['2.1.357', '2.1.400'], ['1.9.0', '2.0.0']].map(([a, b]) => isOlder(a, b)), [true, false, false, true]);
+  });
+
   const practiceNow = now => tableOf({ a: { ...skillOf(now), hidden: null } }, { practiceOnly: true });
 
   // HidOnce / happy

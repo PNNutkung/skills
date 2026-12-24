@@ -110,6 +110,6 @@ describe('the hidden exam of a round', { concurrency: true }, () => {
     git(fx.hidden, 'commit', '-q', '-m', 'rounds');
     const r = await fx.gate('start');
     expectCode(r, 3);
-    assert.equal(r.out.reason, 'unexpected error ENOTDIR');
+    assert.equal(r.out.reason, 'unexpected Error ENOTDIR');
   });
 });

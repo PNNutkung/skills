@@ -94,10 +94,14 @@ export function capNow(root, settings, mergeCommits) {
 /** The names of the practice cases of a skill on main, sorted. */
 export const practiceNames = (root, skill) => lines(git(root, 'ls-tree', '-z', '--name-only', MAIN, '--', `evals/${skill}/`)).map(p => p.split('/').at(-1)).sort();
 
-/** Did a practice case of the skill change on main after the last edit of the baseline? */
+/** Is the baseline row of the skill still the one from before the last change of its practice cases on main? An edit of another row does not count. */
 export function isCaseNewer(root, skill) {
-  const last = path => git(root, 'log', '-1', '--format=%H', MAIN, '--', path).trim();
-  return !gitTry(root, ['merge-base', '--is-ancestor', last(`evals/${skill}/`), last(BASELINE)]).ok;
+  const commit = git(root, 'log', '-1', '--first-parent', '-m', '--format=%H', MAIN, '--', `evals/${skill}/`).trim();
+  const row = ref => JSON.stringify(JSON.parse(blob(root, ref, BASELINE)).skills[skill]);
+  return exists(root, `${commit}^`, BASELINE) && row(`${commit}^`) === row(MAIN);
 }
+
+/** Is the SKILL.md of main the one of that commit? Its hash also holds other files, so an edit of a linked rule would hide it. */
+export const hasTextOf = (root, commit, skill) => gitTry(root, ['diff', '--quiet', commit, MAIN, '--', `skills/${skill}/SKILL.md`]).ok;
 
 export const touches = (files, globs) => files.some(f => matches(f.path, globs));
