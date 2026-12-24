@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-snauhk
-written: "2026-12-24T18:07Z"
-commit: 52d4177bb
+written: "2026-12-24T18:09Z"
+commit: 88f51a53a
 code: e3b0c44298fc
-state: open
-lessons: ""
+state: closed
+lessons: "none: the result is in docs/verify/wiki-pages.md; no topic page covers it"
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The user decides about the missed token target and the merge.
+1. The user accepted the missed token target on 2026-12-24. Merge when CI is green.
 2. Exam cases for the `wiki` skill, in a pull request of their own ([exam/README.md](../../../tools/exam/README.md)).
 
 ## Skills to use

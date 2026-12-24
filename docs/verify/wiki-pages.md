@@ -4,6 +4,8 @@ The pull request adds 10 topic pages to `docs/wiki/` and changes `AGENTS.md`. It
 
 **Result: 6 of 8 items pass, 1 is missed (tokens), 1 waits for CI (see the pull request).**
 
+The user accepted the missed item on 2026-12-24.
+
 | # | Item | Result | Evidence |
 |---|---|---|---|
 | 1 | The 10 pages exist | pass | `docs/wiki/*.md`, listed in `docs/wiki/index.md` |
