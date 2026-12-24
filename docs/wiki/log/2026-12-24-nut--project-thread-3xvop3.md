@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-24T17:43Z"
-commit: f46fa9c0e
+written: "2026-12-24T18:21Z"
+commit: 3f78967a2
 code: de6dd5f428f7
-state: open
-lessons: ""
+state: closed
+lessons: "none: the facts are in ADR 0039 and tools/exam/README.md"
 ---
 
 ## Goal
@@ -25,8 +25,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The user approves the interface and the 2 retro proposals, then the merge.
-2. PR 3b (ADR 0040, `tools/improve/`): the retro signals and the proposer.
+1. PR 3b (ADR 0040, `tools/improve/`): the retro signals, the proposer and a third CI shard.
+2. [Issue 147](https://github.com/PNNutkung/skills/issues/147): a DoD item with no test of a kind that it needs.
 
 ## Skills to use
 

@@ -420,7 +420,7 @@ Trade-offs we accepted:
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:3b9a0e741e3bd679 -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:c90e09dacfb6701c -->
 
 - [ ] PropFile (happy, fail, edge): a loop change may edit .claude/skills/improve/SKILL.md in the same way as a SKILL.md of skills/: one of them per change, with the same limits (A13)
 - [ ] PropExam (happy, fail, edge): the exam loads the proposer as a skill and scores its practice and hidden cases; the baseline gets one more row, and the rows of the 14 skills stay as they are (A5)
@@ -428,9 +428,9 @@ Trade-offs we accepted:
 - [ ] PropLock (happy, fail, edge): a pull request that changes the proposer together with its cases or the gate is refused by the hook and by the check exam-lock (A11)
 - [ ] PropShip (happy, fail, edge): the plugin gives users no proposer: not in the plugin install and not in an npx install (A13)
 - [ ] WikiPage (happy, fail, edge): a loop change may also add one new page in docs/wiki/experiments/ and its line in the wiki index; the page counts for no limit and changes no hash (A6)
-- [ ] WikiMore (happy, fail, edge): two new pages, an edit or a removal of an old page, or any other file under docs/ is refused before the first model call, with the reason (A6)
+- [ ] WikiMore (happy, fail, edge): two new pages, an edit or a removal of an old page, or any other file under docs/ (one new work note is allowed) is refused before the first model call, with the reason (A6)
 - [ ] PageAfter (happy, fail, edge): a page that comes after the exam in a new commit does not need a second exam when the text of the skill is the same; any change of the skill text does (A6)
-- [ ] Room (happy, fail, edge): the cap is the size of main at the merge of PR 3a + 2,000 bytes; an "add" inside the room can pass, one byte over the cap is refused, and a merged cut makes the cap lower (A14)
+- [ ] Room (happy, fail, edge): the cap is the size of main at the merge of PR 3a + 2,000 bytes; an "add" inside the room can pass, one byte over the cap is refused, and a merged cut makes the cap lower: its size + 2,000 bytes (A14)
 - [ ] RoomProp (happy, fail, edge): the size of the proposer file counts for the cap (A14)
 - [ ] UseLimit (happy, fail, edge): at the first usage limit error the exam starts no more runs, exits with 3 and says "usage limit"; the same command later does only the missing cases (A17)
 - [ ] UseOther (happy, fail, edge): another error of a run (a crash, a timeout) is not called a usage limit, and a case that prints these words in its answer is not one (A17)
