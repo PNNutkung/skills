@@ -1,23 +1,31 @@
 // Git and files for the wiki (ADR 0038): the pages, the note of a branch, and the hashes that tell if a page or a note is old.
 // A hash is made from the content of files, not from a commit: a squash merge removes the commits of a branch from the default branch.
+// A list of files is [{ path, sha }], sha the git name of the content. Nothing here writes to .git.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { globMatch, parsePage } from './format.mjs';
+import { GENERATED, globMatch, parsePage } from './format.mjs';
 import { WIKI, kindOf } from './lint.mjs';
+import { ALL } from './pushes.mjs';
 
-const DEFAULT_REFS = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master'];
+export const CONFIG = 'skills.wiki';
+// a repo with none of these has no default branch that we know: then no push is refused
+const DEFAULT_REFS = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master', 'origin/develop', 'origin/trunk', 'develop', 'trunk'];
 
-export const git = (root, args, { env = process.env, input = '' } = {}) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', env, input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
+const gitBytes = (root, args, input = '') => execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', '-c', 'core.safecrlf=false', ...args], { input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
+export const git = (root, args, input) => gitBytes(root, args, input).toString('utf8');
 export const tryGit = (root, args) => { try { return git(root, args).trim(); } catch { return null; } };
-const nul = text => text.split('\0').filter(Boolean);
+const linesOf = text => text.split('\n').filter(Boolean);
+// a path with a line break cannot go to git hash-object --stdin-paths, so no list has it
+const nul = text => text.split('\0').filter(p => p && !p.includes('\n'));
 const digest = files => createHash('sha256').update(files.map(f => `${f.path} ${f.sha}\n`).sort().join('')).digest('hex').slice(0, 12);
 
-/** The root of the git repo that holds dir, or null; no git process, because a hook asks this on every command. */
-export function repoRoot(dir) {
-  let d = resolve(dir);
+// ---------------------------------------------------------------- the repo
+/** The root of the git repo that holds dir (read from the folder `from`), or null; no git process, because a hook asks this for each push. */
+export function repoRoot(dir, from = '.') {
+  let d = resolve(from, dir.replace(/^~(?=\/|$)/, homedir()));
   try { d = realpathSync(d); } catch { /* a folder that is not there has a parent that can be */ }
   while (!existsSync(join(d, '.git'))) {
     if (dirname(d) === d) return null;
@@ -25,59 +33,59 @@ export function repoRoot(dir) {
   }
   return d;
 }
-/** The root of the repo of dir when it has a wiki, or null. */
-export function findWiki(dir) {
-  const root = repoRoot(dir);
-  return root && existsSync(join(root, WIKI)) ? root : null;
+const readOr = file => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
+export const isDeclined = root => tryGit(root, ['config', '--local', '--get', CONFIG]) === 'declined';
+/** The root of the repo of dir when `init` made its wiki and the user did not decline it on this clone, or null. A docs/wiki/ made by others is not ours. */
+export function findWiki(dir, from) {
+  const root = repoRoot(dir, from);
+  return root && readOr(join(root, WIKI, 'index.md')).includes(GENERATED) && !isDeclined(root) ? root : null;
 }
 
 export const currentBranch = root => tryGit(root, ['symbolic-ref', '--short', '-q', 'HEAD']);
 export const hasRef = (root, ref) => tryGit(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]) !== null;
-export const defaultRef = root => DEFAULT_REFS.find(ref => hasRef(root, ref)) ?? null;
+const defaultRef = root => DEFAULT_REFS.find(ref => hasRef(root, ref)) ?? null;
 /** main, master ... : the name of the default branch, or null. */
 export function defaultBranch(root) {
   const ref = defaultRef(root);
-  return ref === 'origin/HEAD' ? tryGit(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])?.replace(/^origin\//, '') ?? null : ref && basename(ref);
+  return ref === 'origin/HEAD' ? git(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).trim().replace(/^origin\//, '') : ref && basename(ref);
 }
 
-/** The commit where tip left base (the default branch when base is not given); the empty tree when they share nothing. */
+// ---------------------------------------------------------------- lists of files
+/** The files of a commit; none for null. */
+export const filesOf = (root, commit) => (commit ? nul(git(root, ['ls-tree', '-r', '-z', '--full-tree', commit])).map(l => { const [meta, path] = l.split('\t'); return { path, sha: meta.split(' ')[2] }; }) : []);
+
+/** The files on disk that git sees: tracked, and new ones that are not ignored. */
+export function diskFiles(root) {
+  const files = new Map(nul(git(root, ['ls-files', '-s', '-z'])).map(l => { const [meta, path] = l.split('\t'); return [path, meta.split(' ')[1]]; }));
+  const plain = [];
+  for (const path of new Set(nul(git(root, ['ls-files', '-m', '-o', '--exclude-standard', '-z'])))) {
+    let stat = null;
+    try { stat = lstatSync(join(root, path)); } catch { files.delete(path); }
+    if (stat?.isSymbolicLink()) files.set(path, git(root, ['hash-object', '--stdin'], readlinkSync(join(root, path))).trim());
+    else if (stat?.isFile()) plain.push(path); // a folder is a repo in the repo: it keeps the commit of the index, or stays out
+  }
+  if (plain.length) linesOf(git(root, ['hash-object', '--stdin-paths'], `${plain.join('\n')}\n`)).forEach((sha, i) => files.set(plain[i], sha));
+  return [...files].map(([path, sha]) => ({ path, sha }));
+}
+
+/** The files that differ between two lists, with the sha of the second one ('' when it is gone). */
+export function changes(from, to) {
+  const old = new Map(from.map(f => [f.path, f.sha])), now = new Set(to.map(f => f.path));
+  return [...to.filter(f => old.get(f.path) !== f.sha), ...from.filter(f => !now.has(f.path)).map(f => ({ path: f.path, sha: '' }))];
+}
+
+/** The commit where tip left base (the default branch when base is not given), or null when git knows none. */
 export function forkPoint(root, tip = 'HEAD', base = defaultRef(root)) {
-  return (base && tryGit(root, ['merge-base', base, tip])) || git(root, ['hash-object', '-t', 'tree', '--stdin']).trim();
+  return base && (tryGit(root, ['merge-base', base, tip]) || null);
 }
-
-/** The files on disk as a git tree, new files too; the index of the user is not touched. */
-export function diskTree(root) {
-  const dir = mkdtempSync(join(tmpdir(), 'wiki-index-'));
-  try {
-    const index = join(dir, 'index'), own = resolve(root, git(root, ['rev-parse', '--git-path', 'index']).trim());
-    if (existsSync(own)) {
-      copyFileSync(own, index);
-      // git reads again each file that is as new as the index; a copy with a new time would hide an edit of the same second and size
-      const seconds = Math.floor(statSync(own).mtimeMs / 1000);
-      utimesSync(index, seconds, seconds);
-    }
-    const env = { ...process.env, GIT_INDEX_FILE: index };
-    git(root, ['add', '-A'], { env });
-    return git(root, ['write-tree'], { env }).trim();
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-
-/** The files that differ between two trees: [{ path, sha }], sha of the second one (zeros: deleted). */
-export function changes(root, from, to) {
-  const words = nul(git(root, ['diff-tree', '-r', '-z', '--raw', '--no-renames', from, to]));
-  return words.flatMap((w, i) => (i % 2 ? [{ path: w, sha: words[i - 1].split(' ')[3] }] : []));
-}
-export const filesOf = (root, tree) => nul(git(root, ['ls-tree', '-r', '-z', '--full-tree', tree])).map(l => { const [meta, path] = l.split('\t'); return { path, sha: meta.split(' ')[2] }; });
 
 const NOT_PRODUCT = /^(?:README|CHANGELOG|LICEN[CS]E|AGENTS\.md$|CLAUDE\.md$)/i;
 /** Product code: each file outside docs/ that is not a README, CHANGELOG, LICENSE, AGENTS.md or CLAUDE.md. */
 export const isProduct = path => !path.startsWith('docs/') && !NOT_PRODUCT.test(basename(path));
+/** The hash of the product files that differ between two lists. */
+export const codeHash = (from, to) => digest(changes(from, to).filter(f => isProduct(f.path)));
 
-const productOf = (root, base, tree) => changes(root, base, tree).filter(f => isProduct(f.path));
-/** The hash of the product files that the branch changed. */
-export const codeHash = (root, base, tree) => digest(productOf(root, base, tree));
-
-/** What the covers of a page name now: { count, hash }; files from filesOf. */
+/** What the covers of a page name now: { count, hash }. */
 export function coverHash(files, covers) {
   const mine = files.filter(f => !f.path.startsWith(`${WIKI}/`) && covers.some(g => globMatch(g, f.path)));
   return { count: mine.length, hash: digest(mine) };
@@ -85,61 +93,99 @@ export function coverHash(files, covers) {
 export const coversOf = data => [data.covers ?? []].flat();
 
 // ---------------------------------------------------------------- pages
-const mdIn = (root, dir) => { try { return readdirSync(join(root, dir)).filter(n => n.endsWith('.md')).sort().map(n => `${dir}/${n}`); } catch { return []; } };
-const read = (root, file) => { const text = readFileSync(join(root, file), 'utf8'); return { file, kind: kindOf(file), text, ...parsePage(text) }; };
-/** Every Markdown file of the wiki on disk: [{ file, kind, text, data, body, bodyLine }]. */
-export const readWiki = root => [WIKI, `${WIKI}/experiments`, `${WIKI}/log`].flatMap(d => mdIn(root, d)).map(f => read(root, f));
+/** Every file under docs/wiki on disk: [{ file, text }]; a file that cannot be read has no text. */
+export const wikiFiles = root => readdirSync(join(root, WIKI), { recursive: true, withFileTypes: true }).filter(e => !e.isDirectory())
+  .map(e => join(e.parentPath, e.name).slice(root.length + 1)).sort().map(file => ({ file, text: readOr(join(root, file)) }));
+/** The Markdown files that have a place in the wiki: [{ file, kind, text, data, body, bodyLine }]. */
+export const readWiki = root => wikiFiles(root).filter(f => kindOf(f.file)).map(f => ({ ...f, kind: kindOf(f.file), ...parsePage(f.text) }));
 
 /** The experiment pages, newest first, of one skill when it is given. */
-export const experiments = (root, skill) => mdIn(root, `${WIKI}/experiments`).map(f => read(root, f))
+export const experiments = (root, skill) => readWiki(root).filter(p => p.kind === 'experiment' && (!skill || p.data.skill === skill))
   .map(({ file, data }) => ({ ...data, costUsd: Number(data.costUsd), file }))
-  .filter(e => !skill || e.skill === skill)
-  .sort((a, b) => (a.date === b.date ? (a.file < b.file ? -1 : 1) : a.date > b.date ? -1 : 1));
+  .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
 // ---------------------------------------------------------------- the note of a branch
-/** The note of a branch in a commit, or on disk with no commit: { file, text, data, body } or null. A note that the base has is of older, merged work. */
-export function findNote(root, branch, base, commit) {
-  const inTree = tree => (tree ? nul(git(root, ['ls-tree', '-z', '--name-only', '--full-tree', tree, `${WIKI}/log/`])).filter(f => f.endsWith('.md')) : mdIn(root, `${WIKI}/log`));
-  const old = new Set(inTree(base));
-  for (const file of inTree(commit).filter(f => !old.has(f)).reverse()) {
-    const text = commit ? git(root, ['show', `${commit}:${file}`]) : readFileSync(join(root, file), 'utf8');
-    const page = parsePage(text);
-    if (page.data.branch === branch) return { file, text, ...page };
+/** The note of a branch in one of the lists of files, or null; a note that the base has is of older, merged work. text: file -> its text. */
+function pickNote(files, base, branch, text) {
+  const old = new Set(base.map(f => f.path));
+  for (const { path } of files.filter(f => kindOf(f.path) === 'note' && !old.has(f.path)).sort((a, b) => (a.path < b.path ? 1 : -1))) {
+    const page = { file: path, text: text(path), ...parsePage(text(path)) };
+    if (page.data.branch === branch) return page;
+  }
+  return null;
+}
+/** The note of a branch on disk: { file, text, data, body } or null. */
+export const findNote = (root, branch, base = filesOf(root, forkPoint(root))) => pickNote(wikiFiles(root).map(f => ({ path: f.file })), base, branch, file => readOr(join(root, file)));
+
+/** The files under docs/wiki that differ from the last commit. */
+export const uncommitted = root => changes(hasRef(root, 'HEAD') ? filesOf(root, 'HEAD') : [], diskFiles(root)).map(f => f.path).filter(p => p.startsWith(`${WIKI}/`)).sort();
+
+/** { file, state, fresh, committed } of the note on disk, or null. fresh: no product file changed after it. */
+export function noteState(root, { branch = currentBranch(root) } = {}) {
+  const base = filesOf(root, forkPoint(root)), note = branch && findNote(root, branch, base);
+  if (!note) return null;
+  const lists = [diskFiles(root), hasRef(root, 'HEAD') ? filesOf(root, 'HEAD') : []];
+  return { file: note.file, state: note.data.state, fresh: lists.some(l => codeHash(base, l) === note.data.code), committed: !uncommitted(root).includes(note.file) };
+}
+
+// ---------------------------------------------------------------- what a push sends
+/** rev -> [{ name, tip }]: the branches (or the commit) that a push of rev sends; [] for a tag and for a name that git does not know. */
+function tipsOf(root, rev) {
+  if (rev === ALL) return linesOf(git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/'])).map(name => ({ name, tip: `refs/heads/${name}` }));
+  const current = currentBranch(root), full = rev && (tryGit(root, ['rev-parse', '--symbolic-full-name', '--verify', '--quiet', hasRef(root, `refs/heads/${rev}`) ? `refs/heads/${rev}` : rev]) ?? null);
+  if (full?.startsWith('refs/heads/')) return [{ name: full.slice('refs/heads/'.length), tip: full }];
+  if (full || (rev && !hasRef(root, rev))) return []; // a tag, a remote branch, or nothing
+  return hasRef(root, 'HEAD') ? [{ name: current, tip: rev ?? 'HEAD' }] : [];
+}
+
+/** null: this branch can be pushed. Else 'missing' (no note), 'uncommitted' (the note is on disk only) or 'old' (product code is newer). */
+function branchProblem(root, { name, tip }) {
+  if (!name || name === defaultBranch(root)) return null;
+  const fork = forkPoint(root, tip);
+  if (!fork) return null; // nothing to compare with: do not stand in the way
+  const base = filesOf(root, fork), files = filesOf(root, tip);
+  if (!changes(base, files).some(f => isProduct(f.path))) return null;
+  const pushed = pickNote(files, base, name, file => git(root, ['show', `${tip}:${file}`])), code = codeHash(base, files);
+  if (pushed?.data.code === code) return null;
+  const mine = name === currentBranch(root), disk = mine ? codeHash(base, diskFiles(root)) : code;
+  if (pushed?.data.code === disk) return null; // the note tells also of files that are not in a commit yet
+  const onDisk = mine && findNote(root, name, base);
+  if (onDisk && [code, disk].includes(onDisk.data.code)) return 'uncommitted';
+  return pushed || onDisk ? 'old' : 'missing';
+}
+
+/** Why a push of rev must wait: { name, why }, or null. rev null: what is checked out; ALL: every branch. */
+export function pushProblem(root, rev = null) {
+  for (const tip of tipsOf(root, rev)) {
+    const why = branchProblem(root, tip);
+    if (why) return { name: tip.name, why };
   }
   return null;
 }
 
-/** { file, state, fresh, committed } of the note on disk, or null. fresh: no product file changed after it. */
-export function noteState(root, { branch = currentBranch(root) } = {}) {
-  const base = forkPoint(root), note = branch && findNote(root, branch, base);
-  if (!note) return null;
-  const hashes = [diskTree(root), ...(hasRef(root, 'HEAD') ? ['HEAD'] : [])].map(tree => codeHash(root, base, tree));
-  return { file: note.file, state: note.data.state, fresh: hashes.includes(note.data.code), committed: tryGit(root, ['show', `HEAD:${note.file}`]) === note.text.trim() };
+/** The wiki files in the commits that a push of rev sends and no remote has: [{ file, text, commit }]. */
+export function unpushedWiki(root, rev = null) {
+  const tips = tipsOf(root, rev).map(t => t.tip);
+  if (!tips.length) return [];
+  const commits = git(root, ['rev-list', '--full-history', ...tips, '--not', '--remotes', '--', WIKI]);
+  if (!commits) return [];
+  const found = [];
+  let commit = null;
+  for (const line of linesOf(git(root, ['diff-tree', '--stdin', '--root', '-m', '-r', '--no-renames', '--diff-filter=d', '--', WIKI], commits))) {
+    const raw = /^:\S+ \S+ \S+ (\S+) \w\t(.*)$/.exec(line);
+    if (raw) found.push({ file: raw[2], sha: raw[1], commit: commit.slice(0, 9) }); else commit = line;
+  }
+  const texts = blobs(root, [...new Set(found.map(f => f.sha))]);
+  return found.map(({ file, sha, commit: c }) => ({ file, text: texts.get(sha), commit: c }));
 }
 
-/**
- * May this branch be pushed? null: yes. Else why not: 'missing' (no note), 'uncommitted' (the note is on disk only) or 'old' (product code is newer).
- * branch null: the one that is checked out. The default branch, a tag, a detached HEAD and a push with only docs are fine.
- */
-export function pushProblem(root, branch = null) {
-  const current = currentBranch(root), name = branch ?? current;
-  if (!name || name === defaultBranch(root)) return null;
-  const tip = `refs/heads/${name}`;
-  if (!hasRef(root, tip)) return null;
-  const base = forkPoint(root, tip);
-  if (!productOf(root, base, tip).length) return null;
-  const disk = name === current ? codeHash(root, base, diskTree(root)) : null;
-  const isFresh = note => [codeHash(root, base, tip), disk].includes(note.data.code);
-  const pushed = findNote(root, name, base, tip);
-  if (pushed && isFresh(pushed)) return null;
-  const onDisk = name === current && findNote(root, name, base);
-  if (onDisk && isFresh(onDisk)) return 'uncommitted';
-  return pushed || onDisk ? 'old' : 'missing';
-}
-
-/** The wiki files of each commit that no remote has: [{ file, text, commit }]. branch null: the one that is checked out. */
-export function unpushedWiki(root, branch = null) {
-  const commits = git(root, ['rev-list', branch ?? 'HEAD', '--full-history', '--not', '--remotes', '--', WIKI]).split('\n').filter(Boolean);
-  return commits.flatMap(c => [...new Set(nul(git(root, ['diff-tree', '--root', '-m', '-r', '-z', '--no-commit-id', '--name-only', '--no-renames', '--diff-filter=d', c, '--', WIKI])))]
-    .map(file => ({ file, text: git(root, ['show', `${c}:${file}`]), commit: c.slice(0, 9) })));
+/** sha -> text for many blobs, with one git process */
+function blobs(root, shas) {
+  const out = gitBytes(root, ['cat-file', '--batch'], `${shas.join('\n')}\n`), texts = new Map();
+  for (let at = 0; at < out.length;) {
+    const end = out.indexOf(10, at), [sha, , size] = out.toString('utf8', at, end).split(' ');
+    texts.set(sha, out.toString('utf8', end + 1, end + 1 + Number(size)));
+    at = end + 2 + Number(size);
+  }
+  return texts;
 }

@@ -56,6 +56,8 @@ describe('the wiki gate', () => {
     r.wiki('note', '--body', '../note.md');
     assert.equal(only(), `wiki: the work note of this branch is open: put the lessons in the topic pages, then run node ${SIBLING_WIKI} note --close --lessons <page.md,...> (or --nothing "<reason>")`);
     r.wiki('note', '--close', '--nothing', 'only a test');
+    assert.match(only(), /^wiki: not in a commit yet: docs\/wiki\/log\/\S+-feat--x\.md: commit docs\/wiki\/, so the merge has it$/);
+    r.git('add', '-A'); r.git('commit', '-qm', 'note');
     assert.deepEqual(r.check(), { errors: [], notes: [] });
     r.write('b.js', '2\n'); r.git('commit', '-qam', 'two');
     assert.match(only(), /^wiki: the code is newer than the work note: /);
@@ -66,10 +68,12 @@ describe('the wiki gate', () => {
     const r = withWiki();
     r.write('a.js', '2\n');
     r.wiki('note', '--body', '../note.md', '--close', '--lessons', 'a.md');
+    r.git('add', '-A'); r.git('commit', '-qm', 'note');
     const { errors } = r.check();
     assert.equal(errors.length, 1);
     assert.match(errors[0], /^wiki: docs\/wiki\/a\.md:1: this branch changed a\.js: /);
     r.wiki('confirm', 'a');
+    r.git('add', '-A'); r.git('commit', '-qm', 'done');
     assert.deepEqual(r.check().errors, []);
   });
 
@@ -79,6 +83,7 @@ describe('the wiki gate', () => {
     r.git('checkout', '-q', 'main'); r.write('a.js', '3\n'); r.git('commit', '-qam', 'three');
     r.git('checkout', '-qb', 'feat/y');
     r.wiki('note', '--body', '../note.md', '--close', '--nothing', 'no lesson');
+    r.git('add', '-A'); r.git('commit', '-qm', 'note');
     const { errors, notes } = r.check();
     assert.deepEqual(errors, []);
     assert.equal(notes.length, 1);
@@ -97,6 +102,8 @@ describe('the wiki gate', () => {
     assert.deepEqual(r.check({ wikiMjs: join(r.base, 'none.mjs') }), { errors: [], notes: ['wiki: not checked: the wiki skill is not installed (npx skills add PNNutkung/skills --skill wiki)'] });
     r.write('../crash.mjs', "process.stderr.write('boom\\n'); process.exit(3);\n");
     assert.deepEqual(r.check({ wikiMjs: join(r.base, 'crash.mjs') }), { errors: ['wiki: boom'], notes: [] });
+    r.write('../half.mjs', "console.log(process.argv[2] === 'status' ? '{\"ok\":true,\"wiki\":true,\"note\":{\"state\":\"closed\",\"fresh\":true},\"uncommitted\":[]}' : '{\"ok\":false,\"errors\":[\"no index\"]}');\n");
+    assert.deepEqual(r.check({ wikiMjs: join(r.base, 'half.mjs') }), { errors: ['wiki: no index'], notes: [] });
     r.write('../silent.mjs', 'process.exit(3);\n');
     assert.match(r.check({ wikiMjs: join(r.base, 'silent.mjs') }).errors[0], /^wiki: Command failed/);
   });
@@ -105,7 +112,9 @@ describe('the wiki gate', () => {
   it('should add the wiki errors to the retro errors when the step is retro', () => {
     assert.deepEqual(gate('retro', { retro: true, wiki: { errors: ['w'] } }), ['w']);
     assert.deepEqual(gate('retro', { retro: true }), []);
-    assert.equal(gate('retro', { retro: false, wiki: { errors: ['w'] } }).length, 2);
+    const both = gate('retro', { retro: false, wiki: { errors: ['w'] } });
+    assert.match(both[0], /retro/);
+    assert.deepEqual(both.slice(1), ['w']);
   });
 });
 
@@ -125,10 +134,12 @@ describe('next out of retro', () => {
     assert.match(shut.out.errors.join('\n'), /this branch has no work note/);
     assert.match((await call(['status'])).out.needs.join('\n'), /this branch has no work note/);
     r.wiki('note', '--body', '../note.md', '--close', '--nothing', 'only a test');
+    r.git('add', '-A'); r.git('commit', '-qm', 'note');
     assert.equal((await call(['next'])).out.step, 'done');
   });
 
   // Flags / edge
+  // allow: Copy Flags
   it('should not read the wiki when the flag is false, and stop when it is not valid', async () => {
     const r = withWiki(), call = atRetro(r);
     const bad = await call(['next'], { env: { WORKFLOW_WIKI_CHECK_ENABLED: 'yes' } });

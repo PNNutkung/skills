@@ -24,7 +24,7 @@ Every command prints one JSON line. Exit 1: a finding or a refusal, with the fix
 
 Ask the user once if agents may keep a wiki in `docs/wiki/`. Say what it is and that it is as public as the repo.
 
-- Yes: `wiki.mjs init` makes `docs/wiki/` and a short section in `AGENTS.md` (or `CLAUDE.md`).
+- Yes: `wiki.mjs init` makes `docs/wiki/` and a short section in `AGENTS.md` (or `CLAUDE.md`). It refuses when `docs/wiki/index.md` is there and others made it: that wiki is not ours.
 - No: `wiki.mjs decline` saves the answer in the local git config. Do not ask again when `status` says `declined`.
 
 ## Read: start or continue work
@@ -67,6 +67,8 @@ Write it before each push of code, and when you stop. The next agent has no chat
 
 - `wiki.mjs note --close --lessons ci.md,verify.md`
 - `wiki.mjs note --close --nothing "only a typo fix"` when there is no lesson
+
+Then commit `docs/wiki/`: the gate of dev-workflow reads what is in the commit.
 
 ## Write a page: what we know about a topic
 
@@ -122,4 +124,4 @@ No private text: email addresses, keys, a path of a home folder or of project fi
 | [`wiki-private-guard`](../../hooks/wiki-private-guard.mjs) | `WIKI_PRIVATE_GUARD_ENABLED` | denies `git commit` and `git push` while the wiki holds private text |
 | [`wiki-hint`](../../hooks/wiki-hint.mjs) | `WIKI_SESSION_HINT_ENABLED` | names the index, and the note of the branch, at session start |
 
-A flag takes `true` or `false`; another value stops the tool or the guarded command with the fix. With no `docs/wiki/`, the hooks do nothing. They do not see Codex or a push inside a script.
+A flag takes `true` or `false`; another value stops the tool or the guarded command with the fix. The hooks do nothing in a repo where `init` did not run, or after `decline`. They do not see Codex or a push inside a script.

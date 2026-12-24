@@ -31,6 +31,15 @@ describe('source', () => {
     assert.deepEqual(lint(TOPIC_FILE, topic(extra)), { errors: [], warnings: [] });
   });
 
+  // Links / edge
+  it('should read the whole target when a link has angle marks, brackets or a title', () => {
+    const files = new Set(['docs/a b.md', 'docs/a(1).md', 'docs/c.md']);
+    const check = link => lintPage({ file: TOPIC_FILE, text: topic(`See ${link}.`), exists: p => files.has(p) }).errors;
+    for (const l of ['[x](<../a b.md>)', '[x](../a(1).md)', '[x](../c.md "a title")', "[x](../c.md 'a title')"]) assert.deepEqual(check(l), [], l);
+    assert.match(check('[x](../%zz.md)').map(e => e.message).join(), /%zz\.md/);
+    assert.deepEqual(check('[x](<../a c.md>)').map(e => e.kind).includes('link'), true);
+  });
+
   // Sources / fail
   it('should name the file and line when a paragraph or a list item has no source', () => {
     const text = topic(`No source here\nsecond line of it.\n\n- item with ${SRC}\n- bare item\n  - bare nested item\n  - nested ${SRC}`);

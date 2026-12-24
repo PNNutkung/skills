@@ -64,9 +64,28 @@ describe('key or token', () => {
     one('token = ' + 'Ab1+/_=-'.repeat(2), KEY);
   });
 
+  // Private / happy
+  it('should find a key when it is in a variable, a header, a URL or a password line', () => {
+    const lines = [
+      'AWS_' + 'SECRET_ACCESS_KEY=' + a1(40), 'SECRET' + '_KEY = "' + a1(32) + '"', 'Authorization: Bear' + 'er ' + a1(24), 'tok' + 'en: `' + a1(20) + '`',
+      'AS' + 'IA' + 'ABCDEFGH12345678', 'GOC' + 'SPX-' + a1(20), 'h' + 'f_' + a1(30), 'https://hooks.sl' + 'ack.com/services/T0/B0/x', 'postgres://us' + 'er:pw' + at + 'db.corp.io/x',
+      'pass' + 'word: hunt' + 'er2', 'PASS' + 'WD="hunt' + 'er2"',
+    ];
+    for (const l of lines) assert.ok(kinds(l).includes(KEY), l);
+  });
+
+  // Private / edge
+  it('should stay fast when one line is very long', () => {
+    const start = process.cpuUsage();
+    for (const part of ['a', 'a.', 'a' + at, 'secret_', 'x://a:']) none(part.repeat(60_000));
+    assert.ok(process.cpuUsage(start).user < 1_500_000, 'under 1.5 s of CPU time');
+  });
+
   // Private / edge
   it('should find nothing when the value is short or has no digit or no letter', () => {
-    none('password=' + a1(15));
+    none('token=' + a1(15));
+    none('password=' + 'a1'.repeat(2) + 'b');
+    none('password: see the vault');
     none('password=' + 'abcdefgh'.repeat(3));
     none('token: ' + '12345678'.repeat(3));
     none('the token expires after one day');
@@ -77,7 +96,7 @@ describe('key or token', () => {
 describe('paths and links', () => {
   // Private / happy
   it('should find a home folder path when it names a user on Linux, macOS, root or Windows', () => {
-    for (const p of ['/ho' + 'me/alice', '/ho' + 'me/alice/x.txt', '/Us' + 'ers/bob/code', '/ro' + 'ot/.ssh', 'C:\\Us' + 'ers\\carol\\x']) one(`see ${p} now`, HOME);
+    for (const p of ['/ho' + 'me/alice', '/ho' + 'me/alice/x.txt', '/Us' + 'ers/bob/code', '/ro' + 'ot/.ssh', 'C:\\Us' + 'ers\\carol\\x', '/mnt/c/Us' + 'ers/dan', 'file:///ho' + 'me/dan', '\\\\ws' + 'l$\\Ubuntu\\ho' + 'me\\dan']) one(`see ${p} now`, HOME);
     one('(`' + '/ho' + 'me/alice`)', HOME);
   });
 

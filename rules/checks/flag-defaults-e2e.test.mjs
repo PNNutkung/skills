@@ -97,6 +97,7 @@ test('should exit 2 with a usage line when the CLI gets an unknown argument', ()
   assert.match(JSON.parse(r.stdout).error, /usage/);
 });
 
+// allow: Blank Flags
 test('should keep a defaults e2e test for every skill with an ON flag when the check runs on this repo', () => {
   const r = spawnSync(process.execPath, [CHECK, '--root', ROOT], { encoding: 'utf8' });
   const out = JSON.parse(r.stdout);

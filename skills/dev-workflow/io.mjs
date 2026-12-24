@@ -170,10 +170,11 @@ export function wikiEvidence(root, { env = process.env, wikiMjs = SIBLING_WIKI }
   }
   const { note } = status;
   const why = !note ? 'this branch has no work note' : note.state !== 'closed' ? 'the work note of this branch is open' : !note.fresh ? 'the code is newer than the work note' : null;
-  const checked = run('check');
+  const checked = run('check'), late = status.uncommitted;
   return {
     errors: [
       ...(why ? [`wiki: ${why}: put the lessons in the topic pages, then run ${node} note${note ? '' : ' --body <file>'} --close --lessons <page.md,...> (or --nothing "<reason>")`] : []),
+      ...(!why && late.length ? [`wiki: not in a commit yet: ${late.join(', ')}: commit docs/wiki/, so the merge has it`] : []),
       ...checked.errors.map(e => `wiki: ${e.file ? `${e.file}:${e.line}: ${e.message}` : e}`),
     ],
     notes: (checked.warnings ?? []).map(w => `wiki: ${w.file}:${w.line}: ${w.message}`),

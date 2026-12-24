@@ -197,3 +197,22 @@ describe('globMatch', () => {
     assert.equal(globMatch('src/a.js', 'src/a.json'), false);
   });
 });
+
+describe('front matter as people write it', () => {
+  const data = text => parsePage(`---\n${text}\n---\nbody\n`).data;
+
+  // Topic / edge
+  it('should read quotes, comments and folded text when a person writes the front matter', () => {
+    assert.deepEqual(data("title: 'it''s ok' # why\nsummary: \"a # b\" # c\nstate: open # now\ncovers: [\"a\", 'b'] # two"), { title: "it's ok", summary: 'a # b', state: 'open', covers: ['a', 'b'] });
+    for (const mark of ['>', '|', '>-', '|+']) assert.deepEqual(data(`summary: ${mark}\n  one\n  two\ntitle: t`), { summary: 'one two', title: 't' }, mark);
+    assert.deepEqual(data('title: "broken \\x"'), { title: '"broken \\x"' });
+  });
+
+  // Topic / edge
+  it('should take a brace as plain text when it has no partner', () => {
+    assert.equal(globMatch('src/{a.js', 'src/{a.js'), true);
+    assert.equal(globMatch('src/a}.js', 'src/a}.js'), true);
+    assert.equal(globMatch('src/{a,b}.js', 'src/b.js'), true);
+    assert.equal(globMatch('src/{a,b.js', 'src/b.js'), false);
+  });
+});

@@ -421,7 +421,7 @@ Trade-off accepted: does not see Codex, or a push inside a script
 | `skills/wiki/format.mjs` | pure: parse and write front matter, build the index, the size limits |
 | `skills/wiki/lint.mjs` | pure: sources, links, size, old pages, conflict marks |
 | `skills/wiki/private.mjs` | pure: `findPrivate(text) -> [{ line, kind }]`, never the value |
-| `skills/wiki/pushes.mjs` | pure: reads a shell line, `-> { push, commit, pr, branch, deletes, tags }` |
+| `skills/wiki/pushes.mjs` | pure: reads a shell line, `-> { push, commit, pr, branch, deletes, tags, dir, commits, targets }`; `targets` has one entry for each branch or pull request that the line sends |
 | `skills/wiki/repo.mjs` | git and files: the pages, the note of the branch, the code hash |
 | `skills/wiki/flags.mjs` | the 3 `WIKI_*` flags |
 | `hooks/wiki-push-guard.mjs`, `hooks/wiki-private-guard.mjs` | PreToolUse on Bash |
@@ -433,9 +433,9 @@ Trade-off accepted: does not see Codex, or a push inside a script
 
 | Command | Input | Output and errors |
 |---|---|---|
-| `init` | none | `{ ok, created }`; a second run gives `created: []`; takes back an earlier `decline` |
+| `init` | none | `{ ok, created }`; a second run gives `created: []`; takes back an earlier `decline`. Exit 1: `docs/wiki/index.md` is there and not made by this tool |
 | `decline` | none | saves `skills.wiki=declined` in the local git config |
-| `status` | none | `{ wiki, declined, note: { file, state, fresh }, old }` |
+| `status` | none | `{ wiki, declined, note: { file, state, fresh, committed }, old, uncommitted }` |
 | `note` | `--body FILE` (optional), `--close` with `--lessons ci.md,verify.md` or `--nothing "<reason>"` | writes the note of this branch and its stamp; with no `--body` it stamps the text that is there. Exit 1: a section is missing, over 2 KB, on the default branch |
 | `page` | `--name ci --body FILE` | writes a topic or experiment page, its stamp and the index. Exit 1: a field or a section is missing |
 | `confirm` | `<page>...` | the page was read again and is still right: a new stamp |
@@ -449,7 +449,7 @@ Trade-off accepted: does not see Codex, or a push inside a script
 | Kind | Place | Front matter | Sections |
 |---|---|---|---|
 | topic | `docs/wiki/<name>.md` | `type: topic`, `title`, `summary`, `covers`, `checked`, `hash` | How it works now; Tried, and it failed; Traps; Open work |
-| note | `docs/wiki/log/<date>-<branch>.md` | `type: note`, `branch`, `written`, `commit`, `code`, `state`, `lessons` | Goal; Done; Tried, and it failed; Left, and the next step; Skills to use |
+| note | `docs/wiki/log/<date>-<branch>.md` (`/` in the branch is `--`) | `type: note`, `branch`, `written`, `commit`, `code`, `state`, `lessons` | Goal; Done; Tried, and it failed; Left, and the next step; Skills to use |
 | experiment | `docs/wiki/experiments/<id>.md` | `type: experiment`, `id`, `date`, `skill`, `kind`, `case`, `commit`, `pr`, `verdict`, `reasons`, `practice`, `hidden`, `costUsd` | free text |
 
 - **`hash` of a topic page:** a hash of the files that `covers` names. This repo squashes each PR, so the commit in `checked` can be gone from main; the hash still tells if a file changed. `checked` stays for people.
@@ -464,17 +464,19 @@ Trade-off accepted: does not see Codex, or a push inside a script
 | no source, dead link, private text, conflict mark, too long, index not up to date | error |
 | an old page, and this branch changed a file that it covers | error |
 | an old page for another reason (two PRs merged side by side) | warning, so main does not go red |
+| a file with no place in the wiki (a subfolder, not Markdown) | warning; private text in it is an error |
 
 ### Hooks and flags
 
 | Flag (default `true`) | When it is on |
 |---|---|
-| `WIKI_PUSH_GUARD_ENABLED` | denies `git push`, `gh pr create`, `glab mr create` while the note is missing or old; the reason names the `note` command. A `git commit` and a push in one shell line are refused: run the push alone |
+| `WIKI_PUSH_GUARD_ENABLED` | denies `git push`, `gh pr create`, `glab mr create` while the note is missing or old; the reason names the `note` command. Every branch of the line is checked. A `git commit` or a change of branch and a push in one shell line are refused: run the push alone |
 | `WIKI_PRIVATE_GUARD_ENABLED` | denies `git commit` for private text in the wiki files on disk, and `git push` also for each commit that is not on the remote yet |
 | `WIKI_SESSION_HINT_ENABLED` | adds at most 2 lines with the path of the index |
-| `WORKFLOW_WIKI_CHECK_ENABLED` | `next` out of retro needs a closed, fresh note and a clean `check`; with no wiki it needs `init` or `decline` after the question to the user |
+| `WORKFLOW_WIKI_CHECK_ENABLED` | `next` out of retro needs a closed, fresh note, no change in `docs/wiki/` that is not in a commit, and a clean `check`; with no wiki it needs `init` or `decline` after the question to the user |
 
-- With no `docs/wiki/`, each hook ends with no output. A hook that fails for another reason lets the command run.
+- With no `docs/wiki/index.md` made by `init`, or after `decline`, each hook ends with no output. A `docs/wiki/` that others made is left alone.
+- When git knows no default branch to compare with, the push guard allows the push. A hook that fails for another reason lets the command run.
 - A flag value that is not `true` or `false`: the tool exits 2, a guard denies, the hint prints the fix.
 - Installed without the wiki skill, dev-workflow goes on and prints a warning.
 
@@ -498,6 +500,8 @@ flowchart TD
 ### Limits
 
 - The hooks see Claude Code only: not Codex, not a push inside a script, not your own terminal (A23).
+- The guards read the shell line, they do not run it. A variable or a command in place of a branch name counts as the branch that is checked out. A script or an alias is not seen.
+- Private text is found by its shape. A secret with no known shape and no word like "token" near it is not found.
 - Code can check that a source exists, not that it proves the line. The review reads that.
 - Code can check that a note is new, not that it is true.
 

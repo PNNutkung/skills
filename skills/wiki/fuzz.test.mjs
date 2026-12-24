@@ -41,9 +41,9 @@ test('should give the same shape and never throw when the shell line is random',
   for (let i = 0; i < 2000; i++) {
     const line = mix(r, SHELL, 30);
     const out = readLine(line, { parse, unwrap });
-    assert.deepEqual(Object.keys(out).sort(), ['branch', 'commit', 'deletes', 'dir', 'pr', 'push', 'tags'], JSON.stringify(line));
+    assert.deepEqual(Object.keys(out).sort(), ['branch', 'commit', 'commits', 'deletes', 'dir', 'pr', 'push', 'tags', 'targets'], JSON.stringify(line));
     for (const k of ['push', 'commit', 'pr', 'deletes', 'tags']) assert.equal(typeof out[k], 'boolean', JSON.stringify(line));
-    assert.ok(out.push || (!out.deletes && !out.tags && out.branch === null), JSON.stringify(line));
+    assert.ok(out.push || (!out.deletes && !out.tags && (out.pr || out.branch === null)), JSON.stringify(line));
   }
 });
 

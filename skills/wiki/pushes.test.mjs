@@ -5,9 +5,11 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { parse } from '../../hooks/zt-guard.mjs';
 import { unwrap } from '../../hooks/wait-guard.mjs';
-import { readLine } from './pushes.mjs';
+import { ALL, readLine } from './pushes.mjs';
 
-const read = line => readLine(line, { parse, unwrap });
+const full = line => readLine(line, { parse, unwrap });
+const read = line => { const { targets, commits, ...rest } = full(line); return rest; };
+const targets = line => full(line).targets.map(t => [t.kind, t.dir, t.rev, t.moved]);
 const NONE = { push: false, commit: false, pr: false, branch: null, deletes: false, tags: false, dir: null };
 const gives = (line, over) => assert.deepEqual(read(line), { ...NONE, ...over }, String(line));
 const pushes = line => assert.equal(read(line).push, true, line);
@@ -40,7 +42,7 @@ describe('push', () => {
   // Push / fail
   it('should give nothing when the line does not push', () => {
     for (const c of ['', 'ls', 'git status', 'git stash push', 'git stash push -m x', 'echo git push', "echo 'git push'", 'grep "git push" a', 'git log --grep=push',
-      'git push --dry-run', 'git push -n origin main', 'gh pr view', 'gh pr list', 'glab mr view', 'gh issue create']) quiet(c);
+      'git push --dry-run', 'git push -n origin main', 'gh pr view', 'gh pr list', 'glab mr view', 'gh issue create', 'command -v git push']) quiet(c);
   });
 
   // Push / edge
@@ -107,7 +109,57 @@ describe('branch, deletes and tags', () => {
   });
 });
 
+describe('targets', () => {
+  // Push / happy
+  it('should give one target for each thing when a line pushes several', () => {
+    assert.deepEqual(targets('git push origin main feat/x'), [['push', null, 'main', false], ['push', null, 'feat/x', false]]);
+    assert.deepEqual(targets('git push origin main && git -C sub push origin b'), [['push', null, 'main', false], ['push', 'sub', 'b', false]]);
+    assert.deepEqual(targets('git push origin main && gh pr create'), [['push', null, 'main', false], ['pr', null, null, false]]);
+    assert.deepEqual(targets('git push origin :a refs/tags/v1 heads/b HEAD~0:refs/heads/x'), [['push', null, 'heads/b', false], ['push', null, 'HEAD~0', false]]);
+  });
+
+  // Push / edge
+  it('should give what is checked out when the name is a variable or a command', () => {
+    for (const w of ['"$(git branch --show-current)"', '$B', '"$BRANCH"', 'HEAD', 'HEAD:refs/heads/z'])
+      assert.deepEqual(targets(`git push -u origin ${w}`).find(t => t[0] === 'push'), ['push', null, null, false], w);
+  });
+
+  // Push / edge
+  it('should give every branch when the push has --all, --mirror or a star', () => {
+    for (const c of ['git push --all', 'git push --mirror origin', 'git push origin --branches', "git push origin 'refs/heads/*:refs/heads/*'"]) assert.deepEqual(targets(c), [['push', null, ALL, false]], c);
+  });
+
+  // Push / edge
+  it('should give the head branch when a pull request names one', () => {
+    for (const c of ['gh pr create --head feat/x', 'gh pr create -H me:feat/x', 'gh pr create --head=feat/x', 'glab mr create -s feat/x', 'glab mr create --source-branch=feat/x']) assert.deepEqual(targets(c), [['pr', null, 'feat/x', false]], c);
+    assert.deepEqual(targets('gh pr create --head'), [['pr', null, null, false]]);
+    assert.deepEqual(targets('gh --repo=o/r pr create'), [['pr', null, null, false]]);
+  });
+
+  // Push / fail
+  it('should say moved when a commit or a switch comes before the push', () => {
+    assert.deepEqual(targets('git commit -m x && git push'), [['push', null, null, true]]);
+    assert.deepEqual(targets('git switch b && git push'), [['push', null, null, true]]);
+    assert.deepEqual(targets('git checkout b; git push origin b'), [['push', null, 'b', false]]);
+    assert.deepEqual(targets('git checkout -- a.js && git push'), [['push', null, null, false]]);
+    assert.deepEqual(targets('git push && git commit -m x'), [['push', null, null, false]]);
+  });
+
+  // Private / happy
+  it('should give the folder of each commit when a line has several', () => {
+    assert.deepEqual(full('git commit -m a && git -C sub commit -m b').commits, [null, 'sub']);
+  });
+});
+
 describe('folder', () => {
+  // Push / edge
+  it('should follow pushd, popd, cd - and a subshell when they come before the push', () => {
+    const cases = { 'pushd a && git push': 'a', 'pushd a; popd; git push': null, 'cd a && cd - && git push': null, 'cd a; cd b; git push': 'a/b', '(cd a); git push': null, '(cd a && git push)': 'a',
+      'cd && git push': '~', 'cd ~/x && git push': '~/x', 'cd a && cd /b && git push': '/b', "cd a && bash -c 'cd b && git push'": 'a/b', "bash -c -- 'git push'": null,
+      'git --git-dir=a/.git push': 'a', 'git --git-dir a/.git push': 'a', 'git --git-dir a.git push': null };
+    for (const [line, dir] of Object.entries(cases)) assert.deepEqual(targets(line).map(t => t[1]), [dir], line);
+  });
+
   // Push / happy
   it('should give the folder when cd or -C names one before the push', () => {
     assert.equal(read('cd sub && git push').dir, 'sub');
@@ -131,6 +183,6 @@ describe('bad input', () => {
   // Push / fail
   it('should give nothing when the parser cannot read the line', () => {
     const bad = () => { throw new Error('cannot parse'); };
-    assert.deepEqual(readLine('git push', { parse: bad, unwrap }), NONE);
+    assert.deepEqual(readLine('git push', { parse: bad, unwrap }), { ...NONE, commits: [], targets: [] });
   });
 });

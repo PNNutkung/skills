@@ -1,137 +1,16 @@
-// The 3 wiki hooks (ADR 0038): push guard, private guard and session hint, in-process on temp git repos, and each one once as a process.
+// The private guard and the session hint of the wiki (ADR 0038), in-process on temp git repos, and the 3 hooks once as a process.
 //   node --test hooks/wiki-hooks.test.mjs
-import { after, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { main } from '../skills/wiki/wiki.mjs';
+import { MAIL, git, repo, payload, reasonOf, push, secret } from './fixtures/wiki.mjs';
 import { handle } from './wiki-hint.mjs';
 import { respond as privateRespond } from './wiki-private-guard.mjs';
-import { respond as pushRespond } from './wiki-push-guard.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const BODY = '## Goal\n\n- g\n\n## Done\n\n- d\n\n## Tried, and it failed\n\n- none\n\n## Left, and the next step\n\n1. n\n\n## Skills to use\n\n- wiki\n';
-const MAIL = ['someone', 'corp.io'].join('@');
-const bases = [];
-after(() => { for (const b of bases) rmSync(b, { recursive: true, force: true }); });
-
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-/** A repo on branch feat/x with a wiki on main (or none) and a remote that has main. */
-function repo({ wiki = true, code = true } = {}) {
-  const base = mkdtempSync(join(tmpdir(), 'wiki-hook-')), dir = join(base, 'my repo');
-  bases.push(base);
-  mkdirSync(dir);
-  git(base, 'init', '-q', '--bare', 'origin.git');
-  git(dir, 'init', '-q', '-b', 'main');
-  for (const [k, v] of [['user.name', 't'], ['user.email', 'dev@example.com'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
-  const write = (file, text) => { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), text); };
-  const commit = m => { git(dir, 'add', '-A'); git(dir, 'commit', '-qm', m); };
-  const run = (...argv) => main(argv, { cwd: dir, env: {}, now: new Date('2026-12-24T05:00:00Z') });
-  write('src/a.js', '1\n');
-  if (wiki) run('init');
-  commit('one');
-  git(dir, 'remote', 'add', 'origin', join(base, 'origin.git'));
-  git(dir, 'push', '-q', 'origin', 'main');
-  git(dir, 'checkout', '-qb', 'feat/x');
-  if (code) { write('src/a.js', '2\n'); commit('two'); }
-  const note = () => { write('../note.md', BODY); assert.equal(run('note', '--body', '../note.md').code, 0); };
-  return { base, dir, write, commit, run, note };
-}
-const payload = (dir, command, tool = 'Bash') => JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd: dir });
-const reasonOf = out => { if (!out) return null; const h = JSON.parse(out).hookSpecificOutput; assert.equal(h.permissionDecision, 'deny'); assert.equal(h.hookEventName, 'PreToolUse'); return h.permissionDecisionReason; };
-const push = (dir, command, env = {}) => reasonOf(pushRespond(payload(dir, command), env));
-const secret = (dir, command, env = {}) => reasonOf(privateRespond(payload(dir, command), env));
-
-describe('wiki-push-guard', () => {
-  // Push / fail
-  it('should deny a push and a new pull request when the branch has code and no note', () => {
-    const { dir } = repo();
-    for (const c of ['git push', 'git push -u origin feat/x', 'gh pr create --fill', 'glab mr create', 'make && git push', "bash -c 'git push'"]) {
-      assert.match(push(dir, c), /^wiki-push-guard: this branch has code and no work note\. .*wiki\.mjs note --body <file>, commit docs\/wiki\/, then push again\. WIKI_PUSH_GUARD_ENABLED=false turns this check off\.$/, c);
-    }
-  });
-
-  // Push / happy
-  it('should ask for the commit and then allow the push when the note is written', () => {
-    const r = repo();
-    r.note();
-    assert.match(push(r.dir, 'git push'), /the work note is not in a commit.* Commit docs\/wiki\/, then push again/);
-    r.commit('note');
-    assert.equal(push(r.dir, 'git push'), null);
-    assert.equal(push(r.dir, 'gh pr create'), null);
-  });
-
-  // Push / fail
-  it('should deny again when code is committed after the note', () => {
-    const r = repo();
-    r.note(); r.commit('note');
-    r.write('src/b.js', 'new\n'); r.commit('three');
-    assert.match(push(r.dir, 'git push'), /the code of this branch is newer than its work note/);
-    r.write('docs/x.md', 'text\n');
-    r.note();
-    assert.match(push(r.dir, 'git push'), /not in a commit/);
-  });
-
-  // Push / edge
-  it('should allow the push when only docs, main, a tag or a delete goes out', () => {
-    const r = repo();
-    for (const c of ['git push origin main', 'git push origin --delete feat/x', 'git push origin :feat/x', 'git push --tags', 'git push origin refs/tags/v1', 'git push --dry-run', 'git status', 'echo git push'])
-      assert.equal(push(r.dir, c), null, c);
-    const docs = repo({ code: false });
-    docs.write('docs/a.md', 'x\n'); docs.write('README.md', 'x\n'); docs.commit('docs');
-    assert.equal(push(docs.dir, 'git push'), null);
-    git(r.dir, 'checkout', '-q', '--detach');
-    assert.equal(push(r.dir, 'git push origin HEAD:x'), null, 'no branch is checked out');
-  });
-
-  // Push / edge
-  it('should check the named branch when another one is checked out', () => {
-    const r = repo();
-    git(r.dir, 'checkout', '-q', 'main');
-    assert.match(push(r.dir, 'git push origin feat/x'), /no work note/);
-    assert.equal(push(r.dir, 'git push'), null);
-    assert.equal(push(r.dir, 'git push origin nope'), null);
-  });
-
-  // Push / edge
-  it('should refuse a commit and a push in one line when the repo has a wiki', () => {
-    const r = repo();
-    r.note();
-    assert.match(push(r.dir, 'git add . && git commit -m x && git push'), /Run the commit first, then the push alone/);
-    assert.equal(push(r.dir, 'git commit -m x && git push --tags'), null);
-    assert.equal(push(r.dir, 'git commit -m x'), null);
-  });
-
-  // Push / edge
-  it('should read the repo of the command when the session is in another folder', () => {
-    const r = repo(), other = repo({ wiki: false });
-    assert.match(push(r.base, 'cd "my repo" && git push'), /no work note/);
-    assert.match(push(other.dir, `git -C "${r.dir}" push`), /no work note/);
-    assert.equal(push(r.dir, `git -C "${other.dir}" push`), null);
-    symlinkSync(r.dir, join(r.base, 'link'));
-    assert.match(push(join(r.base, 'link', 'src'), 'git push'), /no work note/);
-  });
-
-  // Compat / happy
-  it('should print nothing when the repo has no wiki, the tool is not Bash or the payload is broken', () => {
-    const { dir } = repo({ wiki: false });
-    assert.equal(push(dir, 'git push', { WIKI_PUSH_GUARD_ENABLED: 'maybe' }), null);
-    assert.equal(pushRespond(payload(repo().dir, 'git push', 'Edit'), {}), '');
-    for (const raw of ['', '{', 'null', '{"tool_name":"Bash"}']) assert.equal(pushRespond(raw, {}), '', raw);
-  });
-
-  // Flags / fail
-  it('should allow the push when the flag is false and deny with the fix when it is not valid', () => {
-    const { dir } = repo();
-    assert.equal(push(dir, 'git push', { WIKI_PUSH_GUARD_ENABLED: 'false' }), null);
-    assert.match(push(dir, 'git push', { WIKI_PUSH_GUARD_ENABLED: 'TRUE' }), /no work note/);
-    assert.match(push(dir, 'git push', { WIKI_PUSH_GUARD_ENABLED: '0' }), /WIKI_PUSH_GUARD_ENABLED=0 is not valid: use true or false/);
-    assert.equal(push(dir, 'ls', { WIKI_PUSH_GUARD_ENABLED: '0' }), null);
-  });
-});
 
 describe('wiki-private-guard', () => {
   // Private / fail
@@ -142,6 +21,11 @@ describe('wiki-private-guard', () => {
     assert.match(why, /^wiki-private-guard: private text in the wiki.*: docs\/wiki\/ci\.md:2 email address\. Remove the text, then commit again\. WIKI_PRIVATE_GUARD_ENABLED=false turns this check off\.$/);
     assert.ok(!why.includes(MAIL));
     assert.equal(secret(r.dir, 'git push'), null, 'it is not in a commit yet');
+    for (const file of ['docs/wiki/log/old/x.md', 'docs/wiki/data.json']) {
+      const other = repo();
+      other.write(file, `${MAIL}\n`);
+      assert.match(secret(other.dir, 'git commit -am x'), new RegExp(`${file}:1 email address`));
+    }
   });
 
   // Private / fail
@@ -154,6 +38,8 @@ describe('wiki-private-guard', () => {
     assert.equal(secret(r.dir, 'git commit -m x'), null, 'the disk is clean');
     assert.equal(secret(r.dir, 'git push origin :feat/x'), null);
     assert.equal(secret(r.dir, 'git push origin main'), null);
+    assert.equal(secret(r.dir, 'git push origin nope'), null);
+    assert.match(secret(r.dir, 'git push origin main && git push --all'), /log\/n\.md:1/);
     git(r.dir, 'push', '-q', 'origin', 'feat/x');
     assert.equal(secret(r.dir, 'git push'), null, 'the remote has it already');
   });
@@ -203,7 +89,7 @@ describe('wiki-hint', () => {
     r.note();
     const lines = start(r.dir).stdout.hookSpecificOutput.additionalContext.split('\n');
     assert.equal(lines.length, 2);
-    assert.match(lines[1], /docs\/wiki\/log\/2026-12-24-feat-x\.md: continue from "Left, and the next step"/);
+    assert.match(lines[1], /docs\/wiki\/log\/2026-12-24-feat--x\.md: continue from "Left, and the next step"/);
   });
 
   // Find / edge
@@ -261,6 +147,7 @@ describe('the hooks as processes', () => {
   });
 
   // Flags / happy
+  // allow: Blank Flags
   it('should start the 3 hooks when the plugin reads hooks.json', () => {
     const { hooks } = JSON.parse(readFileSync(join(HERE, 'hooks.json'), 'utf8'));
     const names = event => hooks[event].filter(h => !h.matcher || h.matcher.split('|').includes('Bash')).flatMap(h => h.hooks.map(x => x.command));

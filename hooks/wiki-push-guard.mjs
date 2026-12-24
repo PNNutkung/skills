@@ -4,7 +4,7 @@
 // off; another value denies these commands with the fix. It allows a push with only docs, of the default branch, of tags, and a delete of a branch.
 // Not in scope: a push inside a script, another tool than Claude Code. Fail open: it always exits 0 and denies only through the JSON decision.
 import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FLAG, enabled } from '../skills/wiki/flags.mjs';
 import { readLine } from '../skills/wiki/pushes.mjs';
@@ -24,14 +24,15 @@ const denial = why => (why === 'uncommitted' ? `${REASONS[why]} Commit docs/wiki
 /** The reason to deny the command, or null. dir: the folder of the session. */
 export function judge(command, dir, env) {
   const line = readLine(command, { parse, unwrap });
-  if (!line.push && !line.pr) return null;
-  const root = findWiki(resolve(dir, line.dir ?? '.'));
-  if (!root) return null;
+  const targets = line.targets.map(t => ({ ...t, root: findWiki(t.dir ?? '.', dir) })).filter(t => t.root);
+  if (!targets.length) return null;
   try { if (!enabled(env, FLAG.push, true)) return null; } catch (e) { return `${e.message} (shell or settings.json env)`; }
-  if (!line.pr && (line.deletes || line.tags)) return null;
-  if (line.commit) return `the commit of this line is not there yet, so its work note cannot be checked. Run the commit first, then the push alone. ${OFF}`;
-  const why = pushProblem(root, line.branch);
-  return why && `${denial(why)} ${OFF}`;
+  if (targets.some(t => t.moved)) return `this line changes the branch or adds a commit before it pushes, so the work note cannot be checked yet. Run that part first, then the push alone. ${OFF}`;
+  for (const t of targets) {
+    const problem = pushProblem(t.root, t.rev);
+    if (problem) return `${problem.name}: ${denial(problem.why)} ${OFF}`;
+  }
+  return null;
 }
 
 /** raw: the PreToolUse payload as text. -> '' (allow) or one JSON deny line. */
@@ -39,7 +40,7 @@ export function respond(raw, env = process.env) {
   let reason = null;
   try {
     const input = JSON.parse(raw);
-    if (input.tool_name === 'Bash') reason = judge(input.tool_input.command, input.cwd ?? process.cwd(), env);
+    if (input.tool_name === 'Bash') reason = judge(input.tool_input.command, input.cwd, env);
   } catch { /* fail open: a bug here never stops the work */ }
   return reason ? `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `wiki-push-guard: ${reason}` } })}\n` : '';
 }
