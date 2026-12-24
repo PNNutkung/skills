@@ -95,6 +95,7 @@ describe('wiki-push-guard', () => {
     for (const c of ['git commit -am x && cd src && git push', 'cd src && git commit -am x && cd .. && git push', 'git commit -am x && git -C . push', `git -C "${r.dir}" commit -am x && git push`,
       'git checkout -b y && cd src && git push', 'git checkout release/1.x && git push', 'git checkout next.x && git push', 'git checkout - && git push']) assert.match(push(r.dir, c), /Run that part first/, c);
     for (const c of ['git checkout src/a.js && git push', 'git checkout a.js && git push', `git -C "${other.dir}" commit -am x && git push`, 'cd $X && git checkout a.js && git commit -m x; git push']) assert.equal(push(r.dir, c), null, c);
+    assert.equal(push(r.dir, `git -C "${other.dir}" commit -m x; git -C src push;`.repeat(3)), null);
   });
 
   // Push / edge

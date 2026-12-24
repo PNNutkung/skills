@@ -92,12 +92,12 @@ describe('key or token', () => {
   // Private / edge
   it('should find a password when it looks like a file, a variable or a sample name', () => {
     for (const l of ['pass' + 'word: $ecret123', 'pass' + 'word: hunt' + 'er2.abc', 'ws://us' + 'er:hunt' + 'er2.prod' + at + 'db/x', 'ws://us' + 'er:PROD_DB_9' + at + 'db/x']) one(l, KEY);
-    for (const l of ['password: $DB_PASS2', 'password: ${db_pass2}', 'password: <your-pass-2>', 'password: $(pass show db2)', 'ws://user:$DB_PASS2' + at + 'db/x']) none(l);
+    for (const l of ['password: $DB_PASS2', 'PASSWORD=$DB_PASS2;', 'password: ${db_pass2}', 'password: <your-pass-2>', 'password: $(pass show db2)', 'ws://user:$DB_PASS2' + at + 'db/x']) none(l);
   });
 
   // Private / edge
   it('should find nothing when a link, a place in a file, a time or a harmless name follows a secret word', () => {
-    for (const l of ['token: https://github.com/a/b/pull/130', 'Token: src/auth/token2.mjs:12', 'token: 2026-12-24T10:00:00Z', 'token=$my_token_value_12', 'tokenizer: cl100k_base_model_x', 'token_name: deploy-key-2026-prod']) none(l);
+    for (const l of ['token: https://github.com/a/b/pull/130', 'Token: src/auth/token2.mjs:12', 'token: 2026-12-24T10:00:00Z', 'token=$my_token_value_12', 'tokenizer: cl100k_base_model_x', 'token_name: deploy-key-2026-prod', 'secretName: my-app-secret-v2', 'passwordHash: sha256 of it']) none(l);
   });
 
   // Private / edge

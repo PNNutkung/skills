@@ -44,6 +44,7 @@ describe('push', () => {
     pushes('eval eval eval git push');
     quiet('eval eval eval eval git push');
     quiet("bash 'git push'");
+    pushes("bash -c 'git push' name");
     quiet("node -c 'git push'");
   });
 

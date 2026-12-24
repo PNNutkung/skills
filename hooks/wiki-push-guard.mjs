@@ -23,14 +23,16 @@ const denial = why => (why === 'uncommitted' ? `${REASONS[why]} Commit docs/wiki
 
 /** The reason to deny the command, or null. dir: the folder of the session. */
 export function judge(command, dir, env) {
-  const same = (a, b) => a === b || wikiOfLine(a, dir) === wikiOfLine(b, dir);
-  const isRef = (d, name) => { const root = wikiOfLine(d, dir); return root !== null && (hasRef(root, name) || hasRef(root, `origin/${name}`)); };
+  const roots = new Map(); // each folder is read once: a long line names the same ones again
+  const wikiOf = d => { if (!roots.has(d)) roots.set(d, wikiOfLine(d, dir)); return roots.get(d); };
+  const same = (a, b) => wikiOf(a) === wikiOf(b);
+  const isRef = (d, name) => { const root = wikiOf(d); return root !== null && (hasRef(root, name) || hasRef(root, `origin/${name}`)); };
   const line = readLine(command, { parse, unwrap, same, isRef });
-  const targets = line.targets.map(t => ({ ...t, root: wikiOfLine(t.dir, dir) })).filter(t => t.root);
+  const targets = line.targets.map(t => ({ ...t, root: wikiOf(t.dir) })).filter(t => t.root);
   if (!targets.length) return null;
   try { if (!enabled(env, FLAG.push, true)) return null; } catch (e) { return `${e.message} (shell or settings.json env)`; }
   if (targets.some(t => t.moved)) return `this line changes the branch or adds a commit before it pushes, so the work note cannot be checked yet. Run that part first, then the push alone. ${OFF}`;
-  for (const t of targets) {
+  for (const t of new Map(targets.map(x => [`${x.root}\n${x.rev}`, x])).values()) {
     const problem = pushProblem(t.root, t.rev);
     if (problem) return `${problem.name}: ${denial(problem.why)} ${OFF}`;
   }

@@ -13,12 +13,12 @@ const TOKEN = /(?:secret|token|api[_-]?key|access[_-]?key)(?<end>\w{0,40})["'`]?
 const BEARER = /\bBearer\s+(?<value>[\w.~+/-]{20,})/gi;
 const PASSWORD = /passw(?:or)?d(?<end>\w{0,40})["'`]?\s{0,5}[:=]\s{0,5}["'`]?(?<value>[^\s"'`]{6,})/gi;
 const URL_LOGIN = /\b[a-z][a-z\d+.-]{1,20}:\/\/[^\s/:@]{1,64}:(?<value>[^\s/@]{1,128})@(?!localhost\b|127\.)/gi;
-const HARMLESS_NAME = /(?:_(?:budget|hash|name|file|path|type|env)|izer)$/i; // token_budget, password_hash, tokenizer
+const HARMLESS_NAME = /(?:_(?:budget|hash|name|file|path|type|env)|izer)$/i, HARMLESS_CAMEL = /(?:Budget|Hash|Name|File|Path|Type|Env)$/; // password_hash, tokenizer, secretName
 // a placeholder, a variable, code that reads the secret
-const PLACEHOLDER = /^(?:[<{[(]|\$[{(]|\$[A-Z_][A-Z\d_]*$|(?:process|os|env|import|config|secrets)\.)/;
+const PLACEHOLDER = /^(?:[<{[(]|\$[{(]|\$[A-Z_][A-Z\d_]*[;,]?$|(?:process|os|env|import|config|secrets)\.)/;
 // what a token never is: a variable, a URL, a time, a file name with or without a line, a SAMPLE_NAME. A password can look like each of these
 const NOT_A_TOKEN = /^(?:\$|https?:\/\/|\d{4}-\d\d-\d\dT)|^[\w./-]+\.[a-z]{1,5}(?::\d+)*$|^[A-Z]+(?:_[A-Z\d]+)+$/;
-const valuesOf = (line, pattern) => [...line.matchAll(pattern)].map(m => m.groups).filter(g => !PLACEHOLDER.test(g.value) && !HARMLESS_NAME.test(g.end)).map(g => g.value);
+const valuesOf = (line, pattern) => [...line.matchAll(pattern)].map(m => m.groups).filter(g => !PLACEHOLDER.test(g.value) && !HARMLESS_NAME.test(g.end) && !HARMLESS_CAMEL.test(g.end)).map(g => g.value);
 const isMixed = value => /\d/.test(value) && /[A-Za-z]/.test(value);
 const hasKey = line => KEYS.some(re => re.test(line)) || valuesOf(line, URL_LOGIN).length > 0 || valuesOf(line, PASSWORD).some(isMixed)
   || [TOKEN, BEARER].some(p => valuesOf(line, p).some(v => isMixed(v) && !NOT_A_TOKEN.test(v)));
