@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // ticket-writer CLI (ADR 0012). Every command prints one JSON line; exit 0 ok, 1 the check failed, 2 usage error.
-//   issue-check --body FILE     the body starts with Why, Expected outcome, If we do nothing, How we know (Thai or English headings)
+//   issue-check --body FILE     the body starts with Why, Expected outcome, If we do nothing, How we know (Thai or English headings);
+//                               warnings names each text block of more than 60 words (ADR 0037; REPLY_STYLE_KIGOU_ENABLED=false: none)
 //   template [--lang en|th]     print the template for a new issue or PR body
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { layoutWarnings } from './layout.mjs';
 import { HEADINGS, checkBody } from './why.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -18,7 +20,7 @@ function template(lang) {
 }
 
 /** -> {code, out} */
-export function main(argv, { cwd = process.cwd() } = {}) {
+export function main(argv, { cwd = process.cwd(), env = process.env } = {}) {
   const [cmd, ...rest] = argv;
   const opt = name => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] : undefined; };
   if (cmd === 'issue-check') {
@@ -26,8 +28,11 @@ export function main(argv, { cwd = process.cwd() } = {}) {
     if (!f) return { code: 2, out: { ok: false, error: USAGE } };
     const p = resolve(realpathSync(cwd), f);
     if (!existsSync(p)) return { code: 2, out: { ok: false, error: `no file ${f}` } };
-    const errors = checkBody(readFileSync(p, 'utf8'));
-    return { code: errors.length ? 1 : 0, out: { ok: !errors.length, errors, ...(errors.length ? { template: join(HERE, 'template.md') } : {}) } };
+    const body = readFileSync(p, 'utf8');
+    let warnings;
+    try { warnings = layoutWarnings(body, env); } catch (e) { return { code: 2, out: { ok: false, error: e.message } }; }
+    const errors = checkBody(body);
+    return { code: errors.length ? 1 : 0, out: { ok: !errors.length, errors, ...(warnings.length ? { warnings } : {}), ...(errors.length ? { template: join(HERE, 'template.md') } : {}) } };
   }
   if (cmd === 'template') {
     const lang = opt('--lang') ?? 'en';

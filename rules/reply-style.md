@@ -19,6 +19,23 @@ Write for a reader who skims. Use these rules in every reply to the user, and in
 - Use simple, common words. Use one word for one meaning. <!-- rule: reply-style/simple-words -->
 - In other languages, use the same sentence structure: short sentences, one idea each, the actor first. <!-- rule: reply-style/other-languages -->
 
+## Layout (Kigou)
+
+- Format your writing for easy scanning. Use kigou (e.g. hishigata, shikaku, yajirushi, komejirushi, marusuuji), jisage and futoji. Don't pack multiple things in one line just to save vertical space. <!-- rule: reply-style/kigou-scan -->
+- Give each symbol one meaning: `■ **Sub-topic**`, `◆` a main point, `→` the result or a detail of the line above, `※` a side note that the reader can skip, `① ② ③` steps in order. Make the key words bold. Put one full-width space (U+3000, `　`) before the symbol for each level. <!-- rule: reply-style/kigou-symbols -->
+- Use this layout in text that you write for people: tickets, pull request bodies, summaries, reports, question pages, ADR prose (as a normal list, see below) and chat replies. Do not use it in code comments, commit messages, files for agents, or lines that code writes (tables, checklists, lists of findings). <!-- rule: reply-style/kigou-scope -->
+- Keep a heading plain (`## Why`, not `## ■ Why`): tools find a section by its heading. Also keep a line that a tool reads as it is, for example `unknown: ...`, `env: ...` or `**Branch**: ...`. <!-- rule: reply-style/kigou-headings -->
+- Write a reason, a result or an instruction as a full short sentence. A `label: value` line may be a phrase. <!-- rule: reply-style/kigou-phrase -->
+- In a Markdown file that people read on GitHub (an ADR, a README), write one idea a line and bold key words too, but use a normal list and no symbols: GitHub joins the lines there. It keeps them in an issue, a pull request body and a comment. <!-- rule: reply-style/kigou-md-file -->
+- Split a text block of more than 60 words. `ticket.mjs issue-check` and `build-report.mjs` warn about each one. <!-- rule: reply-style/kigou-block -->
+
+```
+■ **Problem**
+　◆ The page shows each proposal **two times**.
+　　→ The second one is in English.
+　　※ Seen on the page of #122.
+```
+
 ## Review pages
 
 - A round of questions with options goes to the user as a page that `skills/review-page/review-page.mjs page` writes (in a DoD session, `dod.mjs questions`), with a brief on top and the source of each question; save the reply with its `answers` command (ADR 0033). <!-- rule: reply-style/question-page -->
@@ -26,4 +43,4 @@ Write for a reader who skims. Use these rules in every reply to the user, and in
 - A page you make by hand for the user, outside a skill's renderer, goes through `skills/review-page` `writePage` or `renderPage`. If it cannot, it opens in the light theme, has a button that switches to dark, and every color reads well in both (retro of PR #81: a hand-made index page was unreadable in dark mode). <!-- rule: reply-style/page-by-hand -->
 - Write the text of a review document for a page as Material asks (m3.material.io, Writing and Content design): put the reader's goal first; keep sections short and easy to scan; write headings and labels in sentence case; use common words and one word for one meaning; use present tense and numerals; give each button a verb ("Copy answers"). Never cut text off: a long line wraps. <!-- rule: reply-style/page-writing -->
 
-This is a guideline: nothing checks or blocks a reply. The plugin puts this file into each session when it starts (`hooks/reply-style.mjs`); `REPLY_STYLE_ENABLED=false` turns that off.
+This is a guideline: nothing checks or blocks a reply. The plugin puts this file into each session when it starts (`hooks/reply-style.mjs`); `REPLY_STYLE_ENABLED=false` turns that off, and `REPLY_STYLE_KIGOU_ENABLED=false` leaves out only the Kigou layout and its warnings (ADR 0037).

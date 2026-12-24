@@ -1,6 +1,6 @@
 // Flags mean what they say, or the run stops: a value that is not valid, or an old flag name still set, throws a FlagError naming the fix.
 //   NAME_ENABLED=true|false (any case). Unset or empty keeps the default.
-// This skill reads only its own flags; it shares no flag with another skill.
+// This skill reads only its own flags, and one shared flag: REPLY_STYLE_KIGOU_ENABLED (layout.mjs, ADR 0037).
 export class FlagError extends Error {}
 
 const raw = (env, name) => String(env?.[name] ?? '').trim();

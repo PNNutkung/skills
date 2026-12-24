@@ -19,6 +19,9 @@
 // The page is in REVIEW_PAGE_LANGUAGE (default th; ADR 0026): it renders <report>.<lang>.md next to the report; with that copy missing or
 // older than the report, no HTML is written and the CLI exits 3 naming the copy to write. en renders the report itself.
 //
+// With ticket-writer next to it (layout.mjs, ADR 0037) the CLI warns on stderr about each text block of more than 60 words and still
+// builds the page. REPLY_STYLE_KIGOU_ENABLED=false: no such warnings; a value other than true or false exits 2.
+//
 // usage: node build-report.mjs <report.md> <report.html>
 //        node build-report.mjs sources [--pr-body F] [--issue-body F] [--base B]   (see sources.mjs)
 import { createHash } from 'node:crypto';
@@ -34,6 +37,11 @@ export async function optionalModule(href) {
   try { return await import(href); } catch { return null; }
 }
 const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
+
+const layout = await optionalModule(new URL('../ticket-writer/layout.mjs', import.meta.url).href);
+
+/** One line for each text block of more than 60 words (ADR 0037); none when ticket-writer is not installed (tw null). */
+export const denseWarnings = (markdown, env = process.env, tw = layout) => (tw ? tw.layoutWarnings(markdown, env) : []);
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -247,11 +255,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   try {
     check = formatCheckEnabled();
     why = whyEnabled();
+    denseWarnings(''); // a bad flag value stops here, before any file is read
   } catch (e) {
     console.error(`build-report: ${e.message}`);
     process.exit(2);
   }
   const markdown = readFileSync(mdPath, 'utf8');
+  const warnDense = (path, text) => { for (const w of denseWarnings(text)) console.error(`build-report: warning: ${path}: ${w}`); };
+  warnDense(mdPath, markdown);
   if (check) {
     if (why && !whyModule()) console.error('build-report: warning: ticket-writer (../ticket-writer/why.mjs) is not installed next to this skill; only the 4 why headings are checked.');
     const { ok, missing, problems = [] } = checkReport(markdown, { why });
@@ -279,6 +290,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       process.exit(3);
     }
     shown = readFileSync(copy, 'utf8');
+    warnDense(copy, shown); // the text that the user reads
   }
   const template = readFileSync(new URL('./report-template.html', import.meta.url), 'utf8');
   writeFileSync(htmlPath, buildReport(shown, template, { lang }));
