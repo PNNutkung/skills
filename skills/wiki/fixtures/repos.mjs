@@ -19,11 +19,12 @@ export const run = (root, argv, env = {}, now = NOW) => main(argv, { cwd: root, 
 export const ok = (root, ...argv) => { const r = run(root, argv); assert.equal(r.code, 0, `${argv}: ${JSON.stringify(r.out)}`); return r.out; };
 export const refused = (r, code = 1) => { assert.equal(r.code, code, JSON.stringify(r.out)); assert.equal(r.out.ok, false); assert.ok(r.out.errors.length > 0); return JSON.stringify(r.out); };
 // templates: a repo pushed to a bare origin, without and with a wiki
+// maintenance off: git gc in the background changes .git while the test copies it
 export const ORIGIN = join(TMP, 'origin.git');
 export const BARE = join(TMP, 'no wiki');
 git(TMP, 'init', '-q', '--bare', '-b', 'main', ORIGIN);
 git(TMP, 'init', '-q', '-b', 'main', BARE);
-appendFileSync(join(BARE, '.git/config'), '[user]\n\tname = Dev\n\temail = dev@example.com\n[commit]\n\tgpgsign = false\n');
+appendFileSync(join(BARE, '.git/config'), '[user]\n\tname = Dev\n\temail = dev@example.com\n[commit]\n\tgpgsign = false\n[maintenance]\n\tauto = false\n');
 put(BARE, 'src/a.js', 'a\n');
 put(BARE, 'AGENTS.md', '# Agents\n\nKeep this text. ข้อความ\n');
 commit(BARE, 'base');

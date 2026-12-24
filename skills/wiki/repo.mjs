@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { GENERATED, globMatch, parsePage } from './format.mjs';
 import { WIKI, kindOf } from './lint.mjs';
-import { ALL } from './pushes.mjs';
+import { ALL, TAGS } from './pushes.mjs';
 
 export const CONFIG = 'skills.wiki';
 // a repo with none of these has no default branch that we know: then no push is refused
@@ -37,6 +37,7 @@ const readOr = file => { try { return readFileSync(file, 'utf8'); } catch { retu
 export const isDeclined = root => tryGit(root, ['config', '--local', '--get', CONFIG]) === 'declined';
 /** The root of the repo of dir when `init` made its wiki and the user did not decline it on this clone, or null. A docs/wiki/ made by others is not ours. */
 export function findWiki(dir, from) {
+  if (dir.includes('$')) return null; // a variable of the shell: nobody can read it here
   const root = repoRoot(dir, from);
   return root && readOr(join(root, WIKI, 'index.md')).includes(GENERATED) && !isDeclined(root) ? root : null;
 }
@@ -54,7 +55,8 @@ export function defaultBranch(root) {
 /** The files of a commit; none for null. */
 export const filesOf = (root, commit) => (commit ? nul(git(root, ['ls-tree', '-r', '-z', '--full-tree', commit])).map(l => { const [meta, path] = l.split('\t'); return { path, sha: meta.split(' ')[2] }; }) : []);
 
-/** The files on disk that git sees: tracked, and new ones that are not ignored. */
+const FILE_MAX = 50_000_000; // bytes; to read more takes longer than a hook may run
+/** The files on disk that git sees: tracked, and new ones that are not ignored. A changed file over FILE_MAX counts as not changed, a new one as not there. */
 export function diskFiles(root) {
   const files = new Map(nul(git(root, ['ls-files', '-s', '-z'])).map(l => { const [meta, path] = l.split('\t'); return [path, meta.split(' ')[1]]; }));
   const plain = [];
@@ -62,9 +64,9 @@ export function diskFiles(root) {
     let stat = null;
     try { stat = lstatSync(join(root, path)); } catch { files.delete(path); }
     if (stat?.isSymbolicLink()) files.set(path, git(root, ['hash-object', '--stdin'], readlinkSync(join(root, path))).trim());
-    else if (stat?.isFile()) plain.push(path); // a folder is a repo in the repo: it keeps the commit of the index, or stays out
+    else if (stat?.isFile() && stat.size <= FILE_MAX) plain.push(path); // a folder is a repo in the repo: it keeps the commit of the index, or stays out
   }
-  if (plain.length) linesOf(git(root, ['hash-object', '--stdin-paths'], `${plain.join('\n')}\n`)).forEach((sha, i) => files.set(plain[i], sha));
+  if (plain.length) linesOf(git(root, ['hash-object', '--stdin-paths'], `${plain.map(p => (p.startsWith('"') ? JSON.stringify(p) : p)).join('\n')}\n`)).forEach((sha, i) => files.set(plain[i], sha));
   return [...files].map(([path, sha]) => ({ path, sha }));
 }
 
@@ -108,7 +110,7 @@ export const experiments = (root, skill) => readWiki(root).filter(p => p.kind ==
 /** The note of a branch in one of the lists of files, or null; a note that the base has is of older, merged work. text: file -> its text. */
 function pickNote(files, base, branch, text) {
   const old = new Set(base.map(f => f.path));
-  for (const { path } of files.filter(f => kindOf(f.path) === 'note' && !old.has(f.path)).sort((a, b) => (a.path < b.path ? 1 : -1))) {
+  for (const path of files.map(f => f.path).filter(p => kindOf(p) === 'note' && !old.has(p)).sort().reverse()) {
     const page = { file: path, text: text(path), ...parsePage(text(path)) };
     if (page.data.branch === branch) return page;
   }
@@ -129,12 +131,14 @@ export function noteState(root, { branch = currentBranch(root) } = {}) {
 }
 
 // ---------------------------------------------------------------- what a push sends
-/** rev -> [{ name, tip }]: the branches (or the commit) that a push of rev sends; [] for a tag and for a name that git does not know. */
+/** rev -> [{ name, tip }]: the branches, the tags (name null) or the commit that a push of rev sends; [] for a name that git does not know. */
 function tipsOf(root, rev) {
   if (rev === ALL) return linesOf(git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/'])).map(name => ({ name, tip: `refs/heads/${name}` }));
+  if (rev === TAGS) return [{ name: null, tip: '--tags' }];
   const current = currentBranch(root), full = rev && (tryGit(root, ['rev-parse', '--symbolic-full-name', '--verify', '--quiet', hasRef(root, `refs/heads/${rev}`) ? `refs/heads/${rev}` : rev]) ?? null);
   if (full?.startsWith('refs/heads/')) return [{ name: full.slice('refs/heads/'.length), tip: full }];
-  if (full || (rev && !hasRef(root, rev))) return []; // a tag, a remote branch, or nothing
+  if (full?.startsWith('refs/tags/')) return [{ name: null, tip: full }];
+  if (full || (rev && !hasRef(root, rev))) return []; // a remote branch, or nothing
   return hasRef(root, 'HEAD') ? [{ name: current, tip: rev ?? 'HEAD' }] : [];
 }
 
@@ -147,11 +151,11 @@ function branchProblem(root, { name, tip }) {
   if (!changes(base, files).some(f => isProduct(f.path))) return null;
   const pushed = pickNote(files, base, name, file => git(root, ['show', `${tip}:${file}`])), code = codeHash(base, files);
   if (pushed?.data.code === code) return null;
-  const mine = name === currentBranch(root), disk = mine ? codeHash(base, diskFiles(root)) : code;
+  const onDisk = name === currentBranch(root) ? findNote(root, name, base) : null;
+  if (!onDisk) return pushed ? 'old' : 'missing';
+  const disk = codeHash(base, diskFiles(root));
   if (pushed?.data.code === disk) return null; // the note tells also of files that are not in a commit yet
-  const onDisk = mine && findNote(root, name, base);
-  if (onDisk && [code, disk].includes(onDisk.data.code)) return 'uncommitted';
-  return pushed || onDisk ? 'old' : 'missing';
+  return [code, disk].includes(onDisk.data.code) ? 'uncommitted' : 'old';
 }
 
 /** Why a push of rev must wait: { name, why }, or null. rev null: what is checked out; ALL: every branch. */

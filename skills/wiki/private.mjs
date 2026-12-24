@@ -6,11 +6,19 @@ const SAMPLE_DOMAIN = /(?:^|\.)(?:example\.(?:com|org|net)|example|test|invalid)
 const KEYS = [
   /\bgh[pousr]_[A-Za-z0-9]{20,}/, /\bgithub_pat_\w{10,}/, /\bglpat-[\w-]{10,}/, /\bsk-[\w-]{20,}/, /\b[spr]k_(?:live|test)_\w{8,}/, /\bA[KS]IA[0-9A-Z]{16}/,
   /\bAIza[\w-]{35}/, /\bxox[a-z]-[\w-]{10,}/, /\bnpm_[A-Za-z0-9]{36}/, /\beyJ[\w-]{5,}\.eyJ[\w-]{5,}/, /-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----/,
-  /\bGOCSPX-[\w-]{10,}/, /\bhf_[A-Za-z0-9]{20,}/, /\bhooks\.slack\.com\/services\/\w/, /\bBearer\s+[\w.~+/-]{20,}/i,
-  /\b[a-z][a-z\d+.-]{1,20}:\/\/[^\s/:@]{1,64}:[^\s/@]{1,128}@/i, // a login in a URL
+  /\bGOCSPX-[\w-]{10,}/, /\bhf_[A-Za-z0-9]{20,}/, /\bhooks\.slack\.com\/services\/\w/,
 ];
-const ASSIGNED = /(?:(?:secret|token|api[_-]?key|access[_-]?key)\w{0,40}["'`]?\s{0,5}[:=]\s{0,5}["'`]?([A-Za-z0-9+/_=-]{16,})|passw(?:or)?d\w{0,40}["'`]?\s{0,5}[:=]\s{0,5}["'`]?([^\s"'`]{6,}))/gi;
-const hasKey = line => KEYS.some(re => re.test(line)) || [...line.matchAll(ASSIGNED)].some(([, key, word]) => /\d/.test(key ?? word) && /[A-Za-z]/.test(key ?? word));
+// a value after a word that names a secret; each pattern has the value in its last group
+const VALUES = [
+  /(?:secret|token|api[_-]?key|access[_-]?key)(?:_?(?:access_?)?key)?["'`]?\s{0,5}[:=]\s{0,5}["'`]?([\w+/=.:$<{[-]{16,})/gi,
+  /passw(?:or)?d["'`]?\s{0,5}[:=]\s{0,5}["'`]?([^\s"'`]{6,})/gi,
+  /\bBearer\s+([\w.~+/-]{20,})/gi,
+  /\b[a-z][a-z\d+.-]{1,20}:\/\/[^\s/:@]{1,64}:([^\s/@]{1,128})@(?!localhost\b|127\.)/gi, // a login in a URL
+];
+// a variable, a placeholder, code that reads the secret, a file name, a SAMPLE_NAME
+const NOT_A_VALUE = /^(?:[$<{[(]|(?:process|os|env|import|config|secrets)\.)|^[\w./-]+\.[a-z]{1,5}$|^[A-Z]+(?:_[A-Z0-9]+)+$/;
+const URL_LOGIN = VALUES.length - 1; // any password there is one, also with no digit
+const hasKey = line => KEYS.some(re => re.test(line)) || VALUES.some((re, i) => [...line.matchAll(re)].some(([, v]) => !NOT_A_VALUE.test(v) && (i === URL_LOGIN || (/\d/.test(v) && /[A-Za-z]/.test(v)))));
 const hasEmail = line => [...line.matchAll(EMAIL)].some(([all, domain]) => !NOT_PRIVATE_USER.test(all) && !SAMPLE_DOMAIN.test(domain));
 
 const KINDS = [

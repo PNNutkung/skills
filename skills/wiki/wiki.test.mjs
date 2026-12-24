@@ -82,9 +82,9 @@ describe('init, decline and status', () => {
 
   // Flags / fail
   it('should exit 2 when the folder is no git repo or the command is not known', () => {
-    refused(run(TMP, ['status']), 2);
-    refused(run(WIKI, ['nothing-like-this']), 2);
-    refused(run(WIKI, []), 2);
+    assert.match(refused(run(TMP, ['status']), 2), /is not in a git repo/);
+    assert.match(refused(run(WIKI, ['nothing-like-this']), 2), /usage: wiki.mjs init/);
+    assert.match(refused(run(WIKI, []), 2), /usage: wiki.mjs init/);
   });
 
   // cwd: linked

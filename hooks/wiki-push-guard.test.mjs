@@ -2,7 +2,7 @@
 //   node --test hooks/wiki-push-guard.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, symlinkSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from '../skills/wiki/wiki.mjs';
 import { git, repo, payload, push } from './fixtures/wiki.mjs';
@@ -44,6 +44,9 @@ describe('wiki-push-guard', () => {
     r.note(); r.commit('note');
     r.write('src/b.js', 'new\n'); r.commit('three');
     assert.match(push(r.dir, 'git push'), /the code of this branch is newer than its work note/);
+    git(r.dir, 'checkout', '-q', 'main');
+    assert.match(push(r.dir, 'git push origin feat/x'), /newer than its work note/, 'also from another branch');
+    git(r.dir, 'checkout', '-q', 'feat/x');
     r.write('docs/x.md', 'text\n');
     r.note();
     assert.match(push(r.dir, 'git push'), /not in a commit/);
@@ -77,7 +80,9 @@ describe('wiki-push-guard', () => {
     r.note();
     assert.match(push(r.dir, 'git add . && git commit -m x && git push'), /Run that part first, then the push alone/);
     assert.match(push(r.dir, 'git switch main && git push'), /changes the branch or adds a commit/);
+    for (const c of ['git checkout -b feat/y && git push -u origin feat/y', 'git branch z && git push origin z']) assert.match(push(r.dir, c), /Run that part first/, c);
     assert.equal(push(r.dir, 'git commit -m x && git push --tags'), null);
+    assert.equal(push(r.dir, 'cd $OTHER && git push'), null, 'nobody knows the folder');
     assert.equal(push(r.dir, 'git commit -m x'), null);
   });
 
@@ -110,10 +115,14 @@ describe('wiki-push-guard', () => {
   it('should leave the git folder as it is when the disk has new files', () => {
     const r = repo();
     const objects = () => git(r.dir, 'count-objects').trim();
-    r.write('big.bin', 'x'.repeat(100_000));
+    r.write('big.bin', 'x'.repeat(100_000)); r.write('"x.js', 'odd name\n');
     const before = objects();
     assert.match(push(r.dir, 'git push'), /no work note/);
     assert.equal(objects(), before);
+    r.note();
+    assert.match(push(r.dir, 'git push'), /not in a commit/, 'the disk is read now');
+    truncateSync(join(r.dir, 'big.bin'), 3_000_000_000);
+    assert.match(push(r.dir, 'git push'), /newer than its work note/, 'a file over the limit is left out');
   });
 
   // Compat / fail

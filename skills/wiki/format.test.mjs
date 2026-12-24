@@ -205,6 +205,7 @@ describe('front matter as people write it', () => {
   it('should read quotes, comments and folded text when a person writes the front matter', () => {
     assert.deepEqual(data("title: 'it''s ok' # why\nsummary: \"a # b\" # c\nstate: open # now\ncovers: [\"a\", 'b'] # two"), { title: "it's ok", summary: 'a # b', state: 'open', covers: ['a', 'b'] });
     for (const mark of ['>', '|', '>-', '|+']) assert.deepEqual(data(`summary: ${mark}\n  one\n  two\ntitle: t`), { summary: 'one two', title: 't' }, mark);
+    assert.deepEqual(data('title: Why PR #130 changed CI'), { title: 'Why PR #130 changed CI' });
     assert.deepEqual(data('title: "broken \\x"'), { title: '"broken \\x"' });
   });
 
@@ -214,5 +215,7 @@ describe('front matter as people write it', () => {
     assert.equal(globMatch('src/a}.js', 'src/a}.js'), true);
     assert.equal(globMatch('src/{a,b}.js', 'src/b.js'), true);
     assert.equal(globMatch('src/{a,b.js', 'src/b.js'), false);
+    assert.equal(globMatch('src/}a{', 'src/}a{'), true);
+    for (const f of ['a', 'b', 'c']) assert.equal(globMatch('src/{a,{b,c}}.js', `src/${f}.js`), true, f);
   });
 });

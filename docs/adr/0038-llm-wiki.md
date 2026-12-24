@@ -419,7 +419,7 @@ Trade-off accepted: does not see Codex, or a push inside a script
 | `skills/wiki/SKILL.md` | when to write, continue from a note, answer from the wiki |
 | `skills/wiki/wiki.mjs` | the command line below |
 | `skills/wiki/format.mjs` | pure: parse and write front matter, build the index, the size limits |
-| `skills/wiki/lint.mjs` | pure: sources, links, size, old pages, conflict marks |
+| `skills/wiki/lint.mjs` | pure: sources, links, size, conflict marks |
 | `skills/wiki/private.mjs` | pure: `findPrivate(text) -> [{ line, kind }]`, never the value |
 | `skills/wiki/pushes.mjs` | pure: reads a shell line, `-> { push, commit, pr, branch, deletes, tags, dir, commits, targets }`; `targets` has one entry for each branch or pull request that the line sends |
 | `skills/wiki/repo.mjs` | git and files: the pages, the note of the branch, the code hash |
@@ -429,14 +429,14 @@ Trade-off accepted: does not see Codex, or a push inside a script
 
 ### Commands
 
-`node wiki.mjs <command>` prints one JSON line. Exit 0 ok, 1 a finding or a refusal, 2 a usage or flag error.
+`node wiki.mjs <command>` prints one JSON line. Exit 0 ok, 1 a finding or a refusal, 2 a usage or flag error, or a failure of git or the disk.
 
 | Command | Input | Output and errors |
 |---|---|---|
 | `init` | none | `{ ok, created }`; a second run gives `created: []`; takes back an earlier `decline`. Exit 1: `docs/wiki/index.md` is there and not made by this tool |
 | `decline` | none | saves `skills.wiki=declined` in the local git config |
 | `status` | none | `{ wiki, declined, note: { file, state, fresh, committed }, old, uncommitted }` |
-| `note` | `--body FILE` (optional), `--close` with `--lessons ci.md,verify.md` or `--nothing "<reason>"` | writes the note of this branch and its stamp; with no `--body` it stamps the text that is there. Exit 1: a section is missing, over 2 KB, on the default branch |
+| `note` | `--body FILE` (optional), `--close` with `--lessons ci.md,verify.md` or `--nothing "<reason>"` | writes the note of this branch and its stamp; with no `--body` it stamps the text that is there. Exit 1: a section is missing or has no text, over 2 KB, on the default branch |
 | `page` | `--name ci --body FILE` | writes a topic or experiment page, its stamp and the index. Exit 1: a field or a section is missing |
 | `confirm` | `<page>...` | the page was read again and is still right: a new stamp |
 | `index` | none | writes `index.md` from the pages |
@@ -455,7 +455,7 @@ Trade-off accepted: does not see Codex, or a push inside a script
 - **`hash` of a topic page:** a hash of the files that `covers` names. This repo squashes each PR, so the commit in `checked` can be gone from main; the hash still tells if a file changed. `checked` stays for people.
 - **`code` of a note:** a hash of the product files that the branch changed since the default branch. A merge of main that touches other files does not make the note old.
 - **Product file:** each file outside `docs/`, but not `README`, `CHANGELOG`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`.
-- **A source:** a link to a file that exists, a link to a pull request, issue or commit, or `round <n>` on an experiment page.
+- **A source:** a link to a file or folder that git sees (an ignored file is a dead link), a link to a pull request, issue or commit, or `round <n>` on an experiment page.
 
 ### Check: error or warning
 
@@ -471,7 +471,7 @@ Trade-off accepted: does not see Codex, or a push inside a script
 | Flag (default `true`) | When it is on |
 |---|---|
 | `WIKI_PUSH_GUARD_ENABLED` | denies `git push`, `gh pr create`, `glab mr create` while the note is missing or old; the reason names the `note` command. Every branch of the line is checked. A `git commit` or a change of branch and a push in one shell line are refused: run the push alone |
-| `WIKI_PRIVATE_GUARD_ENABLED` | denies `git commit` for private text in the wiki files on disk, and `git push` also for each commit that is not on the remote yet |
+| `WIKI_PRIVATE_GUARD_ENABLED` | denies `git commit` for private text in the wiki files on disk, and `git push` also for each commit of a branch or a tag that is not on the remote yet |
 | `WIKI_SESSION_HINT_ENABLED` | adds at most 2 lines with the path of the index |
 | `WORKFLOW_WIKI_CHECK_ENABLED` | `next` out of retro needs a closed, fresh note, no change in `docs/wiki/` that is not in a commit, and a clean `check`; with no wiki it needs `init` or `decline` after the question to the user |
 
@@ -500,7 +500,8 @@ flowchart TD
 ### Limits
 
 - The hooks see Claude Code only: not Codex, not a push inside a script, not your own terminal (A23).
-- The guards read the shell line, they do not run it. A variable or a command in place of a branch name counts as the branch that is checked out. A script or an alias is not seen.
+- The guards read the shell line, they do not run it. A variable or a command in place of a branch name counts as the branch that is checked out; after `cd $NAME` the folder is not known and the push is allowed. A script or an alias is not seen. Code that `git merge`, `pull` or `rebase` brings in earlier in the same line is seen at the next push.
+- A hook has 5 seconds. After that the command runs unchecked, for example `git push --all` with many branches of a very large repo. A file over 50 MB that is not in a commit is left out.
 - Private text is found by its shape. A secret with no known shape and no word like "token" near it is not found.
 - Code can check that a source exists, not that it proves the line. The review reads that.
 - Code can check that a note is new, not that it is true.

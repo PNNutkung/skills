@@ -13,10 +13,11 @@ const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'wiki repo ')));
 after(() => rmSync(TMP, { recursive: true, force: true }));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const put = (root, file, text) => { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), text); };
-const config = root => appendFileSync(join(root, '.git/config'), '[user]\n\tname = Dev\n\temail = dev@example.com\n[commit]\n\tgpgsign = false\n');
+const config = root => appendFileSync(join(root, '.git/config'), '[user]\n\tname = Dev\n\temail = dev@example.com\n[commit]\n\tgpgsign = false\n[maintenance]\n\tauto = false\n');
 const commit = (root, message) => { git(root, 'add', '-A'); git(root, 'commit', '-qm', message); };
 
 // one template: a repo with a wiki folder and one product file, on main
+// maintenance off: git gc in the background changes .git while the test copies it
 const TEMPLATE = join(TMP, 'template');
 mkdirSync(TEMPLATE);
 git(TEMPLATE, 'init', '-q', '-b', 'main');

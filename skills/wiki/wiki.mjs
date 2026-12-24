@@ -66,7 +66,7 @@ const need = (value, message) => { if (!value?.length) throw new Usage(message);
 /** The paths that a link can name: the files that git sees, and their folders. So a link out of the repo or to an ignored file is dead, as in a fresh clone. */
 function pathsOf(files) {
   const paths = new Set(files.map(f => f.path));
-  for (const p of paths) if (dirname(p) !== '.') paths.add(dirname(p));
+  for (const p of paths) paths.add(dirname(p));
   return paths;
 }
 const lint = (paths, file, text) => lintPage({ file, text, exists: p => paths.has(p.replace(/\/$/, '')) });
@@ -128,7 +128,7 @@ function closing(root, v, before) {
 }
 
 function freeName(root, date, branch) {
-  const stem = `${WIKI}/log/${date}-${branch.replaceAll('/', '--').replace(/[^\w.-]+/g, '_')}`;
+  const stem = `${WIKI}/log/${date}-${branch.replaceAll('/', '--').replace(/[^\p{L}\p{M}\p{N}_.-]+/gu, '_')}`;
   let file = `${stem}.md`;
   for (let n = 2; existsSync(join(root, file)); n++) file = `${stem}-${n}.md`;
   return file;

@@ -98,7 +98,7 @@ describe('page, index, find, confirm and check', () => {
     const root = feature();
     put(root, '.gitignore', 'local.txt\n'); put(root, 'local.txt', 'x\n'); put(TMP, 'outside.txt', 'x\n');
     for (const link of ['[a](../../local.txt)', '[a](../../../outside.txt)']) assert.match(refused(run(root, ['page', '--name', 'ci', '--body', file(pageText({ link }))])), /link/, link);
-    addPage(root, 'ci', { link: '[a](../../src/)' });
+    addPage(root, 'ci', { link: '[a](../../src/) in [repo](../../)' });
   });
 
   // Private / edge

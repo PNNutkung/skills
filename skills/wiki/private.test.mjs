@@ -75,6 +75,13 @@ describe('key or token', () => {
   });
 
   // Private / edge
+  it('should find nothing when the value is a variable, a placeholder, code or a file name', () => {
+    for (const l of ['DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@db:5432/x', 'https://<user>:<token>' + at + 'github.com/o/r', 'postgres://user:password' + at + 'localhost:5432/app',
+      '- token: docs/adr/0038-llm-wiki.md has the design', 'password: process.env.DB2_PASSWORD', 'password_hash: sha256 of the salt', 'passwd: [verify.md](../verify/x1.md)',
+      'token_budget: claude-opus-20261201', 'Authorization: Bear' + 'er YOUR_ACCESS_TOKEN_HERE2']) assert.equal(kinds(l).includes(KEY), false, l);
+  });
+
+  // Private / edge
   it('should stay fast when one line is very long', () => {
     const start = process.cpuUsage();
     for (const part of ['a', 'a.', 'a' + at, 'secret_', 'x://a:']) none(part.repeat(60_000));

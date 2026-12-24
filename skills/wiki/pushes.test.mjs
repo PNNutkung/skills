@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { parse } from '../../hooks/zt-guard.mjs';
 import { unwrap } from '../../hooks/wait-guard.mjs';
-import { ALL, readLine } from './pushes.mjs';
+import { ALL, TAGS, readLine } from './pushes.mjs';
 
 const full = line => readLine(line, { parse, unwrap });
 const read = line => { const { targets, commits, ...rest } = full(line); return rest; };
@@ -115,7 +115,7 @@ describe('targets', () => {
     assert.deepEqual(targets('git push origin main feat/x'), [['push', null, 'main', false], ['push', null, 'feat/x', false]]);
     assert.deepEqual(targets('git push origin main && git -C sub push origin b'), [['push', null, 'main', false], ['push', 'sub', 'b', false]]);
     assert.deepEqual(targets('git push origin main && gh pr create'), [['push', null, 'main', false], ['pr', null, null, false]]);
-    assert.deepEqual(targets('git push origin :a refs/tags/v1 heads/b HEAD~0:refs/heads/x'), [['push', null, 'heads/b', false], ['push', null, 'HEAD~0', false]]);
+    assert.deepEqual(targets('git push origin :a refs/tags/v1 heads/b HEAD~0:refs/heads/x'), [['push', null, 'heads/b', false], ['push', null, 'HEAD~0', false], ['tag', null, 'refs/tags/v1', false]]);
   });
 
   // Push / edge
@@ -126,7 +126,16 @@ describe('targets', () => {
 
   // Push / edge
   it('should give every branch when the push has --all, --mirror or a star', () => {
-    for (const c of ['git push --all', 'git push --mirror origin', 'git push origin --branches', "git push origin 'refs/heads/*:refs/heads/*'"]) assert.deepEqual(targets(c), [['push', null, ALL, false]], c);
+    for (const c of ['git push --all', 'git push origin --branches', "git push origin 'refs/heads/*:refs/heads/*'"]) assert.deepEqual(targets(c), [['push', null, ALL, false]], c);
+    assert.deepEqual(targets('git push --mirror origin'), [['push', null, ALL, false], ['tag', null, TAGS, false]]);
+  });
+
+  // Private / happy
+  it('should give the tags when the push sends them', () => {
+    assert.deepEqual(targets('git push --tags'), [['tag', null, TAGS, false]]);
+    assert.deepEqual(targets('git push --follow-tags'), [['push', null, null, false], ['tag', null, TAGS, false]]);
+    assert.deepEqual(targets('git push origin tag v1 v2'), [['tag', null, 'refs/tags/v1', false], ['tag', null, 'refs/tags/v2', false]]);
+    assert.deepEqual(targets('git push -d origin v1'), []);
   });
 
   // Push / edge
@@ -143,6 +152,11 @@ describe('targets', () => {
     assert.deepEqual(targets('git checkout b; git push origin b'), [['push', null, 'b', false]]);
     assert.deepEqual(targets('git checkout -- a.js && git push'), [['push', null, null, false]]);
     assert.deepEqual(targets('git push && git commit -m x'), [['push', null, null, false]]);
+    const moved = c => targets(c)[0][3];
+    for (const c of ['git checkout -b b && git push origin b', 'git switch -c b && git push origin b', 'git branch b && git push origin b', 'git switch -c b && git push', 'git checkout --orphan b; git push',
+      'git cherry-pick abc && git push', 'git revert HEAD && git push', 'git am x.patch && git push']) assert.equal(moved(c), true, c);
+    for (const c of ['git checkout src/a.js && git push', 'git checkout . && git push', 'git checkout main a && git push', 'git branch && git push', 'git branch b && git push', 'git branch -d b && git push origin b', 'git branch --list b && git push',
+      'git -C /other commit -m x && git push', 'git switch -c b && git push origin c', 'git fetch && git push']) assert.equal(moved(c), false, c);
   });
 
   // Private / happy
@@ -156,7 +170,7 @@ describe('folder', () => {
   it('should follow pushd, popd, cd - and a subshell when they come before the push', () => {
     const cases = { 'pushd a && git push': 'a', 'pushd a; popd; git push': null, 'cd a && cd - && git push': null, 'cd a; cd b; git push': 'a/b', '(cd a); git push': null, '(cd a && git push)': 'a',
       'cd && git push': '~', 'cd ~/x && git push': '~/x', 'cd a && cd /b && git push': '/b', "cd a && bash -c 'cd b && git push'": 'a/b', "bash -c -- 'git push'": null,
-      'git --git-dir=a/.git push': 'a', 'git --git-dir a/.git push': 'a', 'git --git-dir a.git push': null };
+      'git --git-dir=a/.git push': 'a', 'git --git-dir a/.git push': 'a', 'git --git-dir a.git push': null, 'cd "$HOME/x" && git push': '~/x', 'cd ${HOME} && git push': '~', 'cd $OTHER && git push': '$OTHER', 'cd "$(git rev-parse --show-toplevel)" && git push': null };
     for (const [line, dir] of Object.entries(cases)) assert.deepEqual(targets(line).map(t => t[1]), [dir], line);
   });
 

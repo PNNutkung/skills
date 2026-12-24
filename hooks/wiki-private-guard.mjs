@@ -19,7 +19,7 @@ const found = (files, where = () => '') => files.flatMap(f => findPrivate(f.text
 export function judge(command, dir, env) {
   const line = readLine(command, { parse, unwrap });
   const wikiOf = d => findWiki(d ?? '.', dir);
-  const commits = [...new Set(line.commits.map(wikiOf))].filter(Boolean), pushes = line.targets.filter(t => t.kind === 'push').map(t => ({ rev: t.rev, root: wikiOf(t.dir) })).filter(t => t.root);
+  const commits = [...new Set(line.commits.map(wikiOf))].filter(Boolean), pushes = line.targets.filter(t => t.kind !== 'pr').map(t => ({ rev: t.rev, root: wikiOf(t.dir) })).filter(t => t.root);
   if (!commits.length && !pushes.length) return null;
   try { if (!enabled(env, FLAG.private, true)) return null; } catch (e) { return `${e.message} (shell or settings.json env)`; }
   const onDisk = commits.flatMap(root => found(wikiFiles(root)));

@@ -4,6 +4,8 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 const DEPTH_MAX = 3;
 /** The value of `rev` when a push sends every local branch. */
 export const ALL = '*';
+/** The value of `rev` when a push sends every tag. */
+export const TAGS = 'refs/tags/*';
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
 const GIT_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
 const PUSH_VALUE = new Set(['-o', '--push-option', '--receive-pack', '--exec', '--repo']);
@@ -11,8 +13,12 @@ const PUSH_ALL = ['--all', '--branches', '--mirror'];
 // gh pr create --head owner:branch, glab mr create --source-branch branch
 const HOSTS = { gh: { noun: 'pr', head: ['--head', '-H'] }, glab: { noun: 'mr', head: ['--source-branch', '-s'] } };
 
-/** a path after a folder that can be unknown (null: the folder of the session) */
-const under = (dir, path) => (dir === null || isAbsolute(path) || path.startsWith('~') ? path : join(dir, path));
+/** a path after a folder that can be unknown (null: the folder of the session); a `$` that is left in it is a variable that nobody can read here */
+function under(dir, word) {
+  if (word.includes('$(') || word.includes('`')) return dir; // a command names it, most often the root of this repo
+  const path = word.replace(/^\$(?:HOME\b|\{HOME\})/, '~');
+  return dir === null || isAbsolute(path) || path.startsWith('~') ? path : join(dir, path);
+}
 
 /** ['-C', 'x', 'push', 'origin'] in dir -> { dir, sub: 'push', args: ['origin'] } */
 function gitWords(words, start) {
@@ -27,6 +33,16 @@ function gitWords(words, start) {
 }
 
 const isDryRun = args => args.includes('--dry-run');
+const ADDS_COMMIT = new Set(['commit', 'cherry-pick', 'revert', 'am']);
+/** What `git switch`, `checkout` or `branch` does: null (a file, a list), or { creates: the new branch or null, moves }. */
+function branchChange(sub, args) {
+  const names = args.filter(a => !a.startsWith('-')), make = args.some(a => /^-(?:[bBcC]|-create|-force-create|-orphan)$/.test(a));
+  if (sub === 'branch') return names.length && !args.some(a => /^-(?:[dDmMcC]|-delete|-list|-l|-contains|-merged)$/.test(a)) ? { creates: names[0], moves: false } : null;
+  if (make) return { creates: names[0], moves: true };
+  const file = sub === 'checkout' && (args.includes('--') || names.length !== 1 || /^\.{1,2}(?:\/|$)|\.[a-z]\w*$/i.test(names[0]));
+  return file ? null : { creates: null, moves: true };
+}
+
 const isDelete = spec => /^\+?:./.test(spec), isTag = spec => /^\+?refs\/tags\//.test(spec);
 /** the local side of a refspec: a name, ALL, or null for what is checked out (also for a variable, which nobody can read here) */
 function revOf(spec) {
@@ -35,7 +51,7 @@ function revOf(spec) {
   return local.includes('*') ? ALL : local;
 }
 
-/** the words of `git push` after push -> { revs, deletes, tags }; revs: what it sends, but no deletes and no tags */
+/** the words of `git push` after push -> { revs, tagRevs, deletes, tags }; revs: the branches that it sends, tagRevs: the tags */
 function pushTarget(args) {
   const flags = new Set(), names = [];
   for (let i = 0; i < args.length; i++) {
@@ -43,11 +59,15 @@ function pushTarget(args) {
     else { flags.add(args[i]); if (PUSH_VALUE.has(args[i])) i++; }
   }
   const specs = names.slice(1); // names[0] is the remote
-  if (PUSH_ALL.some(f => flags.has(f))) return { revs: [ALL], deletes: false, tags: false };
-  if (!specs.length) return flags.has('--tags') ? { revs: [], deletes: false, tags: true } : { revs: [null], deletes: false, tags: false };
-  if (flags.has('--delete') || flags.has('-d')) return { revs: [], deletes: true, tags: false };
-  if (specs[0] === 'tag') return { revs: [], deletes: false, tags: true };
-  return { revs: specs.filter(s => !isDelete(s) && !isTag(s)).map(revOf), deletes: specs.every(isDelete), tags: specs.every(isTag) };
+  const all = PUSH_ALL.some(f => flags.has(f)), allTags = ['--tags', '--mirror', '--follow-tags'].some(f => flags.has(f)) ? [TAGS] : [];
+  if (all) return { revs: [ALL], tagRevs: allTags, deletes: false, tags: false };
+  if (!specs.length) return { revs: flags.has('--tags') ? [] : [null], tagRevs: allTags, deletes: false, tags: flags.has('--tags') };
+  if (flags.has('--delete') || flags.has('-d')) return { revs: [], tagRevs: [], deletes: true, tags: false };
+  if (specs[0] === 'tag') return { revs: [], tagRevs: specs.slice(1).map(t => `refs/tags/${t}`), deletes: false, tags: true };
+  return {
+    revs: specs.filter(s => !isDelete(s) && !isTag(s)).map(revOf), tagRevs: [...allTags, ...specs.filter(isTag).map(revOf)],
+    deletes: specs.every(isDelete), tags: specs.every(isTag),
+  };
 }
 
 /** the words after gh or glab -> null, or { rev } when they open a pull request */
@@ -73,7 +93,7 @@ function folderOf(seg, moves, start) {
   return dir;
 }
 
-/** every git and gh command of the line, in order: { kind: 'commit' | 'switch' | 'push' | 'pr', dir, ... } */
+/** every git and gh command of the line, in order: { kind: 'commit' | 'branch' | 'push' | 'pr', dir, ... } */
 function commands(line, tools, depth, start) {
   const out = [], moves = [];
   for (const seg of tools.parse(line)) {
@@ -84,8 +104,9 @@ function commands(line, tools, depth, start) {
     else if (prog === 'popd') moves.push({ path: '-', scope: seg.scope });
     else if (prog === 'git') {
       const { dir, sub, args } = gitWords(rest, here);
-      if (sub === 'commit' && !isDryRun(args)) out.push({ kind: 'commit', dir });
-      if ((sub === 'switch' || sub === 'checkout') && !args.includes('--')) out.push({ kind: 'switch', dir });
+      if (ADDS_COMMIT.has(sub) && !isDryRun(args)) out.push({ kind: 'commit', dir });
+      const change = ['switch', 'checkout', 'branch'].includes(sub) && branchChange(sub, args);
+      if (change) out.push({ kind: 'branch', dir, ...change });
       if (sub === 'push' && !isDryRun(args) && !args.includes('-n')) out.push({ kind: 'push', dir, ...pushTarget(args) });
     } else if (HOSTS[prog]) {
       const pr = prTarget(HOSTS[prog], rest);
@@ -102,22 +123,25 @@ function commands(line, tools, depth, start) {
 /**
  * line: the shell line; tools: { parse } of hooks/zt-guard.mjs and { unwrap } of hooks/wait-guard.mjs.
  * -> { push, commit, pr, branch, deletes, tags, dir, commits, targets }
- *    commits: the folder of each `git commit`; targets: [{ kind: 'push' | 'pr', dir, rev, moved }] for each thing that a push or a pull request sends.
- *    rev null: what is checked out; ALL: every branch. moved: a commit or a switch of branch comes before it in the line. dir null: the folder of the session.
+ *    commits: the folder of each `git commit`; targets: [{ kind: 'push' | 'tag' | 'pr', dir, rev, moved }] for each thing that a push or a pull request sends.
+ *    rev null: what is checked out; ALL: every branch; TAGS: every tag. moved: in the same folder, a commit or a change of the branch comes before it in the line.
+ *    dir null: the folder of the session; a dir with a `$` is not known.
  *    branch and dir are those of the first target.
  */
 export function readLine(line, tools) {
   let found = [];
   try { found = commands(line, tools, 0, null); } catch { /* a line that cannot be read holds no push that we know */ }
   const pushes = found.filter(c => c.kind === 'push');
-  const targets = found.flatMap((c, i) => (c.revs ?? []).map(rev => ({
-    kind: c.kind, dir: c.dir, rev, moved: found.slice(0, i).some(b => b.kind === 'commit' || (b.kind === 'switch' && rev === null)),
-  })));
+  const targets = found.flatMap((c, i) => {
+    const before = found.slice(0, i).filter(b => b.dir === c.dir);
+    const moved = rev => before.some(b => b.kind === 'commit' || (b.kind === 'branch' && (rev === null ? b.moves : b.creates === rev)));
+    return [...(c.revs ?? []).map(rev => ({ kind: c.kind, dir: c.dir, rev, moved: moved(rev) })), ...(c.tagRevs ?? []).map(rev => ({ kind: 'tag', dir: c.dir, rev, moved: false }))];
+  });
   return {
     push: pushes.length > 0,
     commit: found.some(c => c.kind === 'commit'),
     pr: found.some(c => c.kind === 'pr'),
-    branch: targets[0]?.rev ?? null,
+    branch: targets.find(t => t.kind !== 'tag')?.rev ?? null,
     deletes: pushes.length > 0 && pushes.every(p => p.deletes),
     tags: pushes.length > 0 && pushes.every(p => p.tags),
     dir: (targets[0] ?? found[0])?.dir ?? null,

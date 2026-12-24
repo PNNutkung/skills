@@ -40,6 +40,8 @@ describe('wiki-private-guard', () => {
     assert.equal(secret(r.dir, 'git push origin main'), null);
     assert.equal(secret(r.dir, 'git push origin nope'), null);
     assert.match(secret(r.dir, 'git push origin main && git push --all'), /log\/n\.md:1/);
+    git(r.dir, 'tag', 'v1');
+    for (const c of ['git push origin v1', 'git push --tags', 'git push origin refs/tags/v1', 'git push origin tag v1']) assert.match(secret(r.dir, c), /log\/n\.md:1/, c);
     git(r.dir, 'push', '-q', 'origin', 'feat/x');
     assert.equal(secret(r.dir, 'git push'), null, 'the remote has it already');
   });

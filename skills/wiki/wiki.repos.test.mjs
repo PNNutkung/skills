@@ -112,5 +112,7 @@ describe('a call that names something that is not there', () => {
     const first = ok(root, 'note', '--body', file(noteBody())).file;
     git(root, 'checkout', '-qb', 'feat--x');
     assert.equal(ok(root, 'note', '--body', file(noteBody())).file, first.replace('.md', '-2.md'));
+    const names = ['งาน/หนึ่ง', 'งาน/สอง'].map(b => { git(root, 'checkout', '-qb', b); return ok(root, 'note', '--body', file(noteBody())).file; });
+    assert.deepEqual(names, ['งาน--หนึ่ง', 'งาน--สอง'].map(n => `docs/wiki/log/2026-03-04-${n}.md`));
   });
 });
