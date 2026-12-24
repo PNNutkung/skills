@@ -16,6 +16,7 @@ import { Refused } from '../exam/rounds.mjs';
 import { parseSettings } from '../exam/settings.mjs';
 import { judge, limitReasons, pickResult, renderComment } from '../exam/verdict.mjs';
 import { LIMITS, parsePage, writePage } from '../../skills/wiki/format.mjs';
+import { findPrivate } from '../../skills/wiki/private.mjs';
 import { main as wiki } from '../../skills/wiki/wiki.mjs';
 import { choose } from './choose.mjs';
 import { answer, onMain, runWhenMain, wholeNumber } from './cli.mjs';
@@ -255,6 +256,7 @@ function report({ root, cwd, env, now, flags }) {
   const round = openRound(root) ?? aside ?? needRound(root);
   const pr = flags.pr === undefined ? 'none' : `${REPO_URL}/pull/${wholeNumber(flags.pr, 'pr')}`;
   const result = flags.stopped === undefined ? examined(root, round, resolve(cwd, flags.result)) : stopped(round, flags);
+  if (findPrivate(result.reasons.join('\n')).length) throw new Refused('the reasons hold private text: write them again'); // before the page makes them short
   if (result.verdict === 'pass' && pr === 'none') throw new Refused('a passed round has a pull request: give --pr N');
   const others = result.verdict === 'pass' ? [] : otherFiles(root);
   if (others.length) throw new Refused(`the round did not pass, and this branch or folder still changes ${others.join(', ')}: its pull request has only the page`);

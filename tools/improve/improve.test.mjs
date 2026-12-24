@@ -175,7 +175,7 @@ describe('improve.mjs candidate', () => {
       put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${good}\n${text}\n`);
       refused(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n')), /cannot be counted/);
     }
-    for (const make of [fx => lineOf({ cwd: fx.repo }), () => '{"type":"assist']) {
+    for (const make of [fx => lineOf({ cwd: fx.repo }), () => '{"type":"assist', () => lineOf({ timestamp: '2026-03-04T12:10:00Z' })]) {
       const fx = opened();
       put(fx.env.CLAUDE_CONFIG_DIR, 'projects/p/x.jsonl', `${make(fx)}\n`);
       refused(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n')), /cannot be counted/);

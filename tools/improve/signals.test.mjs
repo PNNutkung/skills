@@ -47,6 +47,13 @@ describe('the lines of a retro', () => {
     for (const entries of [['x'], [null], { finding: 'F1' }]) refused(add({ entries }), /signals\.json of the retro run is not a JSON list of objects/, 2);
   });
 
+  // SigAdd / fail
+  it('should write nothing when the run has a finding two times', () => {
+    const { fx, add } = retro(), before = get(fx.repo, SIGNALS);
+    refused(add({ findings: [FINDINGS[0], FINDINGS[0]], entries: ENTRIES.slice(0, 1) }), /^F1: the retro run has this finding two times$/);
+    assert.equal(get(fx.repo, SIGNALS), before);
+  });
+
   // SigAdd / edge
   it('should add nothing when the same run comes a second time', () => {
     const { fx, add } = retro();
@@ -184,6 +191,15 @@ describe('the check of CI', () => {
     assert.deepEqual(signalErrors(signal({ problem: name, text })), []);
     assert.match(signalErrors(signal({ problem: `${name}a` })).join(), /"problem"/);
     assert.match(signalErrors(signal({ text: `${text}b` })).join(), /"text"/);
+  });
+
+  // SigCheck / edge
+  it('should be green when a problem that the user named is taken back', () => {
+    const fx = fixture({ signals: TWICE });
+    passed(fx.signals('ask', '--issue', '102', '--skill', 'alpha', '--problem', 'grill-size', '--text', 'too many questions'));
+    fx.onMain({ [SIGNALS]: get(fx.repo, SIGNALS) });
+    put(fx.repo, SIGNALS, file(...TWICE));
+    passed(fx.signals('check', '--base', 'origin/main'));
   });
 
   // SigCheck / edge

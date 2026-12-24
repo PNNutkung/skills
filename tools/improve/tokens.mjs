@@ -23,7 +23,7 @@ export function tokensSince({ root, env, from, now }) {
   try {
     const written = listTranscripts(projectsRoot(env)).filter(m => statSync(m.path).mtimeMs >= start); // an older file has nothing of this round
     if (!selectSessions(written, { repo: root, from, to: now.toISOString() }).length) return null;
-    if (written.some(m => !m.cwds.length && m.summary.badLines)) return null; // it could be of this folder
+    if (written.some(m => !m.cwds.length && tokensOf(m.path, start))) return null; // it could be of this folder
     return written.filter(isOfRepo).reduce((n, m) => n + tokensOf(m.path, start), 0);
   } catch { return null; }
 }

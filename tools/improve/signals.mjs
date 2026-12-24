@@ -34,9 +34,10 @@ function append(root, found, { names = [] } = {}) {
   if (old.errors.length) throw new Refused(...said(old.errors));
   const there = new Map(old.signals.map(s => [keyOf(s), s])), added = found.filter(s => !there.has(keyOf(s)));
   const moved = found.filter(s => there.has(keyOf(s)) && (there.get(keyOf(s)).proof !== s.proof || (!s.asked && there.get(keyOf(s)).date !== s.date)));
+  const twice = added.filter((s, i) => added.findIndex(o => keyOf(o) === keyOf(s)) < i);
   const known = new Set([NO_PROBLEM, ...old.signals.map(s => s.problem), ...names]), skills = new Set([...skillsIn(lines(git(root, 'ls-files', '-z', '--', ...TEXT_FOLDERS))), NO_SKILL]);
   const reasons = moved.map(s => `${nameOf(s.finding)}: ${SIGNALS} has it already with another day or pull request: one finding counts one time`);
-  reasons.push(...added.flatMap(s => [
+  reasons.push(...twice.map(s => `${nameOf(s.finding)}: the retro run has this finding two times`), ...added.flatMap(s => [
     ...parseSignals(lineOf(s)).errors.map(e => `${nameOf(s.finding)}: ${e.why}`),
     ...(skills.has(s.skill) ? [] : [`${nameOf(s.finding)}: this repo has no skill with that name`]),
     ...(known.has(s.problem) ? [] : [`${nameOf(s.finding)}: the problem is not in ${SIGNALS}: use a name of the list, or add "new": true (known: ${[NO_PROBLEM, ...new Set(old.signals.map(s => s.problem))].sort().join(', ')})`]),

@@ -84,6 +84,6 @@ export function missingRows({ oldLog, log, oldSignals, signals }) {
 
 /** The rows that have fewer signals than at the base: a signal may get a better text, but none goes away while its row is in the log. */
 export function lostRows({ log, oldSignals, signals }) {
-  const have = countBy(signals, rowKey), rows = new Set([...log.map(rowKey), ...oldSignals.filter(s => s.asked).map(rowKey)]);
+  const have = countBy(signals, rowKey), rows = new Set(log.map(rowKey));
   return [...countBy(oldSignals, rowKey)].filter(([key, n]) => rows.has(key) && (have.get(key) ?? 0) < n).map(([key, n]) => { const [date, work] = JSON.parse(key); return { date, work, lost: n - (have.get(key) ?? 0) }; });
 }

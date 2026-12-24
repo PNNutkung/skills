@@ -135,6 +135,7 @@ describe('the page of a round', () => {
     const fx = opened(), mail = ['some.one', 'mail.co'].join('@');
     const reasons = refused(fx.improveAt(LATER, 'report', '--stopped', `ask ${mail}`), /private|email/i);
     assert.ok(!reasons.join().includes(mail));
+    for (const start of [390, 500]) refused(fx.improveAt(LATER, 'report', '--stopped', `${'x '.repeat(start / 2)}${mail}`), /^the reasons hold private text/);
     assert.ok(fx.hasRound());
   });
 });
