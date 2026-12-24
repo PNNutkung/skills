@@ -188,10 +188,10 @@ export function unpushedWiki(root, rev = null) {
 
 /** sha -> text for many blobs, with one git process */
 function blobs(root, shas) {
-  const out = gitBytes(root, ['cat-file', '--batch'], `${shas.join('\n')}\n`), texts = new Map();
+  const out = gitBytes(root, ['cat-file', '--batch=%(objectsize)'], `${shas.join('\n')}\n`), texts = new Map();
   let at = 0;
-  for (const sha of shas) { // git answers in the same order: "<sha> blob <size>", the text, a line end
-    const start = out.indexOf('\n', at) + 1, end = start + Number(out.toString('utf8', at, start).split(' ')[2]);
+  for (const sha of shas) { // git answers in the same order: the size, a line end, the text, a line end
+    const start = out.indexOf('\n', at) + 1, end = start + Number(out.toString('utf8', at, start));
     texts.set(sha, out.toString('utf8', start, end));
     at = end + 1;
   }

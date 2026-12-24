@@ -131,7 +131,8 @@ describe('what a push sends, and what is on disk', () => {
   it('should name no problem when the pushed name is a remote branch or is not known, and one for the branch', () => {
     const root = feature();
     assert.deepEqual(pushProblem(root), { name: 'feat/x', why: 'missing' });
-    for (const rev of ['origin/main', 'no-such-name']) assert.equal(pushProblem(root, rev), null, rev);
+    git(root, 'update-ref', 'refs/remotes/origin/other', 'HEAD');
+    for (const rev of ['origin/other', 'no-such-name']) assert.equal(pushProblem(root, rev), null, rev);
   });
 
   // Private / happy
