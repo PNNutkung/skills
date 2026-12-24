@@ -375,7 +375,9 @@ flowchart LR
 | other branch, changes `skills/**` or `rules/*.md` | yellow: "not examined" |
 | other branch, no such change | no check |
 
-The workflow starts on `pull_request_target`, `issue_comment` and a push to main (a change of main can make a result old). It takes its code from main, reads files of the pull request only as data, never runs them, and may write only commit statuses.
+The workflow starts on `workflow_run` of `test` (type `requested`, so at once when a pull request gets a commit), on `issue_comment`, and on a push to main (a change of main can make a result old). It does not use `pull_request_target`: since 2026-12-02 GitHub blocks that event in public repos ([changelog](https://blog.github.com/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2/)). `workflow_run` also takes the workflow from main. A pull request that has a merge conflict, or that removes the `test` workflow, starts nothing: the check is then missing, never green. It takes its code from main, reads files of the pull request only as data, never runs them, and may write only commit statuses.
+
+**Repair of `exam-lock.yml`** (PR 1): it used `pull_request_target`, so GitHub refused its first run (`startup_failure`) and the CI half of the lock never worked. It moves to `workflow_run` too and sets the commit status `exam-lock`, red or green. The hook half of the lock works.
 
 **Comment**: a readable table, then one JSON block: `{version: 1, round, commit, candidates, spentUsd, cutCase, before, after}`; `before` and `after` are score tables of ADR 0035 with one skill. Hidden cases show only as totals. `ci` takes the oldest complete one for the newest commit, and only from the owner of the repo. It ignores other accounts, broken JSON, partial tables, damage tables and other commits. An edited result refuses the commit. `ci` calculates both hashes itself, and `before` must be equal to the baseline row when that row fits the text on main.
 
@@ -390,7 +392,7 @@ The workflow starts on `pull_request_target`, `issue_comment` and a push to main
 | `baseline.json` | hashes calculated again from the commit of the baseline; no score changes |
 | `settings.json` | new keys `loop: {linesMax: 60, candidatesMax: 3, costMaxUsd: 20}` and `textCapBytes`; `locked` takes all `exam-*.yml` workflows |
 
-**Before the merge** GitHub does not start `exam-gate.yml`, because it takes it from main. So the two real trial pull requests are first judged with `gate.mjs ci --pr <n>` by hand. After the merge one more comment must start the workflow and give the same check; only then the item Trial is done.
+**Before the merge** GitHub does not start the two workflows, because it takes them from main. So the two real trial pull requests are first judged with `gate.mjs ci --pr <n>` by hand. After the merge one more comment must start `exam-gate.yml` and give the same check, and a trial pull request that changes a skill and the exam together must get a red `exam-lock`; only then the item Trial is done.
 
 **Not covered**: the agent uses the GitHub account of the user, so a false table from that account is not found. A deleted comment is not seen.
 
