@@ -259,7 +259,7 @@ describe('a loop change that confirms a topic page', { concurrency: 3 }, () => {
   });
 
   // Confirm / edge
-  it('should not mark a page that is new or a link', () => {
+  it('should not mark a page when it is new or a link', () => {
     const fx = repo(), sha = fx.branch({ [TOPIC]: topic('bbbb2222') });
     assert.equal(markOf(fx, sha), false);
     assert.deepEqual(commitsOfText(fx.root, sha), [sha]);
