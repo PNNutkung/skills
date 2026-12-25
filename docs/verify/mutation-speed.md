@@ -1360,6 +1360,30 @@ wall time: 25.8 minutes (at most 30)
 verdict: pass
 ```
 
+## Lock
+<!-- verify: written by verify.mjs; sha256:783bf30ce4b08c76 -->
+env: ci (local shell)
+run: node docs/verify/verify-shared-run/ci.mjs
+result: pass
+expect: exit 0; regex /^green test jobs: 10 of 10; not green: none$/m
+```
+commit ec236b31771c6441e2f6644e2cfe0ca83bdd820f
+node 24 on macos-latest: completed, success
+node 24 on ubuntu-latest (shard 1/3): completed, success
+node 24 on ubuntu-latest (shard 3/3): completed, success
+node 22 on macos-latest: completed, success
+node 24 in WSL on windows-latest: completed, success
+node 24 on ubuntu-latest (shard 2/3): completed, success
+node 26 on macos-latest: completed, success
+node 26 on ubuntu-latest: completed, success
+node 24 via asdf on ubuntu-latest: completed, success
+node 22 on ubuntu-latest: completed, success
+status exam-gate: pending, not examined
+status exam-lock: success, skills and their exam are not changed together
+green test jobs: 10 of 10; not green: none
+verdict: pass
+```
+
 ## Outcomes: met or not
 <!-- verify: written by verify.mjs; sha256:ffba264a051baf06 -->
 | Metric | Today | Target | Proven by | Result |
