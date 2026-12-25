@@ -159,12 +159,13 @@ test('should return no candidates when the run base does not exist yet', () => {
 test('should read every private top-level file except the approvals byte for byte when the old run expired', () => {
   const fx = fixture();
   const old = oldRun(fx);
+  writeFileSync(join(old.run, 'plan.json'), '{"merge":"A"}\n', { mode: 0o600 });
   const r = R.readOld({ run: old.run, env: fx.env });
   assert.equal(r.run, old.run);
   const got = Object.fromEntries(r.files.filter(f => f.name !== R.RUN_META).map(f => [f.name, Buffer.from(f.data)]));
   assert.deepEqual(Object.keys(got).sort(), Object.keys(FILES).sort());
   for (const [name, data] of Object.entries(FILES)) assert.ok(got[name].equals(Buffer.from(data)), name);
-  assert.deepEqual(R.NOT_COPIED, ['.ticket-ok', 'plan.json']);
+  for (const name of ['.ticket-ok', 'plan.json']) assert.ok(existsSync(join(old.run, name)) && !(name in got), name);
 });
 
 // CopySet / fail

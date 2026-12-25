@@ -113,12 +113,12 @@ export function approvedPlan(state, run) {
 }
 
 /** The ids of the DoD items in the section that the approval covers. */
-export const planItems = adrText => (dodPlan ? adrItems(`## Definition of done\n\n${dodPlan.dodOf(adrText)}`) : []);
+export const planItems = (adrText, plans = dodPlan) => (plans ? adrItems(`## Definition of done\n\n${plans.dodOf(adrText)}`) : []);
 
 /** Why the approved plan does not cover this ADR: [reason]; [] when the DoD section and the Interface have the approved hash. */
-export function planDiffers(plan, adrText) {
-  if (!dodPlan) return ['cannot compare the plan with the ADR: the definition-of-done skill is not installed next to dev-workflow'];
-  const now = dodPlan.adrHashes(adrText);
+export function planDiffers(plan, adrText, plans = dodPlan) {
+  if (!plans) return ['cannot compare the plan with the ADR: the definition-of-done skill is not installed next to dev-workflow'];
+  const now = plans.adrHashes(adrText);
   return [['dod', 'the Definition of done'], ['interface', 'the Interface']].filter(([k]) => plan[k] !== now[k]).map(([, what]) => `${what} of the ADR changed after the user approved the plan`);
 }
 

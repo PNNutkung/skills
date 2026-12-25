@@ -3,6 +3,9 @@
 // flags: none.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import * as page from './page.mjs';
 import * as rules from './questions.mjs';
 
@@ -43,6 +46,13 @@ describe('board question against board.json', () => {
     const errors = rules.boardErrors(parsed(ask('Q1'), ask('Q3')), BOARD);
     assert.equal(errors.length, 1);
     assert.match(errors[0], /\bQ2\b/);
+  });
+
+  // BoardSame / fail
+  it('should write (none) when the board or the question has no option and no recommended one', () => {
+    const none = { id: 'Q2', options: [], recommended: '' };
+    assert.deepEqual(rules.boardErrors([none], BOARD), ['Q2: questions.md has options (none), but board.json has A, B', 'Q2: questions.md recommends (none), but board.json recommends A']);
+    assert.deepEqual(rules.boardErrors(parsed(ask('Q2')), { question: 'Q2' }), ['Q2: questions.md has options A, B, but board.json has (none)', 'Q2: questions.md recommends A, but board.json recommends (none)']);
   });
 
   // BoardSame / fail
@@ -139,6 +149,21 @@ describe('text above the options of one question', () => {
     assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
     assert.ok(!html.includes('<script>alert(1)') && !html.includes('href="javascript'));
     assert.doesNotMatch(html, MERMAID_FILE);
+  });
+});
+
+describe('copy of the board', () => {
+  // BoardSame / edge
+  it('should show the source with a warning when the only copy is older and no language is asked for', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'board-copy-')), file = join(dir, 'board.json'), copy = join(dir, 'board.th.json');
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(file, '{"concept":"one"}');
+    writeFileSync(copy, '{"concept":"หนึ่ง"}');
+    assert.deepEqual(page.copyFor(file), { src: copy, md: '{"concept":"หนึ่ง"}' });
+    writeFileSync(file, '{"concept":"two"}');
+    const { src, md, warning } = page.copyFor(file);
+    assert.deepEqual([src, md], [file, '{"concept":"two"}']);
+    assert.match(warning, /board\.th\.json is older than board\.json/);
   });
 });
 

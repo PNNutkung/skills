@@ -60,6 +60,34 @@ describe('a job that got no machine', { concurrency: true }, () => {
     await passes(fx, 'B');
   }, { ...B, notCounted: ['exam-gate'] }));
 
+  // NoMachine / fail
+  test('should name the job when one attempt does not list it', inRepo(fx => {
+    fx.server.failing(MAC, [none, none, none]);
+    fx.server.jobs[`${CI_RUN}/2`].pop();
+    return refusedFor(fx, /test \(macos\)/);
+  }, B));
+
+  // NoMachine / fail
+  test('should name the check when another app cancelled it and points at the run', inRepo(fx => {
+    fx.server.failing(MAC, [none, none, none]);
+    fx.server.checkRuns.at(-1).app.slug = 'other-ci';
+    return refusedFor(fx, /test \(macos\)/);
+  }, B));
+
+  // NoMachine / fail
+  test('should name the other run when it failed with no check beside a job with no machine', inRepo(fx => {
+    fx.server.failing(MAC, [none, none, none]);
+    fx.server.runs.push(workflowRun({ id: 71, name: 'Nightly', suite: 901, conclusion: 'startup_failure' }));
+    return refusedNaming(fx, /Nightly/);
+  }, B));
+
+  // NoMachine / edge
+  test('should name the job when the check does not say which run it is of', inRepo(fx => {
+    fx.server.failing(MAC, [none, none, none]);
+    delete fx.server.checkRuns.at(-1).details_url;
+    return refusedFor(fx, /test \(macos\)/);
+  }, B));
+
   // NoMachine / edge
   test('should name the job when the attempts cannot be read', inRepo(fx => {
     fx.server.failing(MAC, [none, none, none]);

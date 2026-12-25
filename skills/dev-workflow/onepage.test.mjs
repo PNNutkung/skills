@@ -9,8 +9,9 @@ import { dirname, join } from 'node:path';
 import * as flags from './flags.mjs';
 import * as io from './io.mjs';
 import { parseVerify } from './check.mjs';
+import { gate } from './steps.mjs';
 import { main } from './workflow.mjs';
-import { ADR, ADR_FILE, SLUG, TAKEN_BACK, historyRepo, planOf } from './fixtures/merge.mjs';
+import { ADR, ADR_FILE, SLUG, TAKEN_BACK, historyRepo, planOf, verifyDoc } from './fixtures/merge.mjs';
 import { CALC, CALC_SRC, CALC_TEST, PR, STRONG, TEST_CMD, WEAK, mrepo, toReview } from './fixtures/mutation.mjs';
 
 const ONE_PAGE = 'WORKFLOW_ONE_PAGE_ROUNDS_ENABLED', EARLY = 'WORKFLOW_EARLY_MERGE_ENABLED';
@@ -273,6 +274,16 @@ describe('out of the step review', { concurrency: true }, () => {
 });
 
 describe('the readers of merge-check', () => {
+  // MergeStrict / edge
+  test('should compare the env names only when their flag is on and the ADR books some', at('verify', async fx => {
+    fx.adr(`${ADR}\n- verify env: [laptop] here\n`);
+    mkdirSync(join(fx.repo, 'docs', 'verify'), { recursive: true });
+    writeFileSync(join(fx.repo, 'docs', 'verify', `${SLUG}.md`), verifyDoc('abc1234'));
+    const errors = env => io.evidence(fx.state(), fx.run, fx.repo, { env, gh: false }).verify.errors.join('\n');
+    assert.match(errors({}), /laptop/);
+    assert.equal(errors({ WORKFLOW_VERIFY_ENV_CHECK_ENABLED: 'false' }), '');
+  }));
+
   // MergeGuard / edge
   test('should list only the runs of this branch at done that can merge early when there are others', () => {
     const fx = historyRepo({ 'README.md': 'demo\n' }), env = { XDG_CACHE_HOME: join(fx.dir, 'cache') };
@@ -306,6 +317,19 @@ describe('the readers of merge-check', () => {
       writeFileSync(join(run, 'state.json'), '{"slug":');
       assert.deepEqual(io.brokenRuns(env, fx.repo), [run]);
     } finally { fx.done(); }
+  });
+
+  // MergeStrict / edge
+  test('should name no item and say why when the definition-of-done skill is not there', () => {
+    assert.deepEqual(io.planItems(ADR), ['Calc', 'Edge']);
+    assert.deepEqual(io.planItems(ADR, null), []);
+    assert.match(io.planDiffers(planOf(ADR), ADR, null).join('\n'), /definition-of-done skill is not installed/);
+  });
+
+  // OldRuns / edge
+  test('should have no reason to stay when nothing compared the board or the plan', () => {
+    assert.deepEqual(gate('board', { board: { ok: true, choice: 'A' } }, false), []);
+    assert.deepEqual(gate('lock', { adr: 'docs/adr/0001-demo.md' }, false), []);
   });
 
   // MergeStrict / edge

@@ -20,11 +20,11 @@ function setup(t) {
   const repo = join(base, 'repo'), file = join(repo, LOG_FILE);
   mkdirSync(repo);
   /** A run folder as collect and check leave it, with n proposals. */
-  const retroRun = (name, { work = 'feat', n = 2, tokens = 100 } = {}) => {
+  const retroRun = (name, { work = 'feat', n = 2, tokens = 100, facts = { work: { label: work }, totals: { sessions: 1, tokens }, ratchet: { rules: [] } } } = {}) => {
     const dir = join(base, name);
     mkdirSync(dir);
     const put = (f, v) => writeFileSync(join(dir, f), JSON.stringify(v));
-    put('collect.json', { repo, work: { label: work }, totals: { sessions: 1, tokens }, ratchet: { rules: [] } });
+    put('collect.json', { repo, ...facts });
     put('verified.json', FINDINGS);
     put('proposals.json', Array.from({ length: n }, (_, i) => proposal(i + 1)));
     return {
@@ -77,6 +77,14 @@ describe('log before the answers', () => {
     assert.equal(no.log().approved, 0);
     assert.equal(mixed.log().approved, 1);
     assert.deepEqual(s.rows(), [line(0), line(0), line(1)]);
+  });
+
+  // RetroAfter / edge
+  it('should write zeros and an empty name when the collected facts are old and name nothing', t => {
+    const s = setup(t), r = s.retroRun('one', { n: 0, facts: {} });
+    writeFileSync(join(dirname(dirname(dirname(s.file))), '.ratchet.json'), JSON.stringify({ version: 1, rules: { mine: {} } }));
+    const { work, sessions, tokens, ratchetRules } = r.log();
+    assert.deepEqual([work, sessions, tokens, ratchetRules], ['', 0, 0, 1]);
   });
 });
 

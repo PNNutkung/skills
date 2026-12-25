@@ -15,10 +15,10 @@ const ATTEMPTS_MIN = 3; // the first try and 2 reruns
 const PAGE = 100;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 
-const git = (root, args, opts = {}) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28, ...opts });
+const git = (root, args, opts = {}) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: Infinity, ...opts });
 const says = (root, args) => { try { git(root, args); return true; } catch { return false; } };
 const isAncestor = (root, a, b) => says(root, ['merge-base', '--is-ancestor', a, b]);
-const cli = name => (args, cwd) => execFileSync(name, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: NET_TIMEOUT_MS, maxBuffer: 1 << 28 });
+const cli = name => (args, cwd) => execFileSync(name, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: NET_TIMEOUT_MS, maxBuffer: Infinity });
 const readOr = (f, d) => { try { return readFileSync(f, 'utf8'); } catch { return d; } };
 const why = e => String(e.stderr || e.message).trim().split('\n').pop();
 const short = sha => sha.slice(0, 7);

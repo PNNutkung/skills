@@ -137,5 +137,8 @@ describe('condition 7: the CI of HEAD', { concurrency: true }, () => {
   }
 
   // LostRun / edge
+  test('should ask when a list of GitHub holds no list', inRepo(fx => refusedFor(fx, /cannot read the checks: no check_runs in the answer/, [], { gh: args => (/check-runs/.test(args[1]) ? '{}' : fx.server.gh(args)) })));
+
+  // LostRun / edge
   test('should ask when GitHub answers with a page and no JSON', inRepo(async fx => { fx.server.raw = '<html>rate limit</html>'; await refused(fx); }));
 });

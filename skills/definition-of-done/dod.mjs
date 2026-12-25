@@ -179,6 +179,7 @@ export function run(cmd, v, env = process.env) {
     if (errs.length) return { ok: false, errors: errs };
     return { ok: true, ...(v.posted ? {} : ticketPage(env, rendered, ctx.ticket, readOr(join(active.run, TICKET_LANG_FILE), 'en'))) };
   }
+  if (cmd === 'plan') return planCmd(v, { dod, ctx, active, env, why });
   if (cmd === 'adr') return writeAdr(dod, ctx, active, session, env, why);
   if (cmd === 'adr-check') {
     const target = adrTarget(active.repo, dod.slug);
@@ -189,7 +190,6 @@ export function run(cmd, v, env = process.env) {
     writeFileSync(join(active.run, INTERFACE_SLUG_FILE), dod.slug, { mode: 0o600 });
     return { ok: true, adr: join(active.repo, target.file), ...interfacePage(env, active.run, dod.slug, interfaceOf(adr)) };
   }
-  if (cmd === 'plan') return planCmd(v, { dod, ctx, active, env, why });
   // export
   const out = resolve(v.out);
   mkdirSync(out, { recursive: true });

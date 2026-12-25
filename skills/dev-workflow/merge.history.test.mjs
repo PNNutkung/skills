@@ -157,6 +157,28 @@ describe('a merge that is no longer in the history', () => {
   }, conflict));
 });
 
+describe('a change in the second of the approval', () => {
+  const ours = { 'src/a.js': text(5, 'ours') }, theirs = { 'src/a.js': text(5, 'theirs') }, byHand = { 'src/a.js': text(5, 'by hand') };
+  // MainMoved / edge
+  for (const how of ['merge', 'rebase']) {
+    test(`should name no file when the ${how} with the conflict has the time of the approval`, () => withRepo(r => {
+      r.onMain(theirs, BEFORE);
+      r[how]('main', byHand, SINCE);
+      r.commit({ 'src/own.js': 'more\n' }, AFTER);
+      assert.deepEqual(hand(r), NOTHING);
+    }, ours));
+  }
+});
+
+describe('a branch that is younger than the approval', () => {
+  // MainMoved / edge
+  test('should judge every merge when the branch started from main after the approval', () => withRepo(r => {
+    r.onMain({ 'src/a.js': text(5, 'theirs') }, MAIN);
+    r.merge('main', { 'src/a.js': text(5, 'by hand') }, AFTER);
+    assert.deepEqual(handMade(r.repo, 'main', '2025-12-01T00:00:00.000Z'), { files: ['src/a.js'], unread: null });
+  }, { 'src/a.js': text(5, 'ours') }));
+});
+
 describe('a history that cannot be read', () => {
   const unread = got => { assert.equal(typeof got.unread, 'string', JSON.stringify(got)); assert.notEqual(got.unread.trim(), ''); };
 
@@ -168,6 +190,13 @@ describe('a history that cannot be read', () => {
     const dir = tempDir('dw-nogit-');
     try { mkdirSync(join(dir, 'x')); unread(handMade(join(dir, 'x'), 'main', SINCE)); } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+
+  // MainMoved / edge
+  test('should say that the reflog is too young when it starts after the approval', () => withRepo(r => {
+    rmSync(join(r.repo, '.git', 'logs'), { recursive: true, force: true });
+    r.commit({ 'src/own.js': 'more\n' }, AFTER);
+    assert.match(hand(r).unread, /starts after the approval/);
+  }));
 
   // MainMoved / edge
   // a fresh clone after a rebase has no trace of the commits from before it: this must ask, never pass

@@ -60,6 +60,8 @@ describe('commands that merge', () => {
     ['the same GET with its method', `gh api -X GET ${PULL}`],
     ['a GET with --method', `gh api --method=GET /${PULL}`],
     ['a GET of the merge request path', `glab api ${MR}`],
+    ['a call with no path', 'gh api -X PUT'],
+    ['a call that stops at its method', `gh api ${PULL} --method`],
     ['a GET with its headers', `gh api -i ${PULL}`],
     ['a GraphQL call with a file that is not there', 'gh api graphql -F query=@none.graphql --input'],
     ['a PUT that updates the branch', 'gh api -X PUT repos/o/r/pulls/5/update-branch'],
@@ -93,13 +95,14 @@ function fixture() {
   };
   const file = (slug, name, text) => { const dir = runDir(env, repo, slug); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), text); return dir; };
   const bash = (command, more = {}) => verdict({ tool_name: 'Bash', tool_input: { command }, cwd: repo }, { ...env, ...more });
+  const tool = (tool_name, tool_input) => verdict({ tool_name, tool_input, cwd: repo }, env);
   const hook = (command, more = {}) => {
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: repo }), env: { PATH: process.env.PATH, ...env, ...more }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
   };
   const pass = commit_ => ({ ok: true, commit: commit_, choice: 'A', at: '2026-01-01T00:00:00.000Z', reasons: [], answers: {} });
-  return { repo, git, commit, run, file, bash, hook, pass, done: () => rmSync(base, { recursive: true, force: true }) };
+  return { repo, git, commit, run, file, bash, tool, hook, pass, done: () => rmSync(base, { recursive: true, force: true }) };
 }
 const withFixture = use => () => { const fx = fixture(); try { use(fx, fx.commit()); } finally { fx.done(); } };
 const MERGES = ['gh pr merge 5 --squash', 'glab mr merge 3', `gh api -X PUT ${PULL}`, `glab api -X PUT ${MR}`, `gh api graphql -f query='${mutation('mergePullRequest')}'`];
@@ -149,6 +152,12 @@ describe('a merge at the step done', () => {
   }
 
   // MergeGuard / fail
+  test('should refuse the merge when the only run has its pull request and merge-check did not run', withFixture(fx => {
+    fx.run('demo', { pr: PR(1) });
+    assert.match(fx.bash(MERGES[0]), /merge-check --slug demo/);
+  }));
+
+  // MergeGuard / fail
   test('should refuse the merge when a new commit came after merge-check passed', withFixture((fx, head) => {
     fx.run('demo', {}, fx.pass(head));
     fx.commit();
@@ -177,6 +186,22 @@ describe('a merge at the step done', () => {
     fx.run('demo', { pr: PR(1) });
     fx.run('second', { pr: PR(12) }, fx.pass(head));
     assert.equal(fx.bash(MERGES[0]), null);
+  }));
+
+  // MergeGuard / edge
+  test('should refuse the merge when the branch has no commit yet', () => {
+    const fx = fixture();
+    try {
+      fx.run('demo', {}, fx.pass(null));
+      assert.match(fx.bash(MERGES[0]), /merge-check --slug demo/);
+    } finally { fx.done(); }
+  });
+
+  // MergeGuard / edge
+  test('should allow a file edit and a call with no command when merge-check did not run', withFixture(fx => {
+    fx.run();
+    assert.equal(fx.tool('Edit', { file_path: join(fx.repo, 'src/a.js') }), null);
+    assert.equal(fx.tool('Bash', undefined), null);
   }));
 
   // MergeGuard / fail

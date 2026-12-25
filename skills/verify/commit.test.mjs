@@ -193,4 +193,13 @@ describe('commit line of seen and record', () => {
     assert.equal(rec.code, 0, JSON.stringify(rec.out));
     assert.deepEqual([s.commitOf('AC1'), s.commitOf('Flag1')], [null, s.headSha()]);
   });
+
+  // MergeStrict / edge
+  it('should run nothing and write no section when only an item of another machine is picked', async t => {
+    const remote = { id: 'AC1', env: 'laptop', run: 'node --test tool.test.mjs', remote: true, approved: 'A1' };
+    const s = await opened(t, { booked: '[cloud] here; [laptop] my machine', answers: 'A1: yes, run it on my machine\ntime: t\n', plan: { items: [remote, goodPlan().items[1]] } });
+    const r = await s.cli(['run', '--only', 'AC1']);
+    assert.deepEqual([r.out.ran, r.out.waiting], [[], ['AC1']]);
+    assert.ok(!existsSync(join(s.repo, 'docs', 'verify', `${SLUG}.md`)));
+  });
 });

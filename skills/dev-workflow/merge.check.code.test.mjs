@@ -56,6 +56,14 @@ describe('condition 4: the review', { concurrency: true }, () => {
 describe('condition 5: the mutation gate', () => {
   // MergeStrict / fail
   test('should ask when the mutation gate did not run', inRepo(fx => { fx.setState({ mutation: undefined }); return refusedFor(fx, /mutation/i); }));
+
+  // MergeStrict / fail
+  test('should name the commit when product code changed after the gate', inRepo(async fx => {
+    const sha = fx.commit({ 'src/other.mjs': 'export const two = 3;\n' });
+    fx.redo();
+    fx.setState({ mutation: { commit: fx.codeSha } });
+    await refusedFor(fx, new RegExp(`mutation gate: ${sha.slice(0, 7)} changed product code`));
+  }));
 });
 
 describe('condition 6: the default branch', { concurrency: true }, () => {
@@ -145,6 +153,20 @@ describe('condition 6: the default branch', { concurrency: true }, () => {
     fx.redo();
     await passes(fx);
   }));
+
+  // MainMoved / edge
+  test('should ask when the approval has no time', inRepo(async fx => {
+    fx.setPlan({ time: undefined });
+    await refusedFor(fx, /history since the approval: the time of the approval is missing/);
+  }));
+
+  // MainMoved / edge
+  for (const [state, move] of [['has no commit', ['symbolic-ref', 'HEAD', 'refs/heads/none']], ['is not a branch', ['update-ref', '--no-deref', 'HEAD', 'main']]]) {
+    test(`should ask when HEAD of origin ${state}`, inRepo(async fx => {
+      fx.git(T.later, '--git-dir', join(fx.dir, 'origin.git'), ...move);
+      await refusedFor(fx, /origin names no default branch/);
+    }));
+  }
 
   // MainMoved / edge
   test('should ask when the server of the default branch cannot be read', inRepo(async fx => {

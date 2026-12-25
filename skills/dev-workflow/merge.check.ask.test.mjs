@@ -65,6 +65,7 @@ describe('the later yes of the user', { concurrency: true }, () => {
   for (const [state, prepare] of [
     ['is not in the answers of the run', fx => answer(fx, 'A9')],
     ['is older than the refusal', fx => answer(fx, 'A5', '2026-01-04T00:00:00.000Z')],
+    ['is 2 seconds older than the refusal', fx => answer(fx, 'A5', new Date(Date.parse(fx.mergeJson().at) - 2000).toISOString())],
     ['has no time', fx => answer(fx, 'A5', null)],
   ]) {
     test(`should refuse when the answer ${state}`, inRepo(async fx => {
@@ -89,6 +90,14 @@ describe('the later yes of the user', { concurrency: true }, () => {
     answer(fx, 'A5');
     fx.server.pr.sha = fx.codeSha;
     assert.match((await refused(fx, ['--answer', 'A5'])).join('\n'), new RegExp(fx.codeSha.slice(0, 7)));
+  }));
+
+  // AskAgain / edge
+  test('should pass when the answer has two lines and its time is the second of the refusal', inRepo(async fx => {
+    red(fx);
+    await refused(fx);
+    fx.write(fx.run, 'answers.md', `A5: merge it anyway\nthe broken check is old\ntime: ${fx.mergeJson().at.replace(/\.\d+Z$/, 'Z')}\n`);
+    await passes(fx, 'A5', ['--answer', 'A5']);
   }));
 
   // AskAgain / edge

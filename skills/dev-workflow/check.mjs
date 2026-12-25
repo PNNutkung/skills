@@ -23,7 +23,7 @@ export function parseAnswers(text) {
 export function answerTimes(text) {
   const out = {};
   let id = null;
-  for (const line of String(text ?? '').split('\n')) {
+  for (const line of String(text).split('\n')) {
     const m = ANSWER_RE.exec(line);
     if (m) { id = m[1]; delete out[id]; } else if (id && TIME_RE.test(line)) { out[id] = line.slice('time:'.length).trim(); id = null; }
   }

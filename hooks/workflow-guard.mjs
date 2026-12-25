@@ -46,12 +46,12 @@ function apiMerges(prog, args, command, dirs) {
   let method = '', path = null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i], own = /^(?:-i?X=?|--method=)(.*)$/.exec(a); // -i takes no value, so it can stand before X
-    if (own) method = own[1] || (args[++i] ?? '');
-    else if (API_VALUE_FLAGS.has(a)) { i++; if (a === '--method') method = args[i] ?? ''; }
+    if (own) method = own[1] || args[++i];
+    else if (API_VALUE_FLAGS.has(a)) { i++; if (a === '--method') method = args[i]; }
     else if (!a.startsWith('-')) path ??= a;
   }
-  if (/(^|\/)graphql$/.test(path ?? '')) return MERGE_MUTATION.test(command) || namedFiles(command, dirs).some(text => MERGE_MUTATION.test(text));
-  return method.toUpperCase() === 'PUT' && MERGE_PATH[prog].test((path ?? '').replace(/[?#].*$/, '').replace(/\/$/, ''));
+  if (/(^|\/)graphql$/.test(path)) return MERGE_MUTATION.test(command) || namedFiles(command, dirs).some(text => MERGE_MUTATION.test(text));
+  return String(method).toUpperCase() === 'PUT' && MERGE_PATH[prog].test(String(path).replace(/[?#].*$/, '').replace(/\/$/, ''));
 }
 
 /** 'gh pr merge', 'glab mr merge', 'gh api merge' or 'glab api merge' when the command line runs one, else null. */

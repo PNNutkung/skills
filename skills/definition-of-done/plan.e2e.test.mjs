@@ -177,6 +177,36 @@ describe('question page with the board question', () => {
     assert.deepEqual([older.code, older.out?.translate, older.out?.page], [3, copy, undefined]);
     assert.ok(!existsSync(s.page), 'no old page stays');
   });
+
+  // BoardSame / edge
+  it('should give the errors and no page when the Thai copy of the board is not JSON or holds no concept', t => {
+    const s = withBoard(t, { REVIEW_PAGE_LANGUAGE: 'th' });
+    s.put('questions.th.md', QUESTIONS + BOARD_QUESTION);
+    for (const [copy, error] of [['{ not json', /^the board copy: /], ['null', /^the board has no concept/]]) {
+      s.save(copy, 'board.th.json');
+      const r = s.cli('questions', { board: s.board });
+      assert.deepEqual([r.ok, r.errors.length], [false, 1]);
+      assert.match(r.errors[0], error);
+      assert.ok(!existsSync(s.page));
+    }
+  });
+
+  // RoundOne / edge
+  it('should show the concept alone when the board has no diagram', t => {
+    const s = withBoard(t);
+    s.save({ ...BOARD, diagram: undefined });
+    assert.equal(s.cli('questions', { board: s.board }).ok, true);
+    assert.ok(part(s.page, 'Q2').includes('<strong>CSV</strong>') && !read(s.page).includes('class="mermaid"'));
+  });
+
+  // BoardSame / edge
+  it('should still compare the board but write no page when the pages are off', t => {
+    const s = withBoard(t, { DOD_REVIEW_HTML_ENABLED: 'false' });
+    assert.deepEqual(s.cli('questions', { board: s.board }), { ok: true, questions: s.at('questions.md') });
+    s.save({ ...BOARD, recommended: 'B' });
+    assert.equal(s.cli('questions', { board: s.board }).ok, false);
+    assert.ok(!existsSync(s.page));
+  });
 });
 
 // ---------------------------------------------------------------- page 2
@@ -232,6 +262,7 @@ describe('plan page', () => {
       ['check', s => s.put('dod.json', JSON.stringify({ ...DOD, unconfirmed: ['the file name'] })), /./],
       ['adr-check', s => s.edit('Which pages?', 'What?'), /./],
       ['ticket-check', s => s.put('ticket-new.md', read(s.at('ticket-new.md')).replace('Staff open it in Excel.', '')), /original sentence dropped: Staff open it in Excel\./],
+      ['the checklist', s => s.put('ticket-new.md', read(s.at('ticket-new.md')).split('\n').filter(l => !l.startsWith('- [ ]')).join('\n')), /AC1 has no checklist line/],
     ];
     for (const [name, breakIt, error] of cases) {
       const s = drafted(t);
@@ -365,6 +396,14 @@ describe('approval of the plan', () => {
     assert.equal(s.cli('approval', { line: 'Plan A #1a2b3c4d5e6f' }).ok, false);
     nothingSaved(s);
     assert.match(s.cli('approval', { line: 'Plan A #1a2b3c4d5e6f' }).errors.join('\n'), /plan/i);
+  });
+
+  // PlanBound / edge
+  it('should save the plan when run.json of the run cannot be read', t => {
+    const s = planned(t);
+    s.put('run.json', '{"resumedFrom":');
+    assert.equal(s.say(`Plan A ${s.c}`).ok, true);
+    assert.equal(json(s.at('plan.json')).code, s.code);
   });
 
   // PlanBound / edge

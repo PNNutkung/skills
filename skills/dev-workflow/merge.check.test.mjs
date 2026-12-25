@@ -88,6 +88,13 @@ describe('condition 1: the step and the pull request', { concurrency: true }, ()
 
   // MergeStrict / edge
   test('should name the branch when the pull request goes into another one than the default branch', inRepo(fx => { fx.server.pr.base = 'release-2'; return refusedFor(fx, /release-2/); }));
+
+  // LostRun / edge
+  test('should ask when no pull request of the branch is known', inRepo(fx => {
+    fx.setState({ pr: undefined });
+    fx.server.down = /pulls\?/;
+    return refusedFor(fx, /no pull request of this branch is known/);
+  }));
 });
 
 describe('condition 2: the approved plan', { concurrency: true }, () => {
@@ -132,6 +139,12 @@ describe('condition 2: the approved plan', { concurrency: true }, () => {
       assert.match((await refused(fx)).join('\n'), /holds no plan/);
     }));
   }
+
+  // LostRun / fail
+  test('should ask when HEAD has no ADR of the work', inRepo(async fx => {
+    fx.commit({ [ADR_FILE]: null });
+    await refusedFor(fx, /no ADR of this work in HEAD/);
+  }));
 
   // LostRun / edge
   test('should use the copy in the run when the folder of the DoD is gone', inRepo(async fx => {
