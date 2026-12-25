@@ -325,5 +325,15 @@
   "tools/exam/settings.test.mjs": 86,
   "tools/exam/table.test.mjs": 54,
   "tools/exam/verdict.test.mjs": 169,
-  "tools/exam/workflow.e2e.test.mjs": 478
+  "tools/exam/workflow.e2e.test.mjs": 478,
+  "tools/improve/candidate.test.mjs": 3000,
+  "tools/improve/choose.test.mjs": 90,
+  "tools/improve/files.test.mjs": 80,
+  "tools/improve/improve.e2e.test.mjs": 3000,
+  "tools/improve/improve.test.mjs": 3500,
+  "tools/improve/refusal.test.mjs": 3500,
+  "tools/improve/report.test.mjs": 8000,
+  "tools/improve/result.test.mjs": 5500,
+  "tools/improve/signals.test.mjs": 3500,
+  "tools/improve/tokens.test.mjs": 4500
 }
