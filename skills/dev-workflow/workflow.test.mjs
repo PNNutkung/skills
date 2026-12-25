@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from './workflow.mjs';
-import { SIBLING_DOD, cacheBase, openRuns, readState, runDir, writeState } from './io.mjs';
+import { SIBLING_DOD, cacheBase, loadOptional, openRuns, readState, runDir, writeState } from './io.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const FACTS = join(HERE, '..', 'gather-facts', 'facts.mjs');
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore' });
 
 export function fixture() {
@@ -23,7 +24,14 @@ export function fixture() {
   const env = { PATH: process.env.PATH, HOME: base, REVIEW_PAGE_LANGUAGE: 'en', XDG_CACHE_HOME: join(base, 'cache'), DOD_MARKER_DIR: join(base, 'dodm'), DOD_RUN_BASE: join(base, 'dodr'), CLAUDE_CODE_SESSION_ID: 'sess-1', WORKFLOW_MUTATION_CHECK_ENABLED: 'false',
     // ADR 0028: these tests walk the steps of a repo with no test file at all, so the test-quality check out of tdd has nothing to read; it is off here
     WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false' };
-  return { base, repo, env, done: () => rmSync(base, { recursive: true, force: true }) };
+  // the real facts of the branch, saved by the CLI of gather-facts (ADR 0041)
+  const facts = () => {
+    const ref = { at: 'a.js:1', quote: 'export const a', why: 'the value' }, body = join(base, 'facts.json');
+    writeFileSync(body, JSON.stringify({ kind: 'feature', goal: 'demo', code: [ref], reuse: [ref], decisions: { none: true, searched: ['adr', 'decision'] }, unknowns: [] }));
+    const r = spawnSync(process.execPath, [FACTS, 'save', '--part', 'common', '--body', body, '--rev', '0'], { cwd: repo, env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  };
+  return { base, repo, env, facts, done: () => rmSync(base, { recursive: true, force: true }) };
 }
 
 export const ADR = slug => `---\ntouches:\n  - "a.js"\ndod: ${slug}\n---\n# 1. Demo\n\n## Definition of done\n\n- [ ] Skill (happy): a skill\n- [ ] Gate (happy): a gate\n`;
@@ -44,7 +52,7 @@ test('should walk every step to done when each gate gets its evidence (Order, Ga
 
     const step = async () => (await call(['status'])).out.step;
     assert.equal((await call(['next'])).code, 1);
-    writeFileSync(join(run, 'facts.md'), '- export const a: a.js:1\n');
+    f.facts();
     assert.equal((await call(['next'])).out.step, 'dod');
 
     const dodFile = join(f.base, 'dod.json');
@@ -101,7 +109,7 @@ test('should skip the board and refuse to skip the DoD when a saved answer gives
   try {
     const call = argv => main(argv, { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' });
     const run = (await call(['open', '--slug', 'small'])).out.run;
-    writeFileSync(join(run, 'facts.md'), 'a.js:1\n');
+    f.facts();
     writeFileSync(join(run, 'answers.md'), 'A1: skip the DoD please\ntime: t\n\nA2: skip the board, typo fix only\ntime: t\n');
     await call(['next']);
     assert.match((await call(['skip', '--answer', 'A1'])).out.errors.join(), /never skipped/);
@@ -145,7 +153,7 @@ test('should pass the DoD gate only when the real dod.mjs check passes in an ope
     writeFileSync(dodFile, JSON.stringify({ ...good, items: [{ id: 'Skill', text: 'a skill', source: { kind: 'assumed' } }] }));
     const call = argv => main(argv, { env: f.env, cwd: f.repo, gh: noGh });
     const run = (await call(['open', '--slug', 'demo'])).out.run;
-    writeFileSync(join(run, 'facts.md'), 'a.js:1\n');
+    f.facts();
     await call(['next']);
     const bad = await call(['next', '--dod', dodFile]);
     assert.equal(bad.code, 1, JSON.stringify(bad.out));
@@ -176,7 +184,7 @@ test('should read the same evidence from any folder when --dod was given as a re
     writeFileSync(join(f.repo, 'docs', 'dod', 'answers.md'), 'A2: A because simple\ntime: t\n');
     const call = (argv, cwd) => main(argv, { env: f.env, cwd, gh: noGh, dodMjs: '/none' });
     const run = (await call(['open', '--slug', 'demo'], f.repo)).out.run;
-    writeFileSync(join(run, 'facts.md'), 'a.js:1\n');
+    f.facts();
     await call(['next'], f.repo);
     assert.equal((await call(['next', '--dod', '../docs/dod/demo.json'], sub)).out.step, 'board');
     writeFileSync(join(run, 'board.json'), JSON.stringify(BOARD));
@@ -202,7 +210,7 @@ test('should give the same run folder and dod path spawned and in-process when t
     assert.equal(opened.code, 0, JSON.stringify(opened.out));
     const r = spawnSync(process.execPath, [join(HERE, 'workflow.mjs'), 'status', '--slug', 'lnk'], { cwd: linked, env: f.env, encoding: 'utf8' });
     assert.equal(JSON.parse(r.stdout).run, opened.out.run);
-    writeFileSync(join(opened.out.run, 'facts.md'), 'a.js:1 exports a\n');
+    f.facts();
     await main(['next', '--slug', 'lnk'], { env: f.env, cwd: linked });
     await main(['next', '--slug', 'lnk', '--dod', 'dod.json'], { env: f.env, cwd: linked });
     const state = JSON.parse(readFileSync(join(opened.out.run, 'state.json'), 'utf8'));
@@ -240,5 +248,101 @@ test('should move on without reading the body when WORKFLOW_PR_WHY_CHECK_ENABLED
     const bad = await main(['status'], { env: { ...f.env, WORKFLOW_PR_WHY_CHECK_ENABLED: 'on' }, cwd: f.repo, gh: noGh, dodMjs: '/none' });
     assert.equal(bad.code, 2);
     assert.match(bad.out.errors.join(), /WORKFLOW_PR_WHY_CHECK_ENABLED=on is not valid: use true or false/);
+  } finally { f.done(); }
+});
+
+// Shared / happy
+test('should list the shared facts file and no second one when gather-facts is there', async () => {
+  const f = fixture();
+  try {
+    const { out } = await main(['open', '--slug', 'demo'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' });
+    assert.ok(out.facts.startsWith(join(f.base, 'cache', 'gather-facts')), out.facts);
+    assert.deepEqual(out.files, [join(out.run, 'answers.md'), join(out.run, 'board.json')]);
+    writeFileSync(join(out.run, 'facts.md'), 'a.js:1\n');
+    const shut = await main(['next'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' });
+    assert.match(shut.out.errors.join(), /^facts of the branch feat\/x: none \(common\)/, 'a facts.md in the run does not open the gate');
+    f.facts();
+    assert.match(readFileSync(out.facts, 'utf8'), /a\.js:1/);
+    assert.equal((await main(['next'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' })).out.step, 'dod');
+  } finally { f.done(); }
+});
+
+// Stale / fail
+test('should close the gate and name the file when main changed a cited file after the save', async () => {
+  const f = fixture();
+  try {
+    const call = argv => main(argv, { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' });
+    await call(['open', '--slug', 'demo']);
+    f.facts();
+    git(f.repo, 'checkout', '-q', 'main');
+    writeFileSync(join(f.repo, 'a.js'), 'export const a = 2;\n');
+    git(f.repo, 'commit', '-qam', 'change a'); git(f.repo, 'checkout', '-q', 'feat/x'); git(f.repo, 'merge', '-q', 'main');
+    assert.match((await call(['next'])).out.errors.join(), /^facts of the branch feat\/x: stale \(a\.js\)/);
+  } finally { f.done(); }
+});
+
+// Shared / edge
+for (const [state, prepare] of [
+  ['gather-facts is not installed', async f => ({ facts: null, run: (await main(['open', '--slug', 'demo'], { env: f.env, cwd: f.repo, facts: null })).out })],
+  ['an older version opened the run', async f => {
+    const { out } = await main(['open', '--slug', 'demo'], { env: f.env, cwd: f.repo });
+    const { sharedFacts, ...old } = readState(out.run);
+    assert.equal(sharedFacts, true);
+    writeState(out.run, old);
+    return { run: out };
+  }],
+]) {
+  test(`should read facts.md of the run when ${state}`, async () => {
+    const f = fixture();
+    try {
+      const { run: out, ...deps } = await prepare(f);
+      if (deps.facts === null) assert.equal(out.facts, join(out.run, 'facts.md'));
+      const next = () => main(['next'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none', ...deps });
+      assert.match((await next()).out.errors.join(), /facts\.md is missing/);
+      writeFileSync(join(out.run, 'facts.md'), 'a.js:1\n');
+      assert.equal((await next()).out.step, 'dod');
+    } finally { f.done(); }
+  });
+}
+
+// Shared / edge
+// allow: Kill Shared
+test('should give null when a skill that this one can use is not installed', async () => {
+  assert.equal(await loadOptional('../none/store.mjs'), null);
+});
+
+// Shared / happy
+for (const [state, prepare] of [['the default branch', ['checkout', '-q', 'main']], ['no branch', ['checkout', '-q', '--detach']]]) {
+  test(`should read the facts of the new branch when the run was opened on ${state}`, async () => {
+    const f = fixture();
+    try {
+      const call = argv => main([...argv, '--slug', 'demo'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' });
+      git(f.repo, ...prepare);
+      const { out } = await call(['open']);
+      const { branch } = readState(out.run);
+      git(f.repo, 'checkout', '-qb', 'feat/unrelated');
+      assert.match((await call(['status'])).out.needs.join(), /^facts of the branch feat\/unrelated: none/);
+      assert.equal((await call(['next'])).code, 1);
+      assert.equal(readState(out.run).branch, branch, 'a look from another branch does not move the run');
+      git(f.repo, 'checkout', '-qb', 'feat/new');
+      assert.match((await call(['next'])).out.errors.join(), /^facts of the branch feat\/new: none/);
+      f.facts();
+      assert.equal((await call(['next'])).out.step, 'dod');
+      assert.equal(readState(out.run).branch, 'feat/new');
+      git(f.repo, 'checkout', '-qb', 'feat/other');
+      assert.equal((await call(['status'])).out.evidence.facts, true);
+      assert.equal(readState(out.run).branch, 'feat/new', 'a run out of intake keeps its branch');
+    } finally { f.done(); }
+  });
+}
+
+// Shared / fail
+test('should ask for a branch when the run was opened with no branch checked out', async () => {
+  const f = fixture();
+  try {
+    git(f.repo, 'checkout', '-q', '--detach');
+    const { out } = await main(['open', '--slug', 'demo'], { env: f.env, cwd: f.repo });
+    assert.equal(out.facts, join(out.run, 'facts.md'));
+    assert.match((await main(['next', '--slug', 'demo'], { env: f.env, cwd: f.repo, gh: noGh, dodMjs: '/none' })).out.errors.join(), /no branch is checked out/);
   } finally { f.done(); }
 });

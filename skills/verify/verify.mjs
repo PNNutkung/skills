@@ -17,7 +17,7 @@ import { adrItems, adrNumber, adrOutcomes, bookedEnvs, flagNames, newFlags, pars
 import { ciCheck } from './ci.mjs';
 import { candidatesFromDiff, claimItems } from './claims.mjs';
 import { describeExpect, flagErrorShown, judge, presetOf } from './expect.mjs';
-import { FlagError, checkRemoved, guardEnabled, imageSeenEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, reviewHtmlEnabled, timeoutMax } from './flags.mjs';
+import { FlagError, checkRemoved, factsCheckEnabled, guardEnabled, imageSeenEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, reviewHtmlEnabled, timeoutMax } from './flags.mjs';
 import { tagMap } from './tagmap.mjs';
 import { FILES, SLUG_RE, findAdr, git, readJson, readOr, removeFile, repoRoot, verifyPath, writePrivateJson, writeText } from './io.mjs';
 import { duplicateMarked, markedSections, splitSections } from './marker.mjs';
@@ -37,6 +37,8 @@ export async function optionalModule(href) {
   try { return await import(href); } catch { return null; }
 }
 const reviewPage = await optionalModule(new URL('../review-page/page.mjs', import.meta.url).href);
+const factsStore = await optionalModule(new URL('../gather-facts/store.mjs', import.meta.url).href);
+const FACTS_MJS = fileURLToPath(new URL('../gather-facts/facts.mjs', import.meta.url));
 /** The verify doc's page in the run folder: { page } | { pageWarning } | {} when VERIFY_REVIEW_HTML_ENABLED is false or no doc. */
 function verifyPage(deps, file, run) {
   if (!deps.reviewHtml || !file || !existsSync(file)) return {};
@@ -71,8 +73,8 @@ function parse(argv) {
 // A started process sees its cwd as a real path (macOS /var -> /private/var, rules/paths.md); in-process callers get the same.
 const realCwd = p => { try { return realpathSync(p); } catch { return p; } };
 
-/** The CLI as a function: Promise<{ code, out }>. deps: { env, cwd, gh, stdin, home }. */
-export async function main(argv, { env = process.env, cwd = process.cwd(), gh, stdin, home = homedir() } = {}) {
+/** The CLI as a function: Promise<{ code, out }>. deps: { env, cwd, gh, stdin, home, facts } (facts: tests only, the store of gather-facts or null). */
+export async function main(argv, { env = process.env, cwd = process.cwd(), gh, stdin, home = homedir(), facts = factsStore } = {}) {
   try {
     cwd = realCwd(cwd);
     checkRemoved(env);
@@ -81,7 +83,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     // tags and imageSeen ride along: plan writes the expect line with tags and checks image entries with imageSeen (ADR 0027)
     const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env), tags: presetTagEnabled(env), imageSeen: imageSeenEnabled(env) };
     const { cmd, v } = parse(argv);
-    const deps = { env, cwd, gh, stdin, home, timeoutSec, perf, reviewHtml: reviewHtmlEnabled(env) };
+    const deps = { env, cwd, gh, stdin, home, timeoutSec, perf, reviewHtml: reviewHtmlEnabled(env), facts: factsCheckEnabled(env) ? facts : null };
     if (deps.reviewHtml && reviewPage) { // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops the command like this skill's own flags
       try { deps.pageLang = reviewPage.pageLanguage(env); } catch (e) { throw new FlagError(e.message); }
     }
@@ -107,7 +109,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
   }
 }
 
-function open(v, { env, cwd, home }) {
+function open(v, { env, cwd, home, facts }) {
   const session = env.CLAUDE_CODE_SESSION_ID;
   const marker = sessionMarker(session, env, home);
   if (!marker) throw new Usage('no session id: CLAUDE_CODE_SESSION_ID is not set (the guard keys the run to the session)');
@@ -126,7 +128,7 @@ function open(v, { env, cwd, home }) {
   const verifyFile = verifyPath(repo, v.slug);
   // a reopen of the open run keeps the first snapshot, so reopening never hides a change made since
   const kept = old ? readJson(join(run, FILES.state))?.snapshot : null;
-  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo) });
+  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}) });
   writePrivateJson(marker, { run, repo, slug: v.slug, verifyFile, started: new Date().toISOString() });
   const c = context({ run, state: { slug: v.slug, repo, adr: adr?.path ?? null } });
   return { code: 0, out: { ok: true, run, slug: v.slug, adr: adr?.path ?? null, items: c.items, booked: c.booked, newFlags: c.newFlags, errors: c.errors, verifyFile, files: Object.fromEntries(['plan', 'answers', 'claims'].map(k => [k, join(run, FILES[k])])) } };
@@ -339,7 +341,16 @@ function presetTags(entries, repo, on) {
   };
 }
 
+/** Why run must wait for the verify part of the branch's facts, or null (ADR 0041 A7). A run that an older version opened goes on; so does one with no branch checked out. */
+function factsProblem({ state }, { facts, env }) {
+  const branch = facts && state.facts ? facts.currentBranch(state.repo) : null;
+  return branch && facts.state(state.repo, branch, env).verify === 'none'
+    ? `no verify facts for ${branch}: save the verify part first (environments that answer, flags in the code, commands that exist) with the gather-facts skill: node ${FACTS_MJS} template --part verify` : null;
+}
+
 async function run(v, ctx, deps) {
+  const wait = factsProblem(ctx, deps);
+  if (wait) return { code: 1, out: { ok: false, errors: [wait] } };
   const { c, r } = checked(ctx, deps.perf);
   if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors, needsAsk: r.needsAsk } };
   let entries = r.entries;

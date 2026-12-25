@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mergeCommand, verdict, writeTargets } from './workflow-guard.mjs';
+import { mergeCommand, stripHeredocs, verdict, writeTargets } from './workflow-guard.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOOK = join(HERE, 'workflow-guard.mjs');
@@ -88,6 +88,7 @@ test('should block nothing when no workflow is open on this branch (GuardIdle)',
 
 test('should find merges and write targets only in real commands when parsing Bash', () => {
   assert.equal(mergeCommand('gh pr merge'), 'gh pr merge');
+  assert.equal(stripHeredocs('a <<E\ngh pr merge\nE'), 'a <<E');
   assert.equal(mergeCommand('sudo glab mr merge 1'), 'glab mr merge');
   assert.equal(mergeCommand('gh pr list'), null);
   assert.equal(mergeCommand("git commit -m 'gh pr merge'"), null);

@@ -420,10 +420,12 @@ test('should deny inline interpreter code that writes or names a repo path outsi
       `node -e "require('fs').writeFileSync('/tmp/x','x')"`, `node --eval "fs.appendFileSync('/tmp/x','y')"`, `node -p "require('fs').rmSync('x')"`, `node --eval="fs.unlinkSync('a')"`,
       `node -e "console.log(require('fs').readFileSync('src/app.js','utf8'))"`, `node -e "require('child_process').execSync('rm src/app.js')"`,
       `python3 -c "print(open('${join(fx.repo, 'src', 'app.js')}').read())"`, `python3 -c "import os; os.remove('a')"`, `python3 -c "from pathlib import Path; Path('a').write_text('x')"`,
-      `perl -pi -e 's/1/2/' src/app.js`, `perl -i.bak -p fix.pl src/app.js`, `perl -i.bak -pe 's/1/2/' /tmp/x`, `perl -e 'unlink "src/app.js"'`, `ruby -e "File.write('a','x')"`, `ruby -e 'puts File.read("src/app.js")'`,
+      `perl -i.bak -pe 's/1/2/' /tmp/x`, `perl -e 'unlink "src/app.js"'`, `ruby -e "File.write('a','x')"`, `ruby -e 'puts File.read("src/app.js")'`,
       `python3 -c "open('docs/verify/demo.md','w').write('x')"`]) {
       assert.match(bash(fx, c) ?? '', /verify run demo is open in this session: inline (python3?|node|perl|ruby) code/, c);
     }
+    // the shared shell reader (ADR 0041) names the file that perl -i edits, so the reason does too
+    for (const c of [`perl -pi -e 's/1/2/' src/app.js`, `perl -i.bak -p fix.pl src/app.js`]) assert.match(bash(fx, c) ?? '', /writing src\/app\.js changes the repo/, c);
     for (const c of [`python3 -c "print(2+2)"`, `node -p "process.version"`, `node -e "console.log(require('fs').readFileSync('/tmp/x','utf8'))"`,
       `python3 -c "import json,sys; print(json.load(sys.stdin)['x'])"`, `perl -e 'print 1'`, `ruby -e 'puts 1'`, `node -e "console.log('docs/verify/demo.md')"`,
       `python3 -c "print(open('${join(fx.run, 'out.txt')}').read())"`, 'node --test', 'python3 tool.py']) {

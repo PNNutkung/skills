@@ -11,10 +11,12 @@ export const NODE_WHY = 'the merge keeps every source node; the source has about
 export const KPI = { from: '/total: ([\\d,]+)/', min: 50000000, max: 60000000, why: KPI_WHY };
 export const VERIFY_FILE = repo => join(repo, 'docs', 'verify', `${PERF_SLUG}.md`);
 
+// ADR 0041: these tests have no facts to read, so the facts check is off here; no test of that branch imports this fixture
+// allow: NoData A7
 /** Opens a run on a fixture whose ADR lists ids; -> { cli, plan, md, sec, base, repo, run }. */
 export async function opened(ids) {
   const fx = makePerfRepo(ids.map(id => ({ id, text: `${id} holds` })));
-  const env = { PATH: process.env.PATH, HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, VERIFY_REVIEW_HTML_ENABLED: 'false' };
+  const env = { PATH: process.env.PATH, VERIFY_FACTS_CHECK_ENABLED: 'false', HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, VERIFY_REVIEW_HTML_ENABLED: 'false' };
   const cli = (argv, extra = {}) => main(argv, { env, cwd: fx.repo, ...extra });
   const o = await cli(['open', '--slug', PERF_SLUG]);
   assert.equal(o.code, 0, JSON.stringify(o.out));
