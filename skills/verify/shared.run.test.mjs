@@ -440,14 +440,15 @@ describe('plans and verify files of an older version', () => {
   });
 
   // OldPlans / fail
-  it('should refuse an old plan and start nothing when an item has no entry', async t => {
-    const s = withOldFile(t, names(3));
-    await s.open([item('AC1'), item('AC2')]);
+  it('should fail both items of an old plan after one start when their repeated command exits non-zero', async t => {
+    const s = withOldFile(t, names(3)), run = `${CMD} 4`;
+    await s.open([{ id: 'AC1', env: 'cloud', run }, { id: 'AC2', env: 'cloud', run, expect: 'tool ran' }, { id: 'AC3', env: 'cloud', run: CMD }]);
     const r = await s.cli(['run']);
     assert.equal(r.code, 1);
-    assert.deepEqual(r.out.errors, ['AC3: no plan entry']);
-    assert.equal(s.starts(), 0);
-    assert.equal(s.md(), oldFile(names(3)));
+    assert.deepEqual(r.out.failed, ['AC1', 'AC2'].map(id => ({ id, why: ['exit 4, expected 0'] })));
+    assert.deepEqual(r.out.passed, ['AC3']);
+    assert.equal(s.starts(), 2);
+    assert.match(s.section('AC1'), /\nresult: fail\n/, 'the old pass is replaced');
   });
 
   // OldPlans / edge
