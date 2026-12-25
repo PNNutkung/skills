@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-hzlc1v
-written: "2026-12-25T11:10Z"
-commit: 60254b38d
-code: 8b824c71258c
+written: "2026-12-25T11:18Z"
+commit: 67f27e948
+code: c881f3351ba8
 state: open
 lessons: ""
 ---
@@ -18,8 +18,8 @@ lessons: ""
 - The user approved the DoD, the Interface and the ticket.
 - The code and its tests: coverage, sweep, hang limit, reuse, saved verdicts, lock, status, flag.
 - Commit c016007: 24.6 minutes on 4 cores for 419 mutants, two runs with the same verdicts.
-- Gate of this branch, first run: 118 minutes for 390 mutants, 60 alive. More than half of the test time went to mutants that no test caught (each one runs every linked test); all 6 test runs were busy all the time. Tests or simpler code now for 58; 2 look equivalent.
-- Four review rounds, 19 findings: all fixed, but N5 (`testprobe.mjs` ignores a stop by a signal), which goes to a follow-up issue.
+- Gate of this branch, first run: 118 minutes for 390 mutants, 60 alive. More than half of the test time went to mutants that no test caught (each one runs every linked test). Tests or simpler code now for 59; 1 is marked equivalent by the reviewer.
+- Five review rounds, 22 findings: all fixed, but N5 (`testprobe.mjs` ignores a stop by a signal), which goes to a follow-up issue.
 
 ## Tried, and it failed
 
