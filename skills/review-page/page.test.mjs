@@ -576,6 +576,10 @@ describe('bold text around a code span', () => {
     assert.equal(inline('`**a** <b>` **x**'), '<code>**a** &lt;b&gt;</code> <strong>x</strong>');
   });
 
+  it('should drop a NUL character when the text holds one', () => {
+    assert.equal(inline('a \0 0\0 b \x000\0 `c`'), 'a  0 b 0 <code>c</code>');
+  });
+
   it('should make nothing italic when single stars stand on both sides of a code span', () => {
     assert.equal(inline('src/*.mjs, `x` and test/*.js'), 'src/*.mjs, <code>x</code> and test/*.js');
   });

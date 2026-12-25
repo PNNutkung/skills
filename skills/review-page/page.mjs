@@ -50,7 +50,7 @@ export function inline(text) {
       ? `<a href="${url.replace(/\0(\d+)\0/g, (_, n) => esc(codes[n]))}" rel="noopener noreferrer">${label}</a>` // a URL holds text, never a tag
       : `${label} (${url})`))
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*\s\0][^*\0]*)\*/g, '<em>$1</em>') // not across a code span: the stars of two globs are no emphasis
+    .replace(/\*([^*\s][^*\0]*)\*/g, '<em>$1</em>') // not across a code span: the stars of two globs are no emphasis
     .replace(/\0(\d+)\0/g, (_, n) => `<code>${esc(codes[n].slice(1, -1))}</code>`);
 }
 
