@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ADD, AREA, SRC, SUB, WEAK, gateRun, holding, logSize, mutantRuns, mutationJson, realTemp } from './fixtures/gate.mjs';
+import { ADD, AREA, SRC, SUB, WEAK, gateRun, holding, holdingAll, logSize, mutantRuns, mutationJson, realTemp } from './fixtures/gate.mjs';
 
 const DEADLINE_MS = 18_000;
 /** starts next and waits until `status` shows two finished mutants. -> { fx, gate, release, mutation } */
@@ -58,4 +58,30 @@ test('should refuse a second next and finish the first when both are started for
   assert.equal(first.code, 1, first.stderr);
   assert.equal(mutationJson(fx.run).mutants.length, 5);
   assert.deepEqual(fx.gateFiles(), []);
+});
+
+// Save / fail
+for (const sig of ['SIGTERM', 'SIGINT']) test(`should save no verdict of a test that the stop ended when next gets ${sig}`, async t => {
+  const { fx, gate, release } = await halfway(t);
+  gate.p.kill(sig);
+  assert.equal((await gate.ended).signal, sig);
+  const { mutation, step } = await fx.status();
+  assert.deepEqual([step, mutation.running, mutation.done, survivorLines(mutation)], ['review', false, 2, [`${SRC}:${ADD}`, `${SRC}:${SUB}`]]);
+  assert.equal(mutationJson(fx.run), null);
+  release();
+  const from = logSize(fx.log), second = await fx.start().ended;
+  assert.equal(second.code, 1, second.stderr);
+  assert.equal(mutantRuns(fx.log, { from }).length, 3, 'the three stopped mutants run again');
+  assert.deepEqual(mutationJson(fx.run).mutants.map(m => m.result), Array(5).fill('survived'));
+});
+
+// Save / fail
+test('should keep the gate shut when a signal stops next before the first verdict', async t => {
+  const fx = await gateRun(t, { [WEAK]: holdingAll }), gate = fx.start(), runs = () => mutantRuns(fx.log).length;
+  for (const until = Date.now() + DEADLINE_MS; !runs() && Date.now() < until;) await delay(20);
+  assert.ok(runs(), 'a test runs against a mutant');
+  gate.p.kill('SIGTERM');
+  await gate.ended;
+  const { mutation, step } = await fx.status();
+  assert.deepEqual([step, mutation.done, mutationJson(fx.run)], ['review', 0, null]);
 });

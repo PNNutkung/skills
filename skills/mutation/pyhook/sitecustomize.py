@@ -27,9 +27,6 @@ def _chain():
 
 
 def _write(folder, doc):
-    import json
-    import uuid
-
     path = os.path.join(folder, f"py-{os.getpid()}-{uuid.uuid4().hex}.json")
     try:
         with open(path, "w", encoding="utf-8") as f:
@@ -38,19 +35,48 @@ def _write(folder, doc):
         pass  # a sandbox: no document means "not known"
 
 
-def _start(folder, root):
-    import atexit
+def _hides(folder, name):
+    return os.path.isfile(os.path.join(folder, name + ".py")) or os.path.isfile(os.path.join(folder, name, "__init__.py"))
 
+
+def _own(root):
+    """The entries of sys.path that hold the project's own modules: this hook must not load one of them."""
+    inside = [p for p in sys.path if (os.path.realpath(p or ".") + os.sep).startswith(root + os.sep)]
+    return [p for p in inside if "site-packages" not in p]
+
+
+def _load(root):
+    """Import what the hook needs from outside the project. A module that the project has too is unloaded again: the program must get its own one."""
+    global atexit, coverage, json, uuid
+    own, path, before = _own(root), sys.path[:], set(sys.modules)
+    sys.path[:] = [p for p in path if p not in own]
+    try:
+        import atexit
+        import json
+        import uuid
+
+        import coverage
+    finally:
+        sys.path[:] = path
+        names = {m.partition(".")[0] for m in set(sys.modules) - before}
+        hidden = {n for n in names if any(_hides(p, n) for p in own)}
+        for m in [m for m in sys.modules if m not in before and m.partition(".")[0] in hidden]:
+            del sys.modules[m]
+    if hidden:
+        raise ImportError("the project has a module of its own with the name " + ", ".join(sorted(hidden)))
+
+
+def _start(folder, root):
     core = os.environ.get("COVERAGE_CORE")
     try:
-        import coverage
-
+        _load(root)
         os.environ["COVERAGE_CORE"] = "ctrace"  # the core that a nested coverage pauses and that needs no new Python
         ours = coverage.Coverage(
             data_file=None, config_file=False, include=[os.path.join(root, "*")], omit=["*/site-packages/*", "*/node_modules/*"], messages=False
         )
+        ours._warn = lambda *args, **kwargs: None  # "No data was collected" goes to stderr, and a test may read that
         ours.start()
-    except Exception:  # noqa: BLE001 (a broken install must not break the test)
+    except BaseException:  # noqa: BLE001 (a broken install must not break the test)
         _write(folder, {"state": "nocov"})
         return
     finally:

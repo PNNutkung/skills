@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADD, CALC3, SRC, SUB, WEAK_BODY, covOpts, covRepo, importing, logSize, logged, mutantRuns, realTemp, testsRun, unrelated } from './fixtures/coverage.mjs';
-import { commit } from './fixtures/repo.mjs';
+import { NODE_CMD, commit } from './fixtures/repo.mjs';
 import { runMutation } from './engine.mjs';
 
 const A = 'test/a.test.mjs', B = 'test/b.test.mjs', N = 'test/new.test.mjs', HELPER = 'test/helper.mjs', DATA = 'data/input.json', OTHER = 'src/other.mjs';
@@ -85,10 +85,23 @@ test('should run every test again when a data file of the repo changed', async t
 });
 
 // Reuse / edge
-test('should run no test again when only a module that no test loads changed', async t => {
-  const { ran, r } = await again(t, { [OTHER]: 'export const other = 2;\n' });
-  assert.deepEqual(ran, []);
-  assert.deepEqual(r.mutants.map(m => m.reused), [true, true]);
+test('should run every test again when a code file that no test loads changed', async t => {
+  const { ran } = await again(t, { [OTHER]: 'export const other = 2;\n' }); // a test can read it as text, and nothing shows that
+  assert.deepEqual(ran, ['a', 'a', 'b', 'b']);
+});
+
+// Reuse / edge
+test('should run every test again when the test command changed', async t => {
+  const { ran } = await again(t, null, { cmd: `${NODE_CMD} more` });
+  assert.deepEqual(ran, ['a', 'a', 'b', 'b']);
+});
+
+// Reuse / edge
+test('should keep a kill of an earlier Result only when its test command is the same', async t => {
+  const killed = { ...first, mutants: first.mutants.map(({ tried, ...m }) => ({ ...m, result: 'killed', by: tried[0], exit: 1 })) };
+  assert.deepEqual((await again(t, null, { reuse: [killed] })).ran, []);
+  const other = await again(t, null, { reuse: [killed], cmd: `${NODE_CMD} more` });
+  assert.deepEqual(other.ran, ['a', 'a', 'b', 'b']);
 });
 
 // Reuse / fail
@@ -133,7 +146,7 @@ test('should not run the sweep again when a left-out test already ran against th
 
 // Reuse / edge
 test('should keep a timeout of an earlier Result only when coverage is on or onStart is given', async t => {
-  const hung = { ...first, mutants: first.mutants.map(({ tried, ...m }) => ({ ...m, result: 'timeout', by: tried[0], exit: 124 })) };
+  const hung = { ...first, mutants: first.mutants.map(({ tried, ...m }) => ({ ...m, result: 'timeout', by: tried[0], exit: 124, limit: 60 })) };
   const kept = await again(t, null, { reuse: [hung] });
   assert.deepEqual(kept.ran, []);
   assert.deepEqual(kept.r.mutants.map(m => [m.result, m.by, m.reused]), [['timeout', A, true], ['timeout', A, true]]);
@@ -142,6 +155,15 @@ test('should keep a timeout of an earlier Result only when coverage is on or onS
   const today = await again(t, null, { reuse: [hung], select: 'imports' });
   assert.deepEqual(today.ran, ['a', 'a', 'b', 'b']);
   assert.deepEqual(today.r.mutants.map(m => m.result), ['survived', 'survived']);
+});
+
+// Limit / edge
+test('should run a hung mutant again when the earlier run waited too short for the limit of now', async t => {
+  const hung = limit => ({ ...first, mutants: first.mutants.map(({ tried, ...m }) => ({ ...m, result: 'timeout', by: tried[0], exit: 124, ...(limit && { limit }) })) });
+  const ran = async (limit, more) => (await again(t, null, { reuse: [hung(limit)], ...more })).ran.length;
+  const short = { hangLimit: 'baseline', timeout: 120 }, today = { select: 'imports', onStart: () => {}, timeout: 60 }; // the limits are 30 and 60 seconds
+  assert.deepEqual([await ran(30, short), await ran(15, short), await ran(14, short), await ran(undefined, short)], [0, 0, 4, 4]);
+  assert.deepEqual([await ran(60, today), await ran(59, today)], [0, 4]);
 });
 
 // Save / edge

@@ -150,6 +150,8 @@ const fileSha = f => { try { return createHash('sha256').update(readFileSync(f))
 
 const NEEDS_TEST_CMD = 'the mutation check needs the test command once: next --test-cmd \'<command with {file}>\' (one test file per run; kept in the run)';
 const MUTATION_WAITS = 'mutation check: not run yet. It runs once the errors above are fixed, because a full run can take hours on a large repo.';
+const STOPPED = 'mutation check: stopped by a signal. The finished mutants are saved: run next again to go on.';
+const CHANGED = 'another next changed this run while the quick checks ran: run next again';
 const KILL_WAITS = 'kill: not run yet (the mutation gate waits for the review and the other checks)';
 /** the steps whose way out runs the quick checks: time per test file and test quality (ADR 0034 A15) */
 const QUICK_CHECKED = ['tdd', 'review'];
@@ -182,9 +184,11 @@ const NAMES_MAX = 10;
 const JOBS_PER_CORE = 1.5; // measured on 4 cores (ADR 0042): 6 runs at once end 21 % sooner than 4, 8 give nothing more
 
 /** What the agent should know of a gate that ran, beside its survivors (ADR 0042). */
-function mutationNotes(r, sources) {
+function mutationNotes(r, sources, file) {
   const hung = r.mutants.filter(m => m.result === 'timeout'), c = r.coverage, notes = [];
   if (hung.length) notes.push(`mutation: ${hung.length} mutant(s) hung and count as caught: ${hung.map(m => `${m.id} ${m.file}:${m.line} (${m.by})`).join(', ')}`);
+  const old = r.mutants.filter(m => m.result === 'survived' && m.reused).length;
+  if (old) notes.push(`mutation: ${old} survivor(s) were not run again, since their tests and the files that these load did not change. To run them all again, delete ${file}`);
   const blind = r.noCoverage ?? [];
   if (blind.length) notes.push(`mutation: ${blind.length} test file(s) gave no coverage and were picked by their imports: ${blind.slice(0, NAMES_MAX).join(', ')}${blind.length > NAMES_MAX ? ` and ${blind.length - NAMES_MAX} more` : ''} (${c.none} wrote none, ${c.partial} only a part, ${c.nocov} ran Python without coverage.py)`);
   if (c?.nocov && sources.some(f => extname(f) === '.py')) notes.push('mutation: pip install coverage (in the Python that runs the tests) makes the gate faster: it then runs only the test files that ran the changed line');
@@ -253,11 +257,12 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
   const journal = openJournal(run, state.journalKey);
   try {
     r = await runMutation({ repo: root, base, head: 'HEAD', tests, first: closestTests(sources, tests, changedTests), reuse, cmd: state.testCmd, runner, ...await inprocOf(runner), max: 'unlimited', budget: 'none', jobs: Math.ceil(JOBS_PER_CORE * availableParallelism()), select, hangLimit: select === 'coverage' ? 'baseline' : 'fixed',
-      onStart: journal.start, onProgress: p => journal.add(p.mutant), scoreMin, equivalent, procEnv: env, procCwd: root });
+      onStart: journal.start, onProgress: p => { if (p.mutant.result !== 'skipped') journal.add(p.mutant); }, onSwept: journal.swept, scoreMin, equivalent, procEnv: env, procCwd: root });
   } catch (e) {
     if (e instanceof UsageError) return { errors: [`mutation check: ${e.message}`], usage: true };
     throw e;
   }
+  if (r.interrupted) return { errors: [STOPPED] }; // the saved lines stay, and so does the result of the last whole gate
   const survivors = r.mutants.filter(m => m.result === 'survived');
   const counted = r.score?.counted ?? 0;
   // no mutant (NoMutants is a ptdd green rule only) or every mutant marked equivalent: nothing left to score
@@ -269,7 +274,7 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
     const notKilled = Object.entries(r.mutants.filter(m => ['skipped', 'inconclusive', 'unverifiable'].includes(m.result)).reduce((o, m) => ({ ...o, [m.result]: (o[m.result] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(', ');
     errors.push(`mutation score ${r.score.value === null ? 'none' : `${Math.round(r.score.value * 10) / 10}%`} is under WORKFLOW_MUTATION_SCORE_MIN=${scoreMin}${notKilled ? ` (${notKilled})` : ''}${r.reason ? `: ${r.reason}` : ''}`);
   }
-  return { errors, notes: mutationNotes(r, sources), written: true, mutationSha: fileSha(earlier) };
+  return { errors, notes: mutationNotes(r, sources, earlier), written: true, mutationSha: fileSha(earlier) };
 }
 
 // ---------------------------------------------------------------- the per-file time cap out of tdd and review (retro P3)
@@ -439,7 +444,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
       notes.push(...quick.notes);
       if (quick.quickSha) {
         hashes.quickSha = quick.quickSha;
-        writeState(run, { ...state, ...hashes }); // kept when the step stays too: the next run then has less to do
+        writeState(run, { ...readState(run), ...hashes }); // kept when the step stays too: the next run then has less to do. Read again: another next can have moved on
       }
       const noted = notes.length ? { notes } : {};
       const saveTq = note => { if (tq?.report) { if (note) tq.report.notes.push(note); writeJson(run, TQ_FILE, tq.report); } };
@@ -455,6 +460,8 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         if (lock.held) return { code: 1, out: { ok: false, step: state.step, errors: [heldError(run, state, lock.held)], ...noted } };
         let m;
         try {
+          const now = readState(run); // another next can have finished since this one read it
+          if (now.step !== state.step || now.mutationSha !== state.mutationSha) return { code: 1, out: { ok: false, step: now.step, errors: [CHANGED], ...noted } };
           m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, select: flags.mutationSelect, ...mutationRunner ? { runner: mutationRunner } : {} });
           if (m.mutationSha) hashes.mutationSha = m.mutationSha;
           writeState(run, { ...state, ...hashes }); // kept when the gate is shut too: the next run skips the mutants this one killed

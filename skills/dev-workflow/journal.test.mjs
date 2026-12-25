@@ -215,6 +215,25 @@ test('should ask ps for the start of a process when the system has no /proc', t 
   assert.equal(bornOf(2 ** 22 + 1, none), null, 'no such process');
 });
 
+// Save / happy
+test('should add a test to the survivors that passed it when the sweep saved that', t => {
+  const run = runFolder(t), key = newKey(), j = openJournal(run, key);
+  j.swept({ test: 'early', ids: ['x'] }); // before the start: nothing to add it to
+  j.start(META);
+  for (const m of [{ id: 'a', result: 'survived', tried: ['t2'] }, { id: 'b', result: 'survived', tried: [] }, { id: 'c', result: 'killed', by: 't2' }]) j.add(m);
+  j.swept({ test: 't1', ids: ['a', 'c', 'gone'] });
+  j.swept({ test: 't2', ids: ['a', 'b'] });
+  assert.deepEqual(readJournal(run, key).results[0].mutants, [{ id: 'a', result: 'survived', tried: ['t1', 't2'] }, { id: 'b', result: 'survived', tried: ['t2'] }, { id: 'c', result: 'killed', by: 't2' }]);
+});
+
+// Lock / edge
+test('should name the same start of a process when the shell has another time zone', t => {
+  const none = runFolder(t), was = process.env.TZ;
+  t.after(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
+  const [here, there] = ['UTC', 'Asia/Bangkok'].map(tz => { process.env.TZ = tz; return bornOf(process.pid, none); });
+  assert.equal(there, here);
+});
+
 // Lock / fail
 test('should throw and leave no file when the lock cannot be made', t => {
   const run = runFolder(t), link = () => { throw Object.assign(new Error('no hard links here'), { code: 'EPERM' }); };

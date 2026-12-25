@@ -12,7 +12,7 @@ const all = Array.from({ length: LINES }, (_, i) => mutant(i + 1));
 
 /** runs sweep() over `mutants`. fails(planted ids, test) -> true when that run fails; verdict(m, test) -> the result of the single run; more: other deps */
 async function run(t, mutants, tests, { fails, verdict = (m, name) => (fails([m.id], name) ? 'killed' : 'survived'), ...more }) {
-  const root = realTemp(t), open = new Set(), log = { together: [], single: [], tried: [], found: [], rounds: [] };
+  const root = realTemp(t), open = new Set(), log = { together: [], single: [], tried: [], found: [], rounds: [], done: [] };
   const out = await sweep(mutants.map(m => ({ mutant: m, left: tests })), {
     jobs: 1, sec: () => 1, stopped: () => false,
     newTree: async () => { const dir = mkdtempSync(join(root, 'tree-')); writeFileSync(join(dir, FILE), `${'x\n'.repeat(LINES)}`); open.add(dir); return dir; },
@@ -23,7 +23,7 @@ async function run(t, mutants, tests, { fails, verdict = (m, name) => (fails([m.
       return { exit: fails(ids, name) ? 1 : 0 };
     },
     single: async (dir, m, name) => { log.single.push([name, m.id]); return { result: verdict(m, name), by: name }; },
-    tried: (m, name) => log.tried.push([name, m.id]), found: (m, v) => log.found.push([v.by, m.id, v.result]), roundDone: list => log.rounds.push(list.map(m => m.id)), ...more,
+    tried: (m, name) => log.tried.push([name, m.id]), testDone: name => log.done.push([name, log.tried.filter(([n]) => n === name).length]), found: (m, v) => log.found.push([v.by, m.id, v.result]), roundDone: list => log.rounds.push(list.map(m => m.id)), ...more,
   });
   assert.equal(open.size, 0, 'each tree is removed');
   return { out, log };
@@ -45,6 +45,7 @@ test('should leave a found mutant out of the later runs when more tests follow',
   const { log } = await run(t, all.slice(0, 2), ['A', 'B', 'C'], { fails: (ids, name) => name === 'B' && ids.includes('m1') });
   assert.deepEqual(log.together, [['A', 'm1 m2'], ['B', 'm1 m2'], ['C', 'm2']]);
   assert.deepEqual(log.tried, [['A', 'm1'], ['A', 'm2'], ['B', 'm2'], ['C', 'm2']]);
+  assert.deepEqual(log.done, [['A', 2], ['B', 1], ['C', 1]], 'each test ends when its survivors have an answer');
 });
 
 // Sweep / edge

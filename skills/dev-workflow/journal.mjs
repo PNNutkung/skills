@@ -13,7 +13,7 @@ export const newKey = () => randomBytes(32).toString('hex');
 const macOf = (key, body) => createHmac('sha256', key).update(body).digest('hex');
 const same = (a, b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-/** -> { start(meta), add(mutant), close() }; meta: { total, blobs, testBlobs, testKeys }. close() removes the file: the final result has it all. */
+/** -> { start(meta), add(mutant), swept({ test, ids }), close() }; meta: { total, blobs, testBlobs, testKeys, cmd }; swept: these survivors passed this test too. close() removes the file: the final result has it all. */
 export function openJournal(run, key) {
   const file = join(run, PARTIAL);
   let segment = null;
@@ -29,6 +29,7 @@ export function openJournal(run, key) {
       write({ start: meta });
     },
     add(mutant) { if (segment) write({ mutant }); },
+    swept({ test, ids }) { if (segment) write({ swept: { test, ids } }); },
     close() { rmSync(file, { force: true }); },
   };
 }
@@ -47,7 +48,11 @@ export function readJournal(run, key) {
       e = JSON.parse(doc.e);
     } catch { continue; }
     if (e.start) segments.set(e.segment, { ...e.start, mutants: new Map() });
-    else segments.get(e.segment)?.mutants.set(e.mutant.id, e.mutant);
+    else if (e.mutant) segments.get(e.segment)?.mutants.set(e.mutant.id, e.mutant);
+    else for (const id of e.swept.ids) {
+      const m = segments.get(e.segment)?.mutants.get(id);
+      if (m?.result === 'survived') m.tried = [...new Set([...m.tried, e.swept.test])].sort();
+    }
   }
   if (!segments.size) return null;
   const all = [...segments.values()].map(s => ({ ...s, mutants: [...s.mutants.values()] })), last = all.at(-1);
@@ -59,7 +64,7 @@ const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { re
 /** When the process started, in a form that only compares with itself: a pid is used again after a crash. null: this system does not say. */
 export function bornOf(pid, proc = '/proc') {
   try { return readFileSync(`${proc}/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')[19]; } catch { /* no /proc: ask ps */ }
-  try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { return null; }
+  try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { return null; }
 }
 const readText = f => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
 /** The holder that a lock text names, when it still runs; else null. */

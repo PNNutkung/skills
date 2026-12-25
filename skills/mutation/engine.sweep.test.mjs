@@ -100,3 +100,12 @@ test('should run no sweep when no linked test was left out', async t => {
   assert.deepEqual(r.mutants.map(m => m.result), ['survived']);
   assert.equal('sweep' in r, false);
 });
+
+// Save / happy
+test('should tell onSwept which survivors passed each left-out test when that test ends', async t => {
+  const fx = covRepo(t, { [WEAK]: weak, [IDLE]: unrelated('idle'), [LEFT]: hidden("assert.equal(cli('add', 2, 1), 3);") }), seen = [];
+  const r = await runMutation(covOpts(fx, [ADD, SUB], [WEAK, IDLE, LEFT], { onSwept: s => seen.push([s.test, s.ids.toSorted()]) })), id = Object.fromEntries(r.mutants.map(m => [m.line, m.id]));
+  const got = Object.fromEntries(seen);
+  assert.deepEqual(got[LEFT], [id[SUB]]);
+  assert.ok(got[IDLE].includes(id[SUB]), 'the other one can be found before this test starts');
+});

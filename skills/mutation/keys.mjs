@@ -4,21 +4,25 @@
 import { createHash } from 'node:crypto';
 import { extname } from 'node:path';
 import { familyOf } from './coverage.mjs';
-import { gitOut } from './proc.mjs';
+import { TEST, gitOut } from './proc.mjs';
 
 const PROSE = new Set(['.md', '.mdx', '.rst']);
 const hash = lines => createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 32);
 
-/** tests: test files; records: Map(test -> readCoverage()), or null when no coverage was asked for (then a key covers the whole tree). -> { test: key } */
-export function testKeysOf(repo, head, tests, records) {
+/** tests: test files; records: Map(test -> readCoverage()), or null when no coverage was asked for (then a key covers the whole tree); cmd: the test command.
+ *  -> { test: key } */
+export function testKeysOf(repo, head, tests, records, cmd = '') {
   const entries = gitOut(repo, ['ls-tree', '-r', '-z', '--full-tree', head]).toString('utf8').split('\0').filter(Boolean).map(l => l.split('\t'));
-  if (!records) { const all = hash(entries.map(e => e.join(' '))); return Object.fromEntries(tests.map(t => [t, all])); }
+  if (!records) { const all = hash([cmd, ...entries.map(e => e.join(' '))]); return Object.fromEntries(tests.map(t => [t, all])); }
   const blobs = new Map(entries.map(([meta, ...path]) => [path.join('\t'), meta]));
-  const data = [], code = { js: [], py: [] };
+  const data = [cmd], code = { js: [], py: [] };
+  // a code file that no record shows (a test read it as text, or a runner hides its name) counts for every test; a test file says nothing about another one
+  const known = new Set(tests.flatMap(t => [...records.get(t).files.keys()]));
   for (const [path, meta] of blobs) {
     const family = familyOf(path);
     if (family) code[family].push(`${meta} ${path}`);
-    else if (!PROSE.has(extname(path).toLowerCase())) data.push(`${meta} ${path}`);
+    if (family && !known.has(path) && !TEST.test(path)) data.push(`${meta} ${path}`);
+    if (!family && !PROSE.has(extname(path).toLowerCase())) data.push(`${meta} ${path}`);
   }
   const shared = hash(data), whole = { js: hash(code.js), py: hash(code.py) };
   return Object.fromEntries(tests.map(t => {

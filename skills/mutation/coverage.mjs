@@ -64,6 +64,7 @@ function addNode(files, doc, tree) {
 
 function addPython(files, doc) {
   for (const [path, { statements, ran }] of Object.entries(doc.files ?? {})) {
+    if (familyOf(path) !== 'py' || ![statements, ran].every(list => Array.isArray(list) && list.every(offset))) throw new Error('a record is not valid');
     const rec = files.get(path) ?? { statements: new Set(), ran: new Set() };
     for (const n of statements) rec.statements.add(n);
     for (const n of ran) rec.ran.add(n);

@@ -97,11 +97,11 @@ test('should run only the last mutant again when its saved line is cut off', asy
 test('should name the mutant and its test in a note when a mutant hung', async t => {
   const { mutants, write, again } = await stopped(t);
   // a real hang takes the shortest limit of 30 s; the saved result of a stopped gate gives the same verdicts
-  const hung = mutants.map((m, i) => { if (i > 1) return m; const { tried, ...rest } = m; return { ...rest, result: 'timeout', by: tried[0], exit: 124 }; });
+  const hung = mutants.map((m, i) => { if (i > 1) return m; const { tried, ...rest } = m; return { ...rest, result: 'timeout', by: tried[0], exit: 124, limit: 30 }; });
   write(hung);
   const { r, ran } = await again();
   assert.deepEqual(ran, []);
-  assert.deepEqual(mutationNotes(r), [`mutation: 2 mutant(s) hung and count as caught: ${label(mutants[0])} (${WEAK}), ${label(mutants[1])} (${WEAK})`]);
+  assert.deepEqual(mutationNotes(r).filter(n => n.includes('hung')), [`mutation: 2 mutant(s) hung and count as caught: ${label(mutants[0])} (${WEAK}), ${label(mutants[1])} (${WEAK})`]);
   assert.equal(r.out.errors.filter(e => e.startsWith('surviving mutant')).length, 3);
 });
 
@@ -118,4 +118,24 @@ test('should start no mutant when another gate takes the lock while the quick ch
   assert.match(r.out.errors[0], new RegExp(`already running \\(pid ${process.pid}, started \\S+, 2 of 5 done\\)`));
   assert.deepEqual(mutantRuns(fx.log), []);
   lock.release();
+});
+
+// Lock / fail
+test('should start no gate when another next finished while the quick checks ran', async t => {
+  const { fx } = await stopped(t);
+  reviewHead(fx);
+  const gh = () => { fx.setState({ step: 'verify' }); return readFileSync(fx.body, 'utf8'); };
+  const r = await main(['next', '--pr', PR, '--test-cmd', TEST_CMD], { env: fx.env, cwd: fx.repo, gh, dodMjs: '/none' });
+  assert.deepEqual([r.code, r.out.step, r.out.errors.length], [1, 'verify', 1]);
+  assert.match(r.out.errors[0], /another next changed this run.*run next again/);
+  assert.equal(fx.state().step, 'verify', 'the step of the other one stays');
+  assert.deepEqual([mutantRuns(fx.log), fx.gateFiles()], [[], []]);
+});
+
+// Reuse / happy
+test('should say how to run old survivors again when their tests did not run now', async t => {
+  const { fx, mutants, write, again } = await stopped(t);
+  write(mutants);
+  const notes = mutationNotes((await again()).r);
+  assert.deepEqual(notes, [`mutation: 5 survivor(s) were not run again, since their tests and the files that these load did not change. To run them all again, delete ${join(fx.run, 'mutation.json')}`]);
 });

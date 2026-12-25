@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD, AREA, SRC, SUB, WEAK_BODY, computing, covOpts, covRepo, importing, logSize, logged, mutantRuns, spawning, testsRun, unrelated, verdicts } from './fixtures/coverage.mjs';
+import { ADD, AREA, SRC, SUB, WEAK_BODY, computing, covOpts, covRepo, importing, logSize, logged, mutantRuns, runDirect, spawning, testsRun, unrelated, verdicts } from './fixtures/coverage.mjs';
 import { NODE_CMD, attempt, calcOpts, calcRepo, git } from './fixtures/repo.mjs';
 import { UsageError, runMutation } from './engine.mjs';
 import { headRunDoc, runIdentity } from './proc.mjs';
@@ -173,7 +173,7 @@ test('should call onStart once before the first verdict when the first run has e
   const fx = covRepo(t, { [A]: importing('a', 'assert.equal(add(2, 1), 3);') });
   const calls = [];
   const r = await runMutation(covOpts(fx, [ADD, AREA], [A], { onStart: s => calls.push(['start', s]), onProgress: p => calls.push(['progress', p.done]) }));
-  assert.deepEqual(calls[0], ['start', { total: 4, blobs: { [SRC]: git(fx.repo, 'rev-parse', `HEAD:${SRC}`) }, testBlobs: { [A]: git(fx.repo, 'rev-parse', `HEAD:${A}`) }, testKeys: r.testKeys }]);
+  assert.deepEqual(calls[0], ['start', { total: 4, blobs: { [SRC]: git(fx.repo, 'rev-parse', `HEAD:${SRC}`) }, testBlobs: { [A]: git(fx.repo, 'rev-parse', `HEAD:${A}`) }, testKeys: r.testKeys, cmd: NODE_CMD }]);
   assert.deepEqual(calls.filter(c => c[0] === 'start').length, 1);
 });
 
@@ -191,7 +191,7 @@ test('should add testKeys and tried when onStart is given with select imports', 
 // Flag / fail
 test('should throw a UsageError that names the option when its value is not valid', async t => {
   const fx = covRepo(t, { [A]: importing('a', WEAK_BODY) });
-  for (const [name, value] of [['select', 'lines'], ['hangLimit', 'short'], ['onStart', 'yes'], ['reuse', [5]], ['reuse', 'a.json']]) {
+  for (const [name, value] of [['select', 'lines'], ['hangLimit', 'short'], ['onStart', 'yes'], ['onSwept', 'yes'], ['reuse', [5]], ['reuse', 'a.json']]) {
     const r = await attempt(() => runMutation(covOpts(fx, ADD, [A], { [name]: value })));
     assert.equal(r.ok, false, `${name}=${JSON.stringify(value)}`);
     assert.ok(r.error instanceof UsageError, `${name}: ${r.error}`);
@@ -205,9 +205,40 @@ test('should use a saved first run only when the choice is not by coverage', asy
   const fx = covRepo(t, { [A]: importing('a', 'assert.equal(add(2, 1), 3);') }), baselineFrom = join(fx.dir, 'head.json');
   const opts = covOpts(fx, ADD, [A], { baselineFrom });
   writeFileSync(baselineFrom, JSON.stringify(headRunDoc(runIdentity({ ...opts, head: 'HEAD', link: [], extraRo: [] }), [{ file: A, exit: 0, sec: 1 }])));
-  for (const [select, runs, baseline] of [['imports', 1, { reused: true }], ['coverage', 2, undefined]]) { // a saved run has no coverage
+  for (const [select, runs, baseline] of [['imports', 1, { reused: true }], ['coverage', 3, undefined]]) { // a saved run has no coverage; coverage also runs the killer once with no mutant
     const from = logSize(fx.log), r = await runMutation({ ...opts, env: [...opts.env], select });
     assert.deepEqual([select, logSize(fx.log) - from, r.baseline], [select, runs, baseline]);
     assert.deepEqual(verdicts(r), [[ADD, 'killed', A]]);
+  }
+});
+
+// ByLine / fail
+test('should not count a kill when the test fails without a mutant and without the coverage variables', async t => {
+  const broken = importing('a', `${WEAK_BODY}\nif (!process.env.NODE_V8_COVERAGE) assert.fail('this part is off under coverage, and it is broken');`);
+  const fx = covRepo(t, { [A]: broken, [B]: importing('b', 'assert.equal(sub(2, 1), 1); add(1, 1);') });
+  const r = await runMutation(covOpts(fx, [ADD, SUB], [A, B]));
+  assert.deepEqual(verdicts(r).map(v => v.slice(0, 2)), [[ADD, 'survived'], [SUB, 'killed']]);
+  assert.equal(r.mutants[1].by, B);
+  assert.deepEqual(r.tests, { run: [B], notUsable: [A] });
+  assert.equal(r.pass, false);
+});
+
+// ByLine / edge
+test('should run a killing test only once more with no mutant when it kills several mutants', async t => {
+  const fx = covRepo(t, { [A]: importing('a', 'assert.equal(add(2, 1), 3); assert.equal(sub(2, 1), 1); assert.equal(area(3, 2), 7);') });
+  const r = await runMutation(covOpts(fx, [ADD, SUB, AREA], [A]));
+  assert.ok(r.mutants.every(m => m.result === 'killed'));
+  assert.equal(logSize(fx.log), 2 + r.mutants.length, 'the first run, the run without coverage, one run for each mutant');
+});
+
+// Save / fail
+test('should skip every mutant and say interrupted when the runner reports a stop that nobody here asked for', async t => {
+  const fx = covRepo(t, { [A]: importing('a', WEAK_BODY) });
+  for (const [from, results] of [[1, ['skipped', 'skipped']], [3, ['survived', 'skipped']]]) { // at the first run; at the second mutant
+    let n = 0;
+    const inproc = async o => (++n >= from ? { exit: 128, aborted: true } : runDirect(o)), seen = [];
+    const r = await runMutation(covOpts(fx, [ADD, SUB], [A], { inproc, jobs: 1, onProgress: p => seen.push(p.mutant.result) }));
+    assert.deepEqual([r.interrupted, r.pass, r.mutants.map(m => m.result)], [true, false, results]);
+    assert.equal(seen.includes('killed') || seen.includes('timeout'), false);
   }
 });

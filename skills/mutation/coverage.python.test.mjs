@@ -20,7 +20,9 @@ class _Data:
 class Coverage:
     def __init__(self, *args, **kwargs): self.running = False
     def start(self): self.running = True
+    def _warn(self, text): print(text, file=__import__("sys").stderr)
     def stop(self):
+        self._warn("No data was collected")
         if os.environ.get("STUB_FAILS"): raise RuntimeError("stub")
         self.running = False
     def get_data(self):
@@ -112,6 +114,34 @@ test('should write nothing when the hook is on the path but no folder is asked f
   assert.deepEqual(readdirSync(p.cover), []);
 });
 
+// Python / fail
+test('should leave the program its own modules when the project has a file with the name of one that the hook needs', t => {
+  // the hook must run none of them early, and must not leave its own one in their place
+  const say = name => `print("own ${name}")\n`;
+  for (const [name, text] of [['coverage', `${say('coverage')}import sys\nsys.exit(7)\n`], ['uuid', say('uuid')], ['glob', say('glob')]]) {
+    const real = `import ${name === 'glob' ? 'glob, ' : ''}os\n${STUB}`; // a coverage package that imports glob, as the real one does
+    const p = project(t, { lib: { 'coverage/__init__.py': real }, files: { [`${name}.py`]: text, 'empty.py': 'print("ran")\n', 'uses.py': `try:\n    import ${name}\nexcept SystemExit:\n    pass\n` } });
+    const path = `${p.tree}${delimiter}${p.libDir}`; // the project comes first, as in the gate
+    assert.deepEqual([p.run('empty.py', { path }).stdout, p.run('uses.py', { path }).stdout], ['ran\n', `own ${name}\n`], name);
+    assert.equal(p.read().py, 'nocov', name);
+  }
+});
+
+// Python / edge
+test('should write nothing to stderr when coverage.py warns', t => {
+  const p = project(t, { lib: { 'coverage/__init__.py': STUB } });
+  assert.equal(p.run().stderr, '');
+});
+
+// Python / edge
+test('should ignore a document when it gives a record to a file that is not Python or lines that are not numbers', t => {
+  const p = project(t);
+  for (const files of [{ 'src/calc.mjs': { statements: [1], ran: [1] } }, { 'src/calc.py': { statements: ['1'], ran: [] } }, { 'src/calc.py': { statements: [1] } }]) {
+    writeFileSync(join(p.cover, 'py-1.json'), JSON.stringify({ state: 'ok', files }));
+    assert.deepEqual([p.read().py, p.read().files.size], ['partial', 0], JSON.stringify(files));
+  }
+});
+
 const REAL = process.env.MUTATION_TEST_COVERAGE_PATH ?? '';
 const importable = () => spawnSync('python3', ['-c', 'import coverage; coverage.Coverage'], { env: { PATH: process.env.PATH, PYTHONPATH: REAL } }).status === 0;
 // CI has no coverage.py; the stub tests above run everywhere
@@ -125,4 +155,6 @@ test('should give the same record when the real coverage.py measures the test', 
   assert.deepEqual(states(got), ['ok', 'ok', 'ok']);
   assert.deepEqual(lines(got), [1, 2, 3, 5]);
   assert.equal(got.files.has('src/calc.py') && got.files.has('main.py'), true);
+  writeFileSync(join(p.libDir, 'away.py'), 'print(1)\n');
+  assert.equal(p.run('../lib/away.py', { path: REAL || p.libDir }).stderr, '', 'no warning when no file of the project ran');
 });

@@ -57,6 +57,11 @@ add(1, 1); sub(1, 1); area(1, 1);
 const until = Date.now() + 20000;
 while (!srcText.includes('a * b + 1;') && !existsSync(${JSON.stringify(release)}) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);`);
 
+/** a weak test that waits against every mutant (at most 20 s) */
+export const holdingAll = logged('weak', `import { add, area, sub } from '../src/calc.mjs';
+add(1, 1); sub(1, 1); area(1, 1);
+if (srcText !== ${JSON.stringify(CALC3)}) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000);`);
+
 /** a copy of the mutation skill by re-export whose runMutation first writes its options to `out`: for MUTATION_DIR */
 export function spyEngine(dir, out) {
   const real = join(HERE, '..', '..', 'mutation'), spy = join(dir, 'spy');

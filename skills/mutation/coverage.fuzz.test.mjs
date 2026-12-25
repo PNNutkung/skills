@@ -83,6 +83,7 @@ const shaped = (rand, tree) => {
   return pick(rand, [
     () => ({ result: [{ url: pathToFileURL(join(tree, FILE)).href, functions: [{ ranges: [{ startOffset: w(0), endOffset: w(0), count: w(0) }] }, w(2)] }, w(2)] }),
     () => ({ state: pick(rand, [...STATES, w(1)]), files: { [FILE]: { statements: w(1), ran: w(1) }, 'src/a.py': { statements: [1, w(0)], ran: w(1) } } }),
+    () => ({ state: pick(rand, STATES), files: { 'src/a.py': { statements: [1, 2], ran: [2] } } }),
     () => w(5),
   ])();
 };
