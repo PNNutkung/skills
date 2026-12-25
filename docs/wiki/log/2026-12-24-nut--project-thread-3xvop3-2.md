@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-24T19:53Z"
-commit: 927363d8f
+written: "2026-12-25T00:55Z"
+commit: 6de7d4075
 code: 2a25fbcdb13f
-state: open
-lessons: ""
+state: closed
+lessons: ["ci.md", "retro-and-exam.md"]
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Verify, then the retro with its own signals.
+1. The retro lines of this work, with `signals.mjs add` (the user still has one proposal to answer).
 2. An exam pull request with the cases of the proposer and of issue 102; it sets the text cap again.
 3. The first real round, then the weekly task after 2 good rounds.
 
