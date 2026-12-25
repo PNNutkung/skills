@@ -41,4 +41,5 @@
 | [37](0037-kigou-style.md) | Kigou style | Accepted | `rules/reply-style.md`, `rules/README.md`, `rules/enforcers.json`, `hooks/reply-style*.mjs`, `skills/review-page/**`, `skills/branch-summary/**`, `skills/ticket-writer/**`, `skills/*/SKILL.md`, `README.md`, `.claude-plugin/plugin.json` |
 | [38](0038-llm-wiki.md) | An LLM wiki that agents write and read (PR 1: the tool, the hooks and the workflow step) | Accepted | `skills/wiki/**`, `skills/dev-workflow/**`, `hooks/wiki-*.mjs`, `hooks/hooks.json`, `rules/**`, `docs/wiki/**`, `AGENTS.md`, `README.md`, `.github/workflows/test.yml`, `.claude-plugin/*.json`, `docs/adr/**`, `docs/verify/llm-wiki.md`, `docs/retro/**` |
 | [39](0039-rsi-gate-files.md) | The gate accepts what the proposer needs (RSI loop, PR 3a) | Accepted | `tools/exam/**`, `.claude/hooks/exam-guard*.mjs`, `docs/adr/**` |
+| [42](0042-mutation-speed.md) | A faster mutation gate | Accepted | `skills/mutation/**`, `skills/dev-workflow/**`, `rules/**`, `README.md`, `.claude-plugin/*.json`, `docs/adr/**`, `docs/verify/mutation-speed.md`, `docs/retro/**`, `docs/wiki/**` |
 <!-- /adr-index -->
