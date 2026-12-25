@@ -42,6 +42,14 @@ const INDEX_LOSS_MAX = 3; // `wiki.mjs index` writes the index again: a new page
 
 export const isWikiFile = path => path === INDEX || KINDS.some(([re]) => re.test(path));
 
+/** A page about a subject, in the root of the wiki. A loop change may confirm one (`wiki.mjs confirm`), but not edit its text. */
+export const isTopicPage = path => path !== INDEX && /^docs\/wiki\/[^/"\\\p{Cc}]+\.md$/u.test(path);
+
+const STAMP_RE = /^(checked|hash): (?:[a-f\d]{4,40}|"[a-f\d]{4,40}")$/gm;
+const withoutStamps = text => text.replace(/^---\n[\s\S]*?\n---\n/, head => head.replace(STAMP_RE, '$1:'));
+/** Do two texts of a page differ only in the values that `wiki.mjs confirm` writes? */
+export const isConfirmed = (old, now) => old !== now && withoutStamps(old) === withoutStamps(now);
+
 /** Why the wiki files of a loop change ({path, status, removed, isLink}) are more than one new page, its line in the index and one new work note. */
 export function wikiReasons(files) {
   const reasons = files.filter(f => f.isLink && isWikiFile(f.path)).map(f => `${f.path} is a link, not a text file`);

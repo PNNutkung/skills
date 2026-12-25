@@ -237,6 +237,40 @@ describe('a change of the proposer or with a wiki page', { concurrency: 3 }, () 
   });
 });
 
+describe('a loop change that confirms a topic page', { concurrency: 3 }, () => {
+  const TOPIC = 'docs/wiki/a.md', topic = (checked, body = 'text') => `---\ntitle: A\nchecked: ${checked}\nhash: ${checked}\n---\n\n${body}\n`;
+  const withTopic = () => { const fx = repo(); fx.main({ [TOPIC]: topic('aaaa1111') }); return { fx, text: fx.branch({ [SKILL]: 'new\n' }) }; };
+  const markOf = (fx, sha) => changedFiles(fx.root, sha).find(f => f.path === TOPIC).confirmed;
+
+  // Confirm / happy
+  it('should mark the page and keep the commit of the exam when only checked and hash differ', () => {
+    const { fx, text } = withTopic(), sha = fx.branch({ [TOPIC]: topic('bbbb2222'), 'docs/wiki/log/n.md': 'x\n' }, text);
+    assert.equal(markOf(fx, sha), true);
+    assert.deepEqual(commitsOfText(fx.root, sha), [sha, text]);
+  });
+
+  // Confirm / fail
+  it('should not mark the page and should stop at the commit when its text is new or it goes away', () => {
+    for (const page of [topic('bbbb2222', 'other'), null]) {
+      const { fx, text } = withTopic(), sha = fx.branch({ [TOPIC]: page }, text);
+      assert.equal(markOf(fx, sha), false);
+      assert.deepEqual(commitsOfText(fx.root, sha), [sha]);
+    }
+  });
+
+  // Confirm / edge
+  it('should not mark a page when it is new or a link', () => {
+    const fx = repo(), sha = fx.branch({ [TOPIC]: topic('bbbb2222') });
+    assert.equal(markOf(fx, sha), false);
+    assert.deepEqual(commitsOfText(fx.root, sha), [sha]);
+    const { fx: other } = withTopic(), target = topic('bbbb2222');
+    git(other.root, 'checkout', '-q', '--detach', MAIN);
+    rmSync(join(other.root, TOPIC));
+    symlinkSync(target, join(other.root, TOPIC));
+    assert.equal(markOf(other, other.commit({})), false);
+  });
+});
+
 describe('the commits of one text', { concurrency: 3 }, () => {
   // PageAfter / happy
   it('should go back over the commits when they add only wiki files', () => {
