@@ -178,7 +178,7 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
   it('should keep the results it has and ask for the same command when the program stops before the end', async () => {
     const fx = unchecked();
     fx.control({ skip: [dirOf('practice', 'alpha/two')] });
-    const r = await fx.bare();
+    const r = await fx.bare('--cost-max', '0.5');
     expectCode(r, 3);
     assert.match(r.out.reason, /stopped before the end/);
     assert.deepEqual([Object.keys(json(fx.file).practice), r.out.missing.practice], [['alpha/one'], ['alpha/two', 'beta/one', 'beta/two']]);
@@ -205,6 +205,11 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     const empty = await fx.bare('--skill', 'alpha');
     expectCode(empty, 1);
     assert.match(empty.out.reason, /alpha\/one: no prompt\.md/);
+    rmSync(join(fx.repo, 'evals', 'alpha', 'one', 'graders', 'g.md'));
+    const none = await fx.bare('--skill', 'alpha');
+    assert.match(none.out.reason, /alpha\/one: no grader/);
+    assert.doesNotMatch(none.out.reason, /only ask/);
+    assert.equal(r.out.spentUsd, 0);
     assert.doesNotMatch(r.all + empty.all, SECRET);
     assert.equal(fx.calls().length, 0);
   });
@@ -217,6 +222,27 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     assert.deepEqual([r.out.ran, r.out.missing], [3, { practice: ['beta/one', 'beta/two'], hidden: { beta: 1 } }]);
     assert.deepEqual(Object.keys(json(fx.file).practice), ['alpha/one', 'alpha/two']);
     assert.equal(git(fx.hidden, 'status', '--porcelain'), '');
+  });
+
+  // Budget / edge
+  it('should name the limit and start no other skill when the cost is exactly the limit', async () => {
+    for (const partial of [false, true]) {
+      const fx = unchecked();
+      fx.control({ result: { costUsd: 0.5, partial } });
+      const r = await fx.bare('--cost-max', '0.5');
+      expectCode(r, 3);
+      assert.match(r.out.reason, /cost limit of \$0\.5/);
+      assert.deepEqual([r.out.spentUsd, fx.calls().length], [0.5, 1]);
+    }
+  });
+
+  // BareRun / edge
+  it('should check the hidden cases when a skill has no practice case yet', async () => {
+    const fx = unchecked();
+    rmSync(join(fx.repo, 'evals', 'beta'), { recursive: true });
+    const r = await fx.bare('--skill', 'beta');
+    expectCode(r, 0);
+    assert.deepEqual(fx.asked(), [HIDDEN.beta]);
   });
 
   // Budget / happy
@@ -258,6 +284,7 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     expectCode(await fx.bare('--skill', 'gamma'), 2);
     const gone = await fx.exam('bare', '--hidden', join(fx.base, 'nowhere'));
     expectCode(gone, 3);
+    assert.equal(gone.out.spentUsd, 0);
     assert.match(gone.out.reason, /hidden folder/);
     const hook = join(fx.hidden, '.git', 'hooks', 'pre-commit');
     put(hook, '#!/bin/sh\nexit 1\n');
@@ -286,7 +313,9 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     }
     renameSync(cases, away);
     mkdirSync(cases);
-    expectCode(await fx.bare(), 3);
+    const empty = await fx.bare();
+    expectCode(empty, 3);
+    assert.equal(empty.out.spentUsd, 0);
     assert.equal(readFileSync(fx.own, 'utf8'), own);
   });
 
