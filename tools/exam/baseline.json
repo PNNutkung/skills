@@ -68,7 +68,7 @@
       }
     },
     "dev-workflow": {
-      "hash": "aee8504bd169cfea7e1283af600970435b2d5719c68f62453ce3f9720850e58b",
+      "hash": "e5e7f986e1e6c9aa426a9c64f5202226ad74841e504377ac1f4e553f36f51765",
       "caseHash": "66ca86fd3f316eb653443ca35c1d9c2c164ad7679bda52446027f8b159397a4d",
       "noise": 0,
       "practice": {
@@ -86,7 +86,8 @@
         "score": 1,
         "runs": 6,
         "noise": 0
-      }
+      },
+      "commit": "bcfbcfb9fba6a74f87fe288c3c6a812c9256a7fc"
     },
     "improve": {
       "hash": "ffe59a72dd3ca67d9e6f814e0af97d1ddbfb9ccd38e705df8cee3e85827ede05",
