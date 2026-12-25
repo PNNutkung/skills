@@ -3,7 +3,7 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: 29d75e246
+checked: 0c4e3a226
 hash: 3ad9ce88c90d
 ---
 
@@ -47,4 +47,3 @@ hash: 3ad9ce88c90d
 - Refuse a new case that passes with no skill ([#124](https://github.com/PNNutkung/skills/issues/124)).
 - Signals and a proposer for the loop ([ADR 35 A15](../adr/0035-rsi-loop.md)).
 - Read an answer letter with no space (`P2A`, [#32](https://github.com/PNNutkung/skills/issues/32)).
-- The `wiki` skill has no exam cases yet ([ADR 38 A21](../adr/0038-llm-wiki.md)).
