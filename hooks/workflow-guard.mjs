@@ -76,7 +76,7 @@ function waitsForCheck(root, merge, env) {
   if (!runs.length || !enabled(env, FLAG.earlyMerge, true)) return null;
   let head = null;
   try { head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no commit: nothing passed */ }
-  /** The user did not change their mind after merge-check: the choice of the plan is still the same, or, after a later yes, the plan was not taken back since. */
+  /** The choice of the plan is still the one that merge-check used. A later yes is for this commit, so only a plan that was taken back since ends it. */
   const stands = (m, { plan, takenBack }) => (['A', 'B'].includes(m.choice) ? plan?.merge === m.choice : !(Date.parse(takenBack) > Date.parse(m.at)));
   const passed = ({ run, state }) => { try { const m = JSON.parse(readFileSync(join(run, MERGE_FILE), 'utf8')); return m.ok === true && m.commit === head && stands(m, approvedPlan(state, run)); } catch { return false; } };
   const ok = head ? runs.filter(passed) : [];

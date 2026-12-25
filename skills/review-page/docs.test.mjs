@@ -15,6 +15,7 @@ describe('docs of the question loop', () => {
     assert.match(dod, /review-page\.mjs" answers <run>\/questions\.md --line/);
     assert.match(dod, /approval --line 'Ticket A #<code>'/);
     assert.match(flow, /board\.<lang>\.json/);
+    assert.match(flow, /`dod\.mjs plan --dod <dod\.json> --merge`/);
     assert.match(flow, /interface\.html/);
   });
 

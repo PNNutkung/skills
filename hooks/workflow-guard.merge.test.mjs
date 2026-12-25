@@ -9,7 +9,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mergeCommand, verdict } from './workflow-guard.mjs';
-import { runDir, writeState } from '../skills/dev-workflow/io.mjs';
+
+// After the guard, which loads the same module: in Node 26 an import() of a module that is still loading beside it gives it half made, and the guard then turns itself off.
+const { runDir, writeState } = await import('../skills/dev-workflow/io.mjs');
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), 'workflow-guard.mjs');
 const PULL = 'repos/o/r/pulls/5/merge', MR = 'projects/g%2Fp/merge_requests/3/merge';

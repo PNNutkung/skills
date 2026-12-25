@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { LOG_FILE, SLUG, inRepo, retroLogText } from './fixtures/merge.mjs';
+import { LOG_FILE, SLUG, TAKEN_BACK, inRepo, retroLogText } from './fixtures/merge.mjs';
 
 const show = r => JSON.stringify(r.out);
 const passes = async (fx, choice = 'A', argv = []) => assert.deepEqual(await fx.verdict(argv), { code: 0, ok: true, commit: fx.head(), choice, reasons: [], saved: fx.head() });
@@ -122,6 +122,16 @@ describe('the later yes of the user', { concurrency: true }, () => {
     await passes(fx, 'A5', ['--answer', 'A5']);
     fx.server.statuses.push({ context: 'ci/new', state: 'failure' });
     assert.match((await refused(fx, ['--answer', 'A5'])).join('\n'), /ci\/new/);
+  }));
+
+  // AskAgain / fail
+  test('should refuse the answer when the user took the plan back once more after it', inRepo(async fx => {
+    fx.write(fx.dodRun, 'plan.json', TAKEN_BACK);
+    await refused(fx);
+    answer(fx, 'A5');
+    await passes(fx, 'A5', ['--answer', 'A5']);
+    fx.write(fx.dodRun, 'plan.json', { ...TAKEN_BACK, time: '2026-02-01T00:00:00.000Z' });
+    assert.match((await refused(fx, ['--answer', 'A5'])).join('\n'), /took the approval of the plan back/);
   }));
 
   // AskAgain / edge

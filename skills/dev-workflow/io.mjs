@@ -109,7 +109,7 @@ export function approvedPlan(state, run) {
   let plan;
   try { plan = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return { why: `cannot read ${file}: ${e.message}` }; }
   if (!plan || typeof plan !== 'object') return { why: `${file} holds no plan` };
-  return plan.takenBack ? { why: 'the user took the approval of the plan back', takenBack: plan.time } : { plan };
+  return plan.takenBack ? { why: `the user took the approval of the plan back (${plan.time})`, takenBack: plan.time } : { plan };
 }
 
 /** The ids of the DoD items in the section that the approval covers. */

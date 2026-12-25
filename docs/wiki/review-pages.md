@@ -3,7 +3,7 @@ type: topic
 title: Review pages and their language
 summary: How documents become HTML pages for the user, why a command exits 3, and the rules for questions and answers.
 covers: ["skills/review-page/SKILL.md", "skills/review-page/page.mjs"]
-checked: d188eb176
+checked: caf74608f
 hash: 1a40bf8f5865
 ---
 
