@@ -3,8 +3,8 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: a19c77ca6
-hash: 6e608e20e6e5
+checked: 3417c72b2
+hash: 31a87950a6ba
 ---
 
 ## How it works now
@@ -16,7 +16,7 @@ hash: 6e608e20e6e5
 - `rule-hits.json` holds which rule each finding broke. A repeat of a rule with no full enforcer needs a proposal with a stronger level ([ADR 13 A5](../adr/0013-rule-enforcers.md)).
 - The **exam** scores a skill on small cases, 3 runs each: at least 3 practice cases in `evals/` and 2 hidden ones in a private repo ([exam/README.md](../../tools/exam/README.md), [settings.json](../../tools/exam/settings.json)).
 - A session that changes skills never opens the hidden cases. It sees only a total for each skill ([exam/README.md](../../tools/exam/README.md)).
-- `exam.mjs bare` runs each case with no skill. A case that passes in 2 of 3 runs is weak: `baseline` writes no score for that skill, and CI is red for a practice case ([ADR 45](../adr/0045-rsi-case-check.md), [exam/README.md](../../tools/exam/README.md)).
+- `exam.mjs bare` runs each case with no skill. With 2 of 3 passes it is weak: no baseline row for that skill, and red CI for a practice case ([ADR 45](../adr/0045-rsi-case-check.md), [exam/README.md](../../tools/exam/README.md)).
 - A score moves only when it is more than the noise **and** more than one failed run ([ADR 35 A29](../adr/0035-rsi-loop.md)).
 - An **add** must make a practice case pass that fails on main, so the case comes first in its own pull request ([ADR 36 A1](../adr/0036-rsi-gate.md)).
 - A **cut** keeps all scores with less text, and names the practice case on main that tests the cut text ([ADR 36 A19](../adr/0036-rsi-gate.md)).
@@ -50,4 +50,3 @@ hash: 6e608e20e6e5
 
 - Make rules and extra files visible to the exam ([#127](https://github.com/PNNutkung/skills/issues/127)).
 - Cut rounds and a monthly refresh of the cases, the second part of [ADR 45](../adr/0045-rsi-case-check.md).
-- The first real round of the proposer. No case can show [#102](https://github.com/PNNutkung/skills/issues/102), so the user chose [#157](https://github.com/PNNutkung/skills/issues/157) ([ADR 40](../adr/0040-rsi-propose.md)).

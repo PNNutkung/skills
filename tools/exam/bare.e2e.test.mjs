@@ -153,7 +153,7 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
   });
 
   // Budget / fail
-  it('should stop at the cost limit and keep the results of the skills before it', async () => {
+  it('should keep the results of the skills before it when the cost limit is reached', async () => {
     const fx = unchecked(), r = await fx.bare('--cost-max', '0.085');
     expectCode(r, 3);
     assert.match(r.out.reason, /cost limit of \$0\.085/);
