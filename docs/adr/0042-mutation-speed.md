@@ -207,6 +207,7 @@ Trade-off accepted: only for Node test runs
 | `skills/mutation/coverage.mjs` (new) | asks a test run for coverage, reads it, answers "which test files ran this line" |
 | `skills/mutation/pyhook/sitecustomize.py` (new) | the same record for Python, from coverage.py |
 | `skills/mutation/engine.mjs` | `select: 'coverage'`, the sweep, the hang limit, reuse of survivors |
+| `skills/mutation/sweep.mjs`, `keys.mjs` (new) | the sweep; the hashes that say if an old survivor still counts |
 | `skills/mutation/cli.mjs` | `--select coverage` |
 | `skills/dev-workflow/journal.mjs` (new) | the saved results and the lock of a run folder |
 | `skills/dev-workflow/workflow.mjs`, `flags.mjs` | the flag, the lock, the notes of `next`, the progress in `status` |
@@ -216,7 +217,7 @@ Trade-off accepted: only for Node test runs
 | Function | Input | Output and errors |
 |---|---|---|
 | `coverageRun(dir, tree, env)` | an empty folder outside the tree, the tree, the environment of the test run | the environment entries that make Node and Python write coverage there |
-| `readCoverage(dir, tree)` | the same folder after one test run | `{ files: Map(path -> file record), state }`; `state` is `ok`, `none` (nothing written), `nocov` (Python without coverage.py) or `partial` (another coverage tool ran). It reads regular files only, never a link. A broken file counts as `partial`, never a throw |
+| `readCoverage(dir, tree)` | the same folder after one test run | `{ files: Map(path -> file record), state, js, py }`; `js` and `py` are the state of each language and `state` the worse one: `ok`, `none` (nothing written), `nocov` (Python without coverage.py) or `partial` (another coverage tool ran). It reads regular files only, never a link. A broken file counts as `partial`, never a throw |
 | `reached(record, text, line)` | one file record, the source text, a line number | `true` when the test ran the line, or when the positions do not fit the text |
 | `testsReaching(mutant, records, linked)` | a mutant, the record of each test, the tests that the import rule links | `{ run, left }`: the test files to run now, and the ones left for the sweep |
 
@@ -235,16 +236,17 @@ Trade-off accepted: only for Node test runs
 
 A wrong value throws `UsageError`, as today.
 
-New fields in the Result, only with `select: 'coverage'`:
+New fields in the Result with `select: 'coverage'` (`testKeys` and `tried` also when `onStart` is given, so the gate can go on in both modes):
 
 | Field | Content |
 |---|---|
 | `testKeys` | test file -> hash of the test, of the repo files it loaded and of the data files of the repo |
 | `mutants[].tried` | on a survivor: the test files that ran against it, also in the sweep |
 | `coverage` | `{ line, file, none, nocov, partial }`: how many test files have each kind of record |
+| `noCoverage` | the names of the test files that were picked by their imports, or absent |
 | `sweep` | `{ tests, survivors, found }`, or absent when no sweep was needed |
 
-- **Sweep:** runs when a survivor with no equivalent mark is left. Two survivors on one line go into separate rounds. A file that fails is tried with its survivors one by one, and only that single run can turn a survivor into `killed`.
+- **Sweep:** runs when a survivor with no equivalent mark is left. Two survivors on one line go into separate rounds. A file that fails is tried with half of its survivors, then half of those, down to one by one, and only a run with one survivor can turn a survivor into `killed`.
 - **Reuse of a survivor:** the source file has the same bytes. The mutant then runs only against test files that are not in `tried` or whose `testKeys` entry changed.
 
 ### `journal.mjs`
@@ -295,7 +297,8 @@ flowchart TD
 - Fewer tests can only make the gate stricter: a missed test leaves a false survivor and never lets a bug through. The sweep looks for those.
 - The sweep plants many bugs at once. Two bugs that hide each other in a test stay on the list of survivors.
 - The first run of all linked tests repeats after a stop (about 4 minutes on PR #122): the coverage is not saved.
-- A test that starts a program with an empty environment, or kills it, writes no coverage for it. The sweep covers this.
+- A test file for a source that no coverage names (Vitest, on 2026-12-25) is picked by its written-out imports, and the other linked files wait for the sweep.
+- A test that starts a program without the variables of its own environment, or kills it, writes no coverage for it. The sweep covers this.
 - **Other projects:** the time target is measured on this repo. With Jest or Vitest and TypeScript the choice is by file, so the gain there depends on how many test files load the same source. Verify also runs the gate on a small Jest, Vitest and pytest project.
 - Python needs coverage.py in the same Python as the tests. This tool does not install it.
 - A test that reads a file outside the repo, the network or the clock can change with no change in `testKeys`. An old survivor then stays on the list, which only shuts the gate.

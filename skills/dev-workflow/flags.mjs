@@ -26,9 +26,17 @@ export function percent(env, name, dflt) {
   return Number(v);
 }
 
+/** NAME_MODE: one of `values` (any case); the first one when unset. */
+export function mode(env, name, values) {
+  const v = raw(env, name).toLowerCase();
+  if (!v) return values[0];
+  if (!values.includes(v)) throw new FlagError(`${name}=${env[name]} is not valid: use ${values.join(' or ')}`);
+  return v;
+}
+
 export const FLAG = {
   guard: 'WORKFLOW_GUARD_ENABLED', verifyEnv: 'WORKFLOW_VERIFY_ENV_CHECK_ENABLED', prWhy: 'WORKFLOW_PR_WHY_CHECK_ENABLED',
-  mutationCheck: 'WORKFLOW_MUTATION_CHECK_ENABLED', mutationScoreMin: 'WORKFLOW_MUTATION_SCORE_MIN',
+  mutationCheck: 'WORKFLOW_MUTATION_CHECK_ENABLED', mutationScoreMin: 'WORKFLOW_MUTATION_SCORE_MIN', mutationSelect: 'WORKFLOW_MUTATION_SELECT_MODE',
   boardHtml: 'WORKFLOW_BOARD_HTML_ENABLED',
   testQuality: 'WORKFLOW_TEST_QUALITY_CHECK_ENABLED', branchMin: 'WORKFLOW_BRANCH_COVERAGE_MIN',
   wiki: 'WORKFLOW_WIKI_CHECK_ENABLED',
@@ -38,7 +46,7 @@ export const FLAG = {
 export function readFlags(env = process.env) {
   return {
     guard: enabled(env, FLAG.guard, true), verifyEnv: enabled(env, FLAG.verifyEnv, true), prWhy: enabled(env, FLAG.prWhy, true),
-    mutationCheck: enabled(env, FLAG.mutationCheck, true), mutationScoreMin: percent(env, FLAG.mutationScoreMin, 100),
+    mutationCheck: enabled(env, FLAG.mutationCheck, true), mutationScoreMin: percent(env, FLAG.mutationScoreMin, 100), mutationSelect: mode(env, FLAG.mutationSelect, ['coverage', 'imports']),
     boardHtml: enabled(env, FLAG.boardHtml, true),
     testQuality: enabled(env, FLAG.testQuality, true), branchMin: percent(env, FLAG.branchMin, 100),
     wiki: enabled(env, FLAG.wiki, true),

@@ -8,21 +8,29 @@
 // no stamp) is deleted and extracted again instead of repaired.
 // ADR 0031 changed only the touchedLines call (renames, A18); its own tests are in mutants.renames.test.mjs.
 // allow: NoData A18
+// ADR 0042: select 'coverage' runs a mutant only against the test files that ran its line in the baseline (coverage.mjs), then the sweep (sweep.mjs) plants all
+// survivors at once against the test files that were left out; earlier survivors run only against tests that are new or changed (keys.mjs).
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
+import { byLine, coverageRun, readCoverage, testsReaching } from './coverage.mjs';
 import { applyMarks, readMarks } from './equivalent.mjs';
+import { earlierSurvivors, testKeysOf } from './keys.mjs';
 import { fileRanges, generateMutants, sample, touchedLines } from './mutants.mjs';
 import { DOC, NO_SANDBOX, TEST, TIMEOUT, changes, clear, editableRoots, extract, gitOut, isSource, pool, readBaseline, rel, runIdentity, runIn, shq } from './proc.mjs';
 import { scoreOf } from './score.mjs';
-import { testsFor } from './select.mjs';
+import { testsFor, testsImporting } from './select.mjs';
+import { sweep } from './sweep.mjs';
 
 export class UsageError extends Error {
   constructor(message) { super(message); this.name = 'UsageError'; }
 }
 const PATCH_FAILED = 125;
-const SELECT = ['imports', 'all'];
+const SELECT = ['imports', 'all', 'coverage'], HANG = ['fixed', 'baseline'];
+const HANG_TIMES = 5, HANG_EXTRA_SEC = 10, HANG_MIN_SEC = 30;
+/** The time limit of a mutant run of a test file that takes `sec` with no mutant (ADR 0042 A4); unknown sec: the full timeout. */
+export const hangSeconds = (sec, timeout) => (sec === undefined ? timeout : Math.min(timeout, Math.max(HANG_MIN_SEC, Math.ceil(HANG_TIMES * sec + HANG_EXTRA_SEC))));
 
 const usage = msg => { throw new UsageError(msg); };
 const isInt = (v, min) => Number.isInteger(v) && v >= min;
@@ -61,6 +69,9 @@ function options(opts) {
   if (o.onProgress !== undefined && typeof o.onProgress !== 'function') usage('onProgress must be a function');
   o.select ??= 'imports';
   if (!SELECT.includes(o.select)) usage(`select must be one of ${SELECT.join(', ')}, got ${String(o.select)}`);
+  o.hangLimit ??= 'fixed';
+  if (!HANG.includes(o.hangLimit)) usage(`hangLimit must be one of ${HANG.join(', ')}, got ${String(o.hangLimit)}`);
+  if (o.onStart !== undefined && typeof o.onStart !== 'function') usage('onStart must be a function');
   if (o.killExits !== undefined && (!Array.isArray(o.killExits) || !o.killExits.every(n => isInt(n, 1) && n <= 255))) usage('killExits must be a list of integers 1-255');
   o.tests = o.tests === undefined ? undefined : strings(o.tests, 'tests').map(t => { try { return rel(t); } catch (e) { return usage(e.message); } });
   if (o.files && !o.tests?.length) usage('tests are required with files');
@@ -68,7 +79,8 @@ function options(opts) {
   for (const e of o.env) if (!/^[A-Za-z_]\w*=/.test(e)) usage(`env wants K=V, got ${e}`);
   o.link = strings(o.link, 'link').map(n => { try { return rel(n); } catch (e) { return usage(e.message); } });
   o.extraRo = strings(o.ro, 'ro').map(p => resolve(p));
-  o.reuse = strings(o.reuse, 'reuse');
+  o.reuse ??= [];
+  if (!Array.isArray(o.reuse) || !o.reuse.every(x => typeof x === 'string' || (typeof x === 'object' && x !== null && !Array.isArray(x)))) usage('reuse must be a list of paths or Results');
   if (o.first !== undefined && !Array.isArray(o.first)) usage('first must be a list of tiers, each a list of test files');
   o.first = (o.first ?? []).map(tier => strings(tier, 'first').map(t => { try { return rel(t); } catch (e) { return usage(e.message); } }));
   if (o.equivalent !== undefined && typeof o.equivalent !== 'string') usage('equivalent must be a path');
@@ -103,10 +115,10 @@ const verdict = (m, result, r) => ({ result, by: r.by, exit: r.exit, run: r.run,
 
 // one mutant, run against the selected test files until one fails
 async function tryMutant(o, tree, mutant, tests) {
-  if (!tests.length) return { result: 'survived', reason: 'no test file imports this file', dirty: false };
+  if (!tests.length) return { result: 'survived', reason: o.select === 'coverage' ? 'no test file ran this line' : 'no test file imports this file', dirty: false };
   let last;
   for (const t of tests) {
-    last = await runIn(o, tree, wrap(o.cmd.replaceAll('{file}', () => shq(t)), mutant));
+    last = await runIn({ ...o, timeout: o.limitOf(t) }, tree, wrap(o.cmd.replaceAll('{file}', () => shq(t)), mutant));
     if (last.aborted) return { result: 'skipped', dirty: true }; // stopped by the budget or the caller: it decided nothing
     if (last.exit === NO_SANDBOX) return { result: 'unverifiable', reason: 'no sandbox', dirty: false };
     if (last.exit === PATCH_FAILED) return { result: 'inconclusive', reason: 'the mutant could not be applied in the tree', dirty: true };
@@ -136,17 +148,18 @@ const blobOf = (o, path) => gitOut(o.repo, ['rev-parse', '--verify', `${o.head}:
 // the blob of a test file at head, or null when head has no such file (the baseline then finds it not usable)
 const testBlobOf = (o, path) => { try { return blobOf(o, path); } catch { return null; } };
 
+// The earlier Results of opts.reuse; a file that cannot be read or is not JSON gives nothing.
+const readResults = reuse => reuse.flatMap(r => { if (typeof r !== 'string') return [r]; try { return [JSON.parse(readFileSync(r, 'utf8'))]; } catch { return []; } });
+
 // Killed verdicts of earlier Results, by mutant id, only where that Result saw the same bytes of the mutated file AND of the test file that killed it
-// (testBlobs[by]): a test weakened since then must kill again. A Result with no testBlobs, or a file that cannot be read or is not a Result, gives nothing.
-function reusable(paths, blobs, testBlobs) {
+// (testBlobs[by]): a test weakened since then must kill again. A Result with no testBlobs, or a document that is not a Result, gives nothing.
+function reusable(docs, blobs, testBlobs, verdicts) {
   const out = new Map();
-  for (const p of paths) {
-    let doc;
-    try { doc = JSON.parse(readFileSync(p, 'utf8')); } catch { continue; }
+  for (const doc of docs) {
     const seen = doc?.blobs, seenTests = doc?.testBlobs;
     if (!Array.isArray(doc?.mutants) || typeof seen !== 'object' || seen === null || typeof seenTests !== 'object' || seenTests === null) continue;
     for (const m of doc.mutants) {
-      if (m?.result !== 'killed' || typeof m.id !== 'string' || typeof m.file !== 'string') continue;
+      if (!verdicts.includes(m?.result) || typeof m.id !== 'string' || typeof m.file !== 'string') continue;
       if (!blobs[m.file] || seen[m.file] !== blobs[m.file]) continue;
       if (typeof m.by !== 'string' || !testBlobs[m.by] || seenTests[m.by] !== testBlobs[m.by]) continue;
       out.set(m.id, m);
@@ -154,6 +167,12 @@ function reusable(paths, blobs, testBlobs) {
   }
   return out;
 }
+// a verdict of an earlier run as this run reports it: its proof, and that no test ran for it now
+const again = (m, was, result) => {
+  const out = { ...m, result };
+  for (const k of ['by', 'run', 'quote', ...(result === 'survived' ? ['reason'] : [])]) if (was[k] !== undefined) out[k] = was[k];
+  return { ...out, reused: true };
+};
 
 const NO_TESTS = { run: [], notUsable: [] };
 
@@ -173,7 +192,51 @@ function byTier(list, tiers) {
 }
 const killerFirst = (list, killer) => (killer && list.includes(killer) ? [killer, ...list.filter(t => t !== killer)] : list);
 
-/** -> Promise<Result> {available, mutants[], score, pass, reason?, tests: {run, notUsable}, blobs, testBlobs, baseline?}; a usage error throws UsageError */
+// One test file with no mutant. records (select coverage): the run writes its coverage into a folder beside the tree, read and deleted at once.
+async function baselineRun(o, tree, test, scratch, records) {
+  const cmd = o.cmd.replaceAll('{file}', () => shq(test));
+  if (!records) return runIn(o, tree, cmd);
+  const dir = mkdtempSync(join(scratch, 'cov-'));
+  const add = coverageRun(dir, tree, o.env), names = add.map(e => e.slice(0, e.indexOf('=') + 1));
+  const r = await runIn({ ...o, env: [...o.env.filter(e => !names.some(n => e.startsWith(n))), ...add] }, tree, cmd);
+  records.set(test, readCoverage(dir, tree));
+  discard(dir);
+  return r;
+}
+
+// How many test files gave which kind of record; `file`: they ran a mutated source, but no line positions can be trusted.
+function coverageCounts(records, texts) {
+  const n = { line: 0, file: 0, none: 0, nocov: 0, partial: 0 };
+  for (const r of records.values()) {
+    const hit = [...texts].filter(([f]) => r.files.has(f));
+    if (r.state !== 'ok') n[r.state]++;
+    else if (hit.length && hit.every(([f, text]) => !byLine(f, r.files.get(f), text))) n.file++;
+    else n.line++;
+  }
+  return n;
+}
+
+// The sweep over the survivors without a mark: changes `results` in place. -> its counts, or null when there was nothing to check
+async function sweepSurvivors({ o, run, marks, picked, results, pick, base, tests, stopped, tree, again }) {
+  const marked = applyMarks(results, marks), at = new Map(), triedOf = new Map(), changed = new Set();
+  const entries = picked.flatMap((m, i) => {
+    if (marked[i].result !== 'survived') return [];
+    at.set(m, i);
+    triedOf.set(m, new Set(results[i].tried));
+    const left = pick(m).left.filter(t => !triedOf.get(m).has(t));
+    return left.length ? [{ mutant: m, left }] : [];
+  });
+  if (!entries.length || stopped()) return null;
+  return sweep(entries, { jobs: Math.min(o.jobs, tests.length), sec: t => base[tests.indexOf(t)].sec ?? 0, newTree: tree, discard, stopped,
+    runTest: (dir, t) => runIn({ ...run, timeout: o.limitOf(t) }, dir, o.cmd.replaceAll('{file}', () => shq(t))),
+    single: (dir, m, t) => tryMutant(run, dir, m, [t]),
+    tried: (m, t) => { triedOf.get(m).add(t); changed.add(m); },
+    found: (m, { dirty, ...v }) => { const { newLine, ...rest } = m; results[at.get(m)] = { ...rest, ...v }; changed.delete(m); again(at.get(m)); },
+    roundDone: list => { for (const m of list) if (changed.delete(m)) { const i = at.get(m); results[i] = { ...results[i], tried: [...triedOf.get(m)].sort() }; again(i); } } });
+}
+
+/** -> Promise<Result> {available, mutants[], score, pass, reason?, tests: {run, notUsable}, blobs, testBlobs, baseline?,
+ *  testKeys?, coverage?, noCoverage?, sweep?}; a usage error throws UsageError */
 const NO_USABLE = 'no changed test file passes on HEAD';
 
 /** Why no test passed on HEAD. When the first test passes outside the sandbox, the sandbox is the likely cause: say so and name the fix (retro of issue #45). */
@@ -187,7 +250,8 @@ function noUsableReason(o, tests) {
 
 export async function runMutation(opts = {}) {
   const o = options(opts);
-  const identity = o.baselineFrom && runIdentity(o); // the caller's environment, as testprobe.mjs saw it
+  const cover = o.select === 'coverage', keyed = cover || Boolean(o.onStart); // keyed: survivors carry `tried`, so a later run can go on from them (ADR 0042)
+  const identity = o.baselineFrom && !cover && runIdentity(o); // the caller's environment, as testprobe.mjs saw it
   if (!o.env.some(e => e.startsWith('PYTHONDONTWRITEBYTECODE='))) o.env.push('PYTHONDONTWRITEBYTECODE=1'); // a same-size edit in the same second would run stale .pyc
   const marks = o.equivalent ? readMarks(o.equivalent) : [];
   const finish = (extra, mutants = []) => {
@@ -206,12 +270,13 @@ export async function runMutation(opts = {}) {
     if (!sources.length) return finish({ reason: 'no changed source files' });
     touched = touchedLines(o.repo, o.base, o.head, sources); // a moved file counts only its edits (ADR 0031 A18)
   }
-  const all = [...touched.keys()].sort().flatMap(p => generateMutants(p, gitOut(o.repo, ['show', `${o.head}:${p}`]).toString('utf8'), touched.get(p)));
+  const texts = new Map([...touched.keys()].sort().map(p => [p, gitOut(o.repo, ['show', `${o.head}:${p}`]).toString('utf8')]));
+  const all = [...texts].flatMap(([p, text]) => generateMutants(p, text, touched.get(p)));
   if (!all.length) return finish({ reason: 'no mutable changed lines (only python, javascript/typescript and c-like sources are mutated)' });
   const picked = o.max === 'unlimited' ? sample(all, all.length) : sample(all, o.max);
   const blobs = Object.fromEntries([...new Set(picked.map(m => m.file))].sort().map(f => [f, blobOf(o, f)]));
   const testBlobs = Object.fromEntries(tests.map(t => [t, testBlobOf(o, t)]).filter(([, b]) => b));
-  const earlier = reusable(o.reuse, blobs, testBlobs);
+  const docs = readResults(o.reuse), earlier = reusable(docs, blobs, testBlobs, keyed ? ['killed', 'timeout'] : ['killed']);
 
   const ownScratch = !o.scratch;
   const scratchDir = o.scratch ? resolve(o.scratch) : mkdtempSync(join(tmpdir(), 'mutation-'));
@@ -219,17 +284,18 @@ export async function runMutation(opts = {}) {
   try {
     mkdirSync(scratchDir, { recursive: true });
     const scratch = realpathSync(scratchDir);
-    const linked = o.link.map(name => realpathSync(join(o.repo, name)));
-    o.ro = [...linked, ...editableRoots(linked, o.repo), ...o.extraRo];
+    const linkedDirs = o.link.map(name => realpathSync(join(o.repo, name)));
+    o.ro = [...linkedDirs, ...editableRoots(linkedDirs, o.repo), ...o.extraRo];
 
     // the baseline runs in a tree of its own, thrown away afterwards: whatever the tests wrote there never reaches a mutant
     // a head run of this exact tree (testprobe.mjs --head-out) already says which test files pass unmutated
+    const records = new Map(); // test file -> its coverage in the baseline
     const reused = identity && readBaseline(o.baselineFrom, identity, tests);
     const baseline = reused && (reused.exits ? { reused: true } : { reused: false, reason: reused.reason });
     const toRun = picked.filter(m => !earlier.has(m.id));
     const workers = Array.from({ length: Math.min(o.jobs, Math.max(1, toRun.length)) }, () => ({ tree: null }));
-    const [baseTree] = await Promise.all([reused?.exits ? null : newTree(o, scratch, linked, sources), ...workers.map(async w => { w.tree = await newTree(o, scratch, linked, sources); })]);
-    const base = reused?.exits ? reused.exits.map(exit => ({ exit })) : await pool(tests, o.jobs, f => runIn(o, baseTree, o.cmd.replaceAll('{file}', () => shq(f))));
+    const [baseTree] = await Promise.all([reused?.exits ? null : newTree(o, scratch, linkedDirs, sources), ...workers.map(async w => { w.tree = await newTree(o, scratch, linkedDirs, sources); })]);
+    const base = reused?.exits ? reused.exits.map(exit => ({ exit })) : await pool(tests, o.jobs, f => baselineRun(o, baseTree, f, scratch, cover && records));
     if (baseTree) discard(baseTree);
     const strip = ({ newLine, ...m }) => m;
     const extra = { available: all.length, blobs, testBlobs, ...(baseline && { baseline }) };
@@ -238,9 +304,31 @@ export async function runMutation(opts = {}) {
     const usable = tests.filter((_, i) => base[i].exit === 0); // only test files that pass on the unmutated head can say anything about a mutant
     if (!usable.length) return unverifiable(noUsableReason(o, tests));
 
-    // which usable tests each mutated file is run against: its importers (select imports), or all of them
-    const cache = new Map();
-    const selected = Object.fromEntries(Object.keys(blobs).map(f => [f, byTier(byTime(o.select === 'all' ? usable : testsFor(f, usable, workers[0].tree, cache), tests, base), o.first)]));
+    o.limitOf = o.hangLimit === 'baseline' ? t => hangSeconds(base[tests.indexOf(t)].sec, o.timeout) : () => o.timeout;
+
+    // which usable tests each mutated file is run against: its importers (select imports), all of them, or the ones that ran the line (select coverage)
+    const cache = new Map(), at = workers[0].tree;
+    const order = list => byTier(byTime(list, tests, base), o.first);
+    const linked = Object.fromEntries(Object.keys(blobs).map(f => [f, o.select === 'all' ? usable : testsFor(f, usable, at, cache)]));
+    const usableRecords = cover && new Map(usable.map(t => [t, records.get(t)]));
+    const strict = cover && Object.fromEntries(Object.keys(blobs).map(f => [f, testsImporting(f, usable, at, cache)]));
+    const perFile = !cover && Object.fromEntries(Object.keys(blobs).map(f => [f, { run: order(linked[f]), left: [] }]));
+    const picks = new Map(); // file:line -> { run, left }: the mutants of a line share it
+    const pick = m => {
+      if (!cover) return perFile[m.file];
+      const k = JSON.stringify([m.file, m.line]);
+      if (!picks.has(k)) { const r = testsReaching({ ...m, text: texts.get(m.file) }, usableRecords, linked[m.file], { strict: strict[m.file] }); picks.set(k, { run: order(r.run), left: r.left }); }
+      return picks.get(k);
+    };
+    const testKeys = keyed ? testKeysOf(o.repo, o.head, usable, cover ? usableRecords : null) : {};
+    if (keyed) Object.assign(extra, { testKeys });
+    if (cover) {
+      extra.coverage = coverageCounts(usableRecords, texts);
+      const blind = usable.filter(t => usableRecords.get(t).state !== 'ok');
+      if (blind.length) extra.noCoverage = blind; // picked by their imports
+    }
+    const lived = keyed ? earlierSurvivors(docs, blobs, testKeys) : new Map();
+    o.onStart?.({ total: picked.length, blobs, testBlobs, testKeys });
     const killers = new Map(); // mutated file -> the test file that killed its last mutant: it runs first for the next mutant of that file
 
     const deadline = o.budget === 'none' ? Infinity : performance.now() + o.budget * 1000;
@@ -255,7 +343,11 @@ export async function runMutation(opts = {}) {
     const report = i => o.onProgress?.({ done: ++done, total: picked.length, mutant: results[i] });
     picked.forEach((m, i) => {
       const was = earlier.get(m.id);
-      if (was) { results[i] = { ...strip(m), result: 'killed', ...(was.by !== undefined && { by: was.by }), ...(was.run !== undefined && { run: was.run }), ...(was.quote !== undefined && { quote: was.quote }), reused: true }; report(i); }
+      if (was) { results[i] = again(strip(m), was, was.result); report(i); return; }
+      const old = lived.get(m.id);
+      if (!old || pick(m).run.some(t => !old.tried.has(t))) return;
+      results[i] = { ...again(strip(m), old.was, 'survived'), tried: [...old.tried].sort() };
+      report(i);
     });
     let next = 0;
     try {
@@ -265,13 +357,19 @@ export async function runMutation(opts = {}) {
           if (results[i]) continue;
           const mutant = strip(picked[i]);
           if (performance.now() > deadline || stop.signal.aborted) { results[i] = { ...mutant, result: 'skipped' }; report(i); continue; }
-          const { dirty, ...v } = await tryMutant(run, w.tree, picked[i], killerFirst(selected[mutant.file], killers.get(mutant.file))).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
+          const known = lived.get(mutant.id)?.tried ?? new Set(), list = pick(mutant).run.filter(t => !known.has(t));
+          const { dirty, ...v } = await tryMutant(run, w.tree, picked[i], killerFirst(list, killers.get(mutant.file))).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
           if (v.result === 'killed' && v.by) killers.set(mutant.file, v.by);
-          results[i] = { ...mutant, ...v };
+          results[i] = { ...mutant, ...v, ...(keyed && v.result === 'survived' && { tried: [...new Set([...known, ...list])].sort() }) };
           report(i);
-          if (dirty) { discard(w.tree); w.tree = stop.signal.aborted ? null : await newTree(o, scratch, linked, sources); }
+          if (dirty) { discard(w.tree); w.tree = stop.signal.aborted ? null : await newTree(o, scratch, linkedDirs, sources); }
         }
       }));
+      if (cover) {
+        const swept = await sweepSurvivors({ o, run, marks, picked, results, pick, base, tests, stopped: () => stop.signal.aborted || performance.now() > deadline, tree: () => newTree(o, scratch, linkedDirs, sources),
+          again: i => o.onProgress?.({ done, total: picked.length, mutant: results[i], sweep: true }) });
+        if (swept) extra.sweep = swept;
+      }
     } finally {
       clearTimeout(timer);
       o.signal?.removeEventListener('abort', onAbort);

@@ -9,6 +9,8 @@
 //                                   Out of review (ADR 0034) it then runs the mutation engine itself (ADR 0011; WORKFLOW_MUTATION_CHECK_ENABLED, WORKFLOW_MUTATION_SCORE_MIN) on the
 //                                   branch's committed source changes since the merge base, with CMD (one test file per run, `{file}`; kept in the run) and the
 //                                   equivalent marks of the ptdd run DIR (kept in the run) or RUN/mutation-equivalent.json; the result is RUN/mutation.json.
+//                                   A mutant runs against the test files that ran its line (ADR 0042; WORKFLOW_MUTATION_SELECT_MODE=coverage, or imports). Each verdict
+//                                   is kept in RUN/mutation.partial.jsonl, so a stopped gate goes on; one gate at a time for each run (RUN/mutation.lock, journal.mjs).
 //                                   The test-quality check (ADR 0028; WORKFLOW_TEST_QUALITY_CHECK_ENABLED, WORKFLOW_BRANCH_COVERAGE_MIN) runs through the
 //                                   sibling skill (TEST_QUALITY_DIR overrides): static, branch, blank before the mutation gate, kill after it; COVER writes lcov to {out}
 //                                   (kept in the run); every finding keeps the step; the result is RUN/test-quality.json. A clean result of the quick checks
@@ -23,9 +25,11 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BASE_REF_NAMES, baseRef } from './branch.mjs';
 import { FLAG, FlagError, readFlags } from './flags.mjs';
+import { lockOf, lockRun, newKey, openJournal, readJournal } from './journal.mjs';
 import { QUICK_FILE, envSha, quickKey, readQuick } from './quick.mjs';
 import { SLUG_RE, currentBranch, evidence, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
 import { TEST_FILE } from './review.mjs';
@@ -174,11 +178,38 @@ async function inprocOf(runner) {
   return typeof runDirect === 'function' ? { inproc: runDirect } : {};
 }
 
+const NAMES_MAX = 10;
+const JOBS_PER_CORE = 1.5; // measured on 4 cores (ADR 0042): 6 runs at once end 21 % sooner than 4, 8 give nothing more
+
+/** What the agent should know of a gate that ran, beside its survivors (ADR 0042). */
+function mutationNotes(r, sources) {
+  const hung = r.mutants.filter(m => m.result === 'timeout'), c = r.coverage, notes = [];
+  if (hung.length) notes.push(`mutation: ${hung.length} mutant(s) hung and count as caught: ${hung.map(m => `${m.id} ${m.file}:${m.line} (${m.by})`).join(', ')}`);
+  const blind = r.noCoverage ?? [];
+  if (blind.length) notes.push(`mutation: ${blind.length} test file(s) gave no coverage and were picked by their imports: ${blind.slice(0, NAMES_MAX).join(', ')}${blind.length > NAMES_MAX ? ` and ${blind.length - NAMES_MAX} more` : ''} (${c.none} wrote none, ${c.partial} only a part, ${c.nocov} ran Python without coverage.py)`);
+  if (c?.nocov && sources.some(f => extname(f) === '.py')) notes.push('mutation: pip install coverage (in the Python that runs the tests) makes the gate faster: it then runs only the test files that ran the changed line');
+  if (r.sweep) notes.push(`mutation: ${r.sweep.survivors} survivor(s) checked against ${r.sweep.tests} test file(s) that were left out: ${r.sweep.found} found`);
+  return notes;
+}
+
+/** The refusal of a second gate for the same run folder (ADR 0042 A6). */
+function heldError(run, state, held) {
+  const j = readJournal(run, state.journalKey);
+  return `the mutation gate of ${state.slug} is already running (pid ${held.pid}, started ${held.started}, ${j?.done ? `${j.done} of ${j.total} done` : 'no result yet'})`;
+}
+
+/** The progress of a gate that runs, or that was stopped halfway; null when there is none. */
+function mutationProgress(run, state) {
+  const j = readJournal(run, state.journalKey), running = lockOf(run) !== null;
+  if (!j && !running) return null;
+  return { running, done: j?.done ?? 0, total: j?.total ?? null, survivors: (j?.survivors ?? []).map(m => `${m.id} ${m.file}:${m.line}`) };
+}
+
 /**
  * Runs the mutation engine on the branch's committed changes (base...HEAD) and writes RUN/mutation.json. -> { errors, usage? }: errors [] when the gate is open.
  * Survivors always close it; WORKFLOW_MUTATION_SCORE_MIN only limits the skipped, inconclusive and unverifiable mutants. A changed file with 0 mutants is ignored.
  */
-async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN_RUNNER }) {
+async function mutationGate({ env, root, run, state, scoreMin, select, runner = BUILT_IN_RUNNER }) {
   const mutDir = resolve(env.MUTATION_DIR || join(HERE, '..', 'mutation'));
   if (!existsSync(join(mutDir, 'engine.mjs'))) return { errors: [`the mutation skill is not at ${mutDir} (set MUTATION_DIR)`] };
   if (!existsSync(runner)) return { errors: [`the paired-agent-tdd runner is not at ${runner}`] };
@@ -217,9 +248,12 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
   // The result this tool wrote last time, only while it is byte for byte as it left (state.mutationSha): a file an agent wrote has no such hash and is ignored.
   // The engine then skips a mutant that result killed, when the mutated file and the killing test are the same bytes (ADR 0011).
   const earlier = join(run, MUTATION_FILE);
-  const reuse = state.mutationSha && fileSha(earlier) === state.mutationSha ? [earlier] : [];
+  // ADR 0042: the verdicts a stopped gate saved count the same way (readJournal checks who wrote each line).
+  const reuse = [...(state.mutationSha && fileSha(earlier) === state.mutationSha ? [earlier] : []), ...(readJournal(run, state.journalKey)?.results ?? [])];
+  const journal = openJournal(run, state.journalKey);
   try {
-    r = await runMutation({ repo: root, base, head: 'HEAD', tests, first: closestTests(sources, tests, changedTests), reuse, cmd: state.testCmd, runner, ...await inprocOf(runner), max: 'unlimited', budget: 'none', scoreMin, equivalent, procEnv: env, procCwd: root });
+    r = await runMutation({ repo: root, base, head: 'HEAD', tests, first: closestTests(sources, tests, changedTests), reuse, cmd: state.testCmd, runner, ...await inprocOf(runner), max: 'unlimited', budget: 'none', jobs: Math.ceil(JOBS_PER_CORE * availableParallelism()), select, hangLimit: select === 'coverage' ? 'baseline' : 'fixed',
+      onStart: journal.start, onProgress: p => journal.add(p.mutant), scoreMin, equivalent, procEnv: env, procCwd: root });
   } catch (e) {
     if (e instanceof UsageError) return { errors: [`mutation check: ${e.message}`], usage: true };
     throw e;
@@ -235,7 +269,7 @@ async function mutationGate({ env, root, run, state, scoreMin, runner = BUILT_IN
     const notKilled = Object.entries(r.mutants.filter(m => ['skipped', 'inconclusive', 'unverifiable'].includes(m.result)).reduce((o, m) => ({ ...o, [m.result]: (o[m.result] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(', ');
     errors.push(`mutation score ${r.score.value === null ? 'none' : `${Math.round(r.score.value * 10) / 10}%`} is under WORKFLOW_MUTATION_SCORE_MIN=${scoreMin}${notKilled ? ` (${notKilled})` : ''}${r.reason ? `: ${r.reason}` : ''}`);
   }
-  return { errors, written: true, mutationSha: fileSha(earlier) };
+  return { errors, notes: mutationNotes(r, sources), written: true, mutationSha: fileSha(earlier) };
 }
 
 // ---------------------------------------------------------------- the per-file time cap out of tdd and review (retro P3)
@@ -363,6 +397,9 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     if (cmd === 'board') return boardPage(run, flags);
 
     if (cmd === 'next') {
+      const held = state.step === 'review' && flags.mutationCheck ? lockOf(run) : null;
+      if (held) return { code: 1, out: { ok: false, step: state.step, errors: [heldError(run, state, held)] } }; // told at once: nothing is written, no check runs
+      state = { ...state, journalKey: state.journalKey ?? newKey() };
       if (v.dod) state = { ...state, dod: resolve(cwd, v.dod) };
       if (v.pr) state = { ...state, pr: v.pr };
       if (v.prBody) state = { ...state, prBodyFile: resolve(cwd, v.prBody) };
@@ -380,8 +417,9 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     const ev = evidence(state, run, root, deps);
 
     if (cmd === 'status') {
+      const progress = mutationProgress(run, state);
       const needs = state.step === 'done' ? [] : gate(state.step, ev, state.measure);
-      return { code: 0, out: { ok: true, run, slug: state.slug, step: state.step, index: STEPS.indexOf(state.step), resumed: Boolean(state.resumed), needs, evidence: summary(ev) } };
+      return { code: 0, out: { ok: true, run, slug: state.slug, step: state.step, index: STEPS.indexOf(state.step), resumed: Boolean(state.resumed), needs, evidence: summary(ev), ...(progress && { mutation: progress }) } };
     }
     if (cmd === 'tick') {
       if (!ev.verify.ok) return { code: 1, out: { ok: false, errors: ev.verify.errors } };
@@ -413,11 +451,18 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         saveTq(KILL_WAITS);
         return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors, MUTATION_WAITS], ...noted } };
       } else {
-        const m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, ...mutationRunner ? { runner: mutationRunner } : {} });
-        if (m.mutationSha) hashes.mutationSha = m.mutationSha;
-        writeState(run, { ...state, ...hashes }); // kept when the gate is shut too: the next run skips the mutants this one killed
+        const lock = lockRun(run);
+        if (lock.held) return { code: 1, out: { ok: false, step: state.step, errors: [heldError(run, state, lock.held)], ...noted } };
+        let m;
+        try {
+          m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, select: flags.mutationSelect, ...mutationRunner ? { runner: mutationRunner } : {} });
+          if (m.mutationSha) hashes.mutationSha = m.mutationSha;
+          writeState(run, { ...state, ...hashes }); // kept when the gate is shut too: the next run skips the mutants this one killed
+          if (m.written) openJournal(run, state.journalKey).close(); // only now: mutation.json and its hash are saved
+        } finally { lock.release(); }
         if (m.usage) return { code: 2, out: { ok: false, step: state.step, errors: m.errors } };
         gateErrors.push(...m.errors);
+        notes.push(...(m.notes ?? []));
         if (tq?.report && m.written) gateErrors.push(...(await testQualityKill(tq, { env, root, run, state, branchMin: flags.branchMin })).errors);
         saveTq();
       }
