@@ -9,6 +9,7 @@ import { NODE_CMD, attempt, calcOpts, calcRepo, git } from './fixtures/repo.mjs'
 import { UsageError, runMutation } from './engine.mjs';
 import { headRunDoc, runIdentity } from './proc.mjs';
 
+delete process.env.MUTATION_COVER_DIR; // the gate of this repo sets it for this file; the fixtures below ask for the one of their own run
 const A = 'test/a.test.mjs', B = 'test/b.test.mjs', C = 'test/c.test.mjs';
 const NONE = { line: 0, file: 0, none: 0, nocov: 0, partial: 0 };
 
