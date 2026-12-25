@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T06:15Z"
-commit: 110d9626e
-code: 19ea44ae27bd
+written: "2026-12-25T06:18Z"
+commit: 5105974b4
+code: 87736da12db7
 state: open
 lessons: ""
 ---
@@ -26,8 +26,8 @@ lessons: ""
 ## Left, and the next step
 
 1. Review is done: 3 rounds, 6 findings, all fixed.
-2. The mutation gate passed. Left: verify (`docs/verify/verify-shared-run/` has the trial and the CI script), retro, merge on the approved conditions.
-3. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request after #145.
+2. The mutation gate passed, and main with #145 is merged in (conflicts in verify.mjs and flags.mjs, both sides kept, so the user must approve the merge). Left: verify (`docs/verify/verify-shared-run/` has the trial and the CI script), retro, merge on the approved conditions.
+3. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request (#145 is in main now).
 
 ## Skills to use
 
