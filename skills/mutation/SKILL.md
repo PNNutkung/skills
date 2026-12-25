@@ -45,9 +45,9 @@ From code: `runMutation(opts)` in `engine.mjs` (it reads no environment variable
 | `equivalent` | none | path of a `mutation-equivalent.json` |
 | `scratch` | a temp folder | where the trees are extracted |
 
-Also: `timeout`, `killExits`, `link`, `ro`, `env`, `baselineFrom`, `budgetStrict`, `slots`, `signal`, `onStart({total, blobs, testBlobs, testKeys})` (after the first run), `onProgress({done, total, mutant})` (once per decided mutant, and again with `sweep: true` when the sweep changed it; `cli.mjs` prints `mutation: DONE/TOTAL RESULT FILE:LINE` on stderr).
+Also: `timeout`, `killExits`, `link`, `ro`, `env`, `baselineFrom`, `budgetStrict`, `slots`, `signal`, `onStart({total, blobs, testBlobs, testKeys, cmd})` (after the first run), `onSwept({test, ids})` (these survivors passed this left-out test), `onProgress({done, total, mutant})` (once per decided mutant, and again with `sweep: true` when the sweep changed it; `cli.mjs` prints `mutation: DONE/TOTAL RESULT FILE:LINE` on stderr).
 
-Result: `{available, mutants[], score: {value, pass, counted, equivalent}, pass, reason?, tests: {run, notUsable}, blobs, testBlobs}`; `coverage` adds `testKeys`, `coverage`, `sweep` and `tried` on a survivor. A kill in a `reuse` file counts again only while the mutated file and the test that killed it (`by`) have the same blob. `score.value = 100 * (killed + timeout) / (total - equivalent)`; nothing counted is `value: null`, `pass: false`.
+Result: `{available, mutants[], score: {value, pass, counted, equivalent}, pass, reason?, tests: {run, notUsable}, blobs, testBlobs}`; `coverage` adds `cmd`, `testKeys`, `coverage`, `sweep`, `tried` on a survivor and `limit` on a timeout. `interrupted: true`: a signal ends this process, the rest is `skipped`. A kill in a `reuse` file counts again only while the mutated file and the test that killed it (`by`) have the same blob. `score.value = 100 * (killed + timeout) / (total - equivalent)`; nothing counted is `value: null`, `pass: false`.
 
 A run over a whole branch passes every tracked test file at that HEAD (`git ls-files '*.test.mjs'`), never a list kept from an earlier run: the engine narrows each mutant to the tests whose imports reach it, and an old list reports false survivors.
 

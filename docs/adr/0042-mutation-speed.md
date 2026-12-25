@@ -303,6 +303,19 @@ flowchart TD
 - Python needs coverage.py in the same Python as the tests. This tool does not install it.
 - A test that reads a file outside the repo, the network or the clock can change with no change in `testKeys`. An old survivor then stays on the list, which only shuts the gate.
 - The signature stops a wrong or edited file, not a person who reads the key in the run folder.
+- `testKeys` does not see a changed prose file (`.md`, `.mdx`, `.rst`), or a code file that a test only reads as text while another test loads it. An old survivor then stays on the list. The note of `next` names the file to delete for a full run.
+
+### Changes after the first review
+
+An independent review of the code found 11 faults. These parts differ from the tables above, or are new:
+
+- **A stop by a signal decides nothing.** The runner ends its tests when `next` gets SIGINT, SIGTERM or SIGHUP. Each such run now has `aborted: true` and its mutant is `skipped`. The Result has `interrupted: true`, and the gate writes no result. Before this, also in the old gate, such a mutant counted as caught.
+- **One more run for each test that catches a bug.** The first run has coverage variables, the later ones have not. So the first kill of a test file counts only after the file passed with no mutant and without these variables. A file that fails there is `notUsable`.
+- **A saved hang has its limit** (`mutants[].limit`). It counts again only when the limit of now is not more than 2 times as long, or not longer at all with the fixed limit.
+- **The test command is part of the reuse.** `testKeys` holds it, and the Result and `onStart` have `cmd`. A code file that no record shows counts for the key of every test.
+- **The sweep saves after each test file:** new option `onSwept({ test, ids })`, and `swept({ test, ids })` in the journal.
+- **The Python hook** loads coverage.py from outside the project only, and writes no warning to stderr. When the project has a file with the name of a module that the hook needs, such as `coverage.py`, the run counts as `nocov`.
+- **The lock** is the same in shells with another time zone (macOS). After `next` gets the lock it reads the state again, and stops when another `next` changed it.
 
 ## Consequences
 
