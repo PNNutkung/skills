@@ -11,6 +11,7 @@ import { FLAG } from './flags.mjs';
 import { STATE_FILE } from './io.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'workflow.mjs');
+const GIT = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore' });
 const ADR = envLine => `---\ntouches:\n  - "src/**"\ndod: env\n---\n# 1. Env\n\n## Definition of done\n\n- [ ] Works (happy): it works\n- [ ] Fast (happy): it is fast\n\n${envLine}\n`;
 const SECTION = (id, env) => `## ${id}\nenv: ${env}\nrun: node --test\nresult: pass\n\`\`\`\n# pass 1\n\`\`\`\n`;
@@ -26,6 +27,7 @@ function atVerify(flag, envLine, verify) {
   const bin = join(base, 'bin');
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, 'node'));
+  symlinkSync(GIT, join(bin, 'git')); // the facts store asks git for the branch (ADR 0041)
   const env = { PATH: bin, HOME: base, XDG_CACHE_HOME: join(base, 'cache') };
   const cli = (...a) => { const r = spawnSync(process.execPath, [CLI, ...a], { cwd: repo, env, encoding: 'utf8' }); return { code: r.status, out: JSON.parse(r.stdout) }; };
   const run = cli('open', '--slug', 'env').out.run;

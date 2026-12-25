@@ -22,7 +22,7 @@ const PNG_MAGIC = '89504e470d0a1a0a';
 function fixture() {
   const fx = makeRepo({ files: { 'shot.mjs': SHOT } });
   const session = `e2e-img-${Math.random().toString(16).slice(2)}`;
-  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: session };
+  const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: session };
   const cli = (args, extra = {}) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
     const out = JSON.parse(r.stdout.trim().split('\n').pop() || '{}');

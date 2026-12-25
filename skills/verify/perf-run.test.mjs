@@ -20,7 +20,7 @@ const NOTES = { limiter: 'the sleep in the command', matters: 'every caller wait
 /** Opens a run on a perf fixture whose ADR lists items; -> { repo, run, log, cli, md(), lines(), ... }. */
 async function opened(items, { flags = {}, repoOpts } = {}) {
   const fx = makePerfRepo(items.map(id => ({ id, text: `${id} behaves as planned` })), repoOpts);
-  const env = { PATH: process.env.PATH, HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, ...flags };
+  const env = { PATH: process.env.PATH, VERIFY_FACTS_CHECK_ENABLED: 'false', HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, ...flags };
   const cli = (argv, extra = {}) => main(argv, { env: { ...env, ...extra }, cwd: fx.repo });
   const o = await cli(['open', '--slug', PERF_SLUG]);
   assert.equal(o.code, 0, JSON.stringify(o.out));

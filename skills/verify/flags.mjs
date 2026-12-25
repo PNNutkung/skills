@@ -4,6 +4,7 @@
 //   VERIFY_PERF_P_MAX=<number above 0 and below 1> (default 0.05)   VERIFY_PRESET_TAG_ENABLED=true|false (default true)
 //   VERIFY_REVIEW_HTML_ENABLED=true|false (default true)   VERIFY_IMAGE_SEEN_ENABLED=true|false (default true; ADR 0027)
 //   VERIFY_SHARED_RUN_ENABLED=true|false (default true; ADR 0043)
+//   VERIFY_FACTS_CHECK_ENABLED=true|false (default true; ADR 0041)
 // Unset or empty keeps the default. This skill reads only its own flags.
 export class FlagError extends Error {}
 
@@ -14,6 +15,7 @@ export const FLAG = {
   reviewHtml: 'VERIFY_REVIEW_HTML_ENABLED',
   imageSeen: 'VERIFY_IMAGE_SEEN_ENABLED',
   sharedRun: 'VERIFY_SHARED_RUN_ENABLED',
+  factsCheck: 'VERIFY_FACTS_CHECK_ENABLED',
 };
 export const PERF_DEFAULT = { runsMin: 5, pMax: 0.05 };
 // the exact test cannot say anything useful with fewer runs per side (ADR 0014 A3)
@@ -57,6 +59,9 @@ export const imageSeenEnabled = (env = process.env) => toggle(env, FLAG.imageSee
 
 /** VERIFY_SHARED_RUN_ENABLED: true unless set to false; items with the same command share one start of it (ADR 0043). */
 export const sharedRunEnabled = (env = process.env) => toggle(env, FLAG.sharedRun);
+
+/** VERIFY_FACTS_CHECK_ENABLED: true unless set to false; run needs the verify part of the branch's facts (ADR 0041). */
+export const factsCheckEnabled = (env = process.env) => toggle(env, FLAG.factsCheck);
 
 /** VERIFY_PERF_RUNS_MIN: counted runs per side, at least 3. */
 export function perfRunsMin(env = process.env) {

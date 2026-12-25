@@ -16,6 +16,7 @@ const SHARED_FLAG = 'VERIFY_SHARED_RUN_ENABLED';
 const ITEM_FLAG = 'DEMO_Y_ENABLED';
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
 clean.REVIEW_PAGE_LANGUAGE = 'en'; // pages in English: this file is not about the page language (ADR 0026)
+clean.VERIFY_FACTS_CHECK_ENABLED = 'false'; // these repos have no facts (ADR 0041)
 
 const CMD = 'sh count.sh';
 // logs its start, prints the file SAID, exits with its first argument; an invalid ITEM_FLAG value is an error

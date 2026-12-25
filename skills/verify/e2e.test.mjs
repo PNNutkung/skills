@@ -3,26 +3,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
+import { DEMO_FLAG, SLUG, goodPlan, makeRepo } from './fixture.mjs';
 
-const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
+const HERE = dirname(fileURLToPath(import.meta.url)), CLI = join(HERE, 'verify.mjs'), FACTS = join(HERE, '..', 'gather-facts', 'facts.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
 clean.REVIEW_PAGE_LANGUAGE = 'en'; // pages in English: this file is not about the page language (ADR 0026)
 
 function fixture() {
   const fx = makeRepo();
-  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
+  const env = { ...clean, XDG_CACHE_HOME: join(fx.base, 'xdg'), VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
   const cli = (args, extra = {}) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), stderr: r.stderr };
   };
-  return { ...fx, cli };
+  // run needs the verify facts of the branch (ADR 0041)
+  const body = join(fx.base, 'verify-facts.json');
+  writeFileSync(body, JSON.stringify({ envs: [{ name: 'cloud', probe: 'node --version' }], flags: [DEMO_FLAG], commands: ['node --test tool.test.mjs'] }));
+  const facts = () => { const r = spawnSync(process.execPath, [FACTS, 'save', '--part', 'verify', '--body', body, '--rev', '0'], { cwd: fx.repo, env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr); };
+  return { ...fx, cli, facts };
 }
 
 function openWithPlan(fx, plan = goodPlan(), extra = {}) {
+  fx.facts();
   const o = fx.cli(['open', '--slug', SLUG], extra);
   assert.equal(o.code, 0, JSON.stringify(o));
   writeFileSync(join(o.out.run, 'plan.json'), JSON.stringify(plan));
@@ -84,4 +89,17 @@ test('should exit 2 and name the fix when a VERIFY_ flag is invalid or removed (
     assert.equal(r.code, 2, `${k}=${v}`);
     assert.match(r.out.errors[0], new RegExp(k));
   }
+});
+
+// Verify / happy, fail
+test('should refuse to run until the verify facts are saved when no VERIFY_ flag is set (flags: defaults)', () => {
+  const fx = fixture();
+  const o = fx.cli(['open', '--slug', SLUG]);
+  writeFileSync(join(o.out.run, 'plan.json'), JSON.stringify(goodPlan()));
+  const shut = fx.cli(['run', '--only', 'Flag1']);
+  assert.equal(shut.code, 1);
+  assert.match(shut.out.errors[0], /^no verify facts for main: .*facts\.mjs template --part verify$/);
+  assert.equal(existsSync(o.out.verifyFile), false, 'nothing ran');
+  fx.facts();
+  assert.equal(fx.cli(['run', '--only', 'Flag1']).code, 0);
 });

@@ -3,13 +3,14 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: 3bdb69360
-hash: 7ff5a17b9860
+checked: 4b0a6f454
+hash: 0a798ea982c2
 ---
 
 ## How it works now
 
 - `dod.mjs check` is the gate. It fails while an item has no quoted source, an assumption is not accepted or a question is open ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- The facts for the ticket come from the facts file of the branch, made by `gather-facts` ([ADR 41](../adr/0041-gather-facts.md)).
 - An unstated behaviour is a question to the user, never a guess ([ask-dont-assume.md](../../rules/ask-dont-assume.md)).
 - 5 sections are always needed: feature flag, backward compatibility, non-goals, verify env and test tiers ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - Why, outcomes (metric, today, target, proven by) and the cost of doing nothing are needed too, because the user could not see from a ticket why the work existed ([ADR 12](../adr/0012-ticket-why.md)).

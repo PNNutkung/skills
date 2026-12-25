@@ -32,7 +32,7 @@ function verifyRun(plugin, count) {
   trash.push(fx.base);
   const log = join(fx.base, 'starts.log');
   writeFileSync(log, '');
-  const env = { ...process.env, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: 'trial', VERIFY_REVIEW_HTML_ENABLED: 'false', STARTS_LOG: log };
+  const env = { ...process.env, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: 'trial', VERIFY_REVIEW_HTML_ENABLED: 'false', VERIFY_FACTS_CHECK_ENABLED: 'false', STARTS_LOG: log };
   delete env.NODE_TEST_CONTEXT;
   const cli = (...a) => spawnSync(process.execPath, [join(plugin, 'skills/verify/verify.mjs'), ...a], { cwd: fx.repo, env, encoding: 'utf8' });
   const opened = cli('open', '--slug', 'demo');
