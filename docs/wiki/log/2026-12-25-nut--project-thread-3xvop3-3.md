@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-25T15:30Z"
-commit: de4c01de6
-code: 6eb3ca4a49a8
+written: "2026-12-25T15:32Z"
+commit: a6318d7a3
+code: ddcaed0ed9e7
 state: closed
 lessons: ["retro-and-exam.md"]
 ---
