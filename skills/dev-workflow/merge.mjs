@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { baseRef, between, branchCommits, mergeFiles } from './branch.mjs';
 import { adrItems, answerTimes, parseAnswers, parseVerify } from './check.mjs';
 import { FLAG } from './flags.mjs';
-import { approvedPlan, currentBranch, findAdr, keepPlan, planDiffers, prFromGh, verifyPath } from './io.mjs';
+import { approvedPlan, currentBranch, findAdr, keepPlan, planDiffers, prFromGh, savedAnswers, verifyPath } from './io.mjs';
 import { REVIEW_FILE, isProduct, judgeReview, parseReview } from './review.mjs';
 
 export const MERGE_FILE = 'merge.json';
@@ -260,7 +260,7 @@ export function mergeCheck({ state, run, root, flags, answer, gh = cli('gh'), gl
     if (reasons.length) return { code: 1, out: { ok: false, commit: head, choice: answer, reasons } };
     return end(true, answer, [], { ...used, [answer]: head });
   }
-  const { choice, reasons } = planReasons({ state, run, root, head, pull: first.pull, answers: parseAnswers(answersText) });
+  const { choice, reasons } = planReasons({ state, run, root, head, pull: first.pull, answers: savedAnswers(state, run) });
   const all = [...first.reasons, ...reasons];
   return end(!all.length, choice, all);
 }

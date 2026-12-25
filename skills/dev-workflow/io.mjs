@@ -137,6 +137,9 @@ export function findAdr(root, slug) {
   return null;
 }
 
+/** The user's answers: the DoD run's answers.md (next to the DoD JSON) holds the board choice and skips, so the ADR keeps them; the run's own file may add more. */
+export const savedAnswers = (state, run) => ({ ...(state.dod ? parseAnswers(readOr(join(dirname(resolve(state.dod)), 'answers.md'))) : {}), ...parseAnswers(readOr(join(run, 'answers.md'))) });
+
 export const verifyPath = (root, slug) => join(root, 'docs', 'verify', `${slug}.md`);
 export const retroLog = root => join(root, 'docs', 'retro', 'log.md');
 
@@ -240,8 +243,7 @@ function factsEvidence(state, run, root, env, facts) {
 
 /** Everything the gates read, for one run. */
 export function evidence(state, run, root, { env = process.env, dodMjs, gh, wikiMjs, facts = factsStore } = {}) {
-  // the DoD run's answers.md (next to the DoD JSON) holds the board choice and skips, so the ADR keeps them; the run's own file may add more
-  const answers = { ...(state.dod ? parseAnswers(readOr(join(dirname(resolve(state.dod)), 'answers.md'))) : {}), ...parseAnswers(readOr(join(run, 'answers.md'))) };
+  const answers = savedAnswers(state, run);
   let board = { ok: false, errors: ['board.json is missing: the subagent writes it with the concept board'], choice: null };
   const boardText = readOr(join(run, 'board.json'), null);
   if (boardText !== null) {
