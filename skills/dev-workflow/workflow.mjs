@@ -403,7 +403,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     if (cmd === 'board') return boardPage(run, flags);
 
     if (cmd === 'next') {
-      const held = state.step === 'review' && flags.mutationCheck ? lockOf(run) : null;
+      const held = lockOf(run); // only a gate at work holds it
       if (held) return { code: 1, out: { ok: false, step: state.step, errors: [heldError(run, state, held)] } }; // told at once: nothing is written, no check runs
       state = { ...state, journalKey: state.journalKey ?? newKey() };
       if (v.dod) state = { ...state, dod: resolve(cwd, v.dod) };

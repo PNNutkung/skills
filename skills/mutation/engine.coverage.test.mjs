@@ -254,7 +254,7 @@ test('should skip the mutant when a signal stops the run of its killer with no m
 
 // Limit / edge
 test('should try the other tests in a clean tree when a test hangs with and without a mutant', async t => {
-  const hangs = importing('a', `${WEAK_BODY}\nif (!process.env.MUTATION_COVER_DIR) await new Promise(done => setTimeout(done, 20000));`);
+  const hangs = importing('a', `${WEAK_BODY}\nif (!process.env.MUTATION_COVER_DIR) await new Promise(() => setInterval(Boolean, 1000));`);
   const fx = covRepo(t, { [A]: hangs, [B]: importing('b', 'assert.equal(add(2, 1), 3);') });
   const r = await runMutation(covOpts(fx, ADD, [A, B], { timeout: 2, first: [[A]] }));
   assert.deepEqual(verdicts(r), [[ADD, 'killed', B]]);
