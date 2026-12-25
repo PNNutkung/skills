@@ -235,11 +235,12 @@ test('should run a killing test only once more with no mutant when it kills seve
 // Save / fail
 test('should skip every mutant and say interrupted when the runner reports a stop that nobody here asked for', async t => {
   const fx = covRepo(t, { [A]: importing('a', WEAK_BODY) });
-  for (const [from, results] of [[1, ['skipped', 'skipped']], [3, ['survived', 'skipped']]]) { // at the first run; at the second mutant
+  for (const [from, results] of [[1, ['skipped', 'skipped']], [2, ['skipped', 'skipped']], [3, ['survived', 'skipped']]]) { // at the first run; at the first mutant; at the second one
     let n = 0;
     const inproc = async o => (++n >= from ? { exit: 128, aborted: true } : runDirect(o)), seen = [];
     const r = await runMutation(covOpts(fx, [ADD, SUB], [A], { inproc, jobs: 1, onProgress: p => seen.push(p.mutant.result) }));
     assert.deepEqual([r.interrupted, r.pass, r.mutants.map(m => m.result)], [true, false, results]);
+    assert.equal(n, from, 'nothing starts after the stop');
     assert.equal(seen.includes('killed') || seen.includes('timeout'), false);
   }
 });
