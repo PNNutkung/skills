@@ -3,8 +3,8 @@ type: topic
 title: Mutation and test-quality gates
 summary: What each gate checks, when it runs, how the score works, and what to do with a mutant that survives.
 covers: ["skills/mutation/SKILL.md", "skills/test-quality/SKILL.md", "skills/dev-workflow/gates.md"]
-hash: ace7fc826853
-checked: eeb876ac5
+hash: 279e3586ea9a
+checked: c6575d70d
 ---
 
 ## How it works now
@@ -15,6 +15,7 @@ checked: eeb876ac5
 - In dev-workflow, `next` runs the engine itself out of review. The agent never gives a score ([gates.md](../../skills/dev-workflow/gates.md)).
 - The gate first runs the changed tests and each test file whose imports reach a changed source, once, with coverage. A mutant then runs only against the test files that ran its line. At the end all survivors are checked at once against the files left out ([ADR 42](../adr/0042-mutation-speed.md)).
 - A stopped gate goes on: each verdict is saved. A survivor runs again only against test files that changed ([ADR 42 A5](../adr/0042-mutation-speed.md), [gates.md](../../skills/dev-workflow/gates.md)).
+- Coverage misses a test that copies the source to another folder and runs it there. The check of all survivors at the end finds these: 9 on one real commit ([ADR 42](../adr/0042-mutation-speed.md)).
 - paired-agent-tdd and zero-trust-review still pick tests by imports ([ADR 42 A7](../adr/0042-mutation-speed.md)).
 - In paired-agent-tdd, GREEN samples 12 mutants a group, and the final gate runs every changed line ([ADR 11 A6](../adr/0011-mutation-gate.md)).
 - **Test quality** has static checks (tautology, no assert, new skip and others), branch coverage of the changed lines (100 %), a blank run, and a kill check ([test-design.md](../../rules/test-design.md)).
@@ -38,6 +39,7 @@ checked: eeb876ac5
 - A second `next` while the gate runs is refused. Look at `status` for the progress ([gates.md](../../skills/dev-workflow/gates.md)).
 - Kill can blame a good test of a function that has no mutant. The likely cause (not proven yet): a mutant on a line that runs when the file loads counts as reached by each test ([#138](https://github.com/PNNutkung/skills/issues/138)).
 - A test with a computed `import()` in its import graph is linked to every source file. With `WORKFLOW_MUTATION_SELECT_MODE=imports` the gate then runs too many tests and can take hours ([#123](https://github.com/PNNutkung/skills/issues/123)).
+- An old survivor stays on the list when only a `.md` file that its test reads changed. The note of `next` names the file to delete for a full run ([ADR 42](../adr/0042-mutation-speed.md)).
 - Vitest shows no source file in the coverage, so its tests are picked by their written-out imports ([ADR 42](../adr/0042-mutation-speed.md)).
 - Files with a name such as `fixture.test.mjs` are skipped by the gate ([#91](https://github.com/PNNutkung/skills/issues/91)).
 - A commit of source code after the gate is not mutated again ([#77](https://github.com/PNNutkung/skills/issues/77)).
