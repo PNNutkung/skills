@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T22:43Z"
-commit: 2cd35656c
-code: b4c970d7a238
+written: "2026-12-25T23:31Z"
+commit: d887aa919
+code: cd5530fe0065
 state: open
 lessons: ""
 ---
@@ -27,7 +27,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The second run of the mutation gate (the first caught 320 of 326), verify (16 items, with a real two-page trial) and retro.
+1. The mutation gate passed. Verify (16 items) and retro are left.
 2. Then the merge on the conditions of A3 to A5 and A14 in the ADR.
 
 ## Skills to use
