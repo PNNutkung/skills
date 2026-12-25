@@ -318,7 +318,7 @@ An independent review of the code found 11 faults, a second round found 4 more i
 - **The test command is part of the reuse.** `testKeys` holds it, and the Result and `onStart` have `cmd`. A code file that no record shows counts for the key of every test.
 - **The sweep saves after each test file:** new option `onSwept({ test, ids })`, and `swept({ test, ids })` in the journal.
 - **The Python hook** loads coverage.py from outside the project only, and writes no warning to stderr. When the project has a file with the name of a module that the hook needs, such as `coverage.py`, the run counts as `nocov`.
-- **The new rule can catch more than the old one.** It also runs a test that ran the line but that the import rule does not link to that file. On PR #122 it missed nothing that the old rule catches, and it caught 1 mutant more (`tools/exam/cases.mjs:24`): 68 survivors, against 69.
+- **The new rule can catch more than the old one.** It also runs a test that ran the line but that the import rule does not link to that file. On PR #122 it missed nothing that the old rule catches, and it caught 1 mutant more (`tools/exam/cases.mjs:24`): 68 survivors, against 69. The user accepted this for the item Same (2026-12-25).
 - **The lock** is the same in shells with another time zone (macOS). After `next` gets the lock it reads the state again, and stops when another `next` changed it.
 
 ## Consequences
