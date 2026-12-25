@@ -142,7 +142,7 @@ export function mergeRepo({ merge = 'A', notCounted = [], pr = PR } = {}) {
   json(dodRun, 'dod.json', { slug: SLUG, items: [{ id: 'Calc' }, { id: 'Edge' }], unconfirmed: [] });
   json(dodRun, 'answers.md', `A1: A\ntime: ${T.base}\n\nA3: leave it as it is for now\ntime: ${T.docs}\n`);
 
-  const fx = { ...t, dir, repo, env, run, dodRun, codeSha, server: server(t.head), done: () => rmSync(dir, { recursive: true, force: true }) };
+  const fx = { ...t, dir, repo, env, run, dodRun, codeSha, server: server(t.head, () => t.git(T.base, '--git-dir', join(dir, 'origin.git'), 'rev-parse', 'main')), done: () => rmSync(dir, { recursive: true, force: true }) };
   fx.setPlan = (more = {}) => { const plan = planOf(ADR, { merge, notCounted, ...more }); json(dodRun, 'plan.json', plan); json(run, 'plan.json', plan); };
   fx.setPlan();
   fx.write = (d, name, value) => json(d, name, value);
@@ -177,19 +177,19 @@ export const checkRun = (name, conclusion = 'success', { suite = CI_SUITE, app =
   name, status, conclusion: status === 'completed' ? conclusion : null, app: { slug: app }, check_suite: { id: suite },
   details_url: app === 'github-actions' ? `https://github.com/o/r/actions/runs/${runId}/job/1` : 'https://ci.example.com/1',
 });
-export const workflowRun = ({ id = CI_RUN, name = 'CI', status = 'completed', attempt = 1, suite = CI_SUITE } = {}) => ({ id, name, status, run_attempt: attempt, check_suite_id: suite });
+export const workflowRun = ({ id = CI_RUN, name = 'CI', status = 'completed', attempt = 1, suite = CI_SUITE, ...more } = {}) => ({ id, name, status, run_attempt: attempt, check_suite_id: suite, ...more });
 /** A job of one attempt on a machine, and one that GitHub cancelled before a machine took it. */
 export const job = (name, conclusion = 'success', status = 'completed') => ({ name, status, conclusion: status === 'completed' ? conclusion : null, runner_id: 12, runner_name: 'GitHub Actions 12', steps: [{ name: 'Set up job', number: 1 }] });
 export const noMachineJob = name => ({ name, status: 'completed', conclusion: 'cancelled', runner_id: 0, runner_name: '', steps: [] });
 
 /**
  * The server as data a test may change: pr, checkRuns, statuses, runs, jobs { '<run>/<attempt>': [...] }, mr, pipeline; `down`: a RegExp of the paths that fail.
- * calls: the arguments of each call. head: () => the commit the server knows (HEAD, as if everything was pushed).
+ * calls: the arguments of each call. head: () => the commit the server knows (HEAD, as if everything was pushed); tip: () => main in the repo of the pull request.
  */
-export function server(head) {
+export function server(head, tip) {
   const s = {
     pr: { state: 'open', base: 'main', sha: null }, down: null, calls: [], raw: null,
-    checkRuns: [checkRun('test (ubuntu)'), checkRun('lint'), checkRun('docs only', 'skipped')],
+    tip, checkRuns: [checkRun('test (ubuntu)'), checkRun('lint'), checkRun('docs only', 'skipped')],
     statuses: [{ context: 'ci/ext', state: 'success' }],
     runs: [workflowRun()],
     jobs: { [`${CI_RUN}/1`]: [job('test (ubuntu)'), job('lint'), job('docs only', 'skipped')] },
@@ -214,6 +214,7 @@ export function server(head) {
     if (s.raw) return s.raw;
     let m;
     if (path === 'repos/o/r/pulls/11') return JSON.stringify({ number: 11, state: s.pr.state, head: { sha: s.pr.sha ?? head() }, base: { ref: s.pr.base } });
+    if (path === 'repos/o/r/git/ref/heads/main') return JSON.stringify({ ref: 'refs/heads/main', object: { type: 'commit', sha: s.tip() } });
     if ((m = /^repos\/o\/r\/commits\/(\w+)\/check-runs\?/.exec(path))) { known(m[1], path); return paged(path, 'check_runs', s.checkRuns); }
     if ((m = /^repos\/o\/r\/commits\/(\w+)\/status\?/.exec(path))) { known(m[1], path); return paged(path, 'statuses', s.statuses); }
     if (path.startsWith('repos/o/r/actions/runs?')) return paged(path, 'workflow_runs', new URLSearchParams(path.split('?')[1]).get('head_sha') === head() ? s.runs : []);
@@ -223,6 +224,7 @@ export function server(head) {
   s.glab = args => {
     const path = start(args), project = 'projects/group%2Fsub%2Fproj';
     if (path === `${project}/merge_requests/5`) return JSON.stringify({ iid: 5, state: s.mr.state, sha: s.mr.sha ?? head(), target_branch: s.mr.target });
+    if (path === `${project}/repository/branches/main`) return JSON.stringify({ name: 'main', commit: { id: s.tip() } });
     if (path === `${project}/repository/commits/${head()}`) return JSON.stringify({ id: head(), last_pipeline: s.pipeline });
     return fail(path);
   };

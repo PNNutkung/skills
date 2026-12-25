@@ -128,6 +128,7 @@ function pushed(p) {
   const sha = p.head(), at = `repos/o/r/commits/${sha}`, page = 'per_page=100&page=1';
   writeFileSync(join(p.bin, 'server.json'), JSON.stringify({
     'repos/o/r/pulls/11': { number: 11, state: 'open', head: { sha }, base: { ref: 'main' } },
+    'repos/o/r/git/ref/heads/main': { object: { sha: p.git(T.docs, 'rev-parse', 'origin/main') } },
     [`${at}/check-runs?${page}`]: { total_count: 1, check_runs: [checkRun('test')] },
     [`${at}/status?${page}`]: { total_count: 0, statuses: [] },
     [`repos/o/r/actions/runs?head_sha=${sha}&${page}`]: { total_count: 1, workflow_runs: [workflowRun()] },

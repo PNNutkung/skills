@@ -110,6 +110,53 @@ describe('rebases on main', () => {
   }, { 'src/a.js': text(5, 'ours') }));
 });
 
+describe('a merge that is no longer in the history', () => {
+  const conflict = { 'src/a.js': text(5, 'ours') };
+  const mergeByHand = r => { r.onMain({ 'src/a.js': text(5, 'theirs') }, MAIN); r.merge('main', { 'src/a.js': text(5, 'by hand') }, AFTER); };
+
+  // MainMoved / fail
+  test('should name the file when the branch was squashed after the merge with the conflict', () => withRepo(r => {
+    mergeByHand(r);
+    r.git(AFTER, 'reset', '-q', '--soft', 'main');
+    r.commit({}, AFTER);
+    assert.deepEqual(hand(r), { files: ['src/a.js'], unread: null });
+  }, conflict));
+
+  // MainMoved / fail
+  test('should name the file when a rebase dropped the merge with the conflict', () => withRepo(r => {
+    r.onMain({ 'src/a.js': text(5, 'theirs') }, MAIN);
+    r.merge('main', { 'src/a.js': text(5, 'theirs'), 'src/quiet.js': 'in the merge\n' }, AFTER);
+    r.git(AFTER, 'reset', '-q', '--hard', 'main');
+    r.commit({ 'src/quiet.js': 'in the merge\n' }, AFTER);
+    assert.deepEqual(hand(r), { files: ['src/a.js', 'src/quiet.js'], unread: null });
+  }, conflict));
+
+  // MainMoved / edge
+  test('should name no file when the merge that a squash took away had no conflict', () => withRepo(r => {
+    r.onMain({ 'src/a.js': text(10, 'theirs') }, MAIN);
+    r.merge('main', {}, AFTER);
+    r.git(AFTER, 'reset', '-q', '--soft', 'main');
+    r.commit({}, AFTER);
+    assert.deepEqual(hand(r), NOTHING);
+  }, { 'src/a.js': text(1, 'ours') }));
+
+  // MainMoved / edge
+  test('should name no file when the dropped merge with the conflict is older than the approval', () => withRepo(r => {
+    r.onMain({ 'src/a.js': text(5, 'theirs') }, BEFORE);
+    r.merge('main', { 'src/a.js': text(5, 'by hand') }, BEFORE);
+    r.git(AFTER, 'reset', '-q', '--soft', 'main');
+    r.commit({}, AFTER);
+    assert.deepEqual(hand(r), NOTHING);
+  }, conflict));
+
+  // MainMoved / edge
+  test('should read the history when git shows signatures by default', () => withRepo(r => {
+    r.git(AFTER, 'config', 'log.showSignature', 'true');
+    mergeByHand(r);
+    assert.deepEqual(hand(r), { files: ['src/a.js'], unread: null });
+  }, conflict));
+});
+
 describe('a history that cannot be read', () => {
   const unread = got => { assert.equal(typeof got.unread, 'string', JSON.stringify(got)); assert.notEqual(got.unread.trim(), ''); };
 

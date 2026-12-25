@@ -111,6 +111,17 @@ describe('question page with the board question', () => {
   });
 
   // RoundOne / fail
+  it('should refuse and write no page when the board does not say its concept', t => {
+    const s = withBoard(t);
+    for (const concept of [undefined, 5, '  ']) {
+      s.save({ ...BOARD, concept });
+      const r = s.cli('questions', { board: s.board });
+      assert.deepEqual([r.ok, r.errors], [false, ['the board has no concept: say what the work is in a sentence or two']]);
+      assert.ok(!existsSync(s.page));
+    }
+  });
+
+  // RoundOne / fail
   it('should refuse and write no page when a question comes after the board question', t => {
     const s = withBoard(t);
     s.put('questions.md', QUESTIONS + BOARD_QUESTION + BOARD_QUESTION.replace('Q2', 'Q3'));
@@ -450,5 +461,31 @@ describe('resume of a run with a plan', () => {
     assert.equal(again.code, s.code, 'the same texts give the same code');
     assert.equal(s.say(`Plan A ${s.c}`).ok, true);
     assert.equal(json(join(next.run, 'plan.json')).merge, 'C');
+  });
+
+  // PlanBound / fail
+  it('should take the plan back in each older run when the user says no in a resumed one', t => {
+    const s = planned(t), first = s.run;
+    s.say(`Plan A ${s.c}, Merge A ${s.c}`);
+    s.cli('close');
+    const second = s.cli('open', { repo: s.repo, slug: 'csv', resume: true, files: [first] }).run;
+    s.cli('close');
+    const third = s.cli('open', { repo: s.repo, slug: 'csv', resume: true, files: [second] }).run;
+    s.cli('plan', { dod: join(third, 'dod.json'), merge: true });
+    assert.equal(s.say(`Plan B ${s.c}: other names`).ok, true);
+    for (const run of [first, second, third]) assert.equal(json(join(run, 'plan.json')).takenBack, true, run);
+    s.say(`Plan A ${s.c}, Merge B ${s.c}`);
+    for (const run of [first, second, third]) assert.equal(json(join(run, 'plan.json')).merge, 'B', run);
+  });
+
+  // PlanBound / edge
+  it('should write only its own plan when run.json names a folder that is no older run', t => {
+    const s = planned(t), meta = json(s.at('run.json')), other = join(s.repo, 'elsewhere');
+    mkdirSync(other);
+    for (const from of [other, s.run, join(dirname(s.run), 'gone'), 7]) {
+      writeFileSync(s.at('run.json'), JSON.stringify({ ...meta, resumedFrom: from }));
+      assert.equal(s.say(`Plan A ${s.c}`).ok, true, String(from));
+      assert.deepEqual([existsSync(join(other, 'plan.json')), existsSync(join(dirname(s.run), 'gone')), json(s.at('plan.json')).merge], [false, false, 'C']);
+    }
   });
 });

@@ -3,10 +3,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { baseRef, between, branchCommits, mergeFiles } from './branch.mjs';
-import { adrItems, answerTimes, parseAnswers, parseVerify } from './check.mjs';
+import { baseRef, between, branchCommits, mergeFiles, mergesOf } from './branch.mjs';
+import { answerTimes, parseAnswers, parseVerify } from './check.mjs';
 import { FLAG } from './flags.mjs';
-import { approvedPlan, currentBranch, findAdr, keepPlan, planDiffers, prFromGh, savedAnswers, verifyPath } from './io.mjs';
+import { approvedPlan, currentBranch, findAdr, keepPlan, planDiffers, planItems, prFromGh, savedAnswers, verifyPath } from './io.mjs';
 import { REVIEW_FILE, isProduct, judgeReview, parseReview } from './review.mjs';
 
 export const MERGE_FILE = 'merge.json';
@@ -68,8 +68,14 @@ function githubChecks(gh, cwd, repo, sha) {
   };
   const stateOf = c => (c.status === 'completed' ? RESULT[c.conclusion] ?? 'failed' : 'pending');
   const shown = checkRuns.map(c => ({ name: c.name, state: stateOf(c), result: c.conclusion, suite: c.check_suite?.id, ...(noMachine(c) ? { noMachine: true } : {}) }));
-  const ofRun = r => shown.filter(c => c.suite !== undefined && c.suite === r.check_suite_id);
-  return { shown, statuses, runs, ofRun, stateOf };
+  const isOf = (c, r) => c.suite !== undefined && c.suite === r.check_suite_id;
+  /** GitHub cancelled the run, and a newer run of the same workflow and event took its place on this commit. */
+  const replaced = r => r.conclusion === 'cancelled' && runs.some(n => n.workflow_id !== undefined && n.workflow_id === r.workflow_id && n.event === r.event && n.run_number > r.run_number);
+  const gone = runs.filter(replaced);
+  return {
+    shown: shown.filter(c => !(c.result === 'cancelled' && gone.some(r => isOf(c, r)))), statuses, stateOf,
+    runs: runs.filter(r => !gone.includes(r)), ofRun: r => shown.filter(c => isOf(c, r)),
+  };
 }
 
 /** The checks of a commit on GitHub, as judgeChecks reads them. A job that waits for another one is no check yet, so a run that is not over counts too. */
@@ -80,7 +86,7 @@ function readGithub(gh, cwd, repo, sha, notCounted) {
     ...shown,
     ...statuses.map(s => ({ name: s.context, state: s.state === 'success' ? 'green' : s.state === 'pending' ? 'pending' : 'failed', result: s.state })),
     ...runs.filter(r => r.status !== 'completed' && !waitsOnly(r)).map(r => ({ name: r.name, state: 'pending' })),
-    ...runs.filter(r => r.status === 'completed' && r.conclusion && !ofRun(r).length && stateOf(r) === 'failed').map(r => ({ name: r.name, state: 'failed', result: r.conclusion })), // it never started a job
+    ...runs.filter(r => r.status === 'completed' && r.conclusion && stateOf(r) === 'failed' && !ofRun(r).some(c => c.state === 'failed')).map(r => ({ name: r.name, state: 'failed', result: r.conclusion })), // no check of it says why, as when it never started a job
   ];
 }
 
@@ -90,29 +96,30 @@ function readGitlab(glab, cwd, project, sha) {
   return status ? [{ name: 'pipeline', state: status === 'success' ? 'green' : PIPELINE_WAITS.includes(status) ? 'pending' : 'failed', result: status }] : [];
 }
 
-/** The pull request of a url: { head, into, open, checks(sha, notCounted) }. Throws when it cannot be read. */
+/** The pull request of a url: { head, into, state, open, tip(): the commit of the branch it goes into, checks(sha, notCounted) }. Throws when it cannot be read. */
 function readPull(url, cwd, { gh, glab }) {
   const hub = /github\.com\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)/.exec(url), lab = /^https?:\/\/[^/\s]+\/(.+?)\/-\/merge_requests\/(\d+)/.exec(url);
   if (hub) {
     const p = JSON.parse(gh(['api', `repos/${hub[1]}/pulls/${hub[2]}`], cwd));
-    return { head: p.head?.sha, into: p.base?.ref, state: p.state, open: p.state === 'open', checks: (sha, notCounted) => readGithub(gh, cwd, hub[1], sha, notCounted) };
+    return { head: p.head?.sha, into: p.base?.ref, state: p.state, open: p.state === 'open', tip: () => JSON.parse(gh(['api', `repos/${hub[1]}/git/ref/heads/${p.base.ref}`], cwd)).object.sha, checks: (sha, notCounted) => readGithub(gh, cwd, hub[1], sha, notCounted) };
   }
   if (!lab) throw new Error('it is not a GitHub pull request or a GitLab merge request');
   const project = encodeURIComponent(lab[1]), p = JSON.parse(glab(['api', `projects/${project}/merge_requests/${lab[2]}`], cwd));
-  return { head: p.sha, into: p.target_branch, state: p.state, open: p.state === 'opened', checks: sha => readGitlab(glab, cwd, project, sha) };
+  return { head: p.sha, into: p.target_branch, state: p.state, open: p.state === 'opened', tip: () => JSON.parse(glab(['api', `projects/${project}/repository/branches/${encodeURIComponent(p.target_branch)}`], cwd)).commit.id, checks: sha => readGitlab(glab, cwd, project, sha) };
 }
 
 // ---------------------------------------------------------------- the history since the approval
 
 /** The moves of the branch, newest first, from its reflog: [{ to, from (null: the oldest entry), at }]. */
 function movesOf(root, branch) {
-  const lines = git(root, ['reflog', 'show', '--date=iso-strict', '--format=%H %gd', `refs/heads/${branch}`]).split('\n').filter(Boolean);
+  const lines = git(root, ['reflog', 'show', '--no-show-signature', '--date=iso-strict', '--format=%H %gd', `refs/heads/${branch}`]).split('\n').filter(Boolean);
   return lines.map((l, i) => ({ to: l.slice(0, 40), from: lines[i + 1]?.slice(0, 40) ?? null, at: Date.parse(/@\{(.+)\}$/.exec(l)?.[1]) }));
 }
 
 /**
  * The product files that a person or an agent changed by hand while the default branch came in, after the ISO time since: in a merge commit, or in a rebase.
- * A rebase is judged as the merge that it stands for: the old tip of the branch with its new base. unread: why the history cannot be judged, or null.
+ * A rebase is judged as the merge that it stands for: the old tip of the branch with its new base. A merge counts also when a later rebase or squash
+ * took it out of the history. unread: why the history cannot be judged, or null.
  */
 export function handMade(root, base, since) {
   const from = Date.parse(since), branch = currentBranch(root);
@@ -120,10 +127,12 @@ export function handMade(root, base, since) {
   if (Number.isNaN(from)) return unread('the time of the approval is missing');
   if (!branch) return unread('no branch is checked out');
   try {
-    const files = branchCommits(root, base).filter(c => c.parents.length > 1 && Date.parse(git(root, ['show', '-s', '--format=%cI', c.sha]).trim()) > from).flatMap(c => c.files);
+    const files = [], tips = ['HEAD'];
+    const found = () => ({ files: product([...files, ...mergesOf(root, tips, base).filter(m => m.at > from).flatMap(m => mergeFiles(root, m.sha, m.parents))]), unread: null });
     for (const { to, from: old, at } of movesOf(root, branch)) {
-      if (at <= from) return { files: product(files), unread: null };
-      if (!old) return isAncestor(root, to, base) ? { files: product(files), unread: null } : unread('the reflog of the branch starts after the approval');
+      tips.push(to);
+      if (at <= from) return found();
+      if (!old) return isAncestor(root, to, base) ? found() : unread('the reflog of the branch starts after the approval');
       if (isAncestor(root, old, to)) continue; // a commit or a merge on top
       const onto = git(root, ['merge-base', to, base]).trim();
       if (!isAncestor(root, onto, old)) files.push(...mergeFiles(root, to, [old, onto]));
@@ -148,7 +157,9 @@ function verifyReasons(root, head, adrText, text) {
   if (text === null) return ['verify: docs/verify has no file of this work in HEAD'];
   const sections = parseVerify(text), groups = new Map();
   const add = (reason, id) => groups.set(reason, [...(groups.get(reason) ?? []), id]);
-  for (const id of adrItems(adrText)) {
+  const items = planItems(adrText);
+  if (!items.length) return ['verify: the ADR has no item in its Definition of done'];
+  for (const id of items) {
     const { result, commit } = sections[id] ?? {};
     if (result !== 'pass') add(result ? `the result is "${result}", not pass` : 'no result', id);
     else if (!commit) add('no commit: line, so nothing shows which code was verified', id);
@@ -214,6 +225,10 @@ function planReasons({ state, run, root, head, answers, pull }) {
     if (isAncestor(root, server.sha, head)) base = server.sha;
     else reasons.push(`${server.name} on the server (${short(server.sha)}) is not in HEAD: fetch it and merge it in`);
     if (pull && pull.into !== server.name) reasons.push(`the pull request goes into ${pull.into}, not into ${server.name}`);
+    else if (pull) { // origin can be a fork that is behind the repo of the pull request
+      const tip = pull.tip();
+      if (tip !== server.sha && !isAncestor(root, tip, head)) reasons.push(`${pull.into} in the repo of the pull request (${short(tip)}) is not in HEAD: fetch it and merge it in`);
+    }
   } catch (e) { reasons.push(`cannot read the default branch on the server: ${why(e)}`); }
   if (base) {
     const commits = branchCommits(root, base);
@@ -232,8 +247,8 @@ function planReasons({ state, run, root, head, answers, pull }) {
 function answerProblem(id, { answersText, head, before }) {
   const said = parseAnswers(answersText)[id], used = before?.answers?.[id];
   if (!said) return `${id} is not in answers.md of the run: save the user's answer word for word first`;
-  if (used) return used === head ? null : `${id} was for commit ${short(used)}: ask the user again for ${short(head)}`;
-  if (before?.ok !== false || before.commit !== head) return `merge-check did not refuse ${short(head)} yet: run it without --answer, and ask the user with its reasons`;
+  if (used && used !== head) return `${id} was for commit ${short(used)}: ask the user again for ${short(head)}`;
+  if (before?.commit !== head || !before.asked?.length) return `merge-check did not refuse ${short(head)} yet: run it without --answer, and ask the user with its reasons`;
   const at = Date.parse(answerTimes(answersText)[id]);
   // answers.md may keep whole seconds only
   return at >= Math.floor(Date.parse(before.at) / 1000) * 1000 ? null : `${id} is older than the refusal of ${short(head)} (${before.at}), or has no time: line: ask the user with the reasons`;
@@ -247,20 +262,32 @@ export function mergeCheck({ state, run, root, flags, answer, gh = cli('gh'), gl
   try { before = JSON.parse(readFileSync(file, 'utf8')); } catch { /* the first time */ }
   const answersText = readOr(join(run, 'answers.md'), ''), used = before?.answers ?? {};
   const first = stepAndHead({ state, root, head, deps: { gh, glab } });
-  const end = (ok, choice, reasons, answers = used) => {
-    const again = !ok && before?.ok === false && before.commit === head;
-    const tmp = `${file}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify({ ok, commit: head, choice, at: again ? before.at : now.toISOString(), reasons, answers }, null, 2)}\n`, { mode: 0o600 });
-    renameSync(tmp, file);
-    return { code: ok ? 0 : 1, out: { ok, commit: head, choice, reasons } };
-  };
-  if (answer) {
-    const problem = answerProblem(answer, { answersText, head, before });
-    const reasons = [...first.reasons, ...(problem ? [problem] : [])];
-    if (reasons.length) return { code: 1, out: { ok: false, commit: head, choice: answer, reasons } };
-    return end(true, answer, [], { ...used, [answer]: head });
-  }
   const { choice, reasons } = planReasons({ state, run, root, head, pull: first.pull, answers: savedAnswers(state, run) });
   const all = [...first.reasons, ...reasons];
-  return end(!all.length, choice, all);
+  // the user answers the reasons that were there when they were asked (`asked`, since `at`): one more reason is a new question
+  const isNew = r => before?.commit !== head || !before.asked?.includes(r);
+  const same = before?.commit === head && !all.some(isNew);
+  const write = value => {
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+    renameSync(tmp, file);
+  };
+  const save = (ok, by, answers = used) => write({ ok, commit: head, choice: by, at: same ? before.at : now.toISOString(), asked: same ? before.asked : all, reasons: ok ? [] : all, answers });
+  const end = (ok, by, why) => ({ code: ok ? 0 : 1, out: { ok, commit: head, choice: by, reasons: why } });
+  if (!answer) {
+    const ok = !all.length && ['A', 'B'].includes(choice);
+    save(ok, choice);
+    return end(ok, choice, all);
+  }
+  const problem = answerProblem(answer, { answersText, head, before });
+  if (problem || first.reasons.length) {
+    if (before?.ok) write({ ...before, ok: false }); // it keeps its time: this refusal shows not all reasons, so no answer may rest on it
+    return end(false, answer, [...first.reasons, ...(problem ? [problem] : [])]);
+  }
+  if (!same) {
+    save(false, choice);
+    return end(false, answer, all.filter(isNew).map(r => `${answer} is older than this reason, so ask the user again: ${r}`));
+  }
+  save(true, answer, { ...used, [answer]: head });
+  return end(true, answer, []);
 }

@@ -5,7 +5,7 @@
 // Run: node --test skills/dev-workflow/merge.check.items.test.mjs
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CALC, T, VERIFY_FILE, cleanRound, inRepo } from './fixtures/merge.mjs';
+import { ADR, ADR_FILE, CALC, T, VERIFY_FILE, cleanRound, inRepo, planOf } from './fixtures/merge.mjs';
 
 /** exit 1, the reasons, and nothing in RUN/merge.json that lets the merge run */
 async function refused(fx, argv = [], deps) {
@@ -51,6 +51,22 @@ describe('condition 3: the result of each DoD item', { concurrency: true }, () =
     fx.setState({ mutation: { commit: sha } });
     const text = (await refused(fx)).join('\n');
     for (const id of [/\bCalc\b/, /\bEdge\b/]) assert.match(text, id);
+  }));
+
+  /** the user approved this text of the ADR */
+  const approved = (fx, adr) => { fx.commit({ [ADR_FILE]: adr }); fx.write(fx.dodRun, 'plan.json', planOf(adr)); };
+
+  // MergeStrict / fail
+  test('should ask when the approved Definition of done has no item', inRepo(async fx => {
+    approved(fx, ADR.replace(/^- \[ \] .*\n/gm, '').replace('## Definition of done\n', '## Definition of done\n\nall of it\n'));
+    await refusedFor(fx, /no item/);
+  }));
+
+  // MergeStrict / fail
+  test('should read the approved section when another heading of the ADR names the same thing', inRepo(async fx => {
+    approved(fx, ADR.replace('## Consequences', '## definition of done\n\n- [ ] Other (happy): an old list\n\n## Consequences'));
+    fx.verify(fx.codeSha, { Edge: null });
+    await refusedFor(fx, /\bEdge\b/);
   }));
 
   // MergeStrict / edge

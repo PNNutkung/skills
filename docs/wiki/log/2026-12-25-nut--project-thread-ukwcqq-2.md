@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T18:18Z"
-commit: c627854fa
-code: e3b0c44298fc
+written: "2026-12-25T20:58Z"
+commit: a7cf6dd9d
+code: 541a6fe99214
 state: open
 lessons: ""
 ---
@@ -15,16 +15,19 @@ lessons: ""
 ## Done
 
 - The user approved the DoD, the Interface and the merge on conditions (Q14 B: a CI job that never got a machine after 2 reruns does not stop it).
+- Tests and code of all parts are here. `merge.mjs` of dev-workflow holds `merge-check`.
+- Pull request 152 is merged in, with no hand-made conflict change in product code.
+- Review round 1 had 15 findings, all fixed.
 
 ## Tried, and it failed
 
-- Nothing yet.
+- To judge only the merges that are in HEAD: a squash or a rebase takes a hand-made merge out of the history. The code reads the reflog tips too.
+- To read `answers.md` of the workflow run only: the earlier answers are next to the DoD.
 
 ## Left, and the next step
 
-1. Tests first (from the Interface), then the code in `skills/definition-of-done/`, `skills/dev-workflow/`, `skills/verify/`, `skills/retro/` and `hooks/workflow-guard.mjs`.
-2. Review, mutation gate, verify, retro. Then the merge on the conditions of A3 to A5 and A14 in the ADR.
-3. The pull request 152 changes `workflow.mjs`, `flags.mjs` and `SKILL.md` of dev-workflow too. A conflict fixed by hand in product code means: ask the user before the merge.
+1. Review round 2 over the fixes, then the mutation gate, verify (16 items, with a real two-page trial) and retro.
+2. Then the merge on the conditions of A3 to A5 and A14 in the ADR.
 
 ## Skills to use
 

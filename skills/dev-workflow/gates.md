@@ -54,4 +54,15 @@ Each added test must fail on at least one killed mutant that it reaches. Left ou
 6. The default branch on the server is in HEAD, and no merge or rebase since the approval has a hand-made change in product code.
 7. The checks of HEAD have at least one green result, and each one is green or skipped. A check named with `dod.mjs plan --not-counted` may still be pending. With choice B a job that never got a machine in 3 attempts is left out, when all other checks are green.
 
-Choice C, no choice, and all that it cannot read (no network, a lost `plan.json`, an unknown CI) are reasons to ask. `RUN/merge.json` holds the commit that passed: a new commit needs a new check. `WORKFLOW_EARLY_MERGE_ENABLED=false` turns the check and the merge choice off, and the guard then opens at `done`.
+Choice C, no choice, and all that it cannot read (no network, a lost `plan.json`, an unknown CI) are reasons to ask. `RUN/merge.json` holds the commit that passed: a new commit needs a new check.
+
+**A later yes** (`--answer A<n>`): pass it only when the answer says yes; code does not read its words. It covers the reasons that `merge-check` listed before the user answered. A new reason makes the check refuse again, and the user answers that one too. Condition 1 has no yes: push, or open the pull request again.
+
+**What the check cannot see:**
+- An item with no `commit:` line (a hand-written section, or one that `verify.mjs record` wrote for another machine) is always a reason to ask.
+- Keep a check that you name with `--not-counted` in a workflow of its own: while it is the only check of its run that waits, the check does not see a job of that run that has not started.
+- Run it when CI is over. Just after a push the server may not list every workflow yet.
+- On GitLab it reads the last pipeline of the commit only.
+- The guard reads the command text and the files it names. A GraphQL text in a file that the same command writes is not seen, nor is a run folder that someone deleted. A run whose `state.json` cannot be read stops every merge.
+
+`WORKFLOW_EARLY_MERGE_ENABLED=false` turns the check and the merge choice off, and the guard then opens at `done`.

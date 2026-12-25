@@ -124,7 +124,7 @@ Run the `retro` skill on the branch before merging; approved proposals go into t
 
 `next` reaches `done`. Just before the merge, fetch the default branch: if another PR merged first with the same ADR number or plugin version, merge the default branch in and take the next free ones.
 
-**Merge** (`WORKFLOW_EARLY_MERGE_ENABLED`, default `true`; ADR 0044): run `node "$SK/workflow.mjs" merge-check` when CI is over. Exit 0: merge now, without a question. Exit 1: ask the user once with every reason it lists, save the answer in `RUN/answers.md`, then `merge-check --answer A<n>`: that yes holds for this commit only. The choice is for one pull request only ([conditions](gates.md#merge-check)). Send open retro proposals after the merge.
+**Merge** (`WORKFLOW_EARLY_MERGE_ENABLED`, default `true`; ADR 0044): run `node "$SK/workflow.mjs" merge-check` when CI is over. Exit 0: merge now, without a question. Exit 1: ask the user once with every reason it lists, save the answer in `RUN/answers.md`; after a yes, `merge-check --answer A<n>`: it holds for this commit and these reasons only. The choice is for one pull request only ([conditions](gates.md#merge-check)). Send open retro proposals after the merge.
 
 ## Status and resume
 

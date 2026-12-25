@@ -1,10 +1,10 @@
 // The texts the user approves on a page (ADR 0033): the ADR's Interface section, the new ticket, or both with the DoD as one plan (ADR 0044).
 // The line the page copies, `Ticket A #1a2b3c4d5e6f`, names the exact text it approves, so it never approves another version of it (A23).
 import { createHash } from 'node:crypto';
-import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { splitSections } from './adr.mjs';
-import { APPROVAL_FILE, approve } from './session.mjs';
+import { APPROVAL_FILE, RUN_META, approve } from './session.mjs';
 
 export const APPROVALS_LOG = 'approvals.md';
 const CODE_LEN = 12;
@@ -51,7 +51,19 @@ function planErrors([, pick, code, note, merge, mergeCode, mergeNote], plan) {
   return [];
 }
 
-/** The line of the plan page: `Plan A #<code>, Merge B #<code>`. Approved, <run>/plan.json holds what it covers; `Plan B` takes it all back. */
+/** The run and the runs it was resumed from, the newest first: dev-workflow still reads the plan next to the DoD of an older one. */
+function withOlderRuns(run) {
+  const all = [run];
+  for (;;) {
+    let from;
+    try { from = JSON.parse(readFileSync(join(all.at(-1), RUN_META), 'utf8')).resumedFrom; } catch { return all; }
+    // the agent may write run.json: only a run folder beside this one counts
+    if (typeof from !== 'string' || dirname(from) !== dirname(run) || all.includes(from) || !existsSync(from)) return all;
+    all.push(from);
+  }
+}
+
+/** The line of the plan page: `Plan A #<code>, Merge B #<code>`. Approved, plan.json of the run (and of the runs it was resumed from) holds what it covers; `Plan B` takes it all back. */
 function planApproval({ session, env, run, said, plan, now }) {
   const m = PLAN_LINE_RE.exec(said);
   if (!m) return { ok: false, errors: ['not a line of the plan page: copy it from the page, as in Plan A #1a2b3c4d5e6f, Merge C #1a2b3c4d5e6f, or Plan B #1a2b3c4d5e6f: what to change'] };
@@ -61,8 +73,10 @@ function planApproval({ session, env, run, said, plan, now }) {
   if (!approved) rmSync(join(run, APPROVAL_FILE), { force: true });
   else if (plan.ticket) approve({ session, env });
   const saved = approved ? { code: plan.code, dod: plan.dod, interface: plan.interface, ticket: plan.ticket, merge, notCounted: plan.notCounted, line: said, time } : { takenBack: true, line: said, time };
-  rmSync(join(run, PLAN_FILE), { force: true });
-  writeFileSync(join(run, PLAN_FILE), `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+  for (const folder of withOlderRuns(run)) {
+    rmSync(join(folder, PLAN_FILE), { force: true });
+    writeFileSync(join(folder, PLAN_FILE), `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+  }
   log(run, said, now);
   return { ok: true, what: 'plan', approved, merge, note: m[3] ?? m[6] ?? '' };
 }

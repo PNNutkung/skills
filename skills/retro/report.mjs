@@ -74,8 +74,8 @@ export const logLine = row => `| ${LOG_COLUMNS.map(k => cell(row[k])).join(' | '
 
 /** The log with one more row; a new log gets its title and header. old: the line this run wrote before, which the new one replaces (ADR 0044 A6). */
 export function appendLog(text, row, old) {
-  const lines = (text ?? '').split('\n'), at = old ? lines.lastIndexOf(old) : -1;
-  if (at >= 0) return lines.with(at, logLine(row)).join('\n');
+  const lines = (text ?? '').split('\n');
+  if (old && lines.includes(old)) return lines.with(lines.lastIndexOf(old), logLine(row)).join('\n');
   const head = `# Retro log\n\nOne line per retro (the retro skill appends it).\n\n| ${LOG_COLUMNS.join(' | ')} |\n|${LOG_COLUMNS.map(() => '---').join('|')}|\n`;
   const base = text && text.trim() ? (text.endsWith('\n') ? text : `${text}\n`) : head;
   return `${base}${logLine(row)}\n`;

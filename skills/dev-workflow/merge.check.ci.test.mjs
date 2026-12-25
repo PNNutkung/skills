@@ -70,6 +70,43 @@ describe('condition 7: the CI of HEAD', { concurrency: true }, () => {
     return refusedFor(fx, /ci\/last/);
   }));
 
+  // MergeStrict / fail
+  test('should name the run when it failed although each of its checks is green', inRepo(fx => {
+    fx.server.runs = [workflowRun({ conclusion: 'failure' })];
+    return refusedFor(fx, /CI is not green \(failure\)/);
+  }));
+
+  // MergeStrict / edge
+  test('should name only the check when a check and its run failed', inRepo(fx => {
+    fx.server.checkRuns.push(checkRun('e2e tests', 'failure'));
+    fx.server.runs = [workflowRun({ conclusion: 'failure' })];
+    return refusedFor(fx, /e2e tests/);
+  }));
+
+  /** the run 70 was cancelled with its check; `newer` is the run after it, with a green check */
+  const cancelled = (fx, newer, old = {}) => {
+    fx.server.checkRuns = [checkRun('test (ubuntu)', 'cancelled'), checkRun('test (ubuntu)', 'success', { suite: 901, runId: 71 })];
+    fx.server.runs = [workflowRun({ conclusion: 'cancelled', workflow_id: 7, event: 'pull_request', run_number: 1, ...old }), workflowRun({ id: 71, suite: 901, conclusion: 'success', workflow_id: 7, event: 'pull_request', run_number: 2, ...newer })];
+  };
+  // MergeStrict / happy
+  test('should pass when a newer run of the same workflow took the place of a cancelled one', inRepo(async fx => { cancelled(fx, {}); await passes(fx); }));
+
+  // MergeStrict / fail
+  for (const [state, newer, old] of [
+    ['the other run is of another workflow', { workflow_id: 8 }],
+    ['the other run has another event', { event: 'push' }],
+    ['the other run is older', { run_number: 0 }],
+    ['the server gives no workflow id', { workflow_id: undefined }, { workflow_id: undefined }],
+    ['the replaced run failed', {}, { conclusion: 'failure' }],
+  ]) test(`should name the cancelled check when ${state}`, inRepo(fx => { cancelled(fx, newer, old); return refusedFor(fx, /test \(ubuntu\).*cancelled/); }));
+
+  // MergeStrict / fail
+  test('should name the check when it failed before its run was replaced', inRepo(fx => {
+    cancelled(fx, {});
+    fx.server.checkRuns.push(checkRun('lint', 'failure'));
+    return refusedFor(fx, /lint is not green \(failure\)/);
+  }));
+
   // LostRun / fail
   for (const [what, down] of [['the pull request', /pulls\/11$/], ['the check runs', /check-runs/], ['the commit statuses', /\/status\?/], ['the workflow runs', /actions\/runs\?/], ['anything', /./]]) {
     test(`should ask when GitHub does not give ${what}`, inRepo(async fx => { fx.server.down = down; await refused(fx); }));

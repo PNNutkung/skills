@@ -99,6 +99,49 @@ describe('the later yes of the user', { concurrency: true }, () => {
     await refused(fx);
     await passes(fx, 'A5', ['--answer', 'A5']);
   }));
+
+  // AskAgain / fail
+  test('should refuse the answer and name only the new reason when a reason came after the refusal', inRepo(async fx => {
+    red(fx);
+    await refused(fx);
+    answer(fx, 'A5');
+    fx.server.statuses.push({ context: 'ci/new', state: 'failure' });
+    const reasons = await refused(fx, ['--answer', 'A5']);
+    assert.deepEqual([reasons.length, /ci\/new/.test(reasons[0]), fx.mergeJson().asked.length], [1, true, 3], JSON.stringify(reasons));
+    fx.write(fx.run, 'answers.md', 'A5: yes\ntime: 2026-01-04T00:00:00.000Z\n');
+    await refused(fx, ['--answer', 'A5']); // the refusal has a new time
+    answer(fx, 'A6');
+    await passes(fx, 'A6', ['--answer', 'A6']);
+  }));
+
+  // AskAgain / fail
+  test('should refuse an answer that passed before when a new reason came', inRepo(async fx => {
+    red(fx);
+    await refused(fx);
+    answer(fx, 'A5');
+    await passes(fx, 'A5', ['--answer', 'A5']);
+    fx.server.statuses.push({ context: 'ci/new', state: 'failure' });
+    assert.match((await refused(fx, ['--answer', 'A5'])).join('\n'), /ci\/new/);
+  }));
+
+  // AskAgain / edge
+  test('should still pass on the answer when a reason went away', inRepo(async fx => {
+    red(fx);
+    await refused(fx);
+    answer(fx, 'A5');
+    fx.server.statuses.pop();
+    await refused(fx);
+    await passes(fx, 'A5', ['--answer', 'A5']);
+    await passes(fx, 'A5', ['--answer', 'A5']);
+  }));
+
+  // AskAgain / edge
+  test('should take the pass back and keep its time when the answer does not count', inRepo(async fx => {
+    await passes(fx);
+    const { at } = fx.mergeJson();
+    await refused(fx, ['--answer', 'A9']);
+    assert.deepEqual([fx.mergeJson().at, fx.mergeJson().asked], [at, []]);
+  }));
 });
 
 describe('a run folder that is gone', { concurrency: true }, () => {

@@ -125,6 +125,14 @@ describe('condition 2: the approved plan', { concurrency: true }, () => {
     await refusedFor(fx, /plan/i);
   }));
 
+  // LostRun / fail
+  for (const text of ['null', '7', '"A"']) {
+    test(`should ask when plan.json holds ${text}`, inRepo(async fx => {
+      fx.write(fx.dodRun, 'plan.json', text);
+      assert.match((await refused(fx)).join('\n'), /holds no plan/);
+    }));
+  }
+
   // LostRun / edge
   test('should use the copy in the run when the folder of the DoD is gone', inRepo(async fx => {
     rmSync(fx.dodRun, { recursive: true });

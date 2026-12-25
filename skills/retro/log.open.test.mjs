@@ -10,7 +10,7 @@ import { LOG_FILE } from './report.mjs';
 import { run as retro } from './retro.mjs';
 
 const DAY1 = Date.parse('2026-01-05T10:00:00Z'), DAY2 = Date.parse('2026-01-09T10:00:00Z');
-const FINDINGS = [{ id: 'F1', title: 'one', verify: 'passed' }, { id: 'F2', title: 'two', verify: 'no-evidence' }];
+const FINDINGS = [{ id: 'F1', title: 'one', verify: 'passed' }, { id: 'F2', title: 'two', verify: 'no-evidence' }, { id: 'F3', title: 'three', verify: 'not-passed' }];
 const proposal = n => ({ id: `P${n}`, finding: 'F1', text: `proposal ${n}`, files: [`f${n}.md`] });
 
 function setup(t) {
@@ -40,7 +40,7 @@ function setup(t) {
   const rows = () => text().split('\n').filter(l => /^\| \d{4}-/.test(l));
   return { file, retroRun, text, rows, nextDay: () => t.mock.timers.setTime(DAY2) };
 }
-const line = (approved, { date = '2026-01-05', work = 'feat', tokens = 100 } = {}) => `| ${date} | ${work} | 1 | ${tokens} | 2 | 1 | ${approved} | 0 |`;
+const line = (approved, { date = '2026-01-05', work = 'feat', tokens = 100 } = {}) => `| ${date} | ${work} | 1 | ${tokens} | 3 | 1 | ${approved} | 0 |`;
 
 describe('log before the answers', () => {
   // RetroAfter / happy

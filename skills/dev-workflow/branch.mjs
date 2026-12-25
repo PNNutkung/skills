@@ -54,6 +54,12 @@ export function mergeFiles(root, sha, parents) {
   } catch { return mergeFilesBySides(root, sha, parents); }
 }
 
+/** The merge commits that these tips hold and base does not: [{ sha, parents, at }]; at: its commit time in ms. */
+export function mergesOf(root, tips, base) {
+  const lines = git(root, ['log', '--no-show-signature', '--merges', '--format=%H %cI %P', ...tips, `^${base}`]).split('\n').filter(Boolean);
+  return lines.map(line => { const [sha, at, ...parents] = line.split(' '); return { sha, parents, at: Date.parse(at) }; });
+}
+
 /** The commits on HEAD that are not on base, oldest first: [{ sha, parents, files }]. */
 export function branchCommits(root, base) {
   const lines = git(root, ['rev-list', '--reverse', '--topo-order', '--parents', 'HEAD', `^${base}`]).split('\n').filter(Boolean);

@@ -4,7 +4,7 @@
 // Run: node --test skills/dev-workflow/onepage.test.mjs
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as flags from './flags.mjs';
 import * as io from './io.mjs';
@@ -281,6 +281,30 @@ describe('the readers of merge-check', () => {
       run('one'); run('two');
       run('open', { step: 'retro' }); run('closed', { closed: 't' }); run('other', { branch: 'feat/y' }); run('older', { earlyMerge: undefined });
       assert.deepEqual(io.doneRuns(env, fx.repo).map(r => r.state.slug).sort(), ['one', 'two']);
+    } finally { fx.done(); }
+  });
+
+  // LostRun / edge
+  test('should name the runs when several of this branch are done and none is picked', async () => {
+    const fx = historyRepo({ 'README.md': 'demo\n' }), env = { XDG_CACHE_HOME: join(fx.dir, 'cache') };
+    try {
+      for (const slug of ['one', 'two']) io.writeState(io.runDir(env, fx.repo, slug), { slug, branch: 'feat/x', step: 'done' });
+      const r = await main(['status'], { env, cwd: fx.repo });
+      assert.deepEqual([r.code, /several runs are done.*--slug \(one, two\)/.test(r.out.errors[0])], [2, true], JSON.stringify(r.out));
+    } finally { fx.done(); }
+  });
+
+  // LostRun / edge
+  test('should keep the old state and list no broken run when a write of the state stops halfway', () => {
+    const fx = historyRepo({ 'README.md': 'demo\n' }), env = { XDG_CACHE_HOME: join(fx.dir, 'cache') }, run = io.runDir(env, fx.repo, 'one');
+    try {
+      io.writeState(run, { slug: 'one', step: 'done' });
+      assert.deepEqual(readdirSync(run), ['state.json']);
+      mkdirSync(join(run, `state.json.${process.pid}.tmp`)); // the new text cannot be written
+      assert.throws(() => io.writeState(run, { slug: 'one', step: 'tdd' }));
+      assert.deepEqual([io.readState(run).step, io.brokenRuns(env, fx.repo)], ['done', []]);
+      writeFileSync(join(run, 'state.json'), '{"slug":');
+      assert.deepEqual(io.brokenRuns(env, fx.repo), [run]);
     } finally { fx.done(); }
   });
 

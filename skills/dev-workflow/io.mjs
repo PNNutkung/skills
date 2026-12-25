@@ -2,7 +2,7 @@
 // Importing this file never exits or throws: the hook imports it, and a PreToolUse hook that exits 2 blocks the user's tool call.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,16 +64,20 @@ export function readState(run) {
 }
 export function writeState(run, state) {
   mkdirSync(run, { recursive: true, mode: 0o700 });
-  writeFileSync(join(run, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  const file = join(run, STATE_FILE), tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  renameSync(tmp, file); // whole or not at all: a state that cannot be read is a run that nothing guards
 }
 
-/** Every run of this repo: [{ run, state }]. */
-export function runsOf(env, root) {
+/** The run folders of this repo. */
+function runFolders(env, root) {
   const dir = join(cacheBase(env), repoKey(root));
-  let names = [];
-  try { names = readdirSync(dir); } catch { return []; }
-  return names.map(n => ({ run: join(dir, n), state: readState(join(dir, n)) })).filter(r => r.state);
+  try { return readdirSync(dir).map(n => join(dir, n)); } catch { return []; }
 }
+/** Every run of this repo: [{ run, state }]. */
+export const runsOf = (env, root) => runFolders(env, root).map(run => ({ run, state: readState(run) })).filter(r => r.state);
+/** The run folders of this repo whose state is there and cannot be read: nothing says what they guard. */
+export const brokenRuns = (env, root) => runFolders(env, root).filter(run => existsSync(join(run, STATE_FILE)) && !readState(run));
 
 /** Runs open on this repo's current branch (not closed, not done). The hook guards only these (A19). */
 export function openRuns(env, root) {
@@ -104,14 +108,18 @@ export function approvedPlan(state, run) {
   if (!file) return { why: 'no approved plan' };
   let plan;
   try { plan = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return { why: `cannot read ${file}: ${e.message}` }; }
-  return plan?.takenBack ? { why: 'the user took the approval of the plan back' } : { plan };
+  if (!plan || typeof plan !== 'object') return { why: `${file} holds no plan` };
+  return plan.takenBack ? { why: 'the user took the approval of the plan back' } : { plan };
 }
+
+/** The ids of the DoD items in the section that the approval covers. */
+export const planItems = adrText => (dodPlan ? adrItems(`## Definition of done\n\n${dodPlan.dodOf(adrText)}`) : []);
 
 /** Why the approved plan does not cover this ADR: [reason]; [] when the DoD section and the Interface have the approved hash. */
 export function planDiffers(plan, adrText) {
   if (!dodPlan) return ['cannot compare the plan with the ADR: the definition-of-done skill is not installed next to dev-workflow'];
   const now = dodPlan.adrHashes(adrText);
-  return [['dod', 'the Definition of done'], ['interface', 'the Interface']].filter(([k]) => plan?.[k] !== now[k]).map(([, what]) => `${what} of the ADR changed after the user approved the plan`);
+  return [['dod', 'the Definition of done'], ['interface', 'the Interface']].filter(([k]) => plan[k] !== now[k]).map(([, what]) => `${what} of the ADR changed after the user approved the plan`);
 }
 
 /** The gate out of lock of a run with one plan page (ADR 0044 A2): { errors }; none for an older run, or with the flag off. */

@@ -20,6 +20,12 @@ describe('commands that merge', () => {
   for (const [command, name] of [
     ['gh pr merge 5 --squash', 'gh pr merge'],
     ['glab mr merge 3', 'glab mr merge'],
+    ['glab mr accept 3', 'glab mr accept'],
+    [`gh api -iX PUT ${PULL}`, 'gh api merge'],
+    [`gh api -iXPUT ${PULL}`, 'gh api merge'],
+    [`gh api ${PULL} -X=PUT`, 'gh api merge'],
+    [`q='${mutation('mergePullRequest')}'; gh api graphql -f query="$q"`, 'gh api merge'],
+    [`gh api graphql -F query=@- <<'EOF'\n${mutation('mergePullRequest')}\nEOF`, 'gh api merge'],
     [`gh api -X PUT ${PULL}`, 'gh api merge'],
     [`gh api ${PULL} -X PUT`, 'gh api merge'],
     [`gh api -XPUT ${PULL}`, 'gh api merge'],
@@ -51,6 +57,8 @@ describe('commands that merge', () => {
     ['the same GET with its method', `gh api -X GET ${PULL}`],
     ['a GET with --method', `gh api --method=GET /${PULL}`],
     ['a GET of the merge request path', `glab api ${MR}`],
+    ['a GET with its headers', `gh api -i ${PULL}`],
+    ['a GraphQL call with a file that is not there', 'gh api graphql -F query=@none.graphql --input'],
     ['a PUT that updates the branch', 'gh api -X PUT repos/o/r/pulls/5/update-branch'],
     ['a PATCH of the pull request', 'gh api -X PATCH repos/o/r/pulls/5 -f state=closed'],
     ['a PUT on an issue', 'gh api -X PUT repos/o/r/issues/5/lock'],
@@ -77,8 +85,10 @@ function fixture() {
   const run = (slug = 'demo', state = {}, merge) => {
     const dir = runDir(env, repo, slug);
     writeState(dir, { slug, repo, branch: 'feat/x', step: 'done', skipped: {}, onePage: true, earlyMerge: true, ...state });
+    writeFileSync(join(dir, 'plan.json'), JSON.stringify({ merge: 'A', time: '2026-01-01T00:00:00.000Z' }));
     if (merge !== undefined) writeFileSync(join(dir, 'merge.json'), typeof merge === 'string' ? merge : JSON.stringify(merge));
   };
+  const file = (slug, name, text) => { const dir = runDir(env, repo, slug); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), text); return dir; };
   const bash = (command, more = {}) => verdict({ tool_name: 'Bash', tool_input: { command }, cwd: repo }, { ...env, ...more });
   const hook = (command, more = {}) => {
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: repo }), env: { PATH: process.env.PATH, ...env, ...more }, encoding: 'utf8' });
@@ -86,7 +96,7 @@ function fixture() {
     return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
   };
   const pass = commit_ => ({ ok: true, commit: commit_, choice: 'A', at: '2026-01-01T00:00:00.000Z', reasons: [], answers: {} });
-  return { git, commit, run, bash, hook, pass, done: () => rmSync(base, { recursive: true, force: true }) };
+  return { repo, git, commit, run, file, bash, hook, pass, done: () => rmSync(base, { recursive: true, force: true }) };
 }
 const withFixture = use => () => { const fx = fixture(); try { use(fx, fx.commit()); } finally { fx.done(); } };
 const MERGES = ['gh pr merge 5 --squash', 'glab mr merge 3', `gh api -X PUT ${PULL}`, `glab api -X PUT ${MR}`, `gh api graphql -f query='${mutation('mergePullRequest')}'`];
@@ -149,12 +159,58 @@ describe('a merge at the step done', () => {
   }));
 
   // MergeGuard / edge
-  test('should allow the merge when one of two runs at done passed for HEAD', withFixture((fx, head) => {
-    fx.run('demo');
-    assert.match(fx.bash(MERGES[0]), /merge-check/);
-    fx.run('second', {}, fx.pass(head));
+  for (const [state, first, second] of [['the same pull request', { pr: 'u/1' }, { pr: 'u/1' }], ['a pull request that is not known', {}, { pr: 'u/1' }], ['a known one, and the run that passed has none', { pr: 'u/1' }, {}]]) {
+    test(`should refuse the merge and name the run that did not pass when another run passed and it is of ${state}`, withFixture((fx, head) => {
+      fx.run('demo', first);
+      fx.run('second', second, fx.pass(head));
+      assert.match(fx.bash(MERGES[0]), /merge-check --slug demo/);
+      fx.run('demo', first, fx.pass(head));
+      assert.equal(fx.bash(MERGES[0]), null);
+    }));
+  }
+
+  // MergeGuard / edge
+  test('should allow the merge when the run that did not pass is of an earlier pull request', withFixture((fx, head) => {
+    fx.run('demo', { pr: 'u/1' });
+    fx.run('second', { pr: 'u/2' }, fx.pass(head));
     assert.equal(fx.bash(MERGES[0]), null);
   }));
+
+  // MergeGuard / fail
+  test('should refuse the merge when the user took the plan back after merge-check passed', withFixture((fx, head) => {
+    fx.run('demo', {}, fx.pass(head));
+    fx.file('demo', 'plan.json', '{"takenBack": true}');
+    assert.match(fx.bash(MERGES[0]), /merge-check/);
+    fx.file('demo', 'merge.json', JSON.stringify({ ...fx.pass(head), choice: 'A5' })); // a later yes of the user, given after it
+    assert.equal(fx.bash(MERGES[0]), null);
+  }));
+
+  // LostRun / fail
+  test('should refuse the merge and name the folder when the state of a run cannot be read', withFixture((fx, head) => {
+    fx.run('demo', {}, fx.pass(head));
+    const folder = fx.file('torn', 'state.json', '{"slug":');
+    const reason = fx.bash(MERGES[0]);
+    assert.ok(reason.includes(folder), reason);
+    assert.equal(fx.bash('gh pr view 5'), null, 'another command runs');
+  }));
+
+  // LostRun / edge
+  test('should allow the merge when a folder beside the run has no state', withFixture((fx, head) => {
+    fx.run('demo', {}, fx.pass(head));
+    fx.file('empty', 'facts.md', 'x');
+    assert.equal(fx.bash(MERGES[0]), null);
+  }));
+
+  // MergeGuard / fail
+  for (const [what, args, body] of [['-F query=@FILE', '-F query=@m.graphql', mutation('mergePullRequest')], ['--input FILE', '--input m.graphql', JSON.stringify({ query: mutation('enablePullRequestAutoMerge') })], ['--input=FILE', '--input=m.graphql', JSON.stringify({ query: mutation('mergePullRequest') })]]) {
+    test(`should refuse a GraphQL merge when its text comes from ${what}`, withFixture(fx => {
+      fx.run();
+      writeFileSync(join(fx.repo, 'm.graphql'), body);
+      assert.match(fx.bash(`gh api graphql ${args}`), /merge-check/);
+      writeFileSync(join(fx.repo, 'm.graphql'), 'query { viewer { login } }');
+      assert.equal(fx.bash(`gh api graphql ${args}`), null);
+    }));
+  }
 
   // MergeGuard / edge
   test('should find HEAD when the refs of the repo are packed', withFixture((fx, head) => {

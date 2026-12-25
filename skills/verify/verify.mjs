@@ -206,11 +206,11 @@ function ownFiles(ctx) {
   return p => p === runRel || p.startsWith(`${runRel}/`) || p === markerRel;
 }
 /** Product files changed since open (docs/verify, the run folder and skipped paths aside), or [NO_SNAPSHOT]. */
-function productChanges(ctx, skip = () => false) {
+function productChanges(ctx, skip) {
   const before = ctx.state.snapshot;
   if (!before?.files) return [NO_SNAPSHOT];
   const own = ownFiles(ctx);
-  return changedSince(before, snapshot(ctx.state.repo), p => own(p) || skip(p));
+  return changedSince(before, snapshot(ctx.state.repo), p => own(p) || skip?.(p));
 }
 function productErrors(ctx, skip) {
   const changed = productChanges(ctx, skip);

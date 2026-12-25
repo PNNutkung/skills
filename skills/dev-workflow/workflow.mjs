@@ -124,7 +124,8 @@ function pick(env, root, slug) {
   const branch = currentBranch(root);
   const mine = open.length ? [] : runsOf(env, root).filter(r => r.state.branch === branch && !r.state.closed);
   if (mine.length === 1) return mine[0];
-  throw new Usage(open.length ? `several runs are open on this branch: pass --slug (${open.map(r => r.state.slug).join(', ')})` : 'no open run on this branch: open --slug S, or pass --slug to resume');
+  const several = open.length ? open : mine;
+  throw new Usage(several.length ? `several runs are ${open.length ? 'open' : 'done'} on this branch: pass --slug (${several.map(r => r.state.slug).join(', ')})` : 'no open run on this branch: open --slug S, or pass --slug to resume');
 }
 
 const summary = ev => ({ facts: ev.facts, measure: ev.measure, dod: ev.dod.ok, board: ev.board.ok, choice: ev.board.choice, adr: ev.adr, pr: ev.pr, review: ev.review.ok, verify: ev.verify.ok, verifyWarnings: ev.verify.warnings ?? [], retro: ev.retro });

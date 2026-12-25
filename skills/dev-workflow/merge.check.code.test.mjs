@@ -86,6 +86,26 @@ describe('condition 6: the default branch', { concurrency: true }, () => {
   }));
 
   // MainMoved / fail
+  test('should name main when origin is a fork that is behind the repo of the pull request', inRepo(async fx => {
+    fx.server.tip = () => 'e'.repeat(40);
+    await refusedFor(fx, /main in the repo of the pull request \(eeeeeee\) is not in HEAD/);
+  }));
+
+  // MainMoved / edge
+  test('should pass when origin is a fork that is ahead and HEAD has both', inRepo(async fx => {
+    const old = fx.git(T.later, 'rev-parse', 'origin/main');
+    fx.serverMain({ 'docs/notes.md': 'only in the fork\n' });
+    fx.fetch();
+    fx.merge('origin/main');
+    fx.redo();
+    fx.server.tip = () => old;
+    await passes(fx);
+  }));
+
+  // MainMoved / fail
+  test('should ask when the branch of the pull request cannot be read', inRepo(async fx => { fx.server.down = /git\/ref/; await refusedFor(fx, /default branch/); }));
+
+  // MainMoved / fail
   test('should name the item when main merged in and verify did not run again', inRepo(async fx => {
     fx.serverMain({ 'src/other.mjs': 'export const two = 1 + 1;\n' });
     fx.fetch();
