@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-snauhk
-written: "2026-12-25T00:56Z"
-commit: 0c4e3a226
-code: 689d25107d1c
-state: open
-lessons: ""
+written: "2026-12-25T01:01Z"
+commit: 04650ccbf
+code: acb60fcf4600
+state: closed
+lessons: ["retro-and-exam.md"]
 ---
 
 ## Goal
@@ -15,6 +15,7 @@ lessons: ""
 ## Done
 
 - 3 practice cases in `evals/wiki/` → each passed 3 of 3 runs with the skill and 0 of 3 without it, $1.53 ([exam/README.md](../../../tools/exam/README.md)).
+- The row of `wiki` in `baseline.json`: practice 1.0, hidden 1.0, $1.55 → the exam can show that the text gets worse, not better ([baseline.json](../../../tools/exam/baseline.json)).
 
 ## Tried, and it failed
 
@@ -22,7 +23,7 @@ None.
 
 ## Left, and the next step
 
-1. The exam session writes 2 hidden cases and runs the baseline of `wiki`. Then add its row to `tools/exam/baseline.json` ([exam/README.md](../../../tools/exam/README.md)).
+1. Merge when CI is green and the user agrees.
 
 ## Skills to use
 
