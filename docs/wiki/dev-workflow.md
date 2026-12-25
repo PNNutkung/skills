@@ -3,8 +3,8 @@ type: topic
 title: dev-workflow steps
 summary: The 8 steps of a work item, what each gate needs, why the order is so, and how a run is lost or continued.
 covers: ["skills/dev-workflow/SKILL.md", "skills/dev-workflow/steps.mjs", "hooks/workflow-guard.mjs"]
-checked: c4f1d63ae
 hash: 7f5bcb4aad79
+checked: b65c9ebbf
 ---
 
 ## How it works now
@@ -37,12 +37,11 @@ hash: 7f5bcb4aad79
 - The run folder is outside git and is lost with the container. `status --slug` finds the step again from the ADR, the pull request and the verify file ([dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
 - `WORKFLOW_GUARD_ENABLED` is `true` by default. Answers A1 and A8 of ADR 4 still say `false`; they were amended ([ADR 4](../adr/0004-dev-workflow.md)).
 - The review record is written by the agent. Code cannot prove that the review was good or that the reviewer was another agent ([ADR 34](../adr/0034-review-before-verify.md)).
-- Two open branches can take the same ADR number or plugin version. Look at the open pull requests before you take one ([#40](https://github.com/PNNutkung/skills/issues/40), [dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
-- `next` refuses an item that verify wrote as `accepted (target missed)` ([#126](https://github.com/PNNutkung/skills/issues/126)).
+- Two open branches can take the same ADR number or plugin version. Look at the open pull requests before you take one ([#119](https://github.com/PNNutkung/skills/issues/119), [dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
 - `next` runs the quick checks 2 times, but uses a clean result again while nothing changed. Delete `RUN/quick-checks.json` after a change in files that git ignores ([gates.md](../../skills/dev-workflow/gates.md)).
 
 ## Open work
 
-- Run the mutation gate again for source commits after the gate ([#77](https://github.com/PNNutkung/skills/issues/77)).
+- Run the mutation gate again for source commits after the gate ([#104](https://github.com/PNNutkung/skills/issues/104)).
 - Warn when product files changed after the verify evidence ([#104](https://github.com/PNNutkung/skills/issues/104)).
-- Run the ratchet check before the push ([#134](https://github.com/PNNutkung/skills/issues/134)).
+- Run the ratchet check before the push ([#118](https://github.com/PNNutkung/skills/issues/118)).

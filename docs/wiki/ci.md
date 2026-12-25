@@ -3,8 +3,8 @@ type: topic
 title: CI and time caps
 summary: The CI jobs, the 30 s and 120 s caps, the 3 shards, the test order file, and what to do when a job is red or gets no runner.
 covers: [".github/workflows/test.yml", "rules/checks/run-tests.mjs", "rules/checks/test-time.mjs"]
-checked: 5ee9fc7f7
-hash: 1dd8700f2e56
+hash: 92b7f62f3b33
+checked: b65c9ebbf
 ---
 
 ## How it works now
@@ -43,5 +43,4 @@ hash: 1dd8700f2e56
 
 - One local command that runs each check step of CI ([#118](https://github.com/PNNutkung/skills/issues/118)).
 - Check the workflow files with actionlint and shellcheck ([#66](https://github.com/PNNutkung/skills/issues/66)).
-- Move `actions/upload-artifact` to a major that runs on Node 24 ([#39](https://github.com/PNNutkung/skills/issues/39)).
 - Track test time over time ([#36](https://github.com/PNNutkung/skills/issues/36)).

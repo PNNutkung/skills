@@ -3,8 +3,8 @@ type: topic
 title: verify
 summary: How verify.mjs plans, runs and records evidence, what it refuses, and the mistakes that make every item fail.
 covers: ["skills/verify/SKILL.md", "skills/verify/verify.mjs", "hooks/verify-guard.mjs"]
-checked: 3baa6edba
-hash: 2f8fb5331c1a
+hash: 895322e665c5
+checked: b65c9ebbf
 ---
 
 ## How it works now
@@ -35,7 +35,6 @@ hash: 2f8fb5331c1a
 ## Traps
 
 - **Commit first, then `open`.** `open` records HEAD and the files. After a later change `run` fails each item with "changed product files". Do `close`, then `open` again ([verify/SKILL.md](../../skills/verify/SKILL.md)).
-- `close --slug` from another session leaves the old marker, so a reopen keeps the old snapshot ([#62](https://github.com/PNNutkung/skills/issues/62)).
 - Never edit product code to make an item pass. A failure goes back to TDD ([ADR 9 A7](../adr/0009-verify-skill.md)).
 - While a run is open the guard denies commits, pushes and edits outside `docs/verify/` ([verify-guard.mjs](../../hooks/verify-guard.mjs)).
 - Do not edit a section by hand: its hash breaks ([verify/SKILL.md](../../skills/verify/SKILL.md)).
@@ -50,5 +49,4 @@ hash: 2f8fb5331c1a
 ## Open work
 
 - Keep the result of an item whose files did not change ([#82](https://github.com/PNNutkung/skills/issues/82)).
-- Strip trailing spaces from evidence, so a cut does not break the hash ([#105](https://github.com/PNNutkung/skills/issues/105)).
-- Warn on a tag with text after its kind ([#115](https://github.com/PNNutkung/skills/issues/115)).
+- Warn on a tag with text after its kind ([#85](https://github.com/PNNutkung/skills/issues/85)).

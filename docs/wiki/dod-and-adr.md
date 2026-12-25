@@ -3,8 +3,8 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: 4b0a6f454
 hash: 0a798ea982c2
+checked: b65c9ebbf
 ---
 
 ## How it works now
@@ -34,7 +34,7 @@ hash: 0a798ea982c2
 - `adr` run again resets a title that was changed by hand, and its index line, and also prose of Context, Decision and Consequences. Read `git diff` after it ([ADR 23 A1](../adr/0023-adr-keep-interface.md)).
 - One code fence that is not closed turns off the fence check for the whole file, so `adr` can cut the Interface early ([ADR 23](../adr/0023-adr-keep-interface.md)).
 - Never write an approval line yourself ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
-- Two ADRs can get the same number when two branches are open. ADR 16 is not in the index ([#40](https://github.com/PNNutkung/skills/issues/40), [adr/README.md](../adr/README.md)).
+- Two ADRs can get the same number when two branches are open. ADR 16 is not in the index ([#119](https://github.com/PNNutkung/skills/issues/119), [adr/README.md](../adr/README.md)).
 - `dod.mjs questions` stops when the review-page skill is not installed ([ADR 33 A19](../adr/0033-question-loop.md)).
 - For each state that the change reads, ask: what if it is empty, and what if 2 sessions use it at once? Review found both late in PR 70 ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - A comparison item says which direction fails ("nothing missed"), not only "the same". A better result once failed such an item ([ADR 42](../adr/0042-mutation-speed.md)).
@@ -44,5 +44,4 @@ hash: 0a798ea982c2
 
 - Split the skill into one skill for each job ([#48](https://github.com/PNNutkung/skills/issues/48)).
 - Take an ADR number safely and touch only the branch's own index row ([#119](https://github.com/PNNutkung/skills/issues/119)).
-- Read the chosen option from the first word of the answer ([#110](https://github.com/PNNutkung/skills/issues/110)).
 - Ask how an agent can fake the evidence of a guard ([#92](https://github.com/PNNutkung/skills/issues/92)).
