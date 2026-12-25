@@ -9,7 +9,7 @@
 // With no open run on the branch it blocks nothing (A19). Like dod-guard it catches agent mistakes, not a determined attacker:
 // pattern matching on the command text, no shell evaluation. Otherwise fail open: it always exits 0 and denies only through the JSON decision.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,13 +36,13 @@ export const writeTargets = command => mods.writeTargets(command);
 
 const positionals = args => { const out = []; for (let i = 0; i < args.length; i++) { if (VALUE_FLAGS.has(args[i])) { i++; continue; } if (!args[i].startsWith('-')) out.push(args[i]); } return out; };
 
-const readOr = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
-/** The files that a call reads its body from: `--input FILE` and `-F name=@FILE`. */
-const bodyFiles = args => args.flatMap((a, i) => { const m = /^--input=(.+)$|^(?:-F|--field=)?[\w.[\]]+=@(.+)$/.exec(a); return a === '--input' ? [args[i + 1] ?? ''] : m ? [m[1] ?? m[2]] : []; });
+/** The text of each file that the command names and that is there now: a body can come from `--input FILE`, `-F query=@FILE`, `< FILE` or `cat FILE |`. */
+const namedFiles = (command, dirs) => [...new Set(command.split(/[\s'"`=@<>()|;&]+/).filter(Boolean).flatMap(w => dirs.map(d => resolve(d, w))))]
+  .map(f => { try { return statSync(f).isFile() ? readFileSync(f, 'utf8') : ''; } catch { return ''; } });
 
 /** Does `gh api` or `glab api` with these arguments merge: a PUT of the merge path, or a GraphQL merge? A GET of that path only asks.
  * A GraphQL text can come from a variable, a heredoc or a file, so the whole command and the files it names are searched; a file that is not there yet is not seen. */
-function apiMerges(prog, args, command, cwd) {
+function apiMerges(prog, args, command, dirs) {
   let method = '', path = null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i], own = /^(?:-i?X=?|--method=)(.*)$/.exec(a); // -i takes no value, so it can stand before X
@@ -50,22 +50,25 @@ function apiMerges(prog, args, command, cwd) {
     else if (API_VALUE_FLAGS.has(a)) { i++; if (a === '--method') method = args[i] ?? ''; }
     else if (!a.startsWith('-')) path ??= a;
   }
-  if (/(^|\/)graphql$/.test(path ?? '')) return MERGE_MUTATION.test(command) || bodyFiles(args).some(f => MERGE_MUTATION.test(readOr(resolve(cwd, f))));
+  if (/(^|\/)graphql$/.test(path ?? '')) return MERGE_MUTATION.test(command) || namedFiles(command, dirs).some(text => MERGE_MUTATION.test(text));
   return method.toUpperCase() === 'PUT' && MERGE_PATH[prog].test((path ?? '').replace(/[?#].*$/, '').replace(/\/$/, ''));
 }
 
 /** 'gh pr merge', 'glab mr merge', 'gh api merge' or 'glab api merge' when the command line runs one, else null. */
 export function mergeCommand(command, cwd = process.cwd()) {
-  for (const { words: t } of mods.commands(command)) {
+  for (const { words: t, dir } of mods.commands(command)) {
     const prog = basename(t[0] ?? '');
     const want = MERGES[prog];
     if (!want) continue;
     const pos = positionals(t.slice(1));
-    if (pos[0] === 'api' && apiMerges(prog, t.slice(t.indexOf('api') + 1), command, cwd)) return `${prog} api merge`;
+    if (pos[0] === 'api' && apiMerges(prog, t.slice(t.indexOf('api') + 1), command, [cwd, resolve(cwd, dir ?? '')])) return `${prog} api merge`;
     if (pos[0] === want[0] && want[1].includes(pos[1])) return `${prog} ${want[0]} ${pos[1]}`;
   }
   return null;
 }
+
+/** The pull request of a url: two spellings of one url are one pull request; null when it is not known. */
+const pullOf = url => /^https?:\/\/(.+?)\/(?:pull|-\/merge_requests)\/(\d+)/.exec(url ?? '')?.slice(1).join('#').toLowerCase() ?? null;
 
 /** At the step done: the reason that a merge waits for merge-check, or null. Reads the early merge flag only here, so a bad value of it stops no other command. */
 function waitsForCheck(root, merge, env) {
@@ -73,11 +76,12 @@ function waitsForCheck(root, merge, env) {
   if (!runs.length || !enabled(env, FLAG.earlyMerge, true)) return null;
   let head = null;
   try { head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no commit: nothing passed */ }
-  /** merge.json lets HEAD merge, and the user did not take the plan back after it */
-  const passed = ({ run, state }) => { try { const m = JSON.parse(readFileSync(join(run, MERGE_FILE), 'utf8')); return m.ok === true && m.commit === head && (!['A', 'B'].includes(m.choice) || Boolean(approvedPlan(state, run).plan)); } catch { return false; } };
+  /** The user did not change their mind after merge-check: the choice of the plan is still the same, or, after a later yes, the plan was not taken back since. */
+  const stands = (m, { plan, takenBack }) => (['A', 'B'].includes(m.choice) ? plan?.merge === m.choice : !(Date.parse(takenBack) > Date.parse(m.at)));
+  const passed = ({ run, state }) => { try { const m = JSON.parse(readFileSync(join(run, MERGE_FILE), 'utf8')); return m.ok === true && m.commit === head && stands(m, approvedPlan(state, run)); } catch { return false; } };
   const ok = head ? runs.filter(passed) : [];
   // a run of an earlier pull request of this branch has nothing to say here; two runs of one pull request must both pass
-  const other = r => ok.length > 0 && Boolean(r.state.pr) && ok.every(o => o.state.pr && o.state.pr !== r.state.pr);
+  const other = r => ok.length > 0 && pullOf(r.state.pr) !== null && ok.every(o => ![null, pullOf(r.state.pr)].includes(pullOf(o.state.pr)));
   const waits = runs.filter(r => !ok.includes(r) && !other(r));
   if (!waits.length) return null;
   const { slug } = waits[0].state;
@@ -98,7 +102,7 @@ export function verdict(input, env = process.env) {
   if (!root) return null;
   const command = isFile ? '' : String(ti?.command ?? ''), merge = isFile ? null : mergeCommand(command, cwd);
   const broken = merge ? brokenRuns(env, root) : [];
-  if (broken.length) return `${merge} waits: the state of a dev-workflow run cannot be read (${broken.join(', ')}), so nothing says if this merge may run. Ask the user; after their yes, move that folder away`;
+  if (broken.length && enabled(env, FLAG.earlyMerge, true)) return `${merge} waits: the state of a dev-workflow run cannot be read (${broken.join(', ')}), so nothing says if this merge may run. Ask the user; after their yes, move that folder away`;
   const runs = openRuns(env, root);
   if (!runs.length) return merge && waitsForCheck(root, merge, env);
   const locked = runs.every(r => STEPS.indexOf(r.state.step) >= UNLOCKED_FROM);

@@ -69,13 +69,12 @@ function githubChecks(gh, cwd, repo, sha) {
   const stateOf = c => (c.status === 'completed' ? RESULT[c.conclusion] ?? 'failed' : 'pending');
   const shown = checkRuns.map(c => ({ name: c.name, state: stateOf(c), result: c.conclusion, suite: c.check_suite?.id, ...(noMachine(c) ? { noMachine: true } : {}) }));
   const isOf = (c, r) => c.suite !== undefined && c.suite === r.check_suite_id;
-  /** GitHub cancelled the run, and a newer run of the same workflow and event took its place on this commit. */
-  const replaced = r => r.conclusion === 'cancelled' && runs.some(n => n.workflow_id !== undefined && n.workflow_id === r.workflow_id && n.event === r.event && n.run_number > r.run_number);
-  const gone = runs.filter(replaced);
-  return {
-    shown: shown.filter(c => !(c.result === 'cancelled' && gone.some(r => isOf(c, r)))), statuses, stateOf,
-    runs: runs.filter(r => !gone.includes(r)), ofRun: r => shown.filter(c => isOf(c, r)),
-  };
+  const ofRun = r => shown.filter(c => isOf(c, r));
+  const isNewer = (n, r) => n.workflow_id !== undefined && n.workflow_id === r.workflow_id && n.event === r.event && n.run_number > r.run_number;
+  /** The checks of a cancelled run that ran again in a newer run of the same workflow and event on this commit: a skipped one did not run. */
+  const replaced = r => (r.conclusion !== 'cancelled' ? [] : ofRun(r).filter(c => c.result === 'cancelled' && runs.some(n => isNewer(n, r) && ofRun(n).some(d => d.name === c.name && d.state !== 'skipped'))));
+  const gone = runs.flatMap(replaced), ranAgain = r => replaced(r).length > 0 && ofRun(r).every(c => c.result !== 'cancelled' || gone.includes(c));
+  return { shown: shown.filter(c => !gone.includes(c)), statuses, stateOf, ofRun, runs: runs.filter(r => !ranAgain(r)) };
 }
 
 /** The checks of a commit on GitHub, as judgeChecks reads them. A job that waits for another one is no check yet, so a run that is not over counts too. */
@@ -227,7 +226,8 @@ function planReasons({ state, run, root, head, answers, pull }) {
     if (pull && pull.into !== server.name) reasons.push(`the pull request goes into ${pull.into}, not into ${server.name}`);
     else if (pull) { // origin can be a fork that is behind the repo of the pull request
       const tip = pull.tip();
-      if (tip !== server.sha && !isAncestor(root, tip, head)) reasons.push(`${pull.into} in the repo of the pull request (${short(tip)}) is not in HEAD: fetch it and merge it in`);
+      if (isAncestor(root, tip, head)) base = tip; // what the pull request adds is judged against the branch it goes into
+      else if (tip !== server.sha) reasons.push(`${pull.into} in the repo of the pull request (${short(tip)}) is not in HEAD: fetch it and merge it in`);
     }
   } catch (e) { reasons.push(`cannot read the default branch on the server: ${why(e)}`); }
   if (base) {

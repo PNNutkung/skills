@@ -101,6 +101,30 @@ describe('condition 7: the CI of HEAD', { concurrency: true }, () => {
   ]) test(`should name the cancelled check when ${state}`, inRepo(fx => { cancelled(fx, newer, old); return refusedFor(fx, /test \(ubuntu\).*cancelled/); }));
 
   // MergeStrict / fail
+  for (const [state, checks] of [
+    ['the newer run skipped it', [checkRun('test (ubuntu)', 'skipped', { suite: 901, runId: 71 }), checkRun('label', 'success', { suite: 901, runId: 71 })]],
+    ['the newer run has no such check', [checkRun('label', 'success', { suite: 901, runId: 71 })]],
+  ]) test(`should name the cancelled check when ${state}`, inRepo(fx => {
+    cancelled(fx, {});
+    fx.server.checkRuns.splice(1, 1, ...checks);
+    return refusedFor(fx, /test \(ubuntu\).*cancelled/);
+  }));
+
+  // MergeStrict / fail
+  test('should name only the check that did not run again when a cancelled run had two', inRepo(fx => {
+    cancelled(fx, {});
+    fx.server.checkRuns.push(checkRun('lint', 'cancelled'));
+    return refusedFor(fx, /^CI: lint/);
+  }));
+
+  // MergeStrict / fail
+  test('should name the cancelled run when it had no check that a newer run could take over', inRepo(fx => {
+    cancelled(fx, {});
+    fx.server.checkRuns.shift();
+    return refusedFor(fx, /^CI: CI is not green \(cancelled\)/);
+  }));
+
+  // MergeStrict / fail
   test('should name the check when it failed before its run was replaced', inRepo(fx => {
     cancelled(fx, {});
     fx.server.checkRuns.push(checkRun('lint', 'failure'));

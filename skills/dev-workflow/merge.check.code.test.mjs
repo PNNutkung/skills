@@ -102,6 +102,18 @@ describe('condition 6: the default branch', { concurrency: true }, () => {
     await passes(fx);
   }));
 
+  // MainMoved / edge
+  test('should pass when origin is a fork that is behind and HEAD has main of the pull request', inRepo(async fx => {
+    const old = fx.git(T.later, 'rev-parse', 'origin/main'), tip = fx.serverMain({ 'src/other.mjs': 'export const two = 1 + 1;\n' });
+    fx.fetch();
+    fx.merge('origin/main');
+    fx.verify(fx.head());
+    fx.setState({ mutation: { commit: fx.codeSha } }); // the gate ran before main came in: only code of others came after it
+    fx.git(T.later, 'push', '-q', '-f', 'origin', `${old}:refs/heads/main`);
+    fx.server.tip = () => tip;
+    await passes(fx);
+  }));
+
   // MainMoved / fail
   test('should ask when the branch of the pull request cannot be read', inRepo(async fx => { fx.server.down = /git\/ref/; await refusedFor(fx, /default branch/); }));
 

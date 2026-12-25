@@ -63,6 +63,9 @@ Choice C, no choice, and all that it cannot read (no network, a lost `plan.json`
 - Keep a check that you name with `--not-counted` in a workflow of its own: while it is the only check of its run that waits, the check does not see a job of that run that has not started.
 - Run it when CI is over. Just after a push the server may not list every workflow yet.
 - On GitLab it reads the last pipeline of the commit only.
-- The guard reads the command text and the files it names. A GraphQL text in a file that the same command writes is not seen, nor is a run folder that someone deleted. A run whose `state.json` cannot be read stops every merge.
+- The guard reads the command text and, for a GraphQL call, each file that the command names and that is there at that time. A text that a program makes is not seen, nor is a run folder that someone deleted.
+- The guard does not compare the number of the pull request in the command: merge only the one that `merge-check` read.
+- A run whose `state.json` cannot be read stops every merge of the repo.
+- When the DoD folder of the run is gone, the check reads the copy in `RUN/plan.json`. A `Plan B` that the user gives in a new DoD run is not in that copy: do not merge after it.
 
 `WORKFLOW_EARLY_MERGE_ENABLED=false` turns the check and the merge choice off, and the guard then opens at `done`.
