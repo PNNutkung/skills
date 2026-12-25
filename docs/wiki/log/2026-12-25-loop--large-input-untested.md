@@ -1,11 +1,11 @@
 ---
 type: note
 branch: loop/large-input-untested
-written: "2026-12-25T17:18Z"
-commit: c94651698
+written: "2026-12-25T17:20Z"
+commit: fc12d8922
 code: 4d59bb8b5aea
-state: open
-lessons: ""
+state: closed
+lessons: ["experiments/large-input-untested-1.md"]
 ---
 
 ## Goal
@@ -15,6 +15,7 @@ Round 2 of the skill loop, on issue #164: `paired-agent-tdd` asks for a test wit
 ## Done
 
 - `skills/paired-agent-tdd/SKILL.md`: a new rule "Large input". Version 2.39.2.
+- The exam passed on the first candidate, c946516: practice 0.75 to 1, hidden 1 to 1.
 
 ## Tried, and it failed
 
@@ -22,7 +23,7 @@ Round 2 of the skill loop, on issue #164: `paired-agent-tdd` asks for a test wit
 
 ## Left, and the next step
 
-- The exam session runs `gate.mjs try`, then `gate.mjs final`. Then the pull request and the page of the round.
+- Nothing. The user decides the merge.
 
 ## Skills to use
 
