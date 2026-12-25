@@ -1,0 +1,282 @@
+// End-to-end tests of `exam.mjs bare`, `bare-check` and the stop in `baseline` (ADR 0045), with the temp repos and the fake `claude`. No model is called.
+// Run: node --test tools/exam/bare.e2e.test.mjs
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { appendFileSync, chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PRACTICE, RUN_USD, SECRET, SETTINGS, TESTS_AT_ONCE, dirOf, expectCode, fixture, git, json, put, until } from './fixtures/testkit.mjs';
+
+const RUNS = SETTINGS.runsPerCase, HIDDEN = { alpha: 'evals/hidden/alpha.velvet-alpha', beta: 'evals/hidden/beta.velvet-beta' };
+const EVERY = [...PRACTICE.map(id => dirOf('practice', id)), ...Object.values(HIDDEN)].sort();
+
+/** A fixture in which no case was checked yet. */
+function unchecked() {
+  const fx = fixture(), file = join(fx.repo, 'tools', 'exam', 'bare.json');
+  rmSync(file);
+  return { ...fx, file, own: join(fx.hidden, 'bare.json'), bare: (...args) => fx.exam('bare', '--hidden', fx.hidden, ...args), prompt: id => join(fx.repo, 'evals', id, 'prompt.md') };
+}
+
+describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
+  // BareRun / happy
+  it('should run every case with an empty plugin and write how many runs passed when no case was checked', async () => {
+    const fx = unchecked();
+    fx.control({ flaky: { [dirOf('practice', 'alpha/one')]: [1, 0, 0] } });
+    const r = await fx.bare();
+    expectCode(r, 0);
+    assert.deepEqual([r.out.ran, r.out.weak, r.out.missing, r.out.reason], [6, { practice: [], hidden: {} }, { practice: [], hidden: {} }, null]);
+    assert.equal(r.out.spentUsd.toFixed(2), (6 * RUNS * RUN_USD).toFixed(2));
+    assert.deepEqual(fx.asked().sort(), EVERY);
+    for (const c of fx.calls()) assert.deepEqual([c.skills, c.rules, c.flags['--runs'], c.flags['--model'], c.flags['--ablation']], [false, false, String(RUNS), SETTINGS.model, 'none']);
+    const { version, practice, hidden } = json(fx.file);
+    assert.deepEqual([version, Object.keys(practice), Object.keys(hidden)], [1, PRACTICE, ['alpha', 'beta']]);
+    assert.deepEqual(PRACTICE.map(id => [practice[id].passed, practice[id].runs, practice[id].model]), [1, 0, 0, 0].map(n => [n, RUNS, SETTINGS.model]));
+    assert.deepEqual([hidden.alpha.cases, hidden.alpha.weak], [1, 0]);
+    expectCode(await fx.exam('bare-check'), 0);
+  });
+
+  // Weak / fail
+  it('should name a weak practice case and exit with 1 when 2 of its 3 runs pass', async () => {
+    const fx = unchecked();
+    fx.control({ flaky: { [dirOf('practice', 'beta/two')]: [1, 0, 1] } });
+    const r = await fx.bare();
+    expectCode(r, 1);
+    assert.deepEqual(r.out.weak, { practice: ['beta/two'], hidden: {} });
+    assert.match(r.out.reason, /pass.* with no skill/);
+    assert.equal(json(fx.file).practice['beta/two'].passed, 2);
+  });
+
+  // Hidden / fail
+  it('should show only a number and keep the names in the hidden repo when a hidden case is weak', async () => {
+    const fx = unchecked();
+    fx.control({ flaky: { [HIDDEN.alpha]: [1, 1, 1] } });
+    const r = await fx.bare();
+    expectCode(r, 1);
+    assert.deepEqual(r.out.weak, { practice: [], hidden: { alpha: 1 } });
+    assert.doesNotMatch(r.all + readFileSync(fx.file, 'utf8'), SECRET);
+    assert.deepEqual([json(fx.file).hidden.alpha.weak, json(fx.file).hidden.beta.weak], [1, 0]);
+    assert.equal(json(fx.own).cases['alpha/velvet-alpha'].passed, 3);
+    assert.equal(git(fx.hidden, 'status', '--porcelain'), '', 'the results are committed');
+    assert.doesNotMatch(git(fx.hidden, 'log', '-1', '--format=%B'), SECRET);
+  });
+
+  // Once / fail
+  it('should give a weak case no second try and run it again only when its text changed', async () => {
+    const fx = unchecked();
+    fx.control({ flaky: { [dirOf('practice', 'alpha/two')]: [1, 1, 1] } });
+    await fx.bare();
+    const before = fx.calls().length, head = git(fx.hidden, 'rev-parse', 'HEAD'), again = await fx.bare();
+    expectCode(again, 1);
+    assert.deepEqual([again.out.ran, again.out.spentUsd, again.out.weak.practice, fx.calls().length], [0, 0, ['alpha/two'], before]);
+    assert.equal(git(fx.hidden, 'rev-parse', 'HEAD'), head, 'nothing new to commit');
+    appendFileSync(fx.prompt('alpha/two'), 'Other words.\n');
+    const r = await fx.bare();
+    expectCode(r, 0);
+    assert.deepEqual([r.out.ran, fx.asked(before)], [1, [dirOf('practice', 'alpha/two')]]);
+  });
+
+  // Once / edge
+  it('should run every case again when the exam has another model, and forget a removed case', async () => {
+    const fx = unchecked();
+    await fx.bare();
+    const before = fx.calls().length;
+    put(join(fx.repo, 'tools', 'exam', 'settings.json'), { ...SETTINGS, model: 'fake-model-2', practiceMin: 1 });
+    rmSync(join(fx.repo, 'evals', 'alpha', 'one'), { recursive: true });
+    const r = await fx.bare();
+    expectCode(r, 0);
+    assert.deepEqual(fx.asked(before).sort(), EVERY.filter(d => d !== dirOf('practice', 'alpha/one')));
+    assert.deepEqual(Object.keys(json(fx.file).practice), PRACTICE.slice(1));
+  });
+
+  // Broken / fail
+  it('should give a broken case no result and do only that case later when a run has an error', async () => {
+    const fx = unchecked(), one = dirOf('practice', 'alpha/one');
+    fx.control({ error: { [one]: 'exit 1: crashed', [HIDDEN.beta]: 'timed out' } });
+    const r = await fx.bare();
+    expectCode(r, 3);
+    assert.deepEqual(r.out.missing, { practice: ['alpha/one'], hidden: { beta: 1 } });
+    assert.doesNotMatch(r.all, SECRET);
+    assert.equal(json(fx.file).practice['alpha/one'], undefined);
+    assert.equal(json(fx.file).hidden.beta, undefined, 'no line while a hidden case has no result');
+    fx.control({});
+    const before = fx.calls().length;
+    expectCode(await fx.bare(), 0);
+    assert.deepEqual(fx.asked(before).sort(), [HIDDEN.beta, one]);
+  });
+
+  // Broken / edge
+  it('should count a run as failed when it is out of turns', async () => {
+    const fx = unchecked();
+    fx.control({ error: { [dirOf('practice', 'alpha/one')]: 'Reached maximum number of turns (5)' } });
+    expectCode(await fx.bare(), 0);
+    assert.equal(json(fx.file).practice['alpha/one'].passed, 0);
+  });
+
+  // Broken / edge
+  it('should start no other skill when the usage limit is hit or the program gives no result', async () => {
+    const limited = unchecked();
+    limited.control({ error: { [dirOf('practice', 'alpha/one')]: "exit 1: You've hit your session limit · resets 5pm" } });
+    const r = await limited.bare();
+    expectCode(r, 3);
+    assert.deepEqual([r.out.usageLimit, limited.calls().length], [true, 1]);
+    assert.match(r.out.reason, /usage limit/);
+    const broken = unchecked();
+    broken.control({ crash: 9 });
+    const b = await broken.bare();
+    expectCode(b, 3);
+    assert.deepEqual([b.out.spentUsd, broken.calls().length, b.out.ran], [null, 1, 0]);
+    assert.match(b.out.reason, /gave no result/);
+  });
+
+  // UsedOnly / happy
+  it('should leave out the grader of the Skill tool and keep the others when it copies a case', async () => {
+    const fx = unchecked();
+    put(join(fx.repo, 'evals', 'alpha', 'one', 'graders', 'skill-used.md'), '---\ntype: tool_used\ntool: Skill\n---\n');
+    expectCode(await fx.bare('--skill', 'alpha'), 0);
+    assert.deepEqual(fx.calls()[0].graders[dirOf('practice', 'alpha/one')], ['g.md']);
+    assert.ok(existsSync(join(fx.repo, 'evals', 'alpha', 'one', 'graders', 'skill-used.md')));
+  });
+
+  // UsedOnly / fail
+  it('should call no model when a case asks only if the skill was used, or a case is not whole', async () => {
+    const fx = unchecked(), only = '---\ntype: tool_used\ntool: Skill\n---\n';
+    put(join(fx.repo, 'evals', 'alpha', 'one', 'graders', 'g.md'), only);
+    put(join(fx.hidden, 'cases', 'beta', 'velvet-beta', 'graders', 'g.md'), only);
+    const r = await fx.bare();
+    expectCode(r, 1);
+    assert.match(r.out.reason, /alpha\/one: .*only.*skill was used.*hidden case of beta: /);
+    writeFileSync(fx.prompt('alpha/one'), '');
+    const empty = await fx.bare('--skill', 'alpha');
+    expectCode(empty, 1);
+    assert.match(empty.out.reason, /alpha\/one: no prompt\.md/);
+    assert.doesNotMatch(r.all + empty.all, SECRET);
+    assert.equal(fx.calls().length, 0);
+  });
+
+  // Budget / fail
+  it('should stop at the cost limit and keep the results of the skills before it', async () => {
+    const fx = unchecked(), r = await fx.bare('--cost-max', '0.085');
+    expectCode(r, 3);
+    assert.match(r.out.reason, /cost limit of \$0\.085/);
+    assert.deepEqual([r.out.ran, r.out.missing], [3, { practice: ['beta/one', 'beta/two'], hidden: { beta: 1 } }]);
+    assert.deepEqual(Object.keys(json(fx.file).practice), ['alpha/one', 'alpha/two']);
+    assert.equal(git(fx.hidden, 'status', '--porcelain'), '');
+  });
+
+  // Budget / happy
+  it('should check only the named skill and keep the results of the others when --skill is given', async () => {
+    const fx = unchecked();
+    await fx.bare('--skill', 'alpha');
+    const r = await fx.bare('--skill', 'beta');
+    expectCode(r, 0);
+    assert.deepEqual([r.out.ran, Object.keys(json(fx.file).practice)], [3, PRACTICE]);
+    assert.deepEqual(Object.keys(json(fx.file).hidden), ['alpha', 'beta']);
+  });
+
+  // Budget / edge
+  it('should not start when another exam command is open', async () => {
+    const fx = unchecked(), hold = join(fx.base, 'hold');
+    put(hold, 'x');
+    fx.control({ hold });
+    const first = fx.start(['run', '--commit', fx.sha, '--hidden', fx.hidden]);
+    await until(() => fx.calls().length, 'the first call');
+    const r = await fx.bare();
+    rmSync(hold);
+    await first.done;
+    expectCode(r, 3);
+    assert.match(r.out.reason, /another exam run is open/);
+  });
+
+  // Hidden / edge
+  it('should refuse and keep the results when the hidden folder is not there, the skill is unknown or git refuses the commit', async () => {
+    const fx = unchecked();
+    expectCode(await fx.exam('bare'), 2);
+    expectCode(await fx.bare('--skill', 'gamma'), 2);
+    const gone = await fx.exam('bare', '--hidden', join(fx.base, 'nowhere'));
+    expectCode(gone, 3);
+    assert.match(gone.out.reason, /hidden folder/);
+    const hook = join(fx.hidden, '.git', 'hooks', 'pre-commit');
+    put(hook, '#!/bin/sh\nexit 1\n');
+    chmodSync(hook, 0o755);
+    const r = await fx.bare();
+    expectCode(r, 3);
+    assert.match(r.out.reason, /refused the commit/);
+    rmSync(hook);
+    const again = await fx.bare();
+    expectCode(again, 0);
+    assert.deepEqual([again.out.ran, git(fx.hidden, 'status', '--porcelain')], [0, '']);
+  });
+
+  // Hidden / edge
+  it('should commit only its own file when the hidden repo has other changes', async () => {
+    const fx = unchecked();
+    put(join(fx.hidden, 'draft.md'), 'x');
+    git(fx.hidden, 'add', 'draft.md');
+    expectCode(await fx.bare(), 0);
+    assert.equal(git(fx.hidden, 'show', '--format=', '--name-only', 'HEAD'), 'bare.json');
+    assert.equal(git(fx.hidden, 'status', '--porcelain'), 'A  draft.md');
+  });
+});
+
+describe('exam.mjs bare-check', { concurrency: TESTS_AT_ONCE }, () => {
+  // CiStop / fail
+  it('should be red and name each case when one is weak, one is new and one changed after its check', async () => {
+    const fx = fixture(), file = join(fx.repo, 'tools', 'exam', 'bare.json'), data = json(file);
+    data.practice['alpha/one'].passed = 2;
+    delete data.practice['beta/one'];
+    put(file, data);
+    appendFileSync(join(fx.repo, 'evals', 'beta', 'two', 'graders', 'g.md'), 'more\n');
+    const r = await fx.exam('bare-check');
+    expectCode(r, 1);
+    assert.deepEqual([r.out.weak, r.out.missing], [['alpha/one'], ['beta/one', 'beta/two']]);
+    assert.match(r.out.reason, /exam\.mjs bare/);
+    assert.equal(fx.calls().length, 0);
+  });
+
+  // CiStop / edge
+  it('should be red when there is no result file at all', async () => {
+    const fx = unchecked(), r = await fx.exam('bare-check');
+    expectCode(r, 1);
+    assert.deepEqual(r.out.missing, PRACTICE);
+  });
+});
+
+describe('exam.mjs baseline with the check', { concurrency: TESTS_AT_ONCE }, () => {
+  // RowStop / fail
+  it('should write no score and name the skill when a case is weak or not checked', async () => {
+    const fx = fixture(), r = await fx.run(), file = join(fx.repo, 'tools', 'exam', 'bare.json'), good = readFileSync(file, 'utf8');
+    expectCode(await fx.exam('save', '--run', r.out.run), 0);
+    const tries = [
+      [d => { d.practice['alpha/one'].passed = 3; }, /alpha: .*alpha\/one/, /beta/],
+      [d => { delete d.practice['beta/two']; }, /beta: .*beta\/two/, /alpha/],
+      [d => { d.hidden.alpha.weak = 1; }, /alpha: .*hidden/, /beta/],
+      [d => { d.hidden.beta.hash = 'old'; }, /beta: .*hidden/, /alpha/],
+      [d => { d.hidden.beta.model = 'old'; }, /beta: .*hidden/, /alpha/],
+      [d => { delete d.hidden.alpha; }, /alpha: .*hidden/, /beta/],
+    ];
+    for (const [edit, named, other] of tries) {
+      const data = JSON.parse(good);
+      edit(data);
+      put(file, data);
+      const b = await fx.exam('baseline', '--run', r.out.run);
+      expectCode(b, 1);
+      assert.match(b.out.reason, named);
+      assert.doesNotMatch(b.out.reason, other);
+      assert.doesNotMatch(b.all, SECRET);
+      assert.equal(existsSync(join(fx.repo, 'tools', 'exam', 'baseline.json')), false);
+    }
+    writeFileSync(file, good);
+    expectCode(await fx.exam('baseline', '--run', r.out.run), 0);
+  });
+
+  // RowStop / edge
+  it('should look only at the skill of the run when it renews one row', async () => {
+    const fx = fixture(), all = await fx.run(), file = join(fx.repo, 'tools', 'exam', 'bare.json');
+    await fx.exam('save', '--run', all.out.run);
+    expectCode(await fx.exam('baseline', '--run', all.out.run), 0);
+    const one = await fx.run('--skill', 'alpha'), data = json(file);
+    await fx.exam('save', '--run', one.out.run);
+    data.practice['beta/one'].passed = 3;
+    put(file, data);
+    expectCode(await fx.exam('baseline', '--run', one.out.run), 0);
+  });
+});

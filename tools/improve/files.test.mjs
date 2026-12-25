@@ -52,16 +52,16 @@ describe('the weekly task', () => {
 
   // allow: Blank Timer
   // Timer / fail
-  it('should be off and have no trigger in the repo when the workflows are read', () => {
-    assert.match(WEEKLY, /It is \*\*off\*\*/);
+  it('should be on and have no trigger in the repo when the workflows are read', () => {
+    assert.match(WEEKLY, /It is \*\*on\*\*/);
     for (const name of readdirSync(join(ROOT, '.github', 'workflows'))) assert.doesNotMatch(read('.github', 'workflows', name), /improve\.mjs|weekly\.md/, name);
   });
 
   // allow: Blank Timer
   // Timer / edge
-  it('should say when it goes on and that it stays silent when nothing counts', () => {
-    assert.match(WEEKLY, /only after 2 rounds .* and when Nut says so/);
-    assert.match(WEEKLY, /gives no `pick`, end with no message\. Never merge/);
+  it('should stay silent when nothing counts and ask before it pays for an exam', () => {
+    assert.match(WEEKLY, /Before any paid exam, ask Nut with one decision card .* budget in USD, then wait\. Never merge without Nut's approval/);
+    assert.match(WEEKLY, /gives no `pick`, end with no message\./);
   });
 });
 

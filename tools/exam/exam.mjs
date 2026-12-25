@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The exam of the skills in this repo (ADR 0035): runs practice and hidden cases on one commit with `claude plugin eval`, keeps the raw
 // output, and compares the scores with the baseline. A repo tool: the plugin does not ship it. Hidden cases show only as totals per skill.
-// Usage: node tools/exam/exam.mjs open|close|check|run|save|baseline|compare|table-check   (flags: README.md in this folder)
+// `bare` runs the cases with no skill at all: one that still passes measures nothing (ADR 0045).
+// Usage: node tools/exam/exam.mjs open|close|check|run|save|baseline|compare|table-check|bare|bare-check   (flags: README.md in this folder)
 // Prints one JSON line. Exit 0 ok, 1 the check or the exam did not pass, 2 usage or settings error, 3 the result is not complete.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -9,6 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BARE_VERSION, EMPTY_PLUGIN, asksForSkill, hiddenLine, isEmpty, judge, keepTrue, shown } from './bare.mjs';
 import { checkCases, listCases } from './cases.mjs';
 import { UsageError, currentBranch, git, gitTry, lines } from './git.mjs';
 import { matches } from './lock.mjs';
@@ -148,9 +150,9 @@ function runClaude(claude, args, cwd) {
 }
 
 /** One `claude plugin eval` over the given cases -> {data} or {problem}. Its text goes only to the log: it can name hidden cases. */
-async function evalCases({ plugin, folder, settings, cases, left, claude }) {
+async function evalCases({ plugin, folder, settings, cases, left, claude, copies = () => true }) {
   rmSync(join(plugin, 'evals'), { recursive: true, force: true });
-  for (const c of cases) cpSync(c.dir, join(plugin, 'evals', c.key), { recursive: true });
+  for (const c of cases) cpSync(c.dir, join(plugin, 'evals', c.key), { recursive: true, filter: copies });
   const n = readdirSync(join(folder, 'raw')).length + 1, file = join(folder, 'raw', `${n}.json`);
   const r = await runClaude(claude, ['plugin', 'eval', plugin, '--trust-plugin', '--no-publish', '--ablation', 'none', '--runs', String(settings.runsPerCase),
     '-j', String(settings.concurrency), '--model', settings.model, '--max-cost-usd', String(left), '--json', file], plugin);
@@ -224,7 +226,7 @@ function readState(file) {
 }
 
 /** The practice and hidden cases of the skills, each with the key that names it in a run. */
-function loadCases(root, hidden, skills) {
+export function loadCases(root, hidden, skills) {
   const load = (dir, isHidden) => listCases(dir).filter(c => skills.includes(c.skill))
     .map(c => ({ ...c, hidden: isHidden, key: `${isHidden ? 'hidden' : 'practice'}/${c.skill}.${c.name}` }));
   return [...load(join(root, 'evals'), false), ...(hidden ? load(join(hidden, 'cases'), true) : [])];
@@ -237,10 +239,16 @@ export function caseFacts(root, hidden, skill) {
 }
 
 /** The scores of two runs compare only when the cases are the same: a hash per skill, which tells nothing about a hidden case. */
-function hashCases(cases) {
+export function hashCases(cases) {
   const hash = createHash('sha256');
   for (const c of cases) for (const file of filesOf(c.dir).sort()) hash.update(`\0${c.key}\0${file.slice(c.dir.length)}\0`).update(readFileSync(file));
   return hash.digest('hex');
+}
+
+/** Only one command at a time asks the model. */
+function takeTurn(env) {
+  const cache = env.EXAM_CACHE_DIR || join(homedir(), '.cache', 'skills-exam-runs'), lock = acquire(join(cache, 'run.lock'));
+  return { cache, lock, busy: lock.ok ? null : [INCOMPLETE, { spentUsd: 0, reason: `another exam run is open (process ${lock.pid}): wait for it to end, then run again` }] };
 }
 
 async function run(ctx) {
@@ -248,9 +256,8 @@ async function run(ctx) {
   const practiceOnly = flags['practice-only'] !== undefined;
   if (practiceOnly && flags['practice-only'] !== 'true') throw new UsageError('--practice-only takes only the value true');
   if (practiceOnly && !flags.hidden) throw new UsageError('--practice-only needs --hidden too: the hidden cases are checked but not run');
-  const cache = env.EXAM_CACHE_DIR || join(homedir(), '.cache', 'skills-exam-runs');
-  const lock = acquire(join(cache, 'run.lock'));
-  if (!lock.ok) return [INCOMPLETE, { spentUsd: 0, reason: `another exam run is open (process ${lock.pid}): wait for it to end, then run again` }];
+  const { cache, lock, busy } = takeTurn(env);
+  if (busy) return busy;
   const tmp = mkdtempSync(join(tmpdir(), 'skills-exam-'));
   try {
     const { commit, damage, skills, hidden, cases, expected, problems } = planRun(ctx);
@@ -321,6 +328,8 @@ function baseline({ root, flags }) {
   const file = baselineFile(root), absent = skillNames(root, r.commit).filter(s => !Object.hasOwn(r.table.skills, s));
   if (absent.length && !existsSync(file)) return [FAILED, { reason: `the run has no result for ${absent.join(', ')}, and there is no baseline yet` }];
   if (!isSaved(r)) return [FAILED, { reason: 'the raw output is not saved: run exam.mjs save first' }];
+  const unfit = Object.keys(r.table.skills).map(skill => bareProblem(root, r.hidden, skill, r.table.model)).filter(Boolean);
+  if (unfit.length) return [FAILED, { reason: `${unfit.join('; ')}. A score needs cases that fail with no skill: see exam.mjs bare` }];
   if (!absent.length) writeJson(file, r.table);
   else { // a run of some skills renews only their rows; each row then names its own commit
     const old = json(file), other = otherSetup(r.table, old);
@@ -350,6 +359,108 @@ function tableCheck({ root, flags }) {
   return table.complete ? [OK, { stale }] : [INCOMPLETE, { stale, reason: 'the table is not complete' }];
 }
 
+// ---- the check with no skill (ADR 0045)
+
+const bareFile = root => join(root, 'tools', 'exam', 'bare.json');
+const readBare = file => (existsSync(file) ? json(file) : {});
+const hashed = cases => cases.map(c => ({ ...c, hash: hashCases([c]) }));
+const isSkillGrader = file => basename(resolve(file, '..')) === 'graders' && file.endsWith('.md') && asksForSkill(readFileSync(file, 'utf8'));
+
+/** Why the cases of a skill cannot give a score, or null. The hidden ones are judged by their public line, so no name can show. */
+function bareProblem(root, hidden, skill, model) {
+  const bare = readBare(bareFile(root)), cases = hashed(loadCases(root, hidden, [skill])), secret = cases.filter(c => c.hidden);
+  const { weak, open: unchecked } = judge(cases.filter(c => !c.hidden), bare.practice ?? {}, model), line = bare.hidden?.[skill];
+  const names = list => list.map(c => `${c.skill}/${c.name}`).join(', '), out = [];
+  if (weak.length) out.push(`${names(weak)} also pass with no skill`);
+  if (unchecked.length) out.push(`${names(unchecked)} not checked with no skill`);
+  if (line?.hash !== hashCases(secret) || line.model !== model) out.push('its hidden cases are not checked with no skill');
+  else if (line.weak) out.push(`${line.weak} of its hidden cases also pass with no skill`);
+  return out.length ? `${skill}: ${out.join(', ')}` : null;
+}
+
+/** Problems that make a run useless, found before any call. */
+function bareRefusals({ root, settings, all, only, hidden, cases }) {
+  const { errors } = checkCases({ root, settings: { ...settings, practiceMin: 0, hiddenCount: 0 }, skills: all, known: null, hidden, only });
+  const onlySkill = c => { // checkCases names a case with no grader
+    const graders = filesOf(c.dir).filter(f => basename(resolve(f, '..')) === 'graders' && f.endsWith('.md'));
+    return graders.length > 0 && graders.every(isSkillGrader);
+  };
+  const label = c => (c.hidden ? `hidden case of ${c.skill}` : `${c.skill}/${c.name}`);
+  return [...errors, ...cases.filter(onlySkill).map(c => `${label(c)}: its graders only ask if the skill was used: add one that reads the answer`)];
+}
+
+/** Commits only bare.json, whatever else the hidden repo holds. -> did it work */
+function commitBare(hidden) {
+  const changed = gitTry(hidden, ['status', '--porcelain', '--', 'bare.json']);
+  if (changed.ok && !changed.out.trim()) return true;
+  return gitTry(hidden, ['add', '--', 'bare.json']).ok && gitTry(hidden, ['commit', '--quiet', '-m', 'Results of the cases with no skill', '--', 'bare.json']).ok;
+}
+
+async function bare({ root, settings, flags, env }) {
+  const hidden = resolve(flags.cwd, flags.hidden), unreadable = hiddenProblem(hidden), all = skillNames(root, null), { model, runsPerCase } = settings;
+  if (unreadable) return [INCOMPLETE, { spentUsd: 0, reason: unreadable }];
+  if (flags.skill && !all.includes(flags.skill)) throw new UsageError(`there is no skill ${flags.skill}`);
+  const { cache, lock, busy } = takeTurn(env);
+  if (busy) return busy;
+  const plugin = mkdtempSync(join(tmpdir(), 'skills-exam-')), folder = join(cache, 'bare');
+  try {
+    const skills = flags.skill ? [flags.skill] : all, cases = hashed(loadCases(root, hidden, all)), asked = cases.filter(c => skills.includes(c.skill));
+    const refusals = bareRefusals({ root, settings, all, only: flags.skill ? skills : null, hidden, cases: asked });
+    if (refusals.length) return [FAILED, { spentUsd: 0, reason: refusals.join('; ') }];
+    mkdirSync(join(folder, 'raw'), { recursive: true });
+    mkdirSync(join(plugin, '.claude-plugin'));
+    writeJson(join(plugin, '.claude-plugin', 'plugin.json'), EMPTY_PLUGIN);
+    const side = isHidden => cases.filter(c => c.hidden === isHidden), own = join(hidden, 'bare.json');
+    const practice = { ...readBare(bareFile(root)).practice }, secret = { ...readBare(own).cases };
+    const resultsOf = c => (c.hidden ? secret : practice);
+    const judged = list => {
+      const parts = [true, false].map(h => judge(list.filter(c => c.hidden === h), h ? secret : practice, model));
+      return { weak: parts.flatMap(p => p.weak), open: parts.flatMap(p => p.open) };
+    };
+    const saveAll = () => {
+      const publicLines = all.map(s => { const mine = side(true).filter(c => c.skill === s); return [s, hiddenLine(mine, secret, model, hashCases(mine))]; });
+      writeJson(own, { version: BARE_VERSION, cases: keepTrue(side(true), secret, model) });
+      writeJson(bareFile(root), { version: BARE_VERSION, practice: keepTrue(side(false), practice, model), hidden: Object.fromEntries(publicLines.filter(([, line]) => line)) });
+    };
+    const costMax = flags['cost-max'] ?? settings.costMaxUsd, limit = `the cost limit of $${costMax} is reached`;
+    let left = costMax, ran = 0, stopped = null, isPriced = true;
+    saveAll(); // also when no case is open: the results of removed cases go
+    for (const skill of skills) {
+      const need = judged(asked.filter(c => c.skill === skill)).open;
+      if (!need.length) continue;
+      if (left <= 0) { stopped = limit; break; }
+      const { data, problem } = await evalCases({ plugin, folder, settings, cases: need, left, claude: env.EXAM_CLAUDE_BIN || 'claude', copies: f => !isSkillGrader(f) });
+      if (problem) { stopped = problem; isPriced = false; break; }
+      left -= data.costUsd;
+      for (const c of need) {
+        const runs = readRuns(runsOf(data, c), runsPerCase);
+        if (!runs) continue;
+        resultsOf(c)[`${c.skill}/${c.name}`] = { hash: c.hash, model, runs: runs.length, passed: runs.filter(r => r.passed).length };
+        ran++;
+      }
+      saveAll();
+      if (need.some(c => isLimited(runsOf(data, c)))) stopped = USAGE_LIMIT;
+      else if (data.partial) stopped = left <= 0 ? limit : 'claude plugin eval stopped before the end (cost or usage limit)';
+      if (stopped) break;
+    }
+    if (!commitBare(hidden)) stopped = [stopped, 'the hidden folder refused the commit of bare.json: run git commit there by hand to see why'].filter(Boolean).join('; ');
+    const end = judged(asked), weak = shown(end.weak), missing = shown(end.open);
+    const reason = stopped ?? (!isEmpty(missing) ? 'some cases have no result: run the same command again' : isEmpty(weak) ? null : 'some cases also pass with no skill: rewrite them, then run the same command again');
+    const code = stopped || !isEmpty(missing) ? INCOMPLETE : isEmpty(weak) ? OK : FAILED;
+    return [code, { ran, weak, missing, spentUsd: isPriced ? costMax - left : null, reason, ...(stopped === USAGE_LIMIT && { usageLimit: true }) }];
+  } finally {
+    rmSync(plugin, { recursive: true, force: true });
+    lock.release();
+  }
+}
+
+/** For CI: needs no hidden folder and no model. */
+function bareCheck({ root, settings }) {
+  const r = judge(hashed(loadCases(root, null, skillNames(root, null))), readBare(bareFile(root)).practice ?? {}, settings.model);
+  const weak = shown(r.weak).practice, missing = shown(r.open).practice, isGood = !weak.length && !missing.length;
+  return [isGood ? OK : FAILED, { weak, missing, reason: isGood ? null : 'each practice case needs a result that fails with no skill: rewrite the weak ones, then run exam.mjs bare' }];
+}
+
 // ---- command line
 
 const COMMANDS = {
@@ -361,6 +472,8 @@ const COMMANDS = {
   baseline: { run: baseline, must: ['run'] },
   compare: { run: compare, must: ['run'] },
   'table-check': { run: tableCheck, must: ['file'] },
+  bare: { run: bare, must: ['hidden'], may: ['skill', 'cost-max'] },
+  'bare-check': { run: bareCheck },
 };
 
 function parseFlags(name, args) {
