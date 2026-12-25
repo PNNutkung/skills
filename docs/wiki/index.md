@@ -22,5 +22,6 @@ One file for each branch in [log/](log/), named by date.
 
 ## Experiments
 
+- [large-input-untested-1](experiments/large-input-untested-1.md): 2026-12-25, paired-agent-tdd, pass
 - [review-finds-more-1](experiments/review-finds-more-1.md): 2026-12-25, paired-agent-tdd, stopped
 - [slow-test-file-1](experiments/slow-test-file-1.md): 2026-12-25, dev-workflow, pass
