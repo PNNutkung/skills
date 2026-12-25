@@ -3,14 +3,14 @@ type: topic
 title: dev-workflow steps
 summary: The 8 steps of a work item, what each gate needs, why the order is so, and how a run is lost or continued.
 covers: ["skills/dev-workflow/SKILL.md", "skills/dev-workflow/steps.mjs", "hooks/workflow-guard.mjs"]
-checked: eeb876ac5
-hash: 32e0c6a321f3
+checked: 8cb6f81b8
+hash: b87c483efa70
 ---
 
 ## How it works now
 
 - The steps are intake, dod, board, lock, tdd, review, verify, retro. `workflow.mjs next` opens the next step only with evidence of the last one ([dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
-- Intake writes `facts.md` with `file:line` before the first question to the user. A speed or size task also needs `measure.md` ([ADR 4 A11](../adr/0004-dev-workflow.md)).
+- Intake reads the facts file of the branch, which `gather-facts` saves; there is no second file. `next` refuses while the facts are missing, or a cited file changed in the default branch ([ADR 41](../adr/0041-gather-facts.md)). A speed or size task also needs `measure.md` ([ADR 4 A11](../adr/0004-dev-workflow.md)).
 - The `skip` command works only for the board, with the user's saved answer and a reason. The user can also skip one review, with a reason in `RUN/review.json`. The DoD, verify and retro are always needed ([ADR 4 A5](../adr/0004-dev-workflow.md), [ADR 34 A4](../adr/0034-review-before-verify.md)).
 - The board has 2 or more variants. There is no upper limit ([ADR 4 A10](../adr/0004-dev-workflow.md)).
 - Lock = an ADR with an Interface section (names, inputs, outputs, errors, a diagram) that the user approves before any product code ([ADR 11 A13](../adr/0011-mutation-gate.md)).
@@ -33,7 +33,7 @@ hash: 32e0c6a321f3
 
 ## Traps
 
-- With no open run the guard blocks nothing. So a lost run folder means that a merge without retro is possible ([ADR 4 A19](../adr/0004-dev-workflow.md)).
+- With no open run `workflow-guard` blocks nothing. So a lost run folder means that a merge without retro is possible ([ADR 4 A19](../adr/0004-dev-workflow.md)).
 - The run folder is outside git and is lost with the container. `status --slug` finds the step again from the ADR, the pull request and the verify file ([dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
 - `WORKFLOW_GUARD_ENABLED` is `true` by default. Answers A1 and A8 of ADR 4 still say `false`; they were amended ([ADR 4](../adr/0004-dev-workflow.md)).
 - The review record is written by the agent. Code cannot prove that the review was good or that the reviewer was another agent ([ADR 34](../adr/0034-review-before-verify.md)).
@@ -43,7 +43,6 @@ hash: 32e0c6a321f3
 
 ## Open work
 
-- Read the facts before dev, debug and verify, with a skill and a hook ([#144](https://github.com/PNNutkung/skills/issues/144)).
 - Run the mutation gate again for source commits after the gate ([#77](https://github.com/PNNutkung/skills/issues/77)).
 - Warn when product files changed after the verify evidence ([#104](https://github.com/PNNutkung/skills/issues/104)).
 - Run the ratchet check before the push ([#134](https://github.com/PNNutkung/skills/issues/134)).

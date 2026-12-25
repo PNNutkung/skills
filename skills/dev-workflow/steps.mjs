@@ -1,5 +1,5 @@
 // The dev-workflow step table and its gates. Pure: callers gather the evidence (io.mjs) and pass it in.
-// evidence = { facts, measure, dod: {ok, errors}, board: {ok, errors, choice}, adr, pr, review: {ok, errors} (ok null: not checked), verify: {ok, errors}, retro, wiki: {errors} (none: not checked) }
+// evidence = { facts, factsWhy, measure, dod: {ok, errors}, board: {ok, errors, choice}, adr, pr, review: {ok, errors} (ok null: not checked), verify: {ok, errors}, retro, wiki: {errors} (none: not checked) }
 
 export const STEPS = ['intake', 'dod', 'board', 'lock', 'tdd', 'review', 'verify', 'retro', 'done'];
 /** Steps no answer can skip: what "done" means, the proof it works, and the look back (A5). */
@@ -10,7 +10,7 @@ const REASON_MIN_WORDS = 2;
 
 const GATES = {
   intake: (ev, measure) => [
-    ...(ev.facts ? [] : ['facts.md is missing or cites no file:line: send a low-tier subagent for the facts before the first question']),
+    ...(ev.facts ? [] : [ev.factsWhy ?? 'facts.md is missing or cites no file:line: send a low-tier subagent for the facts before the first question']),
     ...(measure && !ev.measure ? ['measure.md is missing: this run was opened with --measure (speed or size work), measure before asking'] : []),
   ],
   dod: ev => (ev.dod?.ok ? [] : ev.dod?.errors?.length ? ev.dod.errors : ['the DoD does not pass: run definition-of-done until dod.mjs check prints ok']),
