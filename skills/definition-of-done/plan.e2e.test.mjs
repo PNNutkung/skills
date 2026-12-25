@@ -183,6 +183,8 @@ describe('question page with the board question', () => {
     const s = withBoard(t, { REVIEW_PAGE_LANGUAGE: 'th' });
     s.put('questions.th.md', QUESTIONS + BOARD_QUESTION);
     for (const [copy, error] of [['{ not json', /^the board copy: /], ['null', /^the board has no concept/]]) {
+      s.save(BOARD, 'board.th.json');
+      assert.equal(s.cli('questions', { board: s.board }).page, s.page);
       s.save(copy, 'board.th.json');
       const r = s.cli('questions', { board: s.board });
       assert.deepEqual([r.ok, r.errors.length], [false, 1]);

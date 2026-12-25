@@ -170,6 +170,10 @@ export function mergeRepo({ merge = 'A', notCounted = [], pr = PR } = {}) {
 /** a test body that gets its own mergeRepo and removes it after */
 export const inRepo = (use, options) => async () => { const fx = mergeRepo(options); try { await use(fx); } finally { fx.done(); } };
 
+/** the user's later yes in answers.md of the run (time null: no time line), and two commit statuses that failed */
+export const answer = (fx, id, time = new Date().toISOString()) => fx.write(fx.run, 'answers.md', `${id}: merge it anyway, CI is known to be broken\n${time ? `time: ${time}\n` : ''}`);
+export const red = fx => fx.server.statuses.push({ context: 'ci/old', state: 'failure' }, { context: 'ci/older', state: 'failure' });
+
 // ---------------------------------------------------------------- the fake servers
 export const CI_RUN = 70, CI_SUITE = 900;
 /** One check run of the commit, as GitHub gives it; suite: the check suite, which ties it to a workflow run. */

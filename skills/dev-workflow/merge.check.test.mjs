@@ -144,6 +144,8 @@ describe('condition 2: the approved plan', { concurrency: true }, () => {
   test('should ask when HEAD has no ADR of the work', inRepo(async fx => {
     fx.commit({ [ADR_FILE]: null });
     await refusedFor(fx, /no ADR of this work in HEAD/);
+    writeFileSync(join(fx.repo, ADR_FILE), ADR);
+    await refusedFor(fx, /no ADR of this work in HEAD/);
   }));
 
   // LostRun / edge

@@ -39,12 +39,13 @@ const RESULT = { success: 'green', neutral: 'skipped', skipped: 'skipped' };
 /** Every entry of a paged GitHub list. */
 function pages(gh, cwd, path, key) {
   const all = [];
-  for (let page = 1; ; page++) {
-    const r = JSON.parse(gh(['api', `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`], cwd));
+  let r, page = 1;
+  do {
+    r = JSON.parse(gh(['api', `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page++}`], cwd));
     if (!Array.isArray(r[key])) throw new Error(`no ${key} in the answer`);
     all.push(...r[key]);
-    if (!r[key].length || all.length >= r.total_count) return all;
-  }
+  } while (r[key].length && !(all.length >= r.total_count)); // no total: read on until a page is empty
+  return all;
 }
 
 const neverRan = job => job?.conclusion === 'cancelled' && !job.runner_id && !job.runner_name && !job.steps?.length;
