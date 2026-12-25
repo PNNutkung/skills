@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-hzlc1v
-written: "2026-12-25T11:18Z"
-commit: 67f27e948
-code: c881f3351ba8
+written: "2026-12-25T12:39Z"
+commit: b8ef67845
+code: a4a4f0256954
 state: open
 lessons: ""
 ---
@@ -31,7 +31,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Mutation gate of this branch (`workflow.mjs next` of the repo, not of the installed plugin), verify, retro.
+1. The gate passed (60 minutes, 374 mutants). Verify (`docs/verify/mutation-speed/trial.mjs`: speed, then same), retro.
 2. Tell the RSI thread (issue 157) before the merge: it measures `skills/dev-workflow/SKILL.md`.
 
 ## Skills to use
