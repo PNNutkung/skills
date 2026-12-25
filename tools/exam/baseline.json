@@ -88,6 +88,27 @@
         "noise": 0
       }
     },
+    "improve": {
+      "hash": "ffe59a72dd3ca67d9e6f814e0af97d1ddbfb9ccd38e705df8cee3e85827ede05",
+      "caseHash": "48349bad5b3f8c22fed66ab0b2c9e4fd5a07cd70cced3648bb1e7d32dfa6042d",
+      "noise": 0,
+      "practice": {
+        "score": 1,
+        "runs": 9,
+        "unstable": 0,
+        "cases": {
+          "code-only": 1,
+          "cut-case": 1,
+          "round-failed": 1
+        }
+      },
+      "hidden": {
+        "score": 1,
+        "runs": 6,
+        "noise": 0
+      },
+      "commit": "feed7d523b655ad69d279244201091eb3705191b"
+    },
     "mutation": {
       "hash": "3304e0afc3bf969ebd343a9a04fe6ff398a119550ac99d99208bb1b106a91148",
       "caseHash": "aac2332087e0e41b5f86fc77592bc32268b16470dfcaf2d88de227d046d29dc4",

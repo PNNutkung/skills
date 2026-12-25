@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkCases, listCases, readCase } from './cases.mjs';
+import { PROPOSER } from './places.mjs';
 import { loadSettings } from './settings.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -91,7 +92,8 @@ describe('checking the case count', () => {
 
   // Cases / happy
   it('should find no error when this repo is checked with its own settings', () => {
-    const skills = readdirSync(join(REPO, 'skills'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
+    const shipped = readdirSync(join(REPO, 'skills'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
+    const skills = [...shipped, PROPOSER]; // as exam.mjs check: the proposer lives in another folder
     const known = Object.keys(JSON.parse(readFileSync(join(REPO, 'tools', 'exam', 'baseline.json'), 'utf8')).skills); // as exam.mjs check: a new skill has no row and no cases yet
     const { errors } = checkCases({ root: REPO, settings: loadSettings(REPO), skills, known, hidden: null });
     assert.deepEqual(errors, []);
