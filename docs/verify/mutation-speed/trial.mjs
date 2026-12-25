@@ -1,6 +1,7 @@
 // Real runs of the mutation engine on PR #122 (commit c016007), with the test set and the options of dev-workflow's gate (DoD items Speed and Same of ADR 0042).
 //   node trial.mjs speed <out dir>     the coverage choice from nothing: pass when it ends in 30 minutes or less -> speed.json
-//   node trial.mjs same <out dir>      the mutants of speed.json that can differ, alone against every linked test, by the rule of before: pass when each has the same result.
+//   node trial.mjs same <out dir>      the mutants of speed.json that can differ, alone against every linked test, by the rule of before: pass when the coverage choice misses
+//                                      nothing that the rule of before catches. A mutant that only the coverage choice catches is printed, and does not fail.
 //                                      These are the survivors, and each caught mutant whose test the rule of before does not link to that source file.
 //                                      Every other caught mutant was caught by a test that the rule of before runs too.
 //                                      A stopped run goes on: each verdict is a line of same.jsonl.
@@ -58,8 +59,9 @@ else {
     const left = new Set(alive.filter(m => !seen.has(m.id)).map(m => m.id));
     const onProgress = p => { if (left.has(p.mutant.id) && p.mutant.result !== 'skipped') { const { id, file: f, line, op, result, by } = p.mutant; done.push({ id, file: f, line, op, result, by }); appendFileSync(file('same.jsonl'), `${JSON.stringify(done.at(-1))}\n`); console.error(`${done.length} of ${alive.length}: ${id} ${result} (${minutes()} min)`); } };
     const r = await runMutation({ ...common, select: 'imports', hangLimit: 'baseline', reuse: [known], onStart: () => {}, onProgress });
-    const differ = done.filter(m => m.result !== was.get(m.id)), survivors = alive.length - other.size;
-    save('same', { pass: !r.interrupted && done.length === alive.length && !differ.length && survivors > 0, lines: [`engine of commit ${engine}, mutants of ${HEAD}`, `survivors by the coverage choice: ${survivors}; caught by a test that the rule of before does not link: ${other.size}`,
-      `each one alone against every linked test file (${r.tests.run.length} files) by the rule of before: ${count(done)}`, ...differ.map(m => `differs: ${m.id} ${m.file}:${m.line} ${m.op} ${was.get(m.id)} by the coverage choice, ${m.result} by the rule of before`)] });
+    const missed = done.filter(m => was.get(m.id) === 'survived' && m.result !== 'survived'), more = done.filter(m => was.get(m.id) !== 'survived' && m.result === 'survived'), survivors = alive.length - other.size;
+    save('same', { pass: !r.interrupted && done.length === alive.length && !missed.length && survivors > 0, lines: [`engine of commit ${engine}, mutants of ${HEAD}`, `survivors by the coverage choice: ${survivors}; caught by a test that the rule of before does not link: ${other.size}`,
+      `each one alone against every linked test file (${r.tests.run.length} files) by the rule of before: ${count(done)}`, `caught by the rule of before and missed by the coverage choice: ${missed.length}`, ...missed.map(m => `  missed: ${m.id} ${m.file}:${m.line} ${m.op}`),
+      `caught only by the coverage choice: ${more.length}`, ...more.map(m => `  more: ${m.id} ${m.file}:${m.line} ${m.op}, by ${first.mutants.find(x => x.id === m.id).by}`)] });
   } else throw new Error('usage: trial.mjs speed|same|report <out dir> [speed|same]');
 }
