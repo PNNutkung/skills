@@ -197,7 +197,7 @@ test('should take over the lock when its pid now belongs to another process', as
 
 // Lock / edge
 test('should take over the lock when the file holds garbage', t => {
-  for (const text of ['', '\n', 'x', '{', '{}', '[]', 'null', '12', '{"pid":"a"}', '{"pid":0}', '{"pid":-1}', '{"pid":1.5}', '{"pid":1e99}', '{"pid":null,"started":"x"}', '{"pid":4194305,"born":null}', '\u0000\u0000']) {
+  for (const text of ['', '\n', 'x', '{', '{}', '[]', 'null', '12', '{"pid":"a"}', '{"pid":0}', '{"pid":-1}', '{"pid":1.5}', '{"pid":1e99}', '{"pid":null,"started":"x"}', '{"pid":4194305,"born":null}', '{"pid":0,"born":null}', '{"pid":-1,"born":null}', '\u0000\u0000']) {
     const run = runFolder(t);
     writeFileSync(join(run, LOCK), text);
     assert.equal(lockOf(run), null, JSON.stringify(text));
@@ -282,6 +282,17 @@ test('should make a key of 32 random bytes when a run gets its first one', () =>
   const keys = [newKey(), newKey()];
   assert.ok(keys.every(k => /^[0-9a-f]{64}$/.test(k)), String(keys));
   assert.notEqual(keys[0], keys[1]);
+});
+
+// Lock / edge
+test('should keep the lock when it names a live process, also one that could not read its own start time', t => {
+  const run = runFolder(t);
+  for (const lock of [{ pid: process.pid, born: null, started: 'x' }, { pid: 1, born: bornOf(1), started: 'y' }]) {
+    writeFileSync(join(run, LOCK), JSON.stringify(lock));
+    const holder = { pid: lock.pid, started: lock.started };
+    assert.deepEqual(lockOf(run), holder);
+    assert.deepEqual(lockRun(run), { held: holder });
+  }
 });
 
 // Lock / edge

@@ -285,6 +285,17 @@ test('should reach the same lines when V8 lists the inner functions before the s
   assert.equal(reached(rec, CALC3, 7), false);
 });
 
+// ByLine / edge
+test('should give no empty part when one block starts where another one ends', t => {
+  const rec = recordOf(t, [[range(0, 10, 1), range(2, 5, 1), range(5, 8, 1)]]);
+  assert.deepEqual(rec.parts, [[0, 2], [2, 5], [5, 8], [8, 10]]);
+});
+
+// NoData / edge
+test('should reach every line when Node lists the script but none of its functions', t => {
+  assert.equal(reached(recordOf(t, []), 'x', 1), true);
+});
+
 // NoData / fail
 test('should say partial when a range has an end or a count that is not a number', t => {
   for (const bad of [{ ...range(0, 5, 1), endOffset: -1 }, { ...range(0, 5, 1), count: 'x' }, { ...range(0, 5, 1), startOffset: 0.5 }]) {

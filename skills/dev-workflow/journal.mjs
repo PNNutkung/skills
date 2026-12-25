@@ -67,12 +67,13 @@ export function bornOf(pid, proc = '/proc') {
   try { const [state, ...more] = readFileSync(`${proc}/${pid}/stat`, 'utf8').split(') ').at(-1).split(' '); return state === 'Z' ? null : more[18]; } catch { /* no /proc: ask ps */ }
   try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; }
 }
+const alive = pid => { try { return process.kill(pid, 0); } catch { return false; } }; // for a lock whose process could not read its own start time
 const readText = f => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
 /** The holder that a lock text names, when it still runs; else null. */
 function holder(text) {
   let l;
   try { l = JSON.parse(text); } catch { return null; }
-  if (!Number.isInteger(l?.pid) || typeof l.born !== 'string' || l.born !== bornOf(l.pid)) return null;
+  if (!Number.isInteger(l?.pid) || l.pid < 1 || !(l.born === null ? alive(l.pid) : l.born === bornOf(l.pid))) return null;
   return { pid: l.pid, started: l.started };
 }
 

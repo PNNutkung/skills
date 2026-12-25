@@ -37,7 +37,7 @@ function ranParts(ranges) {
     open.push(r);
   }
   closeUntil(Infinity);
-  return out;
+  return out.filter(([start, end]) => start < end);
 }
 
 // the repo-relative path of a script url inside the tree, or null
