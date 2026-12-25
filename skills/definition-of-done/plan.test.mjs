@@ -80,6 +80,7 @@ describe('plan text and codes', () => {
     assert.deepEqual([parts(none), parts(other)], [parts(plan()), parts(plan())]);
   });
 
+  // allow: Kill PlanBound
   // PlanBound / edge
   it('should keep every code when only another section or the blank lines around a section change', () => {
     assert.deepEqual(plan({ adr: adrWith({ consequences: 'A shorter page.' }) }), plan());

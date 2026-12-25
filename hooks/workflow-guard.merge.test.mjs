@@ -186,6 +186,8 @@ describe('a merge at the step done', () => {
     fx.run('demo', { pr: PR(1) });
     fx.run('second', { pr: PR(12) }, fx.pass(head));
     assert.equal(fx.bash(MERGES[0]), null);
+    fx.run('demo', { pr: PR(12).replace('o/r', 'o/other') }); // the same number in another repo
+    assert.equal(fx.bash(MERGES[0]), null);
   }));
 
   // MergeGuard / edge
@@ -223,7 +225,7 @@ describe('a merge at the step done', () => {
   // MergeGuard / edge
   test('should refuse the merge when the plan was taken back after the later yes and allow it when it was before', withFixture((fx, head) => {
     fx.run('demo', {}, { ...fx.pass(head), choice: 'A5', at: '2026-01-02T00:00:00.000Z' });
-    for (const [time, allowed] of [['2026-01-03T00:00:00.000Z', false], ['2026-01-01T00:00:00.000Z', true]]) {
+    for (const [time, allowed] of [['2026-01-03T00:00:00.000Z', false], ['2026-01-02T00:00:00.000Z', true], ['2026-01-01T00:00:00.000Z', true]]) {
       fx.file('demo', 'plan.json', JSON.stringify({ takenBack: true, time }));
       assert.equal(fx.bash(MERGES[0]) === null, allowed, time);
     }

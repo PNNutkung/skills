@@ -39,6 +39,7 @@ describe('a run folder that is gone', { concurrency: true }, () => {
     await passes(fx, 'A1', ['--answer', 'A1']);
   }));
 
+  // allow: Kill LostRun
   // LostRun / fail
   test('should ask when the state of the run cannot be read', inRepo(async fx => {
     fx.write(fx.run, 'state.json', '{"slug":');
@@ -88,6 +89,7 @@ describe('the flag of the early merge', { concurrency: true }, () => {
   // RoundsFlags / edge
   test('should say that it is off when the flag is false', inRepo(fx => refusedFor(fx, new RegExp(FLAG), [], { env: { [FLAG]: 'false' } })));
 
+  // allow: Kill RoundsFlags
   // RoundsFlags / fail
   test('should stop with the fix when the flag is not true or false', inRepo(async fx => {
     const r = await fx.check([], { env: { [FLAG]: 'maybe' } });

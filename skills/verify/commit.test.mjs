@@ -194,6 +194,7 @@ describe('commit line of seen and record', () => {
     assert.deepEqual([s.commitOf('AC1'), s.commitOf('Flag1')], [null, s.headSha()]);
   });
 
+  // allow: Kill MergeStrict
   // MergeStrict / edge
   it('should run nothing and write no section when only an item of another machine is picked', async t => {
     const remote = { id: 'AC1', env: 'laptop', run: 'node --test tool.test.mjs', remote: true, approved: 'A1' };

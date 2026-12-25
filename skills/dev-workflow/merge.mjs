@@ -74,8 +74,8 @@ function githubChecks(gh, cwd, repo, sha) {
   const isNewer = (n, r) => n.workflow_id !== undefined && n.workflow_id === r.workflow_id && n.event === r.event && n.run_number > r.run_number;
   /** The checks of a cancelled run that ran again in a newer run of the same workflow and event on this commit: a skipped one did not run. */
   const replaced = r => (r.conclusion !== 'cancelled' ? [] : ofRun(r).filter(c => c.result === 'cancelled' && runs.some(n => isNewer(n, r) && ofRun(n).some(d => d.name === c.name && d.state !== 'skipped'))));
-  const gone = runs.flatMap(replaced), ranAgain = r => replaced(r).length > 0 && ofRun(r).every(c => c.result !== 'cancelled' || gone.includes(c));
-  return { shown: shown.filter(c => !gone.includes(c)), statuses, stateOf, ofRun, runs: runs.filter(r => !ranAgain(r)) };
+  const gone = runs.flatMap(replaced);
+  return { shown: shown.filter(c => !gone.includes(c)), statuses, stateOf, ofRun, runs };
 }
 
 /** The checks of a commit on GitHub, as judgeChecks reads them. A job that waits for another one is no check yet, so a run that is not over counts too. */

@@ -226,6 +226,7 @@ describe('the flags of the rounds and of the early merge', { concurrency: true }
     assert.doesNotMatch(await stays(fx, 'lock', /dod\.mjs"? plan\b/), /--merge/);
   }, { env: { [EARLY]: 'false' } }));
 
+  // allow: Kill RoundsFlags
   // RoundsFlags / fail
   for (const name of [ONE_PAGE, EARLY]) {
     test(`should stop with exit 2 and the fix when ${name} is not true or false`, async () => {
@@ -274,6 +275,7 @@ describe('out of the step review', { concurrency: true }, () => {
 });
 
 describe('the readers of merge-check', () => {
+  // allow: Kill MergeStrict
   // MergeStrict / edge
   test('should compare the env names only when their flag is on and the ADR books some', at('verify', async fx => {
     fx.adr(`${ADR}\n- verify env: [laptop] here\n`);
@@ -295,6 +297,7 @@ describe('the readers of merge-check', () => {
     } finally { fx.done(); }
   });
 
+  // allow: Kill LostRun
   // LostRun / edge
   test('should name the runs when several of this branch are done and none is picked', async () => {
     const fx = historyRepo({ 'README.md': 'demo\n' }), env = { XDG_CACHE_HOME: join(fx.dir, 'cache') };
@@ -332,6 +335,7 @@ describe('the readers of merge-check', () => {
     assert.deepEqual(gate('lock', { adr: 'docs/adr/0001-demo.md' }, false), []);
   });
 
+  // allow: Kill MergeStrict
   // MergeStrict / edge
   test('should read the commit line of an item when the output has one too', () => {
     const got = parseVerify('## Calc\nenv: cloud\nresult: pass\ncommit: abc1234 with uncommitted changes\n```\ncommit: other\n```\n\n## Edge\nresult: pass\n');

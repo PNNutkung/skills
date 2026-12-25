@@ -124,6 +124,7 @@ describe('text above the options of one question', () => {
     assert.equal(html.split('<strong>concept</strong>').length, 2, 'once');
   });
 
+  // allow: Kill RoundOne
   // RoundOne / happy
   it('should load mermaid once when the text above holds a diagram', () => {
     const html = render([item('Q1', { above: DIAGRAM })]);
@@ -143,6 +144,7 @@ describe('text above the options of one question', () => {
     assert.equal(html.match(MERMAID_FILE)?.length, 1);
   });
 
+  // allow: Kill RoundOne
   // RoundOne / fail
   it('should show raw HTML as text and load nothing from the network when the text above holds a script', () => {
     const html = render([item('Q1', { above: '<script>alert(1)</script>\n\n[x](javascript:alert(1))' })]);
@@ -198,6 +200,7 @@ describe('merge choice', () => {
     assert.doesNotMatch(html, /class="rec"/);
   });
 
+  // allow: Kill MergeChoice
   // MergeChoice / edge
   it('should use the English words when the language has no words of its own', () => {
     assert.deepEqual(page.mergeItem(CODE, 'ja'), page.mergeItem(CODE, 'en'));

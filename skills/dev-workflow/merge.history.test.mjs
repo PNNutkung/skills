@@ -182,9 +182,11 @@ describe('a branch that is younger than the approval', () => {
 describe('a history that cannot be read', () => {
   const unread = got => { assert.equal(typeof got.unread, 'string', JSON.stringify(got)); assert.notEqual(got.unread.trim(), ''); };
 
+  // allow: Kill MainMoved
   // MainMoved / fail
   test('should say that it cannot read when the default branch is not there', () => withRepo(r => unread(handMade(r.repo, 'origin/none', SINCE))));
 
+  // allow: Kill MainMoved
   // MainMoved / fail
   test('should say that it cannot read when the folder is no git repo', () => {
     const dir = tempDir('dw-nogit-');
