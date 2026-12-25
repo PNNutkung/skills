@@ -1,8 +1,8 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T07:07Z"
-commit: 60ceb00b0
+written: "2026-12-25T07:09Z"
+commit: f9dae7ce4
 code: 2c0b89e6e9c8
 state: closed
 lessons: ["verify.md", "flaky-tests.md"]
@@ -22,7 +22,7 @@ lessons: ["verify.md", "flaky-tests.md"]
 - Only the time of the last run counted → a slow file passed when its second run failed at once on what the first run left behind (review F1).
 - Tags read after a shared command → a command that writes its own test file passed (review F2).
 - A wait in `runShell` until the process group is gone → up to 6 s more for each stopped run where PID 1 collects no dead process (review F6); taken out.
-- A test compared the real times of two commands that ran side by side → it failed once on macOS (Node 24); now a set clock tests that each file gets its own time.
+- A test compared the real times of two commands that ran side by side → it failed on macOS with Node 24 and 26 in one CI run, after 3 green runs; now a set clock tests that each file gets its own time.
 
 ## Left, and the next step
 
