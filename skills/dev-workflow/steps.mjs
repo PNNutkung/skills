@@ -1,5 +1,5 @@
 // The dev-workflow step table and its gates. Pure: callers gather the evidence (io.mjs) and pass it in.
-// evidence = { facts, factsWhy, measure, dod: {ok, errors}, board: {ok, errors, choice}, adr, pr, review: {ok, errors} (ok null: not checked), verify: {ok, errors}, retro, wiki: {errors} (none: not checked) }
+// evidence = { facts, factsWhy, measure, dod: {ok, errors}, board: {ok, errors, choice, differs}, adr, plan: {errors}, pr, review: {ok, errors} (ok null: not checked), verify: {ok, errors}, retro, wiki: {errors} } (plan, differs, wiki with no errors: not checked)
 
 export const STEPS = ['intake', 'dod', 'board', 'lock', 'tdd', 'review', 'verify', 'retro', 'done'];
 /** Steps no answer can skip: what "done" means, the proof it works, and the look back (A5). */
@@ -16,9 +16,10 @@ const GATES = {
   dod: ev => (ev.dod?.ok ? [] : ev.dod?.errors?.length ? ev.dod.errors : ['the DoD does not pass: run definition-of-done until dod.mjs check prints ok']),
   board: ev => {
     if (!ev.board?.ok) return ev.board?.errors?.length ? ev.board.errors : ['board.json is missing'];
-    return ev.board.choice ? [] : ["the user's choice is not in answers.md: save their answer to the board question word for word"];
+    const differs = ev.board.differs ?? []; // the question the user answered is not this board (ADR 0044 A1)
+    return ev.board.choice ? differs : [...differs, "the user's choice is not in answers.md: save their answer to the board question word for word"];
   },
-  lock: ev => (ev.adr ? [] : ['no ADR for this slug: run dod.mjs adr, adr-check and commit the ADR (and update the ticket) once']),
+  lock: ev => (ev.adr ? (ev.plan?.errors ?? []) : ['no ADR for this slug: run dod.mjs adr, adr-check and commit the ADR (and update the ticket) once']),
   tdd: ev => (ev.pr ? (ev.prWhy?.errors ?? []) : ['no pull request yet: open a draft pull request for the branch (next --pr <url>)']),
   // the pull request body again too: a fix of a finding can change it (ADR 0034 A15)
   review: ev => [...GATES.tdd(ev), ...(ev.review?.ok ? [] : ev.review?.errors?.length ? ev.review.errors : ['review: no review yet'])],

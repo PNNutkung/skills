@@ -136,3 +136,15 @@ export function sameShape(doc, copy) {
     ];
   });
 }
+
+/** The saved board question is the one of board.json: the same id, letters and recommended option (ADR 0044 A1). last: it is also the last question. -> errors */
+export function boardErrors(questions, board, { last = false } = {}) {
+  const id = board?.question, variants = Array.isArray(board?.variants) ? board.variants.map(v => String(v?.id)) : [];
+  const q = questions.find(x => x.id === id);
+  if (!q) return [`board.json asks ${id}, but questions.md has ${ids({ questions }) || 'no question'}: save the board question there with the same id`];
+  const errors = [];
+  if (last && questions.at(-1) !== q) errors.push(`the board question ${id} must be the last one, but ${questions.at(-1).id} comes after it`);
+  if (letters(q) !== variants.join(', ')) errors.push(`${id}: questions.md has options ${letters(q) || '(none)'}, but board.json has ${variants.join(', ') || '(none)'}`);
+  if (q.recommended !== board.recommended) errors.push(`${id}: questions.md recommends ${q.recommended || '(none)'}, but board.json recommends ${board.recommended ?? '(none)'}`);
+  return errors;
+}

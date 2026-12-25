@@ -3,8 +3,8 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: 4b0a6f454
-hash: 0a798ea982c2
+checked: d188eb176
+hash: 37309ca45e75
 ---
 
 ## How it works now
@@ -19,8 +19,9 @@ hash: 0a798ea982c2
 - To find old decisions for a file, run `dod.mjs adrs --touches <file>`, then read only those ADRs ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - `## Definition of done` in an ADR has a hash. Change the DoD file and run `adr` again; do not edit it by hand ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - `adr` run again keeps only the Interface body and extra `## ` sections ([ADR 23](../adr/0023-adr-keep-interface.md)).
-- Only the user approves the ticket text and the Interface. The agent saves the user's exact line with `approval --line`; a hash ties it to that text ([ADR 33 A23](../adr/0033-question-loop.md)).
-- A run expires after 8 h with no use. `open --resume` copies the files to a new run, but not the ticket approval ([ADR 20](../adr/0020-dod-resume.md)).
+- `questions --board` puts the design choice on the question page, and `plan` puts the DoD, the Interface and the ticket on one page with one approval ([ADR 44](../adr/0044-fewer-waits.md)).
+- Only the user approves the plan, or the ticket text and the Interface alone. The agent saves the user's exact line with `approval --line`; a hash ties it to that text ([ADR 33 A23](../adr/0033-question-loop.md)).
+- A run expires after 8 h with no use. `open --resume` copies the files to a new run, but not the approvals ([ADR 20](../adr/0020-dod-resume.md)).
 - `dod-guard` is **off** by default (`DOD_GUARD_ENABLED=false`, [README.md](../../README.md)).
 
 ## Tried, and it failed

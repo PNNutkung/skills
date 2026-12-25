@@ -3,9 +3,12 @@
 // A value of WORKFLOW_GUARD_ENABLED that is not true or false denies every guarded tool with the fix: a typo never turns it off silently.
 // While a dev-workflow run is open on the current branch (skills/dev-workflow, ~/.cache/dev-workflow), it:
 //   - denies product-code changes (any file in the repo outside docs/) until the design is locked (step tdd or later),
-//   - denies `gh pr merge` / `glab mr merge` until verify and retro are done (step done).
+//   - denies a merge (`gh pr merge`, `glab mr merge`, or the same through `gh api` / `glab api`) until verify and retro are done (step done).
+// At the step done it denies a merge until `workflow.mjs merge-check` passed for the commit that HEAD names (ADR 0044; WORKFLOW_EARLY_MERGE_ENABLED=false:
+// it opens at the step done, as before). A closed run and a run that an older version opened need no merge-check.
 // With no open run on the branch it blocks nothing (A19). Like dod-guard it catches agent mistakes, not a determined attacker:
 // pattern matching on the command text, no shell evaluation. Otherwise fail open: it always exits 0 and denies only through the JSON decision.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,22 +26,52 @@ const WORKFLOW_MJS = join(SKILL, 'workflow.mjs');
 const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const MERGES = { gh: ['pr', 'merge'], glab: ['mr', 'merge'] };
 const VALUE_FLAGS = new Set(['-R', '--repo', '--hostname']);
+const API_VALUE_FLAGS = new Set(['-X', '--method', '-H', '--header', '-f', '--raw-field', '-F', '--field', '-q', '--jq', '-t', '--template', '-p', '--preview', '--input', '--cache', '--hostname']);
+const MERGE_PATH = { gh: /(^|\/)pulls\/[^/]+\/(.*\/)?(merge|auto_merge)$/, glab: /(^|\/)merge_requests\/[^/]+\/merge$/ };
+const MERGE_MUTATION = /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeRequestAccept)\b/;
+const MERGE_FILE = 'merge.json';
 // the shared shell reader (ADR 0041 A12); verify-guard takes these 2 from here
 export const stripHeredocs = command => mods.stripHeredocs(command);
 export const writeTargets = command => mods.writeTargets(command);
 
 const positionals = args => { const out = []; for (let i = 0; i < args.length; i++) { if (VALUE_FLAGS.has(args[i])) { i++; continue; } if (!args[i].startsWith('-')) out.push(args[i]); } return out; };
 
-/** 'gh pr merge' or 'glab mr merge' when the command line runs one, else null. */
+/** Does `gh api` or `glab api` with these arguments merge: a PUT of the merge path, or a GraphQL merge? A GET of that path only asks. */
+function apiMerges(prog, args) {
+  let method = '', path = null;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i], joined = /^(?:-X=?|--method=)(.+)$/.exec(a);
+    if (joined) method = joined[1];
+    else if (API_VALUE_FLAGS.has(a)) { i++; if (a === '-X' || a === '--method') method = args[i] ?? ''; }
+    else if (!a.startsWith('-')) path ??= a;
+  }
+  if (/(^|\/)graphql$/.test(path ?? '')) return args.some(a => MERGE_MUTATION.test(a));
+  return method.toUpperCase() === 'PUT' && MERGE_PATH[prog].test((path ?? '').replace(/[?#].*$/, '').replace(/\/$/, ''));
+}
+
+/** 'gh pr merge', 'glab mr merge', 'gh api merge' or 'glab api merge' when the command line runs one, else null. */
 export function mergeCommand(command) {
   for (const { words: t } of mods.commands(command)) {
     const prog = basename(t[0] ?? '');
     const want = MERGES[prog];
     if (!want) continue;
     const pos = positionals(t.slice(1));
+    if (pos[0] === 'api' && apiMerges(prog, t.slice(t.indexOf('api') + 1))) return `${prog} api merge`;
     if (pos[0] === want[0] && pos[1] === want[1]) return `${prog} ${want.join(' ')}`;
   }
   return null;
+}
+
+/** At the step done: the reason that a merge waits for merge-check, or null. Reads the early merge flag only here, so a bad value of it stops no other command. */
+function waitsForCheck(root, merge, env) {
+  const { FLAG, doneRuns, enabled } = mods, runs = doneRuns(env, root);
+  if (!runs.length || !enabled(env, FLAG.earlyMerge, true)) return null;
+  let head = null;
+  try { head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* no commit: nothing passed */ }
+  const passed = ({ run }) => { try { const m = JSON.parse(readFileSync(join(run, MERGE_FILE), 'utf8')); return m.ok === true && m.commit === head; } catch { return false; } };
+  if (head && runs.some(passed)) return null;
+  const { slug } = runs[0].state;
+  return `dev-workflow run ${slug} is done, but ${merge} waits for merge-check on this commit: node "${WORKFLOW_MJS}" merge-check --slug ${slug}. When it gives reasons, ask the user with them (${FLAG.earlyMerge}=false turns this check off)`;
 }
 
 /** A deny reason, or null. input: the PreToolUse payload. Throws FlagError on a bad flag value. */
@@ -53,8 +86,9 @@ export function verdict(input, env = process.env) {
   if (!isFile && tool !== 'Bash') return null;
   const root = repoRoot(cwd ?? process.cwd());
   if (!root) return null;
+  const command = isFile ? '' : String(ti?.command ?? ''), merge = isFile ? null : mergeCommand(command);
   const runs = openRuns(env, root);
-  if (!runs.length) return null;
+  if (!runs.length) return merge && waitsForCheck(root, merge, env);
   const locked = runs.every(r => STEPS.indexOf(r.state.step) >= UNLOCKED_FROM);
   const first = runs.find(r => STEPS.indexOf(r.state.step) < UNLOCKED_FROM) ?? runs[0];
   const where = `dev-workflow run ${first.state.slug} is at step ${first.state.step} (${FLAG.guard}=false turns this guard off)`;
@@ -66,8 +100,6 @@ export function verdict(input, env = process.env) {
     const p = ti?.file_path ?? ti?.notebook_path;
     return !locked && typeof p === 'string' && product(p) ? notLocked(p) : null;
   }
-  const command = String(ti?.command ?? '');
-  const merge = mergeCommand(command);
   if (merge) return `${where}: ${merge} waits for verify and retro (status: node "${WORKFLOW_MJS}" status). To stop the workflow instead: node "${WORKFLOW_MJS}" close`;
   if (!locked) for (const p of writeTargets(command)) if (product(p)) return notLocked(p);
   return null;

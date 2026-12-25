@@ -69,9 +69,14 @@ export function withTexts({ findings, proposals }, texts) {
   return { findings: put(findings, texts.findings), proposals: put(proposals, texts.proposals) };
 }
 
-/** The log with one more row; a new log gets its title and header. */
-export function appendLog(text, row) {
+/** One row of the log as its line. */
+export const logLine = row => `| ${LOG_COLUMNS.map(k => cell(row[k])).join(' | ')} |`;
+
+/** The log with one more row; a new log gets its title and header. old: the line this run wrote before, which the new one replaces (ADR 0044 A6). */
+export function appendLog(text, row, old) {
+  const lines = (text ?? '').split('\n'), at = old ? lines.lastIndexOf(old) : -1;
+  if (at >= 0) return lines.with(at, logLine(row)).join('\n');
   const head = `# Retro log\n\nOne line per retro (the retro skill appends it).\n\n| ${LOG_COLUMNS.join(' | ')} |\n|${LOG_COLUMNS.map(() => '---').join('|')}|\n`;
   const base = text && text.trim() ? (text.endsWith('\n') ? text : `${text}\n`) : head;
-  return `${base}| ${LOG_COLUMNS.map(k => cell(row[k])).join(' | ')} |\n`;
+  return `${base}${logLine(row)}\n`;
 }

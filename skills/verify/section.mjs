@@ -18,10 +18,11 @@ export function capOutput(text, cap = CAP) {
 const fenceSafe = s => s.split('\n').map(l => (l.startsWith(FENCE) ? ` ${l}` : l)).join('\n');
 const oneLine = s => String(s ?? '').replace(/\s*\n\s*/g, ' ').trim();
 
-/** One section: heading, marker, env/run/result/expect/image/want/image-sha256/seen/why lines, the extra lines (perf, ADR 0014) and the output
+/** One section: heading, marker, env/run/result/commit/expect/image/want/image-sha256/seen/why lines, the extra lines (perf, ADR 0014) and the output
  *  block. Ends with a blank line. want, image-sha256 and seen (ADR 0027) sit right after image, inside the hashed body. */
-export function renderSection({ id, env, run, result, expect, image, want, imageSha, seen, why, extra = [], output }) {
+export function renderSection({ id, env, run, result, commit, expect, image, want, imageSha, seen, why, extra = [], output }) {
   const lines = [`env: ${oneLine(env)}`, `run: ${oneLine(run)}`, `result: ${oneLine(result)}`];
+  if (commit) lines.push(`commit: ${oneLine(commit)}`); // the code that this result is about (ADR 0044)
   if (expect) lines.push(`expect: ${oneLine(expect)}`);
   if (image) lines.push(`image: ${oneLine(image)}`);
   if (want) lines.push(`want: ${oneLine(want)}`);

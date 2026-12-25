@@ -37,7 +37,7 @@ Put that line at the top of each Bash call. `<run>` is the absolute run folder `
 
 `node "$SK/dod.mjs" open --repo . --slug <slug>` (slug: lowercase, digits, `-`). No repo, or no write access: say so and keep the DoD in `<run>` only.
 
-A run expires after 8 h idle; then every command says `run expired` and names the fix. Continue with `node "$SK/dod.mjs" open --repo . --slug <slug> --resume [<old run>]` (no path: the newest run of this slug and repo). It copies the old run's files, except the ticket approval, into a new run; never copy them by hand. `DOD_RESUME_ENABLED=false` turns it off.
+A run expires after 8 h idle; then every command says `run expired` and names the fix. Continue with `node "$SK/dod.mjs" open --repo . --slug <slug> --resume [<old run>]` (no path: the newest run of this slug and repo). It copies the old run's files, except the approvals, into a new run; never copy them by hand. `DOD_RESUME_ENABLED=false` turns it off.
 
 ## 2. Facts first
 
@@ -53,14 +53,14 @@ Map the request as a design tree. The **frontier** is every question whose prere
 ```
 
 - Each question says what you saw and where, so the user can say yes or correct it.
-- Brainstorm requirements only (should there be an undo? a limit?). Architecture and UI variants are a later step.
+- Brainstorm requirements only (an undo? a limit?). Design variants come as the board question, last on the page (`questions --board`, [reference](./reference.md#board-question)).
 - Every DoD covers five **required sections**: feature flag and its default, backward compatibility, non-goals, the environment to verify in, and the test tiers. One that does not apply still needs the user's "not relevant".
-- Every DoD also says **why** (the problem today, with evidence), the **expected outcome** (per outcome: metric, today, target, and the DoD items that prove it; or `notMeasurable` with the user's accepted answer) and the **cost of inaction** ("no clear cost" only with an accepted answer). Ask for the target and the cost; never guess them ([ticket-writer](../ticket-writer/SKILL.md), ADR 0012).
-- For each state the change reads (a folder, a file, a lock, a marker), ask two edge questions: what if it is empty, and what if two sessions use it at once (retro of PR #70: review found both after the DoD).
-- For each item that gives credit or a pass from a match (a name, a tag, a line of output), ask what must never match: a skipped or todo result, an old entry that reuses the id, a longer name that starts with it (retro of PR #78: review found all three after the DoD).
+- Every DoD also says **why** (the problem today, with evidence), the **expected outcome** (per outcome: metric, today, target, and the DoD items that prove it; or `notMeasurable` with the user's accepted answer) and the **cost of inaction** ("no clear cost" only with an accepted answer). Ask for the target and the cost; never guess them (ADR 0012).
+- For each state the change reads (a folder, a file, a lock, a marker), ask two edge questions: what if it is empty, and what if two sessions use it at once.
+- For each item that gives credit or a pass from a match (a name, a tag, a line of output), ask what must never match: a skipped or todo result, an old entry that reuses the id, a longer name that starts with it.
 - `kinds` default to happy, fail, edge; narrow them only with the user's reason (`kindsReason`).
 - An item with a wall-time target (`<= 80 s`, `under 2 min`, `ไม่เกิน 60 วิ`) needs `timeFloor: {cpuSeconds, cores}` from one measured run (the shell's `time`: user+sys), and its largest target must be at least cpuSeconds / cores; `timeFloor: {none: "<why>"}` for a limit that is not a speed target, such as a timeout. `check` refuses it otherwise (`DOD_TIME_FLOOR_CHECK_ENABLED=false` turns this off; [rules/performance.md](../../rules/performance.md)).
-- Save each question when you ask it, whole, to `<run>/questions.md`: your analysis at that moment, read back into the ADR later and never rewritten (`dod.mjs questions` and `check` name an answer whose question is missing). Every option needs at least one pro and one con:
+- Save each question when you ask it, whole, to `<run>/questions.md`: your analysis at that moment, read back into the ADR later and never rewritten Every option needs at least one pro and one con:
   ```
   Q4: Over 10,000 rows?
   source: ticket line 3 does not say; no cap today (src/reports/export.ts:40)
@@ -80,7 +80,7 @@ Map the request as a design tree. The **frontier** is every question whose prere
 - Save the user's line word for word: `node "$SK/../review-page/review-page.mjs" answers <run>/questions.md --line 'Q4 B: note'` (a line with a quote: `--line - <<'EOF'`). It writes `A4: B: note` and `time:`, keeps a changed answer as `was:`, and refuses an unknown id or letter. Tell the user how you read each id in `confirm`.
 - Ask which paths the change covers; the confirmed globs go in the DoD's `touches` (`["src/reports/**"]`). They let later work find this ADR by file. A new flag prefix (`BRANCH_`, `QA_`...) also needs its owner in `rules/checks/flag-defaults-e2e.mjs` (`OWNERS`), so list that file too.
 - An answer that opens new questions moves the frontier: ask the next round. Stop only when the frontier is empty, then ask the user to confirm the shared understanding.
-- If the user stops early, every open question goes to `unconfirmed`; `check` fails until each is answered or accepted. There is no shortcut.
+- If the user stops early, every open question goes to `unconfirmed`; `check` fails until each is answered or accepted.
 
 ## 4. The DoD file and the gate
 
@@ -106,7 +106,7 @@ Write the DoD JSON with the Write tool: `<run>/dod.json` when it will become an 
 - An assumption passes only when the user accepted it by id in an answer (`A9: accept AC4`) and `accepted` names that answer.
 - `why`, `outcomes` and `costOfInaction` are required in a session this version opened; an older session's DoD checks as before. `DOD_TICKET_WHY_ENABLED=false` turns the fields, their sections and `render --pr` off.
 
-Run `node "$SK/dod.mjs" check --dod <dod>` until it prints `ok: true`; it then writes the readable `<slug>.md` (next to `<run>/dod.json`, or in `docs/dod/`). Show the user that file and ask them to confirm or correct it.
+Run `node "$SK/dod.mjs" check --dod <dod>` until it prints `ok: true`; it then writes the readable `<slug>.md` (next to `<run>/dod.json`, or in `docs/dod/`). Ask the user to confirm or correct that file.
 
 **A change later** (a new behavior found during TDD): edit the same file, quote a new answer, run `check` again, then redo step 6. Git keeps the history.
 
@@ -120,9 +120,9 @@ Update only the ticket the work is linked to; never create one. `node "$SK/dod.m
 | `ask-trust` | a third-party CLI: ask the user; to trust it on this machine they run the printed `trust` command themselves |
 | `mcp-or-file` | use the system's MCP connector if this session has one, else `render --fallback` and give the user `docs/dod/<slug>.ticket.md` to paste |
 
-1. `node "$SK/dod.mjs" render --dod <dod> --lang th|en` writes `<run>/ticket-new.md`: Why, Expected outcome, If we do nothing and How we know first, then the DoD as a checklist, the required sections, and every original sentence under "previous notes". Reorganize it with the Edit tool (move sentences into a goal section, merge duplicates), never drop one.
+1. `node "$SK/dod.mjs" render --dod <dod> --lang th|en` writes `<run>/ticket-new.md`: Why, Expected outcome, If we do nothing and How we know first, then the DoD as a checklist, the required sections, and every original sentence under "previous notes". Reorganize it with the Edit tool, never drop a sentence.
 2. `ticket-check --dod <dod>` must pass: every original sentence kept, every item on the checklist, the 4 sections filled in.
-3. Send the user the page it writes (`ticket.html`). Only the user approves: save the line they send word for word, `node "$SK/dod.mjs" approval --line 'Ticket A #<code>'` (never write that line yourself), or they run `approve` in their own terminal. It covers that exact text; any change needs a new one.
+3. Inside dev-workflow go on with step 7: one page, `dod.mjs plan`, gets the approval of the ticket too ([reference](./reference.md#one-plan-page)). Else send the user `ticket.html`. Only the user approves: save their line word for word, `node "$SK/dod.mjs" approval --line 'Ticket A #<code>'` (never write that line yourself), or they run `approve` in their own terminal. It covers that exact text.
 4. Post it, read it back to a file in `<run>`, and run `ticket-check --posted <file>`. A difference means someone edited the ticket: report it, never pull it back. The repo file is the source; ticking the checklist belongs to the verify step.
 
 ## 7. The ADR (or export) and close
@@ -130,7 +130,7 @@ Update only the ticket the work is linked to; never create one. `node "$SK/dod.m
 **ADR** (the default): the DoD becomes a decision record that stays in git; the run folder does not.
 1. `node "$SK/dod.mjs" adr --dod <dod>` writes the draft in English, quotes word for word, in the repo's ADR folder (`.adr-dir`, `docs/adr`, `docs/decisions`...) as the next `NNNN-<slug>.md`, or over this slug's own file when the DoD changed. A rewrite keeps the filled `## Interface` body and any extra `## ` section (output `kept`); the rest comes from the run again. It refreshes the index in that folder's `README.md` and installs a git pre-commit hook that follows file moves in `touches` (`DOD_ADR_PRECOMMIT_HOOK_ENABLED=false`: no hook; default `true`; it never replaces a hook it did not write, and with husky or lefthook it prints the line to add).
 2. Reorganize the Context, Decision and Consequences prose with the Edit tool. Do not edit the `## Definition of done` section: code writes it and a hash catches a hand edit. Keep every quote, option, pro, con and answer. The draft has an empty `## Interface` heading (between Decision and Consequences, outside the hashed section): the design step (dev-workflow step 3) fills it with names, inputs, outputs, errors and a diagram. Fill that heading; never add a second `## Interface` (a rewrite keeps only the first filled one).
-3. `node "$SK/dod.mjs" adr-check --dod <dod>` must pass. Send the user `interface.html` (same `approval` command); commit only the ADR and the index.
+3. `node "$SK/dod.mjs" adr-check --dod <dod>` must pass. Send the user the plan page, or `interface.html` outside dev-workflow (same `approval` command); commit only the ADR and the index.
 4. Hand-off: `plan.json` and `findings.json` take `"dodFile": "docs/adr/NNNN-<slug>.md"`, or leave both `dod[]` and `dodFile` out and the ADR whose `touches` match the files is found.
 
 Finding decisions later: `node "$SK/dod.mjs" adrs --touches <file>...` lists the ADRs that cover those files; read the index, then only those ADRs.

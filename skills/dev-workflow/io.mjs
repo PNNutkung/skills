@@ -16,6 +16,9 @@ try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
 // gather-facts too (ADR 0041): with it, the facts of a run are the facts of its branch; without it, RUN/facts.md as before
 export const loadOptional = async spec => { try { return await import(spec); } catch { return null; } };
 export const FACTS_MJS = join(dirname(fileURLToPath(import.meta.url)), '..', 'gather-facts', 'facts.mjs');
+// definition-of-done and review-page own the plan and the question file (ADR 0044); without them the old gates hold
+const dodPlan = await loadOptional('../definition-of-done/plan.mjs');
+const questionRules = await loadOptional('../review-page/questions.mjs');
 export const factsStore = await loadOptional('../gather-facts/store.mjs');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -76,6 +79,48 @@ export function runsOf(env, root) {
 export function openRuns(env, root) {
   const branch = currentBranch(root);
   return runsOf(env, root).filter(({ state }) => !state.closed && state.step !== 'done' && state.branch === branch);
+}
+
+/** The finished runs of this repo's current branch that need `merge-check` before the merge (ADR 0044); a closed run and one of an older version need none. */
+export function doneRuns(env, root) {
+  const branch = currentBranch(root);
+  return runsOf(env, root).filter(({ state }) => !state.closed && state.step === 'done' && state.earlyMerge && state.branch === branch);
+}
+
+const PLAN_FILE = 'plan.json';
+const dodPlanFile = state => (state.dod ? join(dirname(resolve(state.dod)), PLAN_FILE) : null);
+/** Copies the plan of the DoD run, which is in /tmp, into this run. */
+export function keepPlan(state, run) {
+  const from = dodPlanFile(state), to = join(run, PLAN_FILE);
+  if (!from || !existsSync(from) || resolve(from) === resolve(to)) return;
+  writeFileSync(to, readFileSync(from), { mode: 0o600 });
+}
+/**
+ * The plan the user approved (dod.mjs approval), next to the DoD, else the copy of the run: a later approval counts, and so does one taken back.
+ * -> { plan } or { why }
+ */
+export function approvedPlan(state, run) {
+  const file = [dodPlanFile(state), join(run, PLAN_FILE)].find(f => f && existsSync(f));
+  if (!file) return { why: 'no approved plan' };
+  let plan;
+  try { plan = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return { why: `cannot read ${file}: ${e.message}` }; }
+  return plan?.takenBack ? { why: 'the user took the approval of the plan back' } : { plan };
+}
+
+/** Why the approved plan does not cover this ADR: [reason]; [] when the DoD section and the Interface have the approved hash. */
+export function planDiffers(plan, adrText) {
+  if (!dodPlan) return ['cannot compare the plan with the ADR: the definition-of-done skill is not installed next to dev-workflow'];
+  const now = dodPlan.adrHashes(adrText);
+  return [['dod', 'the Definition of done'], ['interface', 'the Interface']].filter(([k]) => plan?.[k] !== now[k]).map(([, what]) => `${what} of the ADR changed after the user approved the plan`);
+}
+
+/** The gate out of lock of a run with one plan page (ADR 0044 A2): { errors }; none for an older run, or with the flag off. */
+function planEvidence(state, run, adr, flags) {
+  if (!state.onePage || !flags.onePage || !dodPlan || !adr) return { errors: [] };
+  const how = `run dod.mjs plan --dod ${state.dod ?? '<file>'}${flags.earlyMerge ? ' --merge' : ''}, send the user its page, then dod.mjs approval --line '<the line they send>'`;
+  const { plan, why } = approvedPlan(state, run);
+  const errors = why ? [why] : planDiffers(plan, adr.text);
+  return { errors: errors.map(e => `${e}: ${how}`) };
 }
 
 /** The ADR that definition-of-done wrote for this slug (frontmatter `dod: <slug>`), or null. */
@@ -202,14 +247,19 @@ export function evidence(state, run, root, { env = process.env, dodMjs, gh, wiki
   if (boardText !== null) {
     try { const b = JSON.parse(boardText); board = { ...checkBoard(b), choice: boardChoice(b, answers) }; } catch (e) { board = { ok: false, errors: [`board.json: ${e.message}`], choice: null }; }
   }
+  const flags = readFlags(env);
+  if (state.onePage && flags.onePage && questionRules && state.dod && board.ok) {
+    const asked = questionRules.readQuestions(readOr(join(dirname(resolve(state.dod)), 'questions.md')), 'md').questions;
+    board.differs = questionRules.boardErrors(asked, JSON.parse(boardText));
+  }
   const adr = findAdr(root, state.slug);
   const verifyText = readOr(verifyPath(root, state.slug), null);
   const verify = verifyText === null ? { ok: false, errors: [`${verifyPath(root, state.slug)} is missing`], tickable: [] }
     : !adr ? { ok: false, errors: ['no ADR to verify against'], tickable: [] }
-      : checkVerify(verifyText, adrItems(adr.text), answers, { booked: readFlags(env).verifyEnv ? bookedEnvs(adr.text) : null });
+      : checkVerify(verifyText, adrItems(adr.text), answers, { booked: flags.verifyEnv ? bookedEnvs(adr.text) : null });
   const branch = state.branch;
   const pr = state.pr ?? (gh === false ? null : prFromGh(root, branch, gh ? { run: gh } : {}));
-  const prOn = readFlags(env).prWhy;
+  const prOn = flags.prWhy;
   const prBody = !prOn || !pr ? null : state.prBodyFile ? readOr(state.prBodyFile, null) : gh === false ? null : prBodyFromGh(root, pr, gh ? { run: gh } : {});
   const gathered = factsEvidence(state, run, root, env, facts);
   const retro = Boolean(branch) && readOr(retroLog(root)).split('\n').some(l => l.split('|').map(c => c.trim())[2] === branch);
@@ -220,12 +270,13 @@ export function evidence(state, run, root, { env = process.env, dodMjs, gh, wiki
     dod: dodEvidence(state.dod, { env, dodMjs, cwd: root }),
     board,
     adr: Boolean(adr),
+    plan: planEvidence(state, run, adr, flags),
     pr,
     prWhy: prWhyEvidence(prOn, pr, prBody),
     review: reviewEvidence(state, run, root, answers),
     verify,
     retro,
-    wiki: state.step === 'retro' && readFlags(env).wiki ? wikiEvidence(root, { env, wikiMjs }) : { errors: [], notes: [] },
+    wiki: state.step === 'retro' && flags.wiki ? wikiEvidence(root, { env, wikiMjs }) : { errors: [], notes: [] },
     answers,
   };
 }

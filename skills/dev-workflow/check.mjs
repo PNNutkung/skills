@@ -19,6 +19,17 @@ export function parseAnswers(text) {
   return out;
 }
 
+/** answers.md to { A<n>: the text of its time: line }; the last one counts, as for the answer. */
+export function answerTimes(text) {
+  const out = {};
+  let id = null;
+  for (const line of String(text ?? '').split('\n')) {
+    const m = ANSWER_RE.exec(line);
+    if (m) { id = m[1]; delete out[id]; } else if (id && TIME_RE.test(line)) { out[id] = line.slice('time:'.length).trim(); id = null; }
+  }
+  return out;
+}
+
 const nonEmpty = v => typeof v === 'string' && v.trim() !== '';
 const list = v => (Array.isArray(v) ? v.filter(nonEmpty) : []);
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -72,9 +83,9 @@ export function adrItems(adr) {
   return out;
 }
 
-const FIELD_RE = /^(env|run|result|image):\s*(.*)$/;
+const FIELD_RE = /^(env|run|result|image|commit):\s*(.*)$/;
 
-/** verify.md: one `## <item id>` section per DoD item with env:, run:, result:, image: and a fenced output block. */
+/** verify.md: one `## <item id>` section per DoD item with env:, run:, result:, image:, commit: (ADR 0044) and a fenced output block. */
 export function parseVerify(md) {
   const out = {};
   let cur = null, fence = null;

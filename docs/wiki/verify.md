@@ -3,8 +3,8 @@ type: topic
 title: verify
 summary: How verify.mjs plans, runs and records evidence, what it refuses, and the mistakes that make every item fail.
 covers: ["skills/verify/SKILL.md", "skills/verify/verify.mjs", "hooks/verify-guard.mjs"]
-checked: 3baa6edba
-hash: 2f8fb5331c1a
+checked: d188eb176
+hash: d417196c8ae4
 ---
 
 ## How it works now
@@ -14,6 +14,7 @@ hash: 2f8fb5331c1a
 - `run` refuses until the `verify` part of the facts is saved: how to reach each environment, the flags, the commands ([ADR 41](../adr/0041-gather-facts.md)).
 - Items with the exact same command share one run, and each is judged alone. Flag, perf, number and image items always run alone. 16 items took 24.4 s before and 4.8 s after ([ADR 43](../adr/0043-verify-shared-run.md), [trial](../verify/verify-shared-run.md)).
 - For known test runners (`node --test`, pytest, vitest, jest, `go test -v`) code fills in the expect. A passing test credits an item by the tag `// <Id> / <kind>` above it, or by the id in its name ([ADR 24](../adr/0024-verify-preset-tags.md)).
+- Each section says the commit it ran on (`commit:`). `merge-check` of dev-workflow does not count an item of older product code ([ADR 44](../adr/0044-fewer-waits.md)).
 - `go test` has no tags: the id must be in the name ([ADR 24 A6](../adr/0024-verify-preset-tags.md)).
 - Each new flag runs 3 times: unset, flipped and invalid. There is no switch for this ([ADR 9 A15](../adr/0009-verify-skill.md)).
 - A speed claim needs a `perf` entry: 5 runs a side by default, one warm-up, ABBA order, and a one-sided Mann-Whitney U test with p below 0.05. The **median** must meet a target ([ADR 14](../adr/0014-verify-perf.md)).

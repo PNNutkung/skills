@@ -19,6 +19,9 @@
 //   tick [--slug S]                 DoD items whose real run passed in verify.md: tick these on the ticket without asking
 //   board [--slug S]                render RUN/board.json into RUN/board.md and RUN/board.html (the variants once, in a picker; ADR 0025, 0033);
 //                                   WORKFLOW_BOARD_HTML_ENABLED=false prints {"page": null, "subagent": true}: a subagent makes the page as before
+//   merge-check [--slug S] [--answer A<n>]
+//                                   just before the merge (ADR 0044; WORKFLOW_EARLY_MERGE_ENABLED): may HEAD merge on the choice the user made on the plan page?
+//                                   Exit 0: yes, RUN/merge.json names HEAD; exit 1: reasons lists why the user must be asked; --answer: their later yes, for HEAD only
 //   close [--slug S]                end the run
 // Exit 0 ok, 1 gate closed or refused, 2 usage or flag error. Node 22+, no dependencies.
 import { execFileSync } from 'node:child_process';
@@ -30,15 +33,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BASE_REF_NAMES, baseRef } from './branch.mjs';
 import { FLAG, FlagError, readFlags } from './flags.mjs';
 import { lockOf, lockRun, newKey, openJournal, readJournal } from './journal.mjs';
+import { mergeCheck } from './merge.mjs';
 import { QUICK_FILE, envSha, quickKey, readQuick } from './quick.mjs';
-import { SLUG_RE, currentBranch, evidence, factsStore, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
+import { SLUG_RE, currentBranch, evidence, factsStore, keepPlan, openRuns, readState, repoRoot, runDir, runsOf, writeState } from './io.mjs';
 import { TEST_FILE } from './review.mjs';
 import { STEPS, advance, gate, inferStep, skip } from './steps.mjs';
 import { checkBoard } from './check.mjs';
 
 class Usage extends Error {}
 const HERE = dirname(fileURLToPath(import.meta.url));
-const COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'board', 'close'];
+const COMMANDS = ['open', 'status', 'next', 'skip', 'tick', 'board', 'merge-check', 'close'];
 // The shared page renderer at the plugin root (ADR 0025); installed alone, board says so and the subagent makes the page.
 // The CI time caps at the plugin root (rules/checks/test-time.mjs, retro P3); installed alone, the time check says it did not run.
 /** The module at href, or null when it is not there (a skill installed alone has no rules/ folder). */
@@ -364,8 +368,8 @@ async function testQualityKill(before, { env, root, run, state, branchMin }) {
   return { errors: s.errors };
 }
 
-/** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, dodMjs, wikiMjs, mutationRunner, facts } (mutationRunner, facts: tests only, another runner file, and the store of gather-facts or null). */
-export async function main(argv, { env = process.env, cwd = process.cwd(), gh, dodMjs, wikiMjs, mutationRunner, facts = factsStore } = {}) {
+/** The CLI as a function: Promise<{ code, out }> where out is the JSON object printed. deps: { env, cwd, gh, glab, dodMjs, wikiMjs, mutationRunner, facts } (mutationRunner, facts: tests only, another runner file, and the store of gather-facts or null). */
+export async function main(argv, { env = process.env, cwd = process.cwd(), gh, glab, dodMjs, wikiMjs, mutationRunner, facts = factsStore } = {}) {
   try {
     cwd = realCwd(cwd);
     const flags = readFlags(env);
@@ -376,7 +380,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
     const root = repoRoot(cwd);
     if (!root) throw new Usage('not inside a git repository');
     const deps = { env, gh, dodMjs, wikiMjs, facts };
-    const fresh = () => ({ slug: v.slug, repo: realpathSync(root), branch: currentBranch(root), step: 'intake', measure: Boolean(v.measure), ...(facts ? { sharedFacts: true } : {}), skipped: {}, opened: new Date().toISOString() });
+    const fresh = () => ({ slug: v.slug, repo: realpathSync(root), branch: currentBranch(root), step: 'intake', measure: Boolean(v.measure), ...(facts ? { sharedFacts: true } : {}), ...(flags.onePage ? { onePage: true } : {}), ...(flags.earlyMerge ? { earlyMerge: true } : {}), skipped: {}, opened: new Date().toISOString() });
 
     if (cmd === 'open') {
       if (!v.slug || !SLUG_RE.test(v.slug)) throw new Usage('open needs --slug S (lowercase letters, digits and -)');
@@ -401,6 +405,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
 
     if (cmd === 'close') { writeState(run, { ...state, closed: new Date().toISOString() }); return { code: 0, out: { ok: true, closed: run } }; }
     if (cmd === 'board') return boardPage(run, flags);
+    if (cmd === 'merge-check') return mergeCheck({ state, run, root, flags, answer: v.answer, ...(gh ? { gh } : {}), ...(glab ? { glab } : {}) });
 
     if (cmd === 'next') {
       const held = lockOf(run); // only a gate at work holds it
@@ -466,8 +471,10 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         try {
           const now = readState(run); // another next can have finished since this one read it
           if (now.step !== state.step || now.mutationSha !== state.mutationSha) return { code: 1, out: { ok: false, step: now.step, errors: [CHANGED], ...noted } };
+          const commit = gitText(root, ['rev-parse', 'HEAD']).trim(); // before the gate: a commit made while it runs is not tested
           m = await mutationGate({ env, root, run, state, scoreMin: flags.mutationScoreMin, select: flags.mutationSelect, ...mutationRunner ? { runner: mutationRunner } : {} });
           if (m.mutationSha) hashes.mutationSha = m.mutationSha;
+          if (!m.errors.length) hashes.mutation = { commit }; // merge-check reads it (ADR 0044)
           writeState(run, { ...state, ...hashes }); // kept when the gate is shut too: the next run skips the mutants this one killed
           if (m.written) openJournal(run, state.journalKey).close(); // only now: mutation.json and its hash are saved
         } finally { lock.release(); }
@@ -478,9 +485,11 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, d
         saveTq();
       }
     }
+    if (r.state?.step === 'done' && state.earlyMerge && flags.earlyMerge) notes.push(`just before the merge: node ${fileURLToPath(import.meta.url)} merge-check`);
     const noted = notes.length ? { notes } : {};
     if (gateErrors.length) return { code: 1, out: { ok: false, step: state.step, errors: [...r.errors, ...gateErrors], ...noted } };
     if (!r.ok) return { code: 1, out: { ok: false, step: state.step, errors: r.errors, ...noted } };
+    if (cmd === 'next') keepPlan(state, run);
     writeState(run, { ...r.state, ...hashes });
     return { code: 0, out: { ok: true, from: state.step, step: r.state.step, ...noted } };
   } catch (e) {

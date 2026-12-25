@@ -1,4 +1,4 @@
-# The checks `next` runs out of steps 4 and 5
+# The checks `next` runs out of steps 4 and 5, and the merge check
 
 Read this before the first `next` out of step 4, and when one of these checks shuts a gate. `RUN` is the run folder that `workflow.mjs open` printed. The quick checks run out of step 4 (TDD) and again out of step 5 (Review); the mutation gate and the kill check run only out of step 5, once the review record and the quick checks are clean (ADR 0034).
 
@@ -41,3 +41,17 @@ The result is `RUN/mutation.json`, written by `next` only: the agent never suppl
 ## Kill
 
 Each added test must fail on at least one killed mutant that it reaches. Left out with a note: a test that runs no line of a mutant, an old test that checks the same as before (only its name, its comments or the call that sets up its fixture changed; any other edit, a row in a table too, is checked), and a test with `// allow: Kill <id>`.
+
+## Merge check
+
+`workflow.mjs merge-check` (ADR 0044) says if the merge may run on the choice that the user gave with the plan. It reads git, the run folder and the server, and changes nothing there. With choice A or B it passes when all of these are true:
+
+1. The run is at `done`, and the head commit of the pull request is HEAD.
+2. The DoD section and the Interface of the ADR are the approved ones.
+3. Each DoD item has `result: pass`, and its `commit:` line names a commit with the same product code as HEAD. An accepted item (`accepted A9`) is a reason to ask.
+4. No finding above low is `accepted` or `refuted`, no review was skipped, and all product code is reviewed.
+5. The mutation gate ran and passed, and no product code came after it.
+6. The default branch on the server is in HEAD, and no merge or rebase since the approval has a hand-made change in product code.
+7. The checks of HEAD have at least one green result, and each one is green or skipped. A check named with `dod.mjs plan --not-counted` may still be pending. With choice B a job that never got a machine in 3 attempts is left out, when all other checks are green.
+
+Choice C, no choice, and all that it cannot read (no network, a lost `plan.json`, an unknown CI) are reasons to ask. `RUN/merge.json` holds the commit that passed: a new commit needs a new check. `WORKFLOW_EARLY_MERGE_ENABLED=false` turns the check and the merge choice off, and the guard then opens at `done`.

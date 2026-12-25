@@ -3,8 +3,8 @@ type: topic
 title: dev-workflow steps
 summary: The 8 steps of a work item, what each gate needs, why the order is so, and how a run is lost or continued.
 covers: ["skills/dev-workflow/SKILL.md", "skills/dev-workflow/steps.mjs", "hooks/workflow-guard.mjs"]
-checked: c4f1d63ae
-hash: 7f5bcb4aad79
+checked: d188eb176
+hash: da61a3f6203e
 ---
 
 ## How it works now
@@ -13,7 +13,7 @@ hash: 7f5bcb4aad79
 - Intake reads the facts file of the branch, which `gather-facts` saves; there is no second file. `next` refuses while the facts are missing, or a cited file changed in the default branch ([ADR 41](../adr/0041-gather-facts.md)). A speed or size task also needs `measure.md` ([ADR 4 A11](../adr/0004-dev-workflow.md)).
 - The `skip` command works only for the board, with the user's saved answer and a reason. The user can also skip one review, with a reason in `RUN/review.json`. The DoD, verify and retro are always needed ([ADR 4 A5](../adr/0004-dev-workflow.md), [ADR 34 A4](../adr/0034-review-before-verify.md)).
 - The board has 2 or more variants. There is no upper limit ([ADR 4 A10](../adr/0004-dev-workflow.md)).
-- Lock = an ADR with an Interface section (names, inputs, outputs, errors, a diagram) that the user approves before any product code ([ADR 11 A13](../adr/0011-mutation-gate.md)).
+- The user answers 2 pages before the code: the questions with the design choice last, then one plan (DoD, Interface, ticket, merge choice). A plan that changed after the approval shuts the lock ([ADR 44](../adr/0044-fewer-waits.md)).
 - Leaving tdd needs a pull request body with Why, Expected outcome, If we do nothing and How we know, and clean quick checks ([gates.md](../../skills/dev-workflow/gates.md)).
 - Review comes **before** the mutation gate and verify, because each review fix made these slow steps run again: a full verify rerun and a CI round in PR 54, a second mutation run in PR 114 and in PR 117 ([ADR 34](../adr/0034-review-before-verify.md)).
 - The mutation gate runs out of review, not out of tdd. The quick checks run out of both ([ADR 34 A15](../adr/0034-review-before-verify.md)).
@@ -22,7 +22,8 @@ hash: 7f5bcb4aad79
 - Verify evidence must come from the env names booked in the ADR (`[cloud]`, `[ci]`), and each booked name needs a passing item ([ADR 5](../adr/0005-verify-env-check.md)).
 - Retro runs before the merge, so the approved fixes land in the same pull request ([ADR 4 A3](../adr/0004-dev-workflow.md)).
 - `next` out of retro needs a closed work note and a clean `wiki.mjs check` ([ADR 38](../adr/0038-llm-wiki.md)).
-- `workflow-guard` denies product code before the lock, and a merge before verify and retro, while a run is open on the branch ([workflow-guard.mjs](../../hooks/workflow-guard.mjs)).
+- `merge-check` tells if this one pull request may merge on the choice made with the plan, else it lists each reason to ask ([gates.md](../../skills/dev-workflow/gates.md)).
+- `workflow-guard` denies product code before the lock, and a merge before verify, retro and `merge-check`, while a run is open on the branch ([workflow-guard.mjs](../../hooks/workflow-guard.mjs)).
 
 ## Tried, and it failed
 
@@ -43,6 +44,5 @@ hash: 7f5bcb4aad79
 
 ## Open work
 
-- Run the mutation gate again for source commits after the gate ([#77](https://github.com/PNNutkung/skills/issues/77)).
-- Warn when product files changed after the verify evidence ([#104](https://github.com/PNNutkung/skills/issues/104)).
+- `next` does not see source commits after the gate ([#77](https://github.com/PNNutkung/skills/issues/77)) or after verify ([#104](https://github.com/PNNutkung/skills/issues/104)). Only `merge-check` does.
 - Run the ratchet check before the push ([#134](https://github.com/PNNutkung/skills/issues/134)).

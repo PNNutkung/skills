@@ -156,7 +156,7 @@ test('should return no candidates when the run base does not exist yet', () => {
 
 // ---------- readOld ----------
 // CopySet / happy
-test('should read every private top-level file except .ticket-ok byte for byte when the old run expired', () => {
+test('should read every private top-level file except the approvals byte for byte when the old run expired', () => {
   const fx = fixture();
   const old = oldRun(fx);
   const r = R.readOld({ run: old.run, env: fx.env });
@@ -164,7 +164,7 @@ test('should read every private top-level file except .ticket-ok byte for byte w
   const got = Object.fromEntries(r.files.filter(f => f.name !== R.RUN_META).map(f => [f.name, Buffer.from(f.data)]));
   assert.deepEqual(Object.keys(got).sort(), Object.keys(FILES).sort());
   for (const [name, data] of Object.entries(FILES)) assert.ok(got[name].equals(Buffer.from(data)), name);
-  assert.deepEqual(R.NOT_COPIED, ['.ticket-ok']);
+  assert.deepEqual(R.NOT_COPIED, ['.ticket-ok', 'plan.json']);
 });
 
 // CopySet / fail

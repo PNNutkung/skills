@@ -79,7 +79,7 @@ Local (`run`) and `ci` entries run at once. **Ask the user before** anything run
 
 ## 4. Run
 
-`node "$SK/verify.mjs" run [--only AC1,AC2]` checks the plan again, runs every local entry with `bash -c` in the repo root (in parallel, each in its own process group; items with the same `run` text [share one start](./reference.md#shared-runs)), reads the CI check runs through `gh api` (REST), and writes one section per item into `docs/verify/<slug>.md`:
+`node "$SK/verify.mjs" run [--only AC1,AC2]` checks the plan again, runs every local entry with `bash -c` in the repo root (in parallel; items with the same `run` text [share one start](./reference.md#shared-runs)), reads the CI check runs through `gh api` (REST), and writes one section per item into `docs/verify/<slug>.md` ([`commit:`](./reference.md#commit-line)):
 
 ````
 ## AC1
@@ -87,6 +87,7 @@ Local (`run`) and `ci` entries run at once. **Ask the user before** anything run
 env: cloud (local shell)
 run: node --test test/export.test.mjs
 result: pass
+commit: 4f1c2ab...
 expect: exit 0; node --test preset: 0 failed, at least 1 passed, a passing test named or tagged with AC1
 ```
 ✔ should export rows when asked
@@ -94,7 +95,7 @@ expect: exit 0; node --test preset: 0 failed, at least 1 passed, a passing test 
 ```
 ````
 
-A failing item is written as `result: fail` with a `why:` line and its output; the others still run; the JSON lists every failure. **Never edit product code to make an item pass**: a failure goes back to TDD (dev-workflow step 4, or the user). `open` records HEAD and a hash of each changed or untracked file outside `docs/verify/`; when anything there changed since (an image the plan names aside), `run` fails every item it ran (`why: changed product files: ...`), and `status` and `close` list the changes as errors and exit 1 (`close` still closes). A rerun replaces only the sections of the items it ran; every other byte of the file (a `Booked:` line, a hand-written `## Dogfood` section) stays. Output over 8000 characters keeps its head and tail and says so. `remote` entries are listed as `waiting`.
+A failing item is written as `result: fail` with a `why:` line and its output; the JSON lists every failure. **Never edit product code to make an item pass**: a failure goes back to TDD (dev-workflow step 4, or the user). `open` records HEAD and a hash of each changed or untracked file outside `docs/verify/`; when anything there changed since (an image the plan names aside), `run` fails every item it ran (`why: changed product files: ...`), and `status` and `close` list the changes as errors and exit 1 (`close` still closes). A rerun replaces only the sections of the items it ran; every other byte of the file (a `Booked:` line, a hand-written `## Dogfood` section) stays. Output over 8000 characters keeps its head and tail and says so. `remote` entries are listed as `waiting`.
 
 When the ADR has an `### Expected outcome` table with a `Proven by` column (ADR 0012), every write also puts `## Outcomes: met or not` at the end of the file, under a marker: each outcome is `not met` when an item failed, else `not met (accepted)` when one was accepted with `missed: true`, else `met` when all passed or were accepted, else `not run` (`lib/outcome`).
 
