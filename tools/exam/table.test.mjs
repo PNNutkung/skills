@@ -20,11 +20,11 @@ function mulberry32(seed) {
 const FILES = Object.freeze([file('skills/a/SKILL.md', 'one, see `rules/r.md`'), file('skills/a/lib/x.mjs', 'two'), file('rules/r.md', 'rule')]);
 const hash = (files = FILES) => hashSkill('a', files);
 
-describe('the hash of a skill from before ADR 0039', () => {
+describe('the hash of the scores that main has', () => {
   // OldData / edge
-  it('should be the same value when a skill of skills/ has the same files', () => {
+  it('should be the same value when the text of the skill and its rule are the same', () => {
     const files = [['skills/a/SKILL.md', 'See rules/r.md.\n'], ['skills/a/x.mjs', 'code\n'], ['rules/r.md', 'rule\n'], ['rules/other.md', 'x\n']];
-    assert.equal(hashSkill('a', files.map(([path, text]) => ({ path, data: Buffer.from(text) }))), '128135788d15694c8235b5b45f65ea6539371b8773895a30138e7f84143b07a4');
+    assert.equal(hashSkill('a', files.map(([path, text]) => ({ path, data: Buffer.from(text) }))), '6400b6a75c5059b62ebcbb05c076fa72d332629f51182eb284fc28c06e577476');
   });
 });
 
@@ -36,31 +36,30 @@ describe('skill hash', () => {
   });
 
   // Proof / fail
-  it('should change when a byte, a path or a file of the skill or a rule changes', () => {
+  it('should change when a byte of SKILL.md or of a linked rule changes, or that rule goes away', () => {
     const [skill, lib, rule] = FILES;
     const changed = {
       byte: [file(skill.path, 'onE, see `rules/r.md`'), lib, rule],
-      rename: [skill, file('skills/a/lib/y.mjs', 'two'), rule],
       rule: [skill, lib, file(rule.path, 'rulE')],
-      added: [...FILES, file('skills/a/new.md', '')],
-      removed: [skill, rule],
+      removed: [skill, lib],
     };
     for (const [what, files] of Object.entries(changed)) assert.notEqual(hash(files), hash(), what);
   });
 
   // Proof / edge
   it('should change when bytes move from one file to the next', () => {
-    const pair = (x, y) => hash([file('skills/a/1', x), file('skills/a/2', y)]);
+    const link = file('skills/a/SKILL.md', 'rules/1.md rules/2.md'), pair = (x, y) => hash([link, file('rules/1.md', x), file('rules/2.md', y)]);
     const all = [pair('ab', 'c'), pair('a', 'bc'), pair('abc', ''), pair('', 'abc')];
     assert.equal(new Set(all).size, all.length);
-    assert.notEqual(hash([file('skills/a/1', 'skills/a/2')]), hash([file('skills/a/1', ''), file('skills/a/2', '')]));
+    assert.notEqual(hash([link, file('rules/1.md', 'rules/2.md')]), hash([link, file('rules/1.md', ''), file('rules/2.md', '')]));
   });
 
   // Proof / edge
-  it('should stay the same when only tests, fixtures, evals.json or other folders change', () => {
-    const outside = ['skills/a/x.test.mjs', 'skills/a/lib/y.test.py', 'skills/a/fixtures/f.md', 'skills/a/lib/fixtures/deep/f.md', 'skills/a/evals.json',
+  it('should stay the same when only files that the exam does not show change', () => {
+    const outside = ['skills/a/more.md', 'skills/a/lib/y.mjs', 'skills/a/lib/SKILL.md', 'skills/a/x.test.mjs', 'skills/a/lib/y.test.py', 'skills/a/fixtures/f.md', 'skills/a/lib/fixtures/deep/f.md', 'skills/a/evals.json',
       'skills/b/SKILL.md', 'skills/ab/SKILL.md', 'rules/checks/c.md', 'rules/x.mjs', 'README.md'];
     for (const path of outside) assert.equal(hash([...FILES, file(path, 'noise')]), hash(), path);
+    assert.equal(hash(FILES.map(f => (f.path === 'skills/a/lib/x.mjs' ? file(f.path, 'other') : f))), hash(), 'an edit of a script');
   });
 
   // LinkHash / happy
@@ -95,12 +94,12 @@ describe('skill hash', () => {
     for (let i = 0; i < 150; i++) {
       const links = file('skills/a/SKILL.md', Array.from({ length: 8 }, (_, n) => `rules/r${n}.md`).join(' '));
       const files = [links, ...Array.from({ length: 1 + Math.floor(rand() * 8) }, (_, n) =>
-        ({ path: rand() < 0.2 ? `rules/r${n}.md` : `skills/a/${'é_z.A'[n % 5]}${n}`, data: Buffer.from(Array.from({ length: Math.floor(rand() * 20) }, () => Math.floor(rand() * 256))) }))];
+        ({ path: rand() < 0.6 ? `rules/r${n}.md` : `skills/a/${'é_z.A'[n % 5]}${n}`, data: Buffer.from(Array.from({ length: Math.floor(rand() * 20) }, () => Math.floor(rand() * 256))) }))];
       const mixed = files.map(f => [rand(), f]).sort((x, y) => x[0] - y[0]).map(([, f]) => f);
       assert.equal(hash(mixed), hash(files));
       const at = Math.floor(rand() * files.length);
       const grown = files.map((f, n) => (n === at ? { ...f, data: Buffer.concat([f.data, Buffer.from([0])]) } : f));
-      assert.notEqual(hash(grown), hash(files), `one byte more in ${files[at].path}`);
+      assert.equal(hash(grown) !== hash(files), files[at] === links || files[at].path.startsWith('rules/'), `one byte more in ${files[at].path}`);
     }
   });
 });
