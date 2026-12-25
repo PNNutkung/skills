@@ -433,3 +433,8 @@ test('should say none when the runner --check outlasts the timeout and give its 
   assert.equal(P.backendOf(runner, undefined, { timeout: 300 }), 'none');
   assert.equal(P.backendOf(runner, undefined, { timeout: 5000 }), 'stubbox');
 });
+
+test('should give exit 1 and the message when the in-process runner throws', async () => {
+  const r = await runIn(O({ inproc: async () => { throw new Error('no such runner'); } }), '/w', 'true');
+  assert.deepEqual([r.exit, r.tail, r.aborted], [1, 'no such runner', undefined]);
+});

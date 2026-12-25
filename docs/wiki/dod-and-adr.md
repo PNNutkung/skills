@@ -37,6 +37,7 @@ hash: 0a798ea982c2
 - Two ADRs can get the same number when two branches are open. ADR 16 is not in the index ([#40](https://github.com/PNNutkung/skills/issues/40), [adr/README.md](../adr/README.md)).
 - `dod.mjs questions` stops when the review-page skill is not installed ([ADR 33 A19](../adr/0033-question-loop.md)).
 - For each state that the change reads, ask: what if it is empty, and what if 2 sessions use it at once? Review found both late in PR 70 ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- A comparison item says which direction fails ("nothing missed"), not only "the same". A better result once failed such an item ([ADR 42](../adr/0042-mutation-speed.md)).
 - For each match that gives a pass, ask what must never match (a skipped test, a longer id, [definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 
 ## Open work

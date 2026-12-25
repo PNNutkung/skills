@@ -63,13 +63,13 @@ function namesOf(repo, path, cache) {
   cache.set(k, out);
   return out;
 }
-const reaches = (repo, test, file, cache) => {
+const reaches = (repo, test, file, cache, strict = false) => {
   const seen = new Set([test]), todo = [test];
   while (todo.length) {
     const cur = todo.pop();
-    if (cur === file || cur === UNKNOWN) return true;
+    if (cur === file || (cur === UNKNOWN && !strict)) return true;
     if (typeof cur !== 'string' || !isJs(cur)) continue;
-    if (namesOf(repo, cur, cache).has(basename(file))) return true;
+    if (!strict && namesOf(repo, cur, cache).has(basename(file))) return true;
     for (const next of importsOf(repo, cur, cache)) if (!seen.has(next)) { seen.add(next); todo.push(next); }
   }
   return false;
@@ -79,4 +79,8 @@ const reaches = (repo, test, file, cache) => {
 export function testsFor(file, tests, repo, cache = new Map()) {
   if (!isJs(file)) return [...tests];
   return tests.filter(t => !isJs(t) || reaches(repo, t, normalize(file), cache));
+}
+/** -> the test files whose written-out imports reach `file`: a computed import() and a name in a string do not count (ADR 0042: the guess for a file that no coverage shows). */
+export function testsImporting(file, tests, repo, cache = new Map()) {
+  return isJs(file) ? tests.filter(t => isJs(t) && reaches(repo, t, normalize(file), cache, true)) : [];
 }

@@ -3,7 +3,7 @@
 // Run: node --test skills/dev-workflow/workflow.mut-gate.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closestTests, main } from './workflow.mjs';
@@ -205,8 +205,8 @@ test('should skip the mutants the earlier result killed when next runs again on 
     const after = mutationJson(fx.run);
     assert.deepEqual(killedOf(after).map(m => m.id).sort(), killedOf(before).map(m => m.id).sort());
     assert.ok(killedOf(after).every(m => m.reused === true), 'every earlier kill is taken from the earlier result');
-    assert.deepEqual(survivorsOf(after).map(m => m.id).sort(), survivorsOf(before).map(m => m.id).sort(), 'a survivor runs again, so it can still be killed');
-    assert.ok(survivorsOf(after).every(m => m.reused === undefined));
+    assert.deepEqual(survivorsOf(after).map(m => m.id).sort(), survivorsOf(before).map(m => m.id).sort(), 'the same survivors');
+    assert.ok(survivorsOf(after).every(m => m.reused === true), 'no test changed, so no survivor runs again (ADR 0042 A5)');
   } finally { fx.done(); }
 });
 
@@ -280,6 +280,7 @@ test('should write the same RUN/mutation.json and start no runner process when t
     };
     const spawnedLog = join(fx.dir, 'spawned.log'), inprocLog = join(fx.dir, 'inproc.log');
     const spawned = await gate(copy, spawnedLog);
+    rmSync(join(fx.run, 'mutation.json')); // nothing to reuse: the second gate runs each mutant too
     const inproc = await gate(undefined, inprocLog);
     const runners = log => launches(log).filter(a => a.endsWith('direct-run.mjs'));
     assert.ok(runners(spawnedLog).length >= 2, `the copied runner is started per command: ${launches(spawnedLog)}`);

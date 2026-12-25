@@ -39,6 +39,7 @@ hash: 2f8fb5331c1a
 - Never edit product code to make an item pass. A failure goes back to TDD ([ADR 9 A7](../adr/0009-verify-skill.md)).
 - While a run is open the guard denies commits, pushes and edits outside `docs/verify/` ([verify-guard.mjs](../../hooks/verify-guard.mjs)).
 - Do not edit a section by hand: its hash breaks ([verify/SKILL.md](../../skills/verify/SKILL.md)).
+- A proof script of your own must fail when it judged 0 cases, and must refuse an unknown name. Two scripts printed `pass` for an empty run ([PR 152](https://github.com/PNNutkung/skills/pull/152)).
 - A bare word such as `ok` or `passed` is refused as an expect ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 - `55.8M` is not a number for `number`: capture `55.8` and give the bounds in millions ([ADR 32 A4](../adr/0032-verify-numeric-expect.md)).
 - A real before/after run must not use the branch under test as its target: the before side would copy the new behaviour ([verify/SKILL.md](../../skills/verify/SKILL.md)).
