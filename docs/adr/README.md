@@ -42,4 +42,5 @@
 | [38](0038-llm-wiki.md) | An LLM wiki that agents write and read (PR 1: the tool, the hooks and the workflow step) | Accepted | `skills/wiki/**`, `skills/dev-workflow/**`, `hooks/wiki-*.mjs`, `hooks/hooks.json`, `rules/**`, `docs/wiki/**`, `AGENTS.md`, `README.md`, `.github/workflows/test.yml`, `.claude-plugin/*.json`, `docs/adr/**`, `docs/verify/llm-wiki.md`, `docs/retro/**` |
 | [39](0039-rsi-gate-files.md) | The gate accepts what the proposer needs (RSI loop, PR 3a) | Accepted | `tools/exam/**`, `.claude/hooks/exam-guard*.mjs`, `docs/adr/**` |
 | [40](0040-rsi-propose.md) | Signals and a proposer (RSI loop, PR 3b) | Accepted | `tools/improve/**`, `.claude/skills/improve/**`, `docs/retro/signals.jsonl`, `.github/workflows/test.yml`, `docs/adr/**` |
+| [43](0043-verify-shared-run.md) | verify starts a shared command once, and test files are timed in parallel | Accepted | `skills/verify/**`, `rules/checks/test-time.mjs` |
 <!-- /adr-index -->
