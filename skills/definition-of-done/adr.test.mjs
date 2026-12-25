@@ -1,5 +1,5 @@
 // Unit and fuzz tests for the pure ADR code. Run: node --test skills/definition-of-done/adr.test.mjs
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DOD_HEADING, adrFileName, checkAdr, checkAdrSources, checkQuestions, matchGlob, nextNumber, parseAdr, parseFrontmatter, parseQuestions,
@@ -555,4 +555,26 @@ test('should name each answer with no saved question in order, once, when some a
 test('should leave a run alone when questions.md holds no question yet, or answers.md is empty or missing', () => {
   for (const q of ['', undefined, 'notes only\n']) assert.deepEqual(unsavedQuestions(Atext([1, 2]), q), [], JSON.stringify(q));
   for (const a of ['', undefined, 'A1 without the colon\n']) assert.deepEqual(unsavedQuestions(a, Qtext([1])), [], JSON.stringify(a));
+});
+
+describe('an answer with a note after the option letter', () => {
+  const textFor = answer => render({ answers: ANSWERS.replace('A2: B\n', `A2: ${answer}\n`), dod: { ...dod(), items: dod().items.slice(0, 3) } });
+  const tradeOff = answer => { const r = textFor(answer); assert.deepEqual(r.errors, []); return /### A2: [\s\S]*?\nTrade-off accepted: (.*)/.exec(r.text)[1]; };
+
+  it('should record the trade-off of the option when the answer starts with its letter', () => {
+    for (const answer of ['B', 'B (one long note)', 'B, but only for sales', 'B.', 'B: later']) assert.equal(tradeOff(answer), 'users with big reports get a partial file', answer);
+  });
+
+  it('should record no option when the first word is not an option letter', () => {
+    for (const answer of ['Both (A) and B', 'b', 'C (no such option)', 'cap at B']) assert.match(tradeOff(answer), /^none recorded/, answer);
+  });
+
+  it('should pick the option that the design board picks when both read the same answer', async () => {
+    const { boardChoice } = await import(new URL('../dev-workflow/check.mjs', import.meta.url).href);
+    const cons = { A: 'a long request can time out', B: 'users with big reports get a partial file' };
+    for (const answer of ['A', 'B (note)', 'A;x', 'AB', 'B-ish', '(A)', 'C']) {
+      const id = boardChoice({ question: 'Q2', variants: [{ id: 'A' }, { id: 'B' }] }, { A2: answer });
+      assert.equal(tradeOff(answer), id ? cons[id] : 'none recorded (the answer picks no single option)', answer);
+    }
+  });
 });

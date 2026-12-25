@@ -8,18 +8,19 @@ import { VERIFY } from './evidence.mjs';
 export const ALWAYS_ALLOWED = ['docs/retro/log.md', 'docs/retro/rule-hits.json'];
 export const OPTION = Object.freeze({ apply: 'apply', skip: 'skip' });
 export const DEFAULT_OPTIONS = Object.freeze({ A: OPTION.apply, B: OPTION.skip });
-// A word may touch the id ("P1ok", as before); a letter needs a space or a separator so "P1A" is not read as an answer.
-const DECISION = /(?<![A-Za-z0-9])(P\d+)(?:\s*[:=-]?\s*(ok|yes|approved?|agree|อนุมัติ|ได้|no|reject(?:ed)?|ไม่)(?![A-Za-z])|(?:\s+|\s*[:=-]\s*)([A-Z])(?![A-Za-z]))/gi;
+// A word or a letter may touch the id ("P1ok", "P2A", "p2a"). After a space or a separator only a capital letter counts: "P1 a good idea" is prose.
+const DECISION = /(?<![A-Za-z0-9])(P\d+)(?:\s*[:=-]?\s*(ok|yes|approved?|agree|อนุมัติ|ได้|no|reject(?:ed)?|ไม่)(?![A-Za-z])|([A-Z])(?![A-Za-z0-9])|(?:\s+|\s*[:=-]\s*)([A-Z])(?![A-Za-z]))/gi;
 const YES = /^(ok|yes|approved?|agree|อนุมัติ|ได้)$/i;
 const LETTER = /^[A-Z]$/;
 
-/** answers.md text -> [{ id, word } | { id, letter }] in text order; a lower-case single letter is prose, not an option. */
+/** answers.md text -> [{ id, word } | { id, letter }] in text order; a lower-case letter that stands alone is prose, not an option. */
 function decisions(text) {
   const out = [];
   for (const m of String(text ?? '').matchAll(DECISION)) {
     const id = m[1].toUpperCase();
     if (m[2] !== undefined) out.push({ id, word: m[2] });
-    else if (LETTER.test(m[3])) out.push({ id, letter: m[3] });
+    else if (m[3] !== undefined) out.push({ id, letter: m[3].toUpperCase() });
+    else if (LETTER.test(m[4])) out.push({ id, letter: m[4] });
   }
   return out;
 }

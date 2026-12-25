@@ -1,5 +1,5 @@
 // Offline checks for tdd.mjs plan: validation, the run folder, preflight, the DoD file, the Workflow args and the flags it reads. tdd.mjs runs in-process through the shared fixture (test-fixture.mjs). Run: node --test tdd.plan.test.mjs
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -328,4 +328,13 @@ test('fstrict: plan validates the zero-trust-review flags up front: a value that
     assert.match(r.err, re);
     assert.equal(r.out, '', 'no Workflow args');
   }
+});
+
+describe('preflight and a test file named like a helper', () => {
+  it('should try the file when its name says that it is a test', async t => {
+    const fx = fixture(t, { files: { 'tests/existing_alpha.sh': null, 'tests/helpers.test.sh': 'true\n', 'tests/helpers.sh': 'exit 9\n' } });
+    const r = await fx.plan();
+    assert.equal(r.status, 0, r.err);
+    assert.deepEqual(fx.gate('preflight.json').tried.map(x => x.file), ['tests/helpers.test.sh']);
+  });
 });

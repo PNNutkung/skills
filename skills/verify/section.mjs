@@ -16,6 +16,8 @@ export function capOutput(text, cap = CAP) {
 
 // a line starting with ``` would close the block early, so it gets one leading space
 const fenceSafe = s => s.split('\n').map(l => (l.startsWith(FENCE) ? ` ${l}` : l)).join('\n');
+// a commit hook that strips trailing whitespace must find nothing to change here, or the section hash breaks; the lookbehind keeps a long run of spaces linear
+const trimEnds = s => s.replace(/(?<![ \t])[ \t]+(?=\r?$)/gm, '');
 const oneLine = s => String(s ?? '').replace(/\s*\n\s*/g, ' ').trim();
 
 /** One section: heading, marker, env/run/result/expect/image/want/image-sha256/seen/why lines, the extra lines (perf, ADR 0014) and the output
@@ -29,7 +31,7 @@ export function renderSection({ id, env, run, result, expect, image, want, image
   if (seen) lines.push(`seen: ${oneLine(seen)}`);
   if (why) lines.push(`why: ${oneLine(why)}`); // inside the hashed body, so a failed section stays intact
   for (const l of extra ?? []) lines.push(oneLine(l));
-  lines.push(FENCE, fenceSafe(capOutput(output).replace(/\n+$/, '')), FENCE);
+  lines.push(FENCE, fenceSafe(trimEnds(capOutput(output)).replace(/\n+$/, '')), FENCE);
   const body = `${lines.join('\n')}\n`;
   return `## ${id}\n${markerLine(body)}\n${body}\n`;
 }

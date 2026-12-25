@@ -687,3 +687,37 @@ describe('optionalModule', () => {
     assert.equal(await optionalModule(new URL('./no-such-module.mjs', import.meta.url).href), null);
   });
 });
+
+describe('close with --slug', () => {
+  const markerOf = s => join(s.cache, 'sessions', `${SESSION}.json`);
+
+  it('should remove the session marker when it points at the run of that slug', async () => {
+    const s = await opened();
+    assert.equal((await s.cli(['close', '--slug', SLUG])).code, 0);
+    assert.equal(existsSync(markerOf(s)), false);
+  });
+
+  it('should take a new snapshot when the run is opened again after a commit', async () => {
+    const s = await opened();
+    await s.cli(['close', '--slug', SLUG]);
+    writeFiles(s.repo, { 'src/late.mjs': 'export const late = 1;\n' });
+    execFileSync('git', ['add', '-A'], { cwd: s.repo });
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'late'], { cwd: s.repo });
+    const again = await s.cli(['open', '--slug', SLUG]);
+    assert.equal(again.code, 0, JSON.stringify(again.out));
+    putPlan(again.out.run, goodPlan());
+    const r = await s.cli(['run', '--only', 'AC1']);
+    assert.equal(r.code, 0, JSON.stringify(r.out));
+  });
+
+  it('should leave the marker in place when the session has another run open or no session id is set', async () => {
+    const s = await opened();
+    await s.cli(['close', '--slug', SLUG]);
+    assert.equal((await s.cli(['open', '--slug', 'other'])).code, 0);
+    assert.equal((await s.cli(['close', '--slug', SLUG])).code, 0);
+    assert.equal(JSON.parse(readFileSync(markerOf(s), 'utf8')).slug, 'other');
+    const { CLAUDE_CODE_SESSION_ID: _, ...noSession } = s.env;
+    assert.equal((await s.cli(['close', '--slug', 'other'], { env: noSession })).code, 0);
+    assert.ok(existsSync(markerOf(s)));
+  });
+});

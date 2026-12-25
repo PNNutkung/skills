@@ -153,7 +153,9 @@ function locate(v, { env, cwd, home }) {
     const run = runDir(repo, v.slug, env, home);
     const state = readJson(join(run, FILES.state));
     if (!state) throw new Usage(`no verify run for ${v.slug}: open --slug ${v.slug}`);
-    return { run, state, marker: null };
+    // this session's marker, when it points at this run: close removes it, so the next open takes a new snapshot
+    const own = sessionMarker(env.CLAUDE_CODE_SESSION_ID, env, home);
+    return { run, state, marker: own && readJson(own)?.run === run ? own : null };
   }
   const marker = sessionMarker(env.CLAUDE_CODE_SESSION_ID, env, home);
   const m = marker ? readJson(marker) : null;

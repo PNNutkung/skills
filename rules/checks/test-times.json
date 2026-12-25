@@ -83,6 +83,7 @@
   "skills/dev-workflow/workflow.mut-select.test.mjs": 7276,
   "skills/dev-workflow/workflow.mutation.e2e.test.mjs": 7070,
   "skills/dev-workflow/workflow.mutation.test.mjs": 14781,
+  "skills/dev-workflow/workflow.next-fixes.test.mjs": 6000,
   "skills/dev-workflow/workflow.review.test.mjs": 2715,
   "skills/dev-workflow/workflow.test.mjs": 3543,
   "skills/dev-workflow/workflow.tq.e2e.test.mjs": 3980,

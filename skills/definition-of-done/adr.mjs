@@ -60,7 +60,8 @@ export function parseQuestions(text) {
 
 const answerIds = answers => [...String(answers ?? '').matchAll(/^A(\d+): /gm)].map(m => Number(m[1])).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b);
 const answerOf = (answers, n) => norm(answerText(answers, `A${n}`));
-const picked = (q, answer) => q.options.find(o => o.key === answer) ?? null;
+// the option that the answer's first word names, as boardChoice of dev-workflow reads it: "C (a long note)" picks C
+const picked = (q, answer) => q.options.find(o => o.key === answer.split(/[\s,.:;)(]+/)[0]) ?? null;
 
 function questionProblems(q, n) {
   if (!q) return [`Q${n} is not in questions.md: save each question with its options, pros and cons when you ask it`];

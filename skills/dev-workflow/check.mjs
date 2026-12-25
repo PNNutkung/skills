@@ -93,7 +93,7 @@ export function parseVerify(md) {
   return out;
 }
 
-const ACCEPTED_RE = /^accepted (A\d+)$/;
+const ACCEPTED_RE = /^accepted (A\d+)(?: \(target missed\))?$/; // the 2 lines that verify writes (acceptedLine in lib/outcome)
 
 export const NO_NAMES_WARNING = 'no env names booked: the ADR verify env has no [name], so env: was not compared (book names like "[cloud] ...; [ci] ..." in the DoD)';
 const VERIFY_ENV_RE = /^- verify env:(.*)$/m;
