@@ -302,12 +302,13 @@ flowchart TD
 - **Other projects:** the time target is measured on this repo. With Jest or Vitest and TypeScript the choice is by file, so the gain there depends on how many test files load the same source. Verify also runs the gate on a small Jest, Vitest and pytest project.
 - Python needs coverage.py in the same Python as the tests. This tool does not install it.
 - A test that reads a file outside the repo, the network or the clock can change with no change in `testKeys`. An old survivor then stays on the list, which only shuts the gate.
+- A Python program started with `-m` from a subfolder of the project gets the standard module, not a file of the same name beside it (`glob.py`). Its test then fails in the first run and is not usable, which only shuts the gate.
 - The signature stops a wrong or edited file, not a person who reads the key in the run folder.
-- `testKeys` does not see a changed prose file (`.md`, `.mdx`, `.rst`), or a code file that a test only reads as text while another test loads it. An old survivor then stays on the list. The note of `next` names the file to delete for a full run.
+- `testKeys` does not see a changed prose file (`.md`, `.mdx`, `.rst`), or a code file that a test only reads as text while another test loads it or its name starts with `test_`. An old survivor then stays on the list. The note of `next` names the file to delete for a full run.
 
 ### Changes after the review
 
-An independent review of the code found 11 faults, and a second round found 4 more in the fixes. These parts differ from the tables above, or are new:
+An independent review of the code found 11 faults, a second round found 4 more in the fixes, and a third round only 2 limits. These parts differ from the tables above, or are new:
 
 - **A stop by a signal decides nothing.** The runner ends its tests when `next` gets SIGINT, SIGTERM or SIGHUP. Each such run now has `aborted: true` and its mutant is `skipped`. The Result has `interrupted: true`, and the gate writes no result. Before this, also in the old gate, such a mutant counted as caught.
 - **One more run for each test that catches a bug.** The first run has coverage variables, the later ones have not. So the first kill of a test file counts only after the file passed with no mutant and without these variables (two tries). A file that fails there is `notUsable`, and it is not in `tried`.
