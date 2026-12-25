@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-hzlc1v
-written: "2026-12-25T15:48Z"
-commit: c4f1d63ae
+written: "2026-12-25T18:11Z"
+commit: 44c087476
 code: 390f8cdc9696
-state: open
-lessons: ""
+state: closed
+lessons: ["mutation-and-test-quality.md", "verify.md", "dod-and-adr.md"]
 ---
 
 ## Goal
@@ -31,8 +31,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The gate passed (60 minutes, 374 mutants). Verify: the scripts are in `docs/verify/mutation-speed/`. Then the retro.
-2. Issue 160 has what is left.
+1. Nothing in this branch: the gate, verify (17 of 17) and the retro are done. Issue 160 has the 2 other skills.
 
 ## Skills to use
 
