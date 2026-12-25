@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T01:27Z"
-commit: fab06a092
-code: d49c6bd2725d
+written: "2026-12-25T01:35Z"
+commit: 8d235c877
+code: ae1d36646d0f
 state: open
 lessons: ""
 ---
@@ -19,13 +19,15 @@ lessons: ""
 
 ## Tried, and it failed
 
-- Nothing yet.
+- Only the time of the last run counted → a slow file passed when its second run failed at once on what the first run left behind (review F1).
+- Tags read after a shared command → a command that writes its own test file passed (review F2).
 
 ## Left, and the next step
 
-1. Review by an agent that did not write the code.
-2. Mutation gate, verify, retro.
-3. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request after #145.
+1. The user decides on one changed sentence in the Interface of ADR 0043: when the run alone fails too, the longer time counts. The code does this already; the ADR text waits for the answer.
+2. Review round 2 over the fixes.
+3. Mutation gate, verify, retro.
+4. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request after #145.
 
 ## Skills to use
 
