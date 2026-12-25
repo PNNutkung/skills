@@ -203,6 +203,18 @@ describe('each item judged alone on the shared output', () => {
     }
   });
 
+  // SharedJudge / edge (review F5): an item that shares nothing reads its tags when it starts, as before
+  it('should credit the tag of a perf item when another item makes its test file first', async t => {
+    const test = "import { test } from 'node:test';\n// AC2 / happy\ntest('should add when called', () => {});\n";
+    const s = setup(t, names(2), { files: { 'tests.txt': test, '.gitignore': 'gen.test.mjs\n' } });
+    await s.open([
+      { id: 'AC1', env: 'cloud', run: 'sleep 0.5; cp tests.txt gen.test.mjs; echo made it', expect: 'made it' },
+      { id: 'AC2', env: 'cloud', run: 'node --test gen.test.mjs', perf: { target: 100, limiter: 'the start of node', matters: 'every caller waits for the test' } },
+    ]);
+    const r = await s.cli(['run'], { VERIFY_PERF_RUNS_MIN: '3' });
+    assert.deepEqual(r.out.passed, names(2), JSON.stringify(r.out));
+  });
+
   // SharedJudge / edge
   it('should fail every item of the group when the shared command is stopped by the timeout', async t => {
     const ids = names(3), s = setup(t, ids);

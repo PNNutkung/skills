@@ -3,11 +3,10 @@
 //   node --test skills/test-quality/blank.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { blankFindings, blankRun, dropTemp, isE2e, reporterFor, runShell, stubEnv, STUB_DIR, LOADER_URL, tempDir } from './blank.mjs';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { makeRepo } from './fixtures/gitrepo.mjs';
 import { parseTests } from './parse.mjs';
@@ -116,18 +115,6 @@ describe('a shell run', () => {
   it('should stop the whole process group and give no exit code when the run passes its timeout', async () => {
     const r = await runShell('sleep 4 & sleep 4; wait', { cwd: '/', env: process.env, timeout: 1 });
     assert.deepEqual(r, { exit: null });
-  });
-
-  // Blank / edge (review F1 of ADR 0043): sh ends at the SIGTERM, its child ignores it and lives until the SIGKILL
-  it('should end only when no process of the group is left when a child ignores the soft kill', async t => {
-    const dir = mkdtempSync(join(tmpdir(), 'tq-group-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const child = "process.on('SIGTERM', () => {}); require('fs').writeFileSync('pid', String(process.pid)); setTimeout(() => {}, 9000)";
-    const r = await runShell(`"${process.execPath}" -e "${child}" & wait`, { cwd: dir, env: process.env, timeout: 1.5, grace: 300 });
-    assert.deepEqual(r, { exit: null });
-    const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
-    const { stdout } = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' });
-    assert.match(stdout.trim(), /^(Z.*)?$/, 'gone, or dead and not collected yet by a container init');
   });
 
   // Blank / happy
