@@ -127,6 +127,16 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     assert.match(b.out.reason, /gave no result/);
   });
 
+  // Broken / edge
+  it('should keep the results it has and ask for the same command when the program stops before the end', async () => {
+    const fx = unchecked();
+    fx.control({ skip: [dirOf('practice', 'alpha/two')] });
+    const r = await fx.bare();
+    expectCode(r, 3);
+    assert.match(r.out.reason, /stopped before the end/);
+    assert.deepEqual([Object.keys(json(fx.file).practice), r.out.missing.practice], [['alpha/one'], ['alpha/two', 'beta/one', 'beta/two']]);
+  });
+
   // UsedOnly / happy
   it('should leave out the grader of the Skill tool and keep the others when it copies a case', async () => {
     const fx = unchecked();
@@ -264,6 +274,10 @@ describe('exam.mjs baseline with the check', { concurrency: TESTS_AT_ONCE }, () 
       assert.doesNotMatch(b.all, SECRET);
       assert.equal(existsSync(join(fx.repo, 'tools', 'exam', 'baseline.json')), false);
     }
+    rmSync(file);
+    const none = await fx.exam('baseline', '--run', r.out.run);
+    expectCode(none, 1);
+    assert.match(none.out.reason, /alpha: .*not checked.*beta: .*not checked/);
     writeFileSync(file, good);
     expectCode(await fx.exam('baseline', '--run', r.out.run), 0);
   });
@@ -277,6 +291,8 @@ describe('exam.mjs baseline with the check', { concurrency: TESTS_AT_ONCE }, () 
     await fx.exam('save', '--run', one.out.run);
     data.practice['beta/one'].passed = 3;
     put(file, data);
-    expectCode(await fx.exam('baseline', '--run', one.out.run), 0);
+    const b = await fx.exam('baseline', '--run', one.out.run);
+    expectCode(b, 0);
+    assert.equal(b.out.skills, 1);
   });
 });

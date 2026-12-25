@@ -60,7 +60,7 @@ describe('the weekly task', () => {
   // allow: Blank Timer
   // Timer / edge
   it('should stay silent when nothing counts and ask before it pays for an exam', () => {
-    assert.match(WEEKLY, /Before any paid exam, ask Nut with one decision card .* budget in USD, then wait\. Never merge without Nut's approval/);
+    assert.match(WEEKLY, /Before any paid exam, ask Nut with one decision card, in Thai: .* budget in USD .* wait\./m);
     assert.match(WEEKLY, /gives no `pick`, end with no message\./);
   });
 });

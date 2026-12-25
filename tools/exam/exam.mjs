@@ -245,6 +245,8 @@ export function hashCases(cases) {
   return hash.digest('hex');
 }
 
+const programOf = env => env.EXAM_CLAUDE_BIN || 'claude';
+
 /** Only one command at a time asks the model. */
 function takeTurn(env) {
   const cache = env.EXAM_CACHE_DIR || join(homedir(), '.cache', 'skills-exam-runs'), lock = acquire(join(cache, 'run.lock'));
@@ -270,7 +272,7 @@ async function run(ctx) {
     const plugin = buildPlugin(tmp, root, commit, damage);
     const asked = practiceOnly ? cases.filter(c => !c.hidden) : cases;
     const { stopped, spentUsd } = await fill({ state, cases: asked, skills, settings, plugin, folder, costMax: flags['cost-max'] ?? settings.costMaxUsd,
-      claude: env.EXAM_CLAUDE_BIN || 'claude', save: () => writeJson(stateFile, state) });
+      claude: programOf(env), save: () => writeJson(stateFile, state) });
     const entries = hashEntries(plugin, HASHED_PARTS.filter(p => existsSync(join(plugin, p))).flatMap(p => filesOf(join(plugin, p))).map(f => f.slice(plugin.length + 1)))
       .map(({ path, data }) => ({ path: repoPath(path), data }));
     const table = buildTable({
@@ -429,7 +431,7 @@ async function bare({ root, settings, flags, env }) {
       const need = judged(asked.filter(c => c.skill === skill)).open;
       if (!need.length) continue;
       if (left <= 0) { stopped = limit; break; }
-      const { data, problem } = await evalCases({ plugin, folder, settings, cases: need, left, claude: env.EXAM_CLAUDE_BIN || 'claude', copies: f => !isSkillGrader(f) });
+      const { data, problem } = await evalCases({ plugin, folder, settings, cases: need, left, claude: programOf(env), copies: f => !isSkillGrader(f) });
       if (problem) { stopped = problem; isPriced = false; break; }
       left -= data.costUsd;
       for (const c of need) {
