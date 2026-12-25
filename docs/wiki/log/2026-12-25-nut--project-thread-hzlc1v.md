@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-hzlc1v
-written: "2026-12-25T01:34Z"
-commit: eeb876ac5
-code: 86f78e4349e1
+written: "2026-12-25T06:37Z"
+commit: 3a38f2f37
+code: 3a9310a4caab
 state: open
 lessons: ""
 ---
@@ -16,16 +16,21 @@ lessons: ""
 
 - Trials on 3 pull requests; the questions Q1 to Q10 are answered, the answers are in the ADR.
 - The user approved the DoD, the Interface and the ticket.
-- The code and 131 tests: coverage, sweep, hang limit, reuse, saved verdicts, lock, status, flag.
+- The code and its tests: coverage, sweep, hang limit, reuse, saved verdicts, lock, status, flag.
+- Commit c016007: 24.6 minutes on 4 cores for 419 mutants, two runs with the same verdicts.
+- Two review rounds, 16 findings: all fixed, but N5 (`testprobe.mjs` ignores a stop by a signal), which goes to a follow-up issue.
 
 ## Tried, and it failed
 
 - 8 test runs at once on 4 cores → no faster than 6.
+- Coverage alone → 9 mutants on c016007 looked alive, because their test runs a copy of the source in another folder; the sweep found them.
+- A test that looks at `NODE_V8_COVERAGE` of its own process → other result under the cover command; look at `MUTATION_COVER_DIR`.
 - `dod.mjs adr` takes the next number of this branch only → 40 was held by an open pull request; renamed to 42 by hand.
 
 ## Left, and the next step
 
-1. Independent review, mutation gate, verify on commit c016007, retro.
+1. Mutation gate of this branch (`workflow.mjs next` of the repo, not of the installed plugin), verify, retro.
+2. Tell the RSI thread (issue 157) before the merge: it measures `skills/dev-workflow/SKILL.md`.
 
 ## Skills to use
 
