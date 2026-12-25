@@ -2,7 +2,7 @@
 // Run: node --test tools/exam/bare.e2e.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRACTICE, RUN_USD, SECRET, SETTINGS, TESTS_AT_ONCE, dirOf, expectCode, fixture, git, json, put, until } from './fixtures/testkit.mjs';
 
@@ -74,6 +74,35 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     assert.deepEqual([r.out.ran, fx.asked(before)], [1, [dirOf('practice', 'alpha/two')]]);
   });
 
+  // Once / fail
+  it('should call the same text weak with no run when it is undone, renamed or was away', async () => {
+    const fx = unchecked(), first = fx.prompt('alpha/two'), text = readFileSync(first, 'utf8'), folder = name => join(fx.repo, 'evals', 'alpha', name), away = join(fx.base, 'away');
+    const secret = join(fx.hidden, 'cases', 'beta', 'velvet-beta');
+    fx.control({ flaky: { [dirOf('practice', 'alpha/two')]: [1, 1, 1], [HIDDEN.beta]: [1, 1, 0] } });
+    await fx.bare();
+    appendFileSync(first, 'Other words.\n');
+    renameSync(secret, away);
+    expectCode(await fx.bare(), 0);
+    writeFileSync(first, text);
+    renameSync(away, secret);
+    renameSync(folder('two'), folder('new'));
+    const before = fx.calls().length, r = await fx.bare();
+    expectCode(r, 1);
+    assert.deepEqual([r.out.ran, r.out.weak, fx.calls().length], [0, { practice: ['alpha/new'], hidden: { beta: 1 } }, before]);
+    assert.doesNotMatch(r.all + readFileSync(fx.file, 'utf8'), SECRET);
+    assert.equal(json(fx.file).practice['alpha/new'].passed, 3);
+  });
+
+  // Once / edge
+  it('should forget the result of a removed case when nothing is left to run', async () => {
+    const fx = unchecked();
+    await fx.bare();
+    rmSync(join(fx.repo, 'evals', 'alpha', 'one'), { recursive: true });
+    const r = await fx.bare();
+    expectCode(r, 0);
+    assert.deepEqual([r.out.ran, Object.keys(json(fx.file).practice)], [0, PRACTICE.slice(1)]);
+  });
+
   // Once / edge
   it('should run every case again when the exam has another model, and forget a removed case', async () => {
     const fx = unchecked();
@@ -101,6 +130,24 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     const before = fx.calls().length;
     expectCode(await fx.bare(), 0);
     assert.deepEqual(fx.asked(before).sort(), [HIDDEN.beta, one]);
+  });
+
+  // Broken / fail
+  it('should exit with 3 and name both when one case is weak and another has no result', async () => {
+    const fx = unchecked();
+    fx.control({ flaky: { [dirOf('practice', 'alpha/one')]: [1, 1, 1] }, error: { [dirOf('practice', 'beta/one')]: 'timed out' } });
+    const r = await fx.bare();
+    expectCode(r, 3);
+    assert.deepEqual([r.out.weak.practice, r.out.missing.practice], [['alpha/one'], ['beta/one']]);
+  });
+
+  // Broken / edge
+  it('should give a case no result when its runs have no verdict', async () => {
+    const fx = unchecked(), runs = Array.from({ length: RUNS }, () => ({}));
+    fx.control({ result: { cases: PRACTICE.slice(0, 1).map(id => ({ dir: dirOf('practice', id), arms: { with: runs } })) } });
+    const r = await fx.bare('--skill', 'alpha');
+    expectCode(r, 3);
+    assert.deepEqual([r.out.ran, r.out.missing.practice], [0, ['alpha/one', 'alpha/two']]);
   });
 
   // Broken / edge
@@ -182,6 +229,14 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     assert.deepEqual(Object.keys(json(fx.file).hidden), ['alpha', 'beta']);
   });
 
+  // Hidden / fail
+  it('should leave no copy of a case and no lock behind when it ends', async () => {
+    const fx = unchecked(), temp = join(fx.base, 'temp');
+    mkdirSync(temp);
+    expectCode(await fx.start(['bare', '--hidden', fx.hidden], { more: { TMPDIR: temp } }).done, 0);
+    assert.deepEqual([readdirSync(temp), existsSync(join(fx.cache, 'run.lock'))], [[], false]);
+  });
+
   // Budget / edge
   it('should not start when another exam command is open', async () => {
     const fx = unchecked(), hold = join(fx.base, 'hold');
@@ -214,6 +269,33 @@ describe('exam.mjs bare', { concurrency: TESTS_AT_ONCE }, () => {
     const again = await fx.bare();
     expectCode(again, 0);
     assert.deepEqual([again.out.ran, git(fx.hidden, 'status', '--porcelain')], [0, '']);
+  });
+
+  // Hidden / fail
+  it('should keep the results and name no case when the hidden folder lost its cases or one is in the wrong place', async () => {
+    const fx = unchecked();
+    await fx.bare();
+    const own = readFileSync(fx.own, 'utf8'), cases = join(fx.hidden, 'cases'), away = join(fx.base, 'away');
+    put(join(cases, 'velvet-lost', 'prompt.md'), 'x');
+    put(join(cases, 'velvet-lost', 'graders', 'g.md'), 'x');
+    const lost = await fx.bare(), checked = await fx.exam('check', '--hidden', fx.hidden);
+    for (const r of [lost, checked]) {
+      expectCode(r, 1);
+      assert.match(r.all, /hidden case of an unknown skill: no such skill/);
+      assert.doesNotMatch(r.all, SECRET);
+    }
+    renameSync(cases, away);
+    mkdirSync(cases);
+    expectCode(await fx.bare(), 3);
+    assert.equal(readFileSync(fx.own, 'utf8'), own);
+  });
+
+  // Hidden / edge
+  it('should commit its file when the hidden repo ignores it', async () => {
+    const fx = unchecked();
+    put(join(fx.hidden, '.gitignore'), '*.json\n');
+    expectCode(await fx.bare(), 0);
+    assert.equal(git(fx.hidden, 'show', '--format=', '--name-only', 'HEAD'), 'bare.json');
   });
 
   // Hidden / edge
@@ -280,6 +362,18 @@ describe('exam.mjs baseline with the check', { concurrency: TESTS_AT_ONCE }, () 
     assert.match(none.out.reason, /alpha: .*not checked.*beta: .*not checked/);
     writeFileSync(file, good);
     expectCode(await fx.exam('baseline', '--run', r.out.run), 0);
+  });
+
+  // RowStop / fail
+  it('should ask for a new exam when a case was rewritten after the run', async () => {
+    const fx = fixture(), r = await fx.run();
+    await fx.exam('save', '--run', r.out.run);
+    appendFileSync(join(fx.repo, 'evals', 'alpha', 'one', 'prompt.md'), 'Other words.\n');
+    expectCode(await fx.exam('bare', '--hidden', fx.hidden), 0);
+    const b = await fx.exam('baseline', '--run', r.out.run);
+    expectCode(b, 1);
+    assert.match(b.out.reason, /cases of alpha changed after the run/);
+    assert.equal(existsSync(join(fx.repo, 'tools', 'exam', 'baseline.json')), false);
   });
 
   // RowStop / edge

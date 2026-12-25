@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BARE_VERSION, EMPTY_PLUGIN, asksForSkill, hiddenLine, isEmpty, judge, keepTrue, shown } from './bare.mjs';
+import { BARE_VERSION, EMPTY_PLUGIN, asksForSkill, hiddenLine, isEmpty, isWeak, judge, keepTrue, shown } from './bare.mjs';
 import { checkCases, listCases } from './cases.mjs';
 import { UsageError, currentBranch, git, gitTry, lines } from './git.mjs';
 import { matches } from './lock.mjs';
@@ -323,14 +323,16 @@ function save({ flags }) {
   return [OK, { path, commit: git(r.hidden, 'rev-parse', 'HEAD').trim() }];
 }
 
-function baseline({ root, flags }) {
+function baseline({ root, settings, flags }) {
   const r = openRun(flags);
   if (!r.table.complete) return notComplete();
   if (r.table.damage) return [FAILED, { reason: `the run used damage ${r.table.damage}` }];
   const file = baselineFile(root), absent = skillNames(root, r.commit).filter(s => !Object.hasOwn(r.table.skills, s));
   if (absent.length && !existsSync(file)) return [FAILED, { reason: `the run has no result for ${absent.join(', ')}, and there is no baseline yet` }];
   if (!isSaved(r)) return [FAILED, { reason: 'the raw output is not saved: run exam.mjs save first' }];
-  const unfit = Object.keys(r.table.skills).map(skill => bareProblem(root, r.hidden, skill, r.table.model)).filter(Boolean);
+  const scored = Object.keys(r.table.skills), moved = scored.filter(skill => caseFacts(root, r.hidden, skill).hash !== r.table.skills[skill].caseHash);
+  if (moved.length) return [FAILED, { reason: `the cases of ${moved.join(', ')} changed after the run: run the exam again` }];
+  const unfit = scored.map(skill => bareProblem(root, r.hidden, skill, { model: r.table.model, runs: settings.runsPerCase })).filter(Boolean);
   if (unfit.length) return [FAILED, { reason: `${unfit.join('; ')}. A score needs cases that fail with no skill: see exam.mjs bare` }];
   if (!absent.length) writeJson(file, r.table);
   else { // a run of some skills renews only their rows; each row then names its own commit
@@ -369,13 +371,13 @@ const hashed = cases => cases.map(c => ({ ...c, hash: hashCases([c]) }));
 const isSkillGrader = file => basename(resolve(file, '..')) === 'graders' && file.endsWith('.md') && asksForSkill(readFileSync(file, 'utf8'));
 
 /** Why the cases of a skill cannot give a score, or null. The hidden ones are judged by their public line, so no name can show. */
-function bareProblem(root, hidden, skill, model) {
+function bareProblem(root, hidden, skill, setup) {
   const bare = readBare(bareFile(root)), cases = hashed(loadCases(root, hidden, [skill])), secret = cases.filter(c => c.hidden);
-  const { weak, open: unchecked } = judge(cases.filter(c => !c.hidden), bare.practice ?? {}, model), line = bare.hidden?.[skill];
+  const { weak, open: unchecked } = judge(cases.filter(c => !c.hidden), bare.practice ?? {}, setup), line = bare.hidden?.[skill];
   const names = list => list.map(c => `${c.skill}/${c.name}`).join(', '), out = [];
   if (weak.length) out.push(`${names(weak)} also pass with no skill`);
   if (unchecked.length) out.push(`${names(unchecked)} not checked with no skill`);
-  if (line?.hash !== hashCases(secret) || line.model !== model) out.push('its hidden cases are not checked with no skill');
+  if (line?.hash !== hashCases(secret) || line.model !== setup.model) out.push('its hidden cases are not checked with no skill');
   else if (line.weak) out.push(`${line.weak} of its hidden cases also pass with no skill`);
   return out.length ? `${skill}: ${out.join(', ')}` : null;
 }
@@ -393,13 +395,13 @@ function bareRefusals({ root, settings, all, only, hidden, cases }) {
 
 /** Commits only bare.json, whatever else the hidden repo holds. -> did it work */
 function commitBare(hidden) {
-  const changed = gitTry(hidden, ['status', '--porcelain', '--', 'bare.json']);
+  const changed = gitTry(hidden, ['status', '--porcelain', '--ignored', '--', 'bare.json']);
   if (changed.ok && !changed.out.trim()) return true;
-  return gitTry(hidden, ['add', '--', 'bare.json']).ok && gitTry(hidden, ['commit', '--quiet', '-m', 'Results of the cases with no skill', '--', 'bare.json']).ok;
+  return gitTry(hidden, ['add', '--force', '--', 'bare.json']).ok && gitTry(hidden, ['commit', '--quiet', '-m', 'Results of the cases with no skill', '--', 'bare.json']).ok;
 }
 
 async function bare({ root, settings, flags, env }) {
-  const hidden = resolve(flags.cwd, flags.hidden), unreadable = hiddenProblem(hidden), all = skillNames(root, null), { model, runsPerCase } = settings;
+  const hidden = resolve(flags.cwd, flags.hidden), unreadable = hiddenProblem(hidden), all = skillNames(root, null), { model, runsPerCase } = settings, setup = { model, runs: runsPerCase };
   if (unreadable) return [INCOMPLETE, { spentUsd: 0, reason: unreadable }];
   if (flags.skill && !all.includes(flags.skill)) throw new UsageError(`there is no skill ${flags.skill}`);
   const { cache, lock, busy } = takeTurn(env);
@@ -409,23 +411,26 @@ async function bare({ root, settings, flags, env }) {
     const skills = flags.skill ? [flags.skill] : all, cases = hashed(loadCases(root, hidden, all)), asked = cases.filter(c => skills.includes(c.skill));
     const refusals = bareRefusals({ root, settings, all, only: flags.skill ? skills : null, hidden, cases: asked });
     if (refusals.length) return [FAILED, { spentUsd: 0, reason: refusals.join('; ') }];
+    if (!cases.some(c => c.hidden)) return [INCOMPLETE, { spentUsd: 0, reason: 'the hidden folder has no case: is it the whole repo?' }];
     mkdirSync(join(folder, 'raw'), { recursive: true });
     mkdirSync(join(plugin, '.claude-plugin'));
     writeJson(join(plugin, '.claude-plugin', 'plugin.json'), EMPTY_PLUGIN);
     const side = isHidden => cases.filter(c => c.hidden === isHidden), own = join(hidden, 'bare.json');
     const practice = { ...readBare(bareFile(root)).practice }, secret = { ...readBare(own).cases };
-    const resultsOf = c => (c.hidden ? secret : practice);
+    const weakTexts = { ...readBare(own).weakTexts }, textOf = c => `${model} ${hashCases([{ ...c, key: '' }])}`; // never shrinks: an undone or renamed text gets no second try
+    const store = (c, { runs, passed }) => { (c.hidden ? secret : practice)[`${c.skill}/${c.name}`] = { hash: c.hash, model, runs, passed }; };
     const judged = list => {
-      const parts = [true, false].map(h => judge(list.filter(c => c.hidden === h), h ? secret : practice, model));
+      const parts = [true, false].map(h => judge(list.filter(c => c.hidden === h), h ? secret : practice, setup));
       return { weak: parts.flatMap(p => p.weak), open: parts.flatMap(p => p.open) };
     };
     const saveAll = () => {
-      const publicLines = all.map(s => { const mine = side(true).filter(c => c.skill === s); return [s, hiddenLine(mine, secret, model, hashCases(mine))]; });
-      writeJson(own, { version: BARE_VERSION, cases: keepTrue(side(true), secret, model) });
-      writeJson(bareFile(root), { version: BARE_VERSION, practice: keepTrue(side(false), practice, model), hidden: Object.fromEntries(publicLines.filter(([, line]) => line)) });
+      const publicLines = all.map(s => { const mine = side(true).filter(c => c.skill === s); return [s, hiddenLine(mine, secret, setup, hashCases(mine))]; });
+      writeJson(own, { version: BARE_VERSION, cases: keepTrue(side(true), secret, setup), weakTexts });
+      writeJson(bareFile(root), { version: BARE_VERSION, practice: keepTrue(side(false), practice, setup), hidden: Object.fromEntries(publicLines.filter(([, line]) => line)) });
     };
     const costMax = flags['cost-max'] ?? settings.costMaxUsd, limit = `the cost limit of $${costMax} is reached`;
     let left = costMax, ran = 0, stopped = null, isPriced = true;
+    for (const c of judged(cases).open) if (weakTexts[textOf(c)]?.runs === runsPerCase) store(c, weakTexts[textOf(c)]);
     saveAll(); // also when no case is open: the results of removed cases go
     for (const skill of skills) {
       const need = judged(asked.filter(c => c.skill === skill)).open;
@@ -436,8 +441,10 @@ async function bare({ root, settings, flags, env }) {
       left -= data.costUsd;
       for (const c of need) {
         const runs = readRuns(runsOf(data, c), runsPerCase);
-        if (!runs) continue;
-        resultsOf(c)[`${c.skill}/${c.name}`] = { hash: c.hash, model, runs: runs.length, passed: runs.filter(r => r.passed).length };
+        if (!runs?.every(r => typeof r.passed === 'boolean')) continue;
+        const result = { runs: runs.length, passed: runs.filter(r => r.passed).length };
+        store(c, result);
+        if (isWeak(result)) weakTexts[textOf(c)] = result;
         ran++;
       }
       saveAll();
@@ -458,7 +465,7 @@ async function bare({ root, settings, flags, env }) {
 
 /** For CI: needs no hidden folder and no model. */
 function bareCheck({ root, settings }) {
-  const r = judge(hashed(loadCases(root, null, skillNames(root, null))), readBare(bareFile(root)).practice ?? {}, settings.model);
+  const r = judge(hashed(loadCases(root, null, skillNames(root, null))), readBare(bareFile(root)).practice ?? {}, { model: settings.model, runs: settings.runsPerCase });
   const weak = shown(r.weak).practice, missing = shown(r.open).practice, isGood = !weak.length && !missing.length;
   return [isGood ? OK : FAILED, { weak, missing, reason: isGood ? null : 'each practice case needs a result that fails with no skill: rewrite the weak ones, then run exam.mjs bare' }];
 }

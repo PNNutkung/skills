@@ -54,8 +54,8 @@ node tools/exam/exam.mjs bare-check                                             
 - `bare` runs each case with an empty plugin, 3 runs each, and leaves out the graders that only ask if the skill was used. A case with no other grader is refused before any call.
 - A case is **weak** when more than half of its runs pass. Rewrite it: a weak case never runs a second time with the same text, so luck cannot make it good.
 - A result is true while the text of the case and the model are the same. Then `bare` skips the case and costs nothing.
-- `bare.json` holds the results of the practice cases, and only 2 counts per skill for the hidden ones. The results of each hidden case go into `bare.json` of the private repo, committed there: push it after.
-- Two stops: `baseline` writes no score for a skill with a weak or unchecked case, and `bare-check` makes CI red for such a practice case.
+- `bare.json` holds the results of the practice cases, and only 2 counts per skill for the hidden ones. The results of each hidden case go into `bare.json` of the private repo, committed there: push it after. That file also remembers each weak text, so an undone or renamed one stays weak.
+- Two stops: `baseline` writes no score for a skill with a weak or unchecked case, or with a case that changed after the run, and `bare-check` makes CI red for such a practice case.
 - Exit 0 ok, 1 a case is weak or not whole, 2 usage error, 3 not complete: run the same command again.
 
 ## Run a loop round (the gate)
