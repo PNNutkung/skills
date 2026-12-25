@@ -3,8 +3,8 @@ type: topic
 title: CI and time caps
 summary: The CI jobs, the 30 s and 120 s caps, the 3 shards, the test order file, and what to do when a job is red or gets no runner.
 covers: [".github/workflows/test.yml", "rules/checks/run-tests.mjs", "rules/checks/test-time.mjs"]
-checked: 3417c72b2
-hash: 2b6a3ef137b1
+checked: bdc9b063a
+hash: 248b147aa5cf
 ---
 
 ## How it works now
