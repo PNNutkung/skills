@@ -3,8 +3,8 @@ type: topic
 title: CI and time caps
 summary: The CI jobs, the 30 s and 120 s caps, the 3 shards, the test order file, and what to do when a job is red or gets no runner.
 covers: [".github/workflows/test.yml", "rules/checks/run-tests.mjs", "rules/checks/test-time.mjs"]
-checked: 29d75e246
-hash: 8e9ef5465201
+checked: 6de7d4075
+hash: 150377bc752d
 ---
 
 ## How it works now
@@ -17,7 +17,7 @@ hash: 8e9ef5465201
 - The Linux job runs with `--linked-tmp`: the temp folder is a symlink, so a wrong path compare fails on Linux too, not only on macOS ([paths.md](../../rules/paths.md)).
 - `exam-lock` and `exam-gate` start by `workflow_run` with the code of main, because GitHub blocks `pull_request_target` in public repos ([ADR 36](../adr/0036-rsi-gate.md), [exam-lock.yml](../../.github/workflows/exam-lock.yml)).
 - `exam-gate` shows "not examined" (yellow) on a normal pull request that changes a skill. That is not a failure ([ADR 36 A6](../adr/0036-rsi-gate.md)).
-- The checks of test names, skill copies, the wiki and similar ones run on one job only: Node 24 on Ubuntu, shard 1 ([test.yml](../../.github/workflows/test.yml)).
+- The checks of test names, skill copies, the wiki, the retro signals and similar ones run on one job only: Node 24 on Ubuntu, shard 1 ([test.yml](../../.github/workflows/test.yml)).
 
 ## Tried, and it failed
 
@@ -31,6 +31,7 @@ hash: 8e9ef5465201
 
 - When a shard is over the cap, split the work or cut CPU. Do not raise the cap ([performance.md](../../rules/performance.md)).
 - Take the times in `test-times.json` from CI. In PR 130 the local times of most slow new files were about 2 to 5 times too high, and a shard took 126.3 s ([commit deb4e208a](https://github.com/PNNutkung/skills/pull/130/commits/deb4e208a)).
+- A slow runner can need 1.6 times the CPU of the run before. Compare the CPU-s of the two runs before you look for a cause in the change ([#148](https://github.com/PNNutkung/skills/pull/148)).
 - A new test file has no known time → it can put too much work in one shard ([#136](https://github.com/PNNutkung/skills/issues/136)).
 - Use `node --test 'glob'`, not a folder name: Node 22 does not take a bare folder ([performance.md](../../rules/performance.md)).
 - A macOS job can fail because GitHub has no free runner. Look at this before you look for a bug, and run the job again. In PR 130 a job got no runner in 4 runs, and the user accepted the item as missed ([llm-wiki.md](../verify/llm-wiki.md)).

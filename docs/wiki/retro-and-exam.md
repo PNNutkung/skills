@@ -3,8 +3,8 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: 0c4e3a226
-hash: 3ad9ce88c90d
+checked: 288818b85
+hash: d007e1b29eec
 ---
 
 ## How it works now
@@ -21,6 +21,8 @@ hash: 3ad9ce88c90d
 - A **cut** keeps all scores with less text, and names the practice case on main that tests the cut text ([ADR 36 A19](../adr/0036-rsi-gate.md)).
 - A loop round: at most 3 candidates, 60 changed lines, $20, and one `SKILL.md`. Only the best candidate takes the hidden exam, one time ([ADR 36 A4](../adr/0036-rsi-gate.md), [settings.json](../../tools/exam/settings.json)).
 - The gate must be green for a loop pull request. A normal one shows "not examined" ([ADR 36 A6](../adr/0036-rsi-gate.md)).
+- Each finding of a new retro needs a line in `docs/retro/signals.jsonl`, or CI is red. Write it with `signals.mjs add` after `retro.mjs log` ([improve/README.md](../../tools/improve/README.md)).
+- The **proposer** (the skill `improve`) takes one problem of that file, seen in 2 pull requests or corrected by the user, and works on one `SKILL.md` ([ADR 40](../adr/0040-rsi-propose.md)).
 - Nothing merges by itself; the user approves each pull request ([ADR 35 A1](../adr/0035-rsi-loop.md)).
 
 ## Tried, and it failed
@@ -45,5 +47,5 @@ hash: 3ad9ce88c90d
 
 - Make rules and extra files visible to the exam ([#127](https://github.com/PNNutkung/skills/issues/127)).
 - Refuse a new case that passes with no skill ([#124](https://github.com/PNNutkung/skills/issues/124)).
-- Signals and a proposer for the loop ([ADR 35 A15](../adr/0035-rsi-loop.md)).
+- Exam cases for the proposer, then its first real round on [#102](https://github.com/PNNutkung/skills/issues/102) ([ADR 40](../adr/0040-rsi-propose.md)).
 - Read an answer letter with no space (`P2A`, [#32](https://github.com/PNNutkung/skills/issues/32)).
