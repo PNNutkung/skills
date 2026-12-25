@@ -139,3 +139,13 @@ test('should say how to run old survivors again when their tests did not run now
   const notes = mutationNotes((await again()).r);
   assert.deepEqual(notes, [`mutation: 5 survivor(s) were not run again, since their tests and the files that these load did not change. To run them all again, delete ${join(fx.run, 'mutation.json')}`]);
 });
+
+// Lock / fail
+test('should refuse at once and run no check when another gate already runs', async t => {
+  const { fx } = await stopped(t), lock = lockRun(fx.run), r = await fx.next();
+  lock.release();
+  assert.equal(r.code, 1);
+  assert.equal(r.out.errors.length, 1);
+  assert.match(r.out.errors[0], new RegExp(`already running \\(pid ${process.pid}, started \\S+, no result yet\\)`));
+  assert.equal(logSize(fx.log), 0);
+});

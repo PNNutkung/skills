@@ -127,7 +127,7 @@ test('should keep a test that wrote no coverage when the import rule links it', 
 
 // NoData / fail
 test('should keep a linked test and count it as partial when its coverage file is broken', async t => {
-  const broken = "const { writeFileSync } = await import('node:fs');\nif (process.env.NODE_V8_COVERAGE) writeFileSync(`${process.env.NODE_V8_COVERAGE}/coverage-1-2-3.json`, '{\"result\": [');\n";
+  const broken = "const { writeFileSync } = await import('node:fs');\nif (process.env.MUTATION_COVER_DIR) writeFileSync(`${process.env.MUTATION_COVER_DIR}/coverage-1-2-3.json`, '{\"result\": [');\n";
   const fx = covRepo(t, { [A]: importing('a', 'assert.equal(add(2, 1), 3);'), [B]: unrelated('b').replace(/$/, broken) });
   const r = await runMutation(covOpts(fx, SUB, [A, B]));
   assert.deepEqual(r.mutants.map(m => m.result), ['survived']);
@@ -214,7 +214,7 @@ test('should use a saved first run only when the choice is not by coverage', asy
 
 // ByLine / fail
 test('should not count a kill when the test fails without a mutant and without the coverage variables', async t => {
-  const broken = importing('a', `${WEAK_BODY}\nif (!process.env.NODE_V8_COVERAGE) assert.fail('this part is off under coverage, and it is broken');`);
+  const broken = importing('a', `${WEAK_BODY}\nif (!process.env.MUTATION_COVER_DIR) assert.fail('this part is off under coverage, and it is broken');`);
   const fx = covRepo(t, { [A]: broken, [B]: importing('b', 'assert.equal(sub(2, 1), 1); add(1, 1);') });
   const r = await runMutation(covOpts(fx, [ADD, SUB], [A, B]));
   assert.deepEqual(verdicts(r).map(v => v.slice(0, 2)), [[ADD, 'survived'], [SUB, 'killed']]);
@@ -254,7 +254,7 @@ test('should skip the mutant when a signal stops the run of its killer with no m
 
 // Limit / edge
 test('should try the other tests in a clean tree when a test hangs with and without a mutant', async t => {
-  const hangs = importing('a', `${WEAK_BODY}\nif (!process.env.NODE_V8_COVERAGE) await new Promise(done => setTimeout(done, 20000));`);
+  const hangs = importing('a', `${WEAK_BODY}\nif (!process.env.MUTATION_COVER_DIR) await new Promise(done => setTimeout(done, 20000));`);
   const fx = covRepo(t, { [A]: hangs, [B]: importing('b', 'assert.equal(add(2, 1), 3);') });
   const r = await runMutation(covOpts(fx, ADD, [A, B], { timeout: 2, first: [[A]] }));
   assert.deepEqual(verdicts(r), [[ADD, 'killed', B]]);
