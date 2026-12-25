@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T06:20Z"
-commit: 96dfda348
+written: "2026-12-25T06:57Z"
+commit: 3baa6edba
 code: f79b7c88597f
-state: open
-lessons: ""
+state: closed
+lessons: ["verify.md"]
 ---
 
 ## Goal
@@ -25,8 +25,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Review is done: 3 rounds, 6 findings, all fixed.
-2. The mutation gate passed, and main with #145 is merged in (conflicts in verify.mjs and flags.mjs, both sides kept, so the user must approve the merge). Left: verify (`docs/verify/verify-shared-run/` has the trial and the CI script), retro, merge on the approved conditions.
+1. Review (4 rounds, 8 findings fixed), the mutation gate, verify (12 of 12) and the retro are done. Left: the merge. The user must approve it again, because conflicts with #145 in verify.mjs and flags.mjs were fixed by hand.
+2. The answers to the 2 retro proposals (a page check in wiki-push-guard, a DoD question about what a first run leaves behind) are open. They go in the pull request of issue 155.
 3. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request (#145 is in main now).
 
 ## Skills to use

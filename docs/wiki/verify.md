@@ -3,7 +3,7 @@ type: topic
 title: verify
 summary: How verify.mjs plans, runs and records evidence, what it refuses, and the mistakes that make every item fail.
 covers: ["skills/verify/SKILL.md", "skills/verify/verify.mjs", "hooks/verify-guard.mjs"]
-checked: 96dfda348
+checked: 3baa6edba
 hash: 2f8fb5331c1a
 ---
 
@@ -12,6 +12,7 @@ hash: 2f8fb5331c1a
 - The agent writes `plan.json`; code runs each command and writes `docs/verify/<slug>.md`. No result is typed by hand ([ADR 9](../adr/0009-verify-skill.md)).
 - Commands: `open`, `claims` (no ADR: lists what the branch adds), `plan`, `run`, `seen`, `record`, `status`, `close` ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 - `run` refuses until the `verify` part of the facts is saved: how to reach each environment, the flags, the commands ([ADR 41](../adr/0041-gather-facts.md)).
+- Items with the exact same command share one run, and each is judged alone. Flag, perf, number and image items always run alone. 16 items took 24.4 s before and 4.8 s after ([ADR 43](../adr/0043-verify-shared-run.md), [trial](../verify/verify-shared-run.md)).
 - For known test runners (`node --test`, pytest, vitest, jest, `go test -v`) code fills in the expect. A passing test credits an item by the tag `// <Id> / <kind>` above it, or by the id in its name ([ADR 24](../adr/0024-verify-preset-tags.md)).
 - `go test` has no tags: the id must be in the name ([ADR 24 A6](../adr/0024-verify-preset-tags.md)).
 - Each new flag runs 3 times: unset, flipped and invalid. There is no switch for this ([ADR 9 A15](../adr/0009-verify-skill.md)).
@@ -28,6 +29,8 @@ hash: 2f8fb5331c1a
 - Text as the only expect → a KPI tile that was 85 times too small passed, because the shape was right ([ADR 32](../adr/0032-verify-numeric-expect.md)).
 - The id in the test name → it breaks the should/when naming rule, so tags came ([ADR 24](../adr/0024-verify-preset-tags.md)).
 - One lucky run as proof of a speed-up → noise can look like a gain ([ADR 14](../adr/0014-verify-perf.md)).
+- Tags of the tests read after a shared command → a command that wrote its own test file passed. They are read before it ([ADR 43](../adr/0043-verify-shared-run.md)).
+- Only the time of the second, lone run of a slow test file counted → the file passed when that run failed at once on what the first run left behind. The longer time counts ([ADR 43 A14](../adr/0043-verify-shared-run.md)).
 
 ## Traps
 
@@ -41,7 +44,6 @@ hash: 2f8fb5331c1a
 - A real before/after run must not use the branch under test as its target: the before side would copy the new behaviour ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 - With an npx install alone verify crashes, because it needs `lib/outcome` ([#116](https://github.com/PNNutkung/skills/issues/116)).
 - `tags.mjs` and `testlines.mjs` are byte copies of the ones in paired-agent-tdd. Change both ([ADR 24 A2](../adr/0024-verify-preset-tags.md)).
-- Items with the exact same command share one run, and each is judged alone ([ADR 43](../adr/0043-verify-shared-run.md)). Before plugin 2.39 each item started its own run: 16 items took 53.5 s against 12.9 s.
 - Perf entries run one at a time after all others, so they take long ([ADR 14 A9](../adr/0014-verify-perf.md)).
 
 ## Open work
