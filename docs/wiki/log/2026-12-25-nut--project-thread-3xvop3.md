@@ -2,8 +2,8 @@
 type: note
 branch: nut/project-thread-3xvop3
 written: "2026-12-25T06:16Z"
-commit: edfa37580
-code: d13f62f93a01
+commit: ad667b1a3
+code: 28ca2a8e3fd2
 state: closed
 lessons: ["retro-and-exam.md"]
 ---
@@ -27,7 +27,7 @@ Give the proposer (the skill `improve`) its own exam cases, and prepare the firs
 
 ## Left, and the next step
 
-1. The baseline row of dev-workflow, from the exam session.
+1. The baseline row of dev-workflow after #145 changed its text, from the exam session.
 2. The first real round, on issue 157.
 
 ## Skills to use
