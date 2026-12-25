@@ -18,12 +18,16 @@ class _Data:
     def __init__(self, files): self.files = files
     def measured_files(self): return self.files
 class Coverage:
-    def __init__(self, *args, **kwargs): self.running = False
-    def start(self): self.running = True
+    def __init__(self, *args, **kwargs):
+        self.running = False
+        if kwargs and (kwargs["config_file"], kwargs["data_file"], kwargs["messages"]) != (False, None, False): raise RuntimeError("the settings of the project must not count")
+    def start(self):
+        self.running = True
+        return "started"
     def _warn(self, text): print(text, file=__import__("sys").stderr)
     def stop(self):
         self._warn("No data was collected")
-        if os.environ.get("STUB_FAILS"): raise RuntimeError("stub")
+        if os.environ.get("STUB_FAILS") or not self.running: raise RuntimeError("stub")
         self.running = False
     def get_data(self):
         root = os.environ["STUB_ROOT"]
@@ -71,7 +75,7 @@ test('should say nocov and let the test pass when coverage.py is missing', t => 
 
 // Python / edge
 test('should say partial when the test starts a coverage of its own', t => {
-  const p = project(t, { lib: { 'coverage/__init__.py': STUB }, files: { 'own.py': `import coverage\nc = coverage.Coverage()\nc.start()\n${MAIN}c.stop()\n` } });
+  const p = project(t, { lib: { 'coverage/__init__.py': STUB }, files: { 'own.py': `import coverage\nc = coverage.Coverage()\nassert c.start() == "started"\n${MAIN}c.stop()\n` } });
   p.run('own.py');
   assert.deepEqual(states(p.read()), ['partial', 'ok', 'partial']);
 });
@@ -112,6 +116,7 @@ test('should write nothing when the hook is on the path but no folder is asked f
   const p = project(t, { lib: { 'coverage/__init__.py': STUB } });
   assert.equal(p.run('main.py', { env: { MUTATION_COVER_DIR: '' } }).stdout, 'done\n');
   assert.deepEqual(readdirSync(p.cover), []);
+  assert.deepEqual(readdirSync(p.tree).sort(), ['main.py', 'src']);
 });
 
 // Python / fail
@@ -163,4 +168,23 @@ test('should give the same record when the real coverage.py measures the test', 
   assert.equal(got.files.has('src/calc.py') && got.files.has('main.py'), true);
   writeFileSync(join(p.libDir, 'away.py'), 'print(1)\n');
   assert.equal(p.run('../lib/away.py', { path: REAL || p.libDir }).stderr, '', 'no warning when no file of the project ran');
+});
+
+// Python / edge
+test('should leave the program the core of coverage.py that the caller chose when the hook used another one', t => {
+  const p = project(t, { lib: { 'coverage/__init__.py': STUB }, files: { 'core.py': 'import os\nprint(os.environ.get("COVERAGE_CORE"))\n' } });
+  assert.deepEqual([p.run('core.py').stdout, p.run('core.py', { env: { COVERAGE_CORE: 'pytrace' } }).stdout], ['None\n', 'pytrace\n']);
+});
+
+// Python / fail
+test('should record the lines and say nothing when the machine has no sitecustomize of its own', t => {
+  const p = project(t, { lib: { 'coverage/__init__.py': STUB, 'sitecustomize.py': 'raise ImportError("none", name="sitecustomize")\n' } }); // what Python says when there is none
+  const r = p.run();
+  assert.deepEqual([r.stdout, r.stderr, lines(p.read())], ['done\n', '', [1, 2, 3, 5]]);
+});
+
+// Python / fail
+test('should let Python tell its error when the sitecustomize of the project cannot import a module', t => {
+  const p = project(t, { lib: { 'coverage/__init__.py': STUB, 'sitecustomize.py': 'import no_such_module\n' } });
+  assert.match(p.run().stderr, /no_such_module/);
 });

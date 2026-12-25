@@ -29,7 +29,7 @@ function ranParts(ranges) {
   const sorted = [...ranges].sort((a, b) => a.startOffset - b.startOffset || b.endOffset - a.endOffset);
   const out = [], open = [];
   let pos = 0;
-  const upTo = end => { if (end > pos) { if (open.at(-1)?.count > 0) out.push([pos, end]); pos = end; } };
+  const upTo = end => { if (open.at(-1)?.count > 0) out.push([pos, end]); pos = Math.max(pos, end); };
   const closeUntil = start => { while (open.length && open.at(-1).endOffset <= start) { upTo(open.at(-1).endOffset); open.pop(); } };
   for (const r of sorted) {
     closeUntil(r.startOffset);
@@ -109,8 +109,8 @@ export function reached(record, text, line) { // blanks say nothing: the indent 
   const lines = text.split('\n'), start = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
   const at = [];
   for (let i = start; i < start + lines[line - 1].length; i++) if (text[i].trim()) at.push(i);
-  let before = start - 1;
-  while (before >= 0 && !text[before].trim()) before--;
+  let before = start;
+  do before--; while (before >= 0 && !text[before].trim());
   if (before >= 0) at.push(before);
   return at.some(i => record.parts.some(([a, b]) => a <= i && i < b));
 }

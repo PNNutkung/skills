@@ -257,7 +257,17 @@ test('should skip the mutant when a signal stops the run of its killer with no m
 test('should try the other tests in a clean tree when a test hangs with and without a mutant', async t => {
   const hangs = importing('a', `${WEAK_BODY}\nif (!process.env.MUTATION_COVER_DIR) await new Promise(() => setInterval(Boolean, 1000));`);
   const fx = covRepo(t, { [A]: hangs, [B]: importing('b', 'assert.equal(add(2, 1), 3);') });
-  const r = await runMutation(covOpts(fx, ADD, [A, B], { timeout: 2, first: [[A]] }));
-  assert.deepEqual(verdicts(r), [[ADD, 'killed', B]]);
+  const r = await runMutation(covOpts(fx, [ADD, SUB], [A, B], { timeout: 2, first: [[A]], jobs: 1 }));
+  assert.deepEqual(verdicts(r), [[ADD, 'killed', B], [SUB, 'survived', undefined]]);
+  assert.ok(mutantRuns(fx.log).every(x => Object.keys(x.lines).length === 1), 'the tree of the hang is not used again');
   assert.deepEqual(r.tests, { run: [B], notUsable: [A] });
+});
+
+// NoData / edge
+test('should run a test at once when it imports a source that no test loaded', async t => {
+  const never = "if (process.env.NEVER) await import('../src/calc.mjs');";
+  const fx = covRepo(t, { [A]: logged('a', never), [B]: unrelated('b') });
+  const seen = [], r = await runMutation(covOpts(fx, ADD, [A, B], { onProgress: p => seen.push([p.sweep === true, p.mutant.tried]) }));
+  assert.deepEqual(seen, [[false, [A]], [true, [A, B]]], 'a by its import, b in the sweep');
+  assert.deepEqual(r.sweep, { tests: 1, survivors: 1, found: 0 });
 });

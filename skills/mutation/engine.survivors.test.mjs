@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADD, CALC3, SRC, SUB, WEAK_BODY, covOpts, covRepo, importing, logSize, logged, mutantRuns, realTemp, runDirect, testsRun, unrelated } from './fixtures/coverage.mjs';
 import { NODE_CMD, commit } from './fixtures/repo.mjs';
-import { runMutation } from './engine.mjs';
+import { UsageError, runMutation } from './engine.mjs';
 
 const A = 'test/a.test.mjs', B = 'test/b.test.mjs', N = 'test/new.test.mjs', HELPER = 'test/helper.mjs', DATA = 'data/input.json', OTHER = 'src/other.mjs';
 const FILES = {
@@ -223,4 +223,16 @@ test('should run a test again when it was not usable in the earlier run', async 
   const two = await runMutation(covOpts(fx, LINES, [A, N], { reuse: [one] }));
   assert.deepEqual(testsRun(fx.log, { from }), ['new', 'new']);
   assert.deepEqual(two.mutants.map(m => [m.result, m.by]), [['killed', N], ['killed', N]]);
+});
+
+// Reuse / fail
+test('should refuse reuse when it is not a list of paths and Results', async t => {
+  const fx = covRepo(t, FILES);
+  for (const reuse of ['x', {}, [[]], [null], [7]]) await assert.rejects(runMutation(covOpts(fx, ADD, [A], { reuse })), e => e instanceof UsageError && /reuse must be a list/.test(e.message), JSON.stringify(reuse));
+});
+
+// Reuse / fail
+test('should run every test again when the earlier document is not a Result', async t => {
+  const { r, ran } = await again(t, null, { lines: ADD, reuse: [{ blobs: first.blobs, testKeys: first.testKeys }, { ...first, blobs: null }, { ...first, testKeys: [] }] });
+  assert.deepEqual([ran, r.mutants[0].result], [['a', 'b'], 'survived']);
 });

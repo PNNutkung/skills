@@ -132,3 +132,15 @@ test('should refuse to plant when the file is a symlink', t => {
   assert.throws(() => plant(dir, [mutant(1)]), /not a regular file: a\.mjs/);
   assert.equal(readFileSync(outside, 'utf8'), 'x\n');
 });
+
+// Sweep / edge
+test('should start the slowest test first when the sweep has several', async t => {
+  const sec = { A: 1, B: 9, C: 4 }, { log } = await run(t, all.slice(0, 1), ['A', 'B', 'C'], { fails: () => false, sec: name => sec[name] });
+  assert.deepEqual(log.together.map(([name]) => name), ['B', 'C', 'A']);
+});
+
+// Sweep / edge
+test('should run three survivors one by one and no halves when their test fails', async t => {
+  const { log } = await run(t, all.slice(0, 3), ['T'], { fails: ids => ids.includes('m2') });
+  assert.deepEqual([log.together.length, log.single.map(([, id]) => id)], [1, ['m1', 'm2', 'm3']]);
+});

@@ -3,10 +3,11 @@
 // gate that was stopped goes on from there. mac is an HMAC with the run's key: a line that was cut off, edited or written by something else is left out,
 // and only that mutant runs again. RUN/mutation.lock: the process that runs the gate; it is made whole by a hard link, so it is never seen half written.
 import { execFileSync } from 'node:child_process';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+const drop = file => rmSync(file, { force: true }); // gone already is fine
 const PARTIAL = 'mutation.partial.jsonl', LOCK = 'mutation.lock';
 
 export const newKey = () => randomBytes(32).toString('hex');
@@ -25,12 +26,12 @@ export function openJournal(run, key) {
   return {
     start(meta) {
       mkdirSync(run, { recursive: true, mode: 0o700 });
-      segment = randomBytes(8).toString('hex');
+      segment = randomUUID();
       write({ start: meta });
     },
     add(mutant) { if (segment) write({ mutant }); },
     swept({ test, ids }) { if (segment) write({ swept: { test, ids } }); },
-    close() { rmSync(file, { force: true }); },
+    close() { drop(file); },
   };
 }
 
@@ -60,10 +61,10 @@ export function readJournal(run, key) {
 }
 
 // ---------------------------------------------------------------- the lock
-const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-/** When the process started, in a form that only compares with itself: a pid is used again after a crash. null: this system does not say. */
+/** When the process started, in a form that only compares with itself: a pid is used again after a crash. null: no such process, or one that ended
+ *  and that its parent did not collect yet (a zombie, seen only in /proc). */
 export function bornOf(pid, proc = '/proc') {
-  try { return readFileSync(`${proc}/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')[19]; } catch { /* no /proc: ask ps */ }
+  try { const [state, ...more] = readFileSync(`${proc}/${pid}/stat`, 'utf8').split(') ').at(-1).split(' '); return state === 'Z' ? null : more[18]; } catch { /* no /proc: ask ps */ }
   try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; }
 }
 const readText = f => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
@@ -71,7 +72,7 @@ const readText = f => { try { return readFileSync(f, 'utf8'); } catch { return n
 function holder(text) {
   let l;
   try { l = JSON.parse(text); } catch { return null; }
-  if (!Number.isInteger(l?.pid) || l.pid < 1 || !alive(l.pid) || l.born !== bornOf(l.pid)) return null;
+  if (!Number.isInteger(l?.pid) || typeof l.born !== 'string' || l.born !== bornOf(l.pid)) return null;
   return { pid: l.pid, started: l.started };
 }
 
@@ -81,19 +82,19 @@ export const lockOf = run => holder(readText(join(run, LOCK)));
 /** Takes the lock: { release() }, or { held: { pid, started } } while another live process has it. The lock of a dead process is taken over. */
 export function lockRun(run, { link = linkSync } = {}) {
   mkdirSync(run, { recursive: true, mode: 0o700 });
-  const file = join(run, LOCK), mine = JSON.stringify({ pid: process.pid, born: bornOf(process.pid), started: new Date().toISOString(), id: randomBytes(8).toString('hex') });
-  const own = `${file}.${randomBytes(8).toString('hex')}`;
+  const file = join(run, LOCK), mine = JSON.stringify({ pid: process.pid, born: bornOf(process.pid), started: new Date().toISOString(), id: randomUUID() });
+  const own = `${file}.${randomUUID()}`;
   writeFileSync(own, mine, { mode: 0o600, flag: 'wx' });
   try {
     for (;;) {
-      try { link(own, file); return { release() { if (readText(file) === mine) rmSync(file, { force: true }); } }; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+      try { link(own, file); return { release() { if (readText(file) === mine) drop(file); } }; } catch (e) { if (e.code !== 'EEXIST') throw e; }
       const text = readText(file);
       if (text === null) continue; // released just now
       const held = holder(text);
       if (held) return { held };
       dropDead(file, text);
     }
-  } finally { rmSync(own, { force: true }); }
+  } finally { drop(own); }
 }
 const CLAIM_OLD_MS = 5000; // a claim is held for the few calls below; an older one belongs to a process that died there
 /** Removes the lock of a dead process. Only the one process that holds the claim for exactly this lock text may remove it, and it looks again first,
@@ -102,8 +103,8 @@ function dropDead(file, text) {
   const claim = `${file}.dead-${createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
   try { writeFileSync(claim, '', { mode: 0o600, flag: 'wx' }); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    try { if (Date.now() - statSync(claim).mtimeMs > CLAIM_OLD_MS) rmSync(claim, { force: true }); } catch { /* gone */ }
+    try { if (Date.now() - statSync(claim).mtimeMs > CLAIM_OLD_MS) drop(claim); } catch { /* gone */ }
     return;
   }
-  try { if (readText(file) === text) rmSync(file, { force: true }); } finally { rmSync(claim, { force: true }); }
+  try { if (readText(file) === text) drop(file); } finally { drop(claim); }
 }

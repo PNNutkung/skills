@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { MUTATION_DIR } from './fixtures/repo.mjs';
 import { CALC3, SRC, realTemp } from './fixtures/coverage.mjs';
-import { coverageRun, reached, readCoverage, testsReaching } from './coverage.mjs';
+import { byLine, coverageRun, reached, readCoverage, testsReaching } from './coverage.mjs';
 
 const HOOK = join(MUTATION_DIR, 'pyhook');
 /** a tree and an empty folder for the documents of one test run */
@@ -276,4 +276,26 @@ test('should pick the Python tests that ran the line and keep a linked one when 
   const records = new Map([['a.py', py({ state: 'ok', files: { [PY]: { statements, ran: [1, 2, 4, 6] } } })], ['b.py', py({ state: 'ok', files: { [PY]: { statements, ran: [1, 6, 7] } } })],
     ['c.py', py({ state: 'nocov' })], ['d.py', py({ state: 'nocov' })]]);
   assert.deepEqual(testsReaching(at(2, PY, PY_SRC), records, ['a.py', 'b.py', 'c.py']), { run: ['a.py', 'c.py'], left: ['b.py'] });
+});
+
+// ByLine / edge
+test('should reach the same lines when V8 lists the inner functions before the script', t => {
+  const functions = calc(1, 0, 1), rec = recordOf(t, [...functions].reverse());
+  assert.deepEqual(linesOf(rec, CALC3), linesOf(recordOf(t, functions), CALC3));
+  assert.equal(reached(rec, CALC3, 7), false);
+});
+
+// NoData / fail
+test('should say partial when a range has an end or a count that is not a number', t => {
+  for (const bad of [{ ...range(0, 5, 1), endOffset: -1 }, { ...range(0, 5, 1), count: 'x' }, { ...range(0, 5, 1), startOffset: 0.5 }]) {
+    const { tree, dir } = folders(t);
+    node(dir, script(pathToFileURL(join(tree, SRC)).href, [bad]));
+    assert.equal(readCoverage(dir, tree).state, 'partial', JSON.stringify(bad));
+  }
+});
+
+// ByFile / edge
+test('should trust the lines of Python and of JavaScript that fits its text when it says if a record is by line', () => {
+  const fit = { ends: new Set([3]), parts: [] };
+  assert.deepEqual([['a.py', {}], ['a.mjs', fit, 'abc'], ['a.mjs', fit, 'abcd'], ['a.ts', fit, 'abc']].map(a => byLine(...a)), [true, true, false, false]);
 });

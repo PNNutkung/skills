@@ -302,7 +302,7 @@ flowchart TD
 - **Other projects:** the time target is measured on this repo. With Jest or Vitest and TypeScript the choice is by file, so the gain there depends on how many test files load the same source. Verify also runs the gate on a small Jest, Vitest and pytest project.
 - Python needs coverage.py in the same Python as the tests. This tool does not install it.
 - A test that reads a file outside the repo, the network or the clock can change with no change in `testKeys`. An old survivor then stays on the list, which only shuts the gate.
-- A killed gate that its parent process never collects (a zombie, for example in a container whose first process collects none) still holds the lock. Delete `mutation.lock` in the run folder.
+- On a system without `/proc` (macOS), a killed gate that its parent process never collects (a zombie) still holds the lock. Delete `mutation.lock` in the run folder. On Linux the lock of a zombie is taken over.
 - A Python program started with `-m` from a subfolder of the project gets the standard module, not a file of the same name beside it (`glob.py`). Its test then fails in the first run and is not usable, which only shuts the gate.
 - The signature stops a wrong or edited file, not a person who reads the key in the run folder.
 - `testKeys` does not see a changed prose file (`.md`, `.mdx`, `.rst`), or a code file that a test only reads as text while another test loads it or its name starts with `test_`. An old survivor then stays on the list. The note of `next` names the file to delete for a full run.

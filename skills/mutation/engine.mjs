@@ -122,7 +122,7 @@ async function tryMutant(o, tree, mutant, tests) {
   let last;
   for (const t of tests) {
     last = await runIn({ ...o, timeout: o.limitOf(t) }, tree, wrap(o.cmd.replaceAll('{file}', () => shq(t)), mutant));
-    if (last.aborted) return { result: 'skipped', dirty: true }; // stopped by the budget, the caller or a signal: it decided nothing
+    if (last.aborted) return { result: 'skipped' }; // stopped by the budget, the caller or a signal: it decided nothing
     if (last.exit === NO_SANDBOX) return { result: 'unverifiable', reason: 'no sandbox', dirty: false };
     if (last.exit === PATCH_FAILED) return { result: 'inconclusive', reason: 'the mutant could not be applied in the tree', dirty: true };
     if (last.exit === TIMEOUT) return { ...verdict(mutant, 'timeout', { ...last, by: t }), limit: o.limitOf(t), dirty: true }; // a mutant that hangs the tests is caught; the restore never ran
@@ -175,7 +175,7 @@ function reusable(docs, blobs, testBlobs, verdicts, cmd) {
 // a verdict of an earlier run as this run reports it: its proof, and that no test ran for it now
 const again = (m, was, result) => {
   const out = { ...m, result };
-  for (const k of ['by', 'run', 'quote', 'limit', ...(result === 'survived' ? ['reason'] : [])]) if (was[k] !== undefined) out[k] = was[k];
+  for (const k of ['by', 'run', 'quote', 'limit', 'reason']) if (was[k] !== undefined) out[k] = was[k];
   return { ...out, reused: true };
 };
 
@@ -202,8 +202,7 @@ async function baselineRun(o, tree, test, scratch, records) {
   const cmd = o.cmd.replaceAll('{file}', () => shq(test));
   if (!records) return runIn(o, tree, cmd);
   const dir = mkdtempSync(join(scratch, 'cov-'));
-  const add = coverageRun(dir, tree, o.env), names = add.map(e => e.slice(0, e.indexOf('=') + 1));
-  const r = await runIn({ ...o, env: [...o.env.filter(e => !names.some(n => e.startsWith(n))), ...add] }, tree, cmd);
+  const r = await runIn({ ...o, env: [...o.env, ...coverageRun(dir, tree, o.env)] }, tree, cmd); // the last value of a name counts
   records.set(test, readCoverage(dir, tree));
   discard(dir);
   return r;
@@ -344,6 +343,7 @@ export async function runMutation(opts = {}) {
     o.signal?.addEventListener('abort', onAbort, { once: true });
     if (o.signal?.aborted) stop.abort();
     const timer = o.budgetStrict && deadline !== Infinity ? setTimeout(() => stop.abort(), Math.max(0, deadline - performance.now())) : null;
+    const over = () => stop.signal.aborted || performance.now() > deadline; // no new work starts
     const run = { ...o, signal: stop.signal };
     let interrupted = false;
     // a run that ended although nobody here stopped it: a signal ends this process (paired-agent-tdd's direct-run.mjs traps it), so nothing more can be decided
@@ -369,7 +369,7 @@ export async function runMutation(opts = {}) {
       if (!cover || !['killed', 'timeout'].includes(r.result)) return r;
       const good = await passesPlain(r.by);
       if (good) return r;
-      if (good === null) return { result: 'skipped', dirty: true };
+      if (good === null) return { result: 'skipped' };
       const rest = list.filter(t => t !== r.by); // as a test file that fails on HEAD: it is not usable
       const next = !rest.length ? { result: 'survived', reason: 'the test files that ran this line fail without a mutant too', passed: [] }
         : r.dirty ? await onFresh(fresh => decide(fresh, mutant, rest)) : await decide(tree, mutant, rest);
@@ -393,7 +393,7 @@ export async function runMutation(opts = {}) {
           const i = next++;
           if (results[i]) continue;
           const mutant = strip(picked[i]);
-          if (performance.now() > deadline || stop.signal.aborted) { results[i] = { ...mutant, result: 'skipped' }; report(i); continue; }
+          if (over()) { results[i] = { ...mutant, result: 'skipped' }; report(i); continue; }
           const known = lived.get(mutant.id)?.tried ?? new Set(), list = pick(mutant).run.filter(t => !known.has(t));
           const { dirty, passed, ...v } = await decide(w.tree, picked[i], killerFirst(list, killers.get(mutant.file))).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
           if (v.result === 'killed' && v.by) killers.set(mutant.file, v.by);
@@ -403,7 +403,7 @@ export async function runMutation(opts = {}) {
         }
       }));
       if (cover) {
-        const swept = await sweepSurvivors({ marks, picked, results, pick, stopped: () => stop.signal.aborted || performance.now() > deadline, newTree: () => newTree(o, scratch, linkedDirs, sources),
+        const swept = await sweepSurvivors({ marks, picked, results, pick, stopped: over, newTree: () => newTree(o, scratch, linkedDirs, sources),
           jobs: Math.min(o.jobs, tests.length), sec: t => base[tests.indexOf(t)].sec, runTest, single: (dir, m, t) => decide(dir, m, [t]), onSwept: o.onSwept,
           again: i => o.onProgress?.({ done, total: picked.length, mutant: results[i], sweep: true }) });
         if (swept) extra.sweep = swept;

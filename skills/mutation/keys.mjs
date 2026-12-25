@@ -8,7 +8,7 @@ import { gitOut } from './proc.mjs';
 
 const TEST_NAME = /^test_|[._-](test|spec)\.[^.]+$/i; // a test file by its name; a helper in a test folder is not one
 const PROSE = new Set(['.md', '.mdx', '.rst']);
-const hash = lines => createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 32);
+const hash = lines => createHash('sha256').update(lines.join('\n')).digest('hex');
 
 /** tests: test files; records: Map(test -> readCoverage()), or null when no coverage was asked for (then a key covers the whole tree); cmd: the test command.
  *  -> { test: key } */

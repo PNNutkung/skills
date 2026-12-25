@@ -153,6 +153,7 @@ test('should send no late SIGKILL after the command ended and ignore the stop si
   assert.ok(group < 0, 'the stop signal sent SIGTERM to the group');
   await tick(KILL_GRACE_MS + 300);
   assert.deepEqual(calls.filter(([p, s]) => p === group && s === 'SIGKILL'), [], 'the group was gone: its pgid may be reused, nothing kills it later');
+  const entries = ledger().length;
   const term = new AbortController(), hard = new AbortController(), h = runDirect({ cwd: work, cmd: ['sh', '-c', 'sleep 30'], procEnv, signal: term.signal, kill: hard.signal });
   await tick(200);
   hard.abort();
@@ -161,6 +162,7 @@ test('should send no late SIGKILL after the command ended and ignore the stop si
   term.abort();
   await tick(50);
   assert.deepEqual(calls, [], 'a hard stop removes the stop listener');
+  assert.equal(ledger().length, entries, 'a run that was stopped hard is no proof');
 });
 
 // A process that runs runDirect in-process (tdd.mjs, testprobe.mjs, mutate.mjs) and gets Ctrl-C, SIGHUP or SIGTERM: the detached command group must not outlive it

@@ -1,7 +1,8 @@
 // ADR 0042: journal.mjs keeps the results of a mutation gate while it runs (Save, Trust, Cut) and lets one gate at a time run in a run folder (Lock).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bornOf, lockOf, lockRun, newKey, openJournal, readJournal } from './journal.mjs';
@@ -196,7 +197,7 @@ test('should take over the lock when its pid now belongs to another process', as
 
 // Lock / edge
 test('should take over the lock when the file holds garbage', t => {
-  for (const text of ['', '\n', 'x', '{', '{}', '[]', 'null', '12', '{"pid":"a"}', '{"pid":0}', '{"pid":-1}', '{"pid":1.5}', '{"pid":1e99}', '{"pid":null,"started":"x"}', '\u0000\u0000']) {
+  for (const text of ['', '\n', 'x', '{', '{}', '[]', 'null', '12', '{"pid":"a"}', '{"pid":0}', '{"pid":-1}', '{"pid":1.5}', '{"pid":1e99}', '{"pid":null,"started":"x"}', '{"pid":4194305,"born":null}', '\u0000\u0000']) {
     const run = runFolder(t);
     writeFileSync(join(run, LOCK), text);
     assert.equal(lockOf(run), null, JSON.stringify(text));
@@ -213,6 +214,11 @@ test('should ask ps for the start of a process when the system has no /proc', t 
   assert.match(mine, /\d\d:\d\d:\d\d/);
   assert.equal(bornOf(process.pid, none), mine);
   assert.equal(bornOf(2 ** 22 + 1, none), null, 'no such process');
+  mkdirSync(join(none, '7'));
+  for (const [state, born] of [['S', '123'], ['Z', null]]) { // field 22 of /proc/<pid>/stat; the name can hold blanks and brackets
+    writeFileSync(join(none, '7', 'stat'), `7 (a) b) ${state} ${Array(18).fill('0').join(' ')} 123 9`);
+    assert.equal(bornOf(7, none), born, state);
+  }
 });
 
 // Save / happy
@@ -269,4 +275,29 @@ test('should let exactly one process win when two ask for the lock of a dead pro
       assert.equal(lockOf(run).pid, winners[0].pid);
     }
   } finally { await pair.done(); }
+});
+
+// Trust / edge
+test('should make a key of 32 random bytes when a run gets its first one', () => {
+  const keys = [newKey(), newKey()];
+  assert.ok(keys.every(k => /^[0-9a-f]{64}$/.test(k)), String(keys));
+  assert.notEqual(keys[0], keys[1]);
+});
+
+// Lock / edge
+test('should remove the claim of another process only when it is more than 5 seconds old', t => {
+  const run = runFolder(t), made = 1_700_000_000; // whole seconds: a file time holds them exactly
+  deadLock(run);
+  const claim = join(run, `${LOCK}.dead-${createHash('sha256').update(lockText(run)).digest('hex').slice(0, 16)}`);
+  writeFileSync(claim, '');
+  utimesSync(claim, made, made);
+  t.mock.timers.enable({ apis: ['Date'], now: made * 1000 + 5000 });
+  const seen = [];
+  const lock = lockRun(run, { link: (from, to) => {
+    seen.push(existsSync(claim));
+    if (seen.length === 3) t.mock.timers.setTime(made * 1000 + 5001);
+    linkSync(from, to);
+  } });
+  assert.deepEqual(seen, [true, true, true, false, false], 'it stays at 5000 ms and goes at 5001 ms; then the dead lock goes');
+  lock.release();
 });

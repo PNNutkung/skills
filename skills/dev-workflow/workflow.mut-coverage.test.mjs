@@ -8,6 +8,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { FlagError, readFlags } from './flags.mjs';
 import { lockRun, newKey, openJournal } from './journal.mjs';
+import { mutationNotes as notesOf } from './workflow.mjs';
 import { LOCK, PARTIAL } from './fixtures/journal.mjs';
 import { ADD, IDLE, SRC, STRONG, STRONG_TEST, SUB, TEST_CMD, WEAK, WEAK_BODY, gateRun, importing, logSize, mutantRuns, mutationJson, mutationNotes, spyEngine, unrelated } from './fixtures/gate.mjs';
 
@@ -109,7 +110,8 @@ test('should show how many mutants are done and the survivors when a gate runs o
   const want = { done: 2, total: 5, survivors: [`X-2 ${SRC}:${SUB}`] };
   assert.deepEqual((await fx.status()).mutation, { running: true, ...want });
   lock.release();
-  assert.deepEqual((await fx.status()).mutation, { running: false, ...want });
+  const { ok, mutation } = await fx.status();
+  assert.deepEqual([ok, mutation], [true, { running: false, ...want }]);
 });
 
 // Status / edge
@@ -163,4 +165,12 @@ test('should say how to install coverage.py when a Python source changed and it 
   assert.equal(r.code, 0, errs(r));
   assert.deepEqual(mutationJson(fx.run).coverage, { line: 0, file: 0, none: 0, nocov: 1, partial: 0 });
   assert.equal(mutationNotes(r).filter(n => n.includes('pip install coverage')).length, 1, errs(r));
+});
+
+// NoData / edge
+test('should name ten test files and count the rest when more gave no coverage', () => {
+  const names = n => Array.from({ length: n }, (_, i) => `t${i}`), noteOf = n => notesOf({ mutants: [], noCoverage: names(n), coverage: { none: 0, partial: 0, nocov: n } }, ['a.mjs'], 'r.json');
+  const say = (n, list) => [`mutation: ${n} test file(s) gave no coverage and were picked by their imports: ${list} (0 wrote none, 0 only a part, ${n} ran Python without coverage.py)`];
+  assert.deepEqual(noteOf(10), say(10, names(10).join(', ')), 'and no word about coverage.py when no Python source changed');
+  assert.deepEqual(noteOf(12), say(12, `${names(10).join(', ')} and 2 more`));
 });

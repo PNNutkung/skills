@@ -113,8 +113,7 @@ test('should start no mutant when another gate takes the lock while the quick ch
   let lock;
   const gh = () => { lock ??= lockRun(fx.run); return readFileSync(fx.body, 'utf8'); }; // next reads the pull request after its first look at the lock
   const r = await main(['next', '--pr', PR, '--test-cmd', TEST_CMD], { env: fx.env, cwd: fx.repo, gh, dodMjs: '/none' });
-  assert.equal(r.code, 1, JSON.stringify(r.out));
-  assert.equal(r.out.errors.length, 1);
+  assert.deepEqual([r.code, r.out.ok, r.out.errors.length], [1, false, 1], JSON.stringify(r.out));
   assert.match(r.out.errors[0], new RegExp(`already running \\(pid ${process.pid}, started \\S+, 2 of 5 done\\)`));
   assert.deepEqual(mutantRuns(fx.log), []);
   lock.release();
@@ -126,7 +125,7 @@ test('should start no gate when another next finished while the quick checks ran
   reviewHead(fx);
   const gh = () => { fx.setState({ step: 'verify' }); return readFileSync(fx.body, 'utf8'); };
   const r = await main(['next', '--pr', PR, '--test-cmd', TEST_CMD], { env: fx.env, cwd: fx.repo, gh, dodMjs: '/none' });
-  assert.deepEqual([r.code, r.out.step, r.out.errors.length], [1, 'verify', 1]);
+  assert.deepEqual([r.code, r.out.ok, r.out.step, r.out.errors.length], [1, false, 'verify', 1]);
   assert.match(r.out.errors[0], /another next changed this run.*run next again/);
   assert.equal(fx.state().step, 'verify', 'the step of the other one stays');
   assert.deepEqual([mutantRuns(fx.log), fx.gateFiles()], [[], []]);

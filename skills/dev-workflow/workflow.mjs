@@ -184,7 +184,7 @@ const NAMES_MAX = 10;
 const JOBS_PER_CORE = 1.5; // measured on 4 cores (ADR 0042): 6 runs at once end 21 % sooner than 4, 8 give nothing more
 
 /** What the agent should know of a gate that ran, beside its survivors (ADR 0042). */
-function mutationNotes(r, sources, file) {
+export function mutationNotes(r, sources, file) {
   const hung = r.mutants.filter(m => m.result === 'timeout'), c = r.coverage, notes = [];
   if (hung.length) notes.push(`mutation: ${hung.length} mutant(s) hung and count as caught: ${hung.map(m => `${m.id} ${m.file}:${m.line} (${m.by})`).join(', ')}`);
   const old = r.mutants.filter(m => m.result === 'survived' && m.reused).length;

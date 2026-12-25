@@ -64,7 +64,7 @@ def _load(root):
         for m in [m for m in sys.modules if m not in before and m.partition(".")[0] in hidden]:
             del sys.modules[m]
     if hidden:
-        raise ImportError("the project has a module of its own with the name " + ", ".join(sorted(hidden)))
+        raise ImportError(f"the project has a module of its own: {sorted(hidden)}")
 
 
 def _start(folder, root):
@@ -91,7 +91,7 @@ def _start(folder, root):
 
     def watched(self, *args, **kwargs):
         if self is not ours:
-            others.append(True)
+            others.append(self)
         return start(self, *args, **kwargs)
 
     coverage.Coverage.start = watched
