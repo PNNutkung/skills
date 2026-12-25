@@ -143,7 +143,7 @@ export async function timeFiles({ files, cmd, cwd, env = process.env, caps, jobs
   for (const [i, r] of out.entries()) {
     if (r.exit === 0 && r.ms <= level) continue;
     const alone = await time(r.file);
-    out[i] = alone.exit === 0 || alone.ms > r.ms ? alone : r;
+    out[i] = alone.exit === 0 ? alone : { file: r.file, ms: Math.max(r.ms, alone.ms) };
   }
   return out.map(({ file, ms }) => ({ file, ms }));
 }

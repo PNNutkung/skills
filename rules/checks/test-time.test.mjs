@@ -495,3 +495,14 @@ describe('the per-file time cap at a workflow gate', { concurrency: 4 }, () => {
     });
   });
 });
+
+// TimeAlone / edge: a set clock gives exact times; outside the describe above, whose tests run at the same time and read the clock too
+test('should time a passing file again only when it took more than the lowest set level', async t => {
+  const dir = tmp(t);
+  for (const [ms, again] of [[20_000, false], [20_001, true]]) {
+    const clock = [0, ms, 0, 7], now = t.mock.method(performance, 'now', () => clock.shift());
+    const out = await timeFiles({ files: ['a'], jobs: 1, cmd: 'echo {file} >> runs.txt', cwd: dir, caps: { ...CAPS, file: 30, fileWarn: 20 } }).finally(() => now.mock.restore());
+    assert.deepEqual(out, [{ file: 'a', ms: again ? 7 : ms }]);
+  }
+  assert.equal(readFileSync(join(dir, 'runs.txt'), 'utf8'), 'a\n'.repeat(3));
+});
