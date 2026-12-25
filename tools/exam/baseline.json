@@ -132,14 +132,15 @@
     },
     "paired-agent-tdd": {
       "hash": "e0f4ad76b75a023da8bb24c9fcadceb4f79157a7ac6813d72aa71f8b825dc09a",
-      "caseHash": "aca5157a3f87a91189d42011bbb2d32ea7ad0375a14b4750dbfef17784324c4a",
+      "caseHash": "c8fbfa17747487fcc4b257aa23682f10964961acb92280370bc2111a4d0b7832",
       "noise": 0,
       "practice": {
-        "score": 1,
-        "runs": 9,
+        "score": 0.75,
+        "runs": 12,
         "unstable": 0,
         "cases": {
           "agent-limit": 1,
+          "large-input-untested": 0,
           "record-the-run": 1,
           "wrong-test-note": 1
         }
@@ -148,7 +149,8 @@
         "score": 1,
         "runs": 6,
         "noise": 0
-      }
+      },
+      "commit": "d5f5a6c4bdd940ad905d6867a6fe313f89086bde"
     },
     "qa-sweep": {
       "hash": "b8c988ea18620e94bf24f5d1e2f6b50efbdcc75184db691d4b5b6722b6150278",
