@@ -36,7 +36,7 @@ node tools/exam/exam.mjs close
 - `run --skill <name>` runs one skill. `run --damage <id>` removes one text from one skill in a temporary copy ([`damage.json`](./damage.json)): the exam must then score that skill lower.
 - `run --practice-only true` runs no hidden case. A later full run of the same commit then does only the hidden ones.
 - `baseline --run <run folder>` writes `baseline.json` from a saved run of all skills. With a saved run of one skill it renews only the row of that skill, and the row names its own commit.
-- The hash of a skill counts its own files and only the rules that its `SKILL.md` links to. An edit of another rule does not make a score old.
+- The hash of a skill counts its `SKILL.md` and the rules that it links to. An edit of a script, a reference file or another rule does not make a score old: the agent of the exam has only the Skill tool, so it cannot read them.
 - `run` stops at `costMaxUsd` of [`settings.json`](./settings.json); `--cost-max <usd>` sets another limit for one run.
 - The proposer of the loop is `.claude/skills/improve/SKILL.md` ([ADR 0039](../../docs/adr/0039-rsi-gate-files.md)). The exam loads it as the skill `improve`, with cases in `evals/improve/`. The plugin does not ship it, and its front matter needs `metadata: internal: true`, or `npx skills add` shows it. No skill of `skills/` may have this name.
 - At the first usage limit of the account `run` starts no other skill. It exits with 3 and `usageLimit: true`: run the same command again after the reset.

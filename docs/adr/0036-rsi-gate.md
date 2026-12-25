@@ -410,7 +410,7 @@ Trade-offs we accepted:
 - A8: normal PRs still grow the text, and then you must raise the cap in an exam PR
 - A9: about $2 more for each round
 - A10: costs about $10 (my estimate)
-- A11: a rule that is used with no link is not seen
+- A11: a rule that is used with no link is not seen. Since 2026-12-25 the hash leaves out the other files of the skill folder too (scripts, reference files): the exam cannot read them, and 2 changed lines in them made a paid score old
 - A12: a good change with bad luck needs a new commit and pays again
 - A13: the loop waits for you
 - A14: the gate does not run by itself until PR 3

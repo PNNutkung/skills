@@ -3,19 +3,18 @@ import { createHash } from 'node:crypto';
 import { folderOf } from './places.mjs';
 
 export const TABLE_VERSION = 1;
-const LEAVE_OUT_RE = /(\.test\.(mjs|py)$)|(^|\/)fixtures\/|(^|\/)evals\.json$/;
 const RULE_LINK_RE = /(?<![\w.-])rules\/[\w.-]+\.md(?![\w-])/g;
 const DROP_MAX = 1 / 3; // a case that always passed is dropped when at most 1 of 3 runs passes now
 
 const round = n => Math.round(n * 1e4) / 1e4;
 const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
 
-/** What a reader of the skill gets: its files and the rules that its SKILL.md links to, with no tests, fixtures or old evals. */
+/** The text that a score is about: SKILL.md and the rules that it links to. The exam lets the agent use only the Skill tool, so another file of the folder moves no score. */
 export function hashSkill(name, entries) {
   const hash = createHash('sha256');
-  const folder = folderOf(name), main = entries.find(({ path }) => path === `${folder}/SKILL.md`);
-  const rules = new Set(String(main?.data ?? '').match(RULE_LINK_RE));
-  const used = new Map(entries.filter(({ path }) => (path.startsWith(`${folder}/`) || rules.has(path)) && !LEAVE_OUT_RE.test(path)).map(({ path, data }) => [path, data]));
+  const path = `${folderOf(name)}/SKILL.md`, main = entries.find(e => e.path === path);
+  const counted = new Set([path, ...String(main?.data ?? '').match(RULE_LINK_RE) ?? []]);
+  const used = new Map(entries.filter(e => counted.has(e.path)).map(e => [e.path, e.data]));
   for (const path of [...used.keys()].sort()) {
     const data = used.get(path);
     hash.update(`${Buffer.byteLength(path)}:${path}:${data.length}:`).update(data);
