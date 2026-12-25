@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-25T01:08Z"
-commit: 4c7fef2a9
-code: add6f32b92d7
-state: open
-lessons: ""
+written: "2026-12-25T01:14Z"
+commit: c8c388d91
+code: 47493d87fe8d
+state: closed
+lessons: ["retro-and-exam.md"]
 ---
 
 ## Goal
@@ -15,6 +15,8 @@ Give the proposer (the skill `improve`) its own exam cases, and prepare the firs
 ## Done
 
 - 3 practice cases in `evals/improve/`: each passes with the skill 3 of 3 times and fails without it.
+- The baseline row of the proposer: 1.0 practice and 1.0 hidden. So the exam can show that a change makes it worse, not better.
+- `cases.test.mjs` counts the proposer as a skill, as `exam.mjs check` does.
 - The text cap is the text of main plus 2,000 bytes again.
 
 ## Tried, and it failed
@@ -24,8 +26,7 @@ Give the proposer (the skill `improve`) its own exam cases, and prepare the firs
 
 ## Left, and the next step
 
-1. The 2 hidden cases and the baseline row of the proposer, from the exam session.
-2. The user chooses the problem of the first real round.
+1. The user chooses the problem of the first real round; that skill then needs a new baseline row.
 
 ## Skills to use
 
