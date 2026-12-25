@@ -33,6 +33,7 @@ hash: 79cccd7b2026
 
 ## Traps
 
+- Run `mutation/cli.mjs` on each new source file while you write its tests. The first full gate of PR 152 took 118 minutes for 60 live mutants ([ADR 42](../adr/0042-mutation-speed.md)).
 - A test file must work in a `git archive` copy with no `.git`. If it does not, all its mutants survive ([gates.md](../../skills/dev-workflow/gates.md)).
 - Do not change the behaviour of the code only to remove a mutant: that made a real bug once. Add a test that kills it. If no test can, a judge that is not the author marks it equivalent with a reason ([#137](https://github.com/PNNutkung/skills/issues/137), [gates.md](../../skills/dev-workflow/gates.md)).
 - `// allow: <check> <id>` must end after the id. Put the reason on the line above. The id must be in the ADR that covers the file ([test-design.md](../../rules/test-design.md)).
