@@ -50,7 +50,8 @@ function capture() { // bounded memory: the first and last OUT_HALF chars of the
 }
 
 /**
- * Runs cmd in cwd as the CLI does, in this process. -> Promise<{ exit, run }>, run = the ledger id (the ZT-RUN line) or undefined.
+ * Runs cmd in cwd as the CLI does, in this process. -> Promise<{ exit, run, aborted? }>, run = the ledger id (the ZT-RUN line) or undefined.
+ * aborted: true: a trapped signal ends this process, so the command was stopped or never started and its exit says nothing about the code.
  * env: ['K=V'...] (--env); procEnv: the environment the CLI process would have had (ledger lookup and the command's base env); procCwd: what a relative cwd resolves against.
  * stdout / stderr: streams to tee into (the CLI's own); onData(text): every piece of decoded text the CLI would have printed, in arrival order, ZT-RUN line last.
  * signal (AbortSignal): what SIGINT/SIGTERM/SIGHUP do to the CLI: SIGTERM to the process group, SIGKILL after a grace.
@@ -71,8 +72,9 @@ export async function runDirect({ cwd = process.cwd(), timeout = 120, env = [], 
   // `node --test {file}` silent and the gates misread its result, so it never passes through unless --env sets it.
   const inherited = { ...procEnv };
   delete inherited.NODE_TEST_CONTEXT;
+  const stopped = () => (trap && dying ? { aborted: true } : {});
   return new Promise(done => {
-    if (kill?.aborted || (trap && dying)) { done({ exit: null }); return; }
+    if (kill?.aborted || (trap && dying)) { done({ exit: null, ...stopped() }); return; }
     const child = spawn(cmd[0], cmd.slice(1), { cwd: procCwd === undefined ? cwd : resolve(procCwd, cwd), env: { ...inherited, ...userEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     const tee = (src, dst) => {
       const dec = new StringDecoder('utf8'), add = s => { if (s) { cap.add(s); onData(s); } };
@@ -87,7 +89,7 @@ export async function runDirect({ cwd = process.cwd(), timeout = 120, env = [], 
     const timer = setTimeout(() => { timedOut = true; terminate(); }, Number(timeout) * 1000);
     const tracked = { term: terminate, killNow: () => killGroup('SIGKILL') };
     const release = () => { clearTimeout(timer); signal?.removeEventListener('abort', terminate); kill?.removeEventListener('abort', hardStop); untrack(tracked); };
-    const hardStop = () => { if (finished) return; finished = true; release(); clearTimeout(killer); killGroup('SIGKILL'); child.stdout.destroy(); child.stderr.destroy(); done({ exit: null }); };
+    const hardStop = () => { finished = true; release(); clearTimeout(killer); killGroup('SIGKILL'); child.stdout.destroy(); child.stderr.destroy(); done({ exit: null, ...stopped() }); };
     if (trap && child.pid) track(tracked);
     signal?.addEventListener('abort', terminate, { once: true });
     kill?.addEventListener('abort', hardStop, { once: true });
@@ -103,7 +105,7 @@ export async function runDirect({ cwd = process.cwd(), timeout = 120, env = [], 
         try { ledger.append(ledger.run, ledger.file, `${JSON.stringify({ id, ts: new Date(t0).toISOString(), cmd: cmd.join(' '), cwd, exit, sec: Math.round((Date.now() - t0) / 100) / 10, out: cap.out, backend: 'direct' })}\n`); line = `ZT-RUN ${id} exit=${exit}\n`; run = id; }
         catch (e) { say(`WARNING: ledger ${ledger.file} not written: ${e.message}\n`); }
       }
-      const end = () => { onData(line); done({ exit, run }); };
+      const end = () => { onData(line); done({ exit, run, ...stopped() }); };
       if (stdout) stdout.write('', () => stderr.write(line, end)); else end(); // flush the tee before the ZT-RUN line
     };
     child.on('error', e => { say(`direct-run: cannot start ${cmd[0]}: ${e.message}\n`); finish(127); });

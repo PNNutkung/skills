@@ -153,6 +153,7 @@ test('should send no late SIGKILL after the command ended and ignore the stop si
   assert.ok(group < 0, 'the stop signal sent SIGTERM to the group');
   await tick(KILL_GRACE_MS + 300);
   assert.deepEqual(calls.filter(([p, s]) => p === group && s === 'SIGKILL'), [], 'the group was gone: its pgid may be reused, nothing kills it later');
+  const entries = ledger().length;
   const term = new AbortController(), hard = new AbortController(), h = runDirect({ cwd: work, cmd: ['sh', '-c', 'sleep 30'], procEnv, signal: term.signal, kill: hard.signal });
   await tick(200);
   hard.abort();
@@ -161,6 +162,7 @@ test('should send no late SIGKILL after the command ended and ignore the stop si
   term.abort();
   await tick(50);
   assert.deepEqual(calls, [], 'a hard stop removes the stop listener');
+  assert.equal(ledger().length, entries, 'a run that was stopped hard is no proof');
 });
 
 // A process that runs runDirect in-process (tdd.mjs, testprobe.mjs, mutate.mjs) and gets Ctrl-C, SIGHUP or SIGTERM: the detached command group must not outlive it
@@ -182,4 +184,20 @@ test('should kill the command group and end by the signal when a process running
     assert.ok(end.s === sig || end.code === 128 + osConstants.signals[sig], `${sig}: the conventional signal exit, got ${JSON.stringify(end)}`);
     assert.ok(await gone(bg), `${sig}: the background child of the command is gone`);
   }));
+});
+
+// ADR 0042: a stop decides nothing, so a caller must see which commands the signal ended and which never started
+test('should say aborted for the running and the next command when a signal ends the process', async t => {
+  const d = join(work, 'sig-aborted'), code = `import { runDirect } from ${JSON.stringify(pathToFileURL(RUNNER).href)}; import { writeFileSync } from 'node:fs';
+// this one ignores the signal until out.json is there: the process ends as soon as no command lives, and must not end before the results are written
+runDirect({ cwd: process.argv[1], cmd: ['sh', '-c', 'trap "" TERM; echo > held; until [ -f out.json ]; do sleep 0.05; done'] });
+const one = await runDirect({ cwd: process.argv[1], cmd: ['sh', '-c', 'until [ -f held ]; do sleep 0.05; done; echo > started; exec sleep 300'] }), two = await runDirect({ cmd: ['true'] });
+writeFileSync(process.argv[1] + '/out.json', JSON.stringify([one, two]));`;
+  mkdirSync(d, { recursive: true });
+  const p = spawn(process.execPath, ['--input-type=module', '-e', code, d], { stdio: 'ignore', env: ENV }), ended = new Promise(r => p.on('close', r));
+  for (const until = performance.now() + 10000; !existsSync(join(d, 'started')) && performance.now() < until;) await tick(50);
+  p.kill('SIGTERM');
+  await ended;
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'out.json'), 'utf8')).map(r => [r.exit, r.aborted]), [[128, true], [null, true]]);
+  assert.equal('aborted' in await runDirect({ cmd: ['true'] }), false, 'no signal: nothing was stopped');
 });

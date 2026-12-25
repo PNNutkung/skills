@@ -2,8 +2,9 @@
 // The mutation engine from a shell (ADR 0011): prints the Result of runMutation as one JSON document and exits 0, even when the score fails (a result is data).
 // A usage error exits 2 with the message on stderr and nothing on stdout; any other error exits 1. Progress goes to stderr: `mutation: DONE/TOTAL RESULT FILE:LINE`. Without --scratch the engine uses a temp folder of its own.
 //   node cli.mjs --repo . --base REV --head REV --cmd 'node --test {file}' --runner PATH [--tests a,b] [--files a.py:10-40,b.py] [--max N|unlimited]
-//     [--budget SEC|none] [--jobs N] [--timeout SEC] [--score-min N] [--select imports|all] [--equivalent FILE] [--reuse FILE]... [--kill-exits 1,2]
+//     [--budget SEC|none] [--jobs N] [--timeout SEC] [--score-min N] [--select imports|all|coverage] [--equivalent FILE] [--reuse FILE]... [--kill-exits 1,2]
 //     [--link NAME]... [--ro DIR]... [--env K=V]... [--scratch DIR]
+//   --select coverage also shortens the time limit of a mutant that hangs (ADR 0042).
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +25,7 @@ export function optionsOf(argv, cwd = process.cwd()) {
   for (const k of ['repo', 'cmd', 'runner']) if (!values[k]) throw new UsageError(`--${k} is required`);
   return { repo: abs(values.repo), base: values.base, head: values.head, cmd: values.cmd, runner: abs(values.runner), files: values.files,
     tests: values.tests?.split(',').filter(Boolean), max: num(values.max), budget: num(values.budget), jobs: num(values.jobs), timeout: num(values.timeout),
-    scoreMin: num(values['score-min']), select: values.select, equivalent: abs(values.equivalent), reuse: values.reuse.map(abs),
+    scoreMin: num(values['score-min']), select: values.select, ...(values.select === 'coverage' && { hangLimit: 'baseline' }), equivalent: abs(values.equivalent), reuse: values.reuse.map(abs),
     killExits: values['kill-exits']?.split(',').map(Number), link: values.link, ro: values.ro.map(abs), env: values.env, scratch: abs(values.scratch) };
 }
 
@@ -32,7 +33,7 @@ export function optionsOf(argv, cwd = process.cwd()) {
 async function main(argv) {
   try {
     // progress on stderr, one line per mutant, as each verdict arrives: stdout stays one JSON document
-    const onProgress = ({ done, total, mutant: m }) => process.stderr.write(`mutation: ${done}/${total} ${m.result} ${m.file}:${m.line}\n`);
+    const onProgress = ({ done, total, mutant: m, sweep }) => process.stderr.write(`mutation: ${sweep ? 'sweep ' : ''}${done}/${total} ${m.result} ${m.file}:${m.line}\n`);
     const r = await runMutation({ ...optionsOf(argv), onProgress });
     return { code: 0, stdout: `${JSON.stringify(r)}\n`, stderr: '' };
   } catch (e) {

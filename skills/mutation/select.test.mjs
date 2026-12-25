@@ -7,7 +7,7 @@ import { mkdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { commit, git, put, tempDir } from './fixtures/repo.mjs';
-import { testsFor } from './select.mjs';
+import { testsFor, testsImporting } from './select.mjs';
 
 const TESTS = ['test/a.test.mjs', 'test/b.test.cjs', 'test/helper-user.test.mjs', 'test/none.test.mjs', 'test/cycle.test.mjs'];
 function graphRepo(t) {
@@ -177,4 +177,12 @@ test('should match the base name exactly and count a helper in the graph that na
   const repo = spawnRepo(t);
   assert.deepEqual(await sel('src/cli.mjs', repo, SPAWN_TESTS), ['test/cli.test.mjs', 'test/via-helper.test.mjs'], "'mycli.mjs' does not name cli.mjs");
   assert.deepEqual(await sel('src/mycli.mjs', repo, SPAWN_TESTS), ['test/mycli.test.mjs'], "'cli.mjs' does not name mycli.mjs");
+});
+
+// NoData / edge
+test('should name only the tests with a written-out import when it looks for the importers of a file', t => {
+  const repo = dynRepo(t);
+  assert.deepEqual(testsImporting('src/unrelated.mjs', DYN_TESTS, repo), [], 'a computed import() says nothing about this file');
+  assert.deepEqual(testsImporting('src/a.mjs', ['test/a.test.mjs', 'test/none.test.mjs'], graphRepo(t)), ['test/a.test.mjs']);
+  assert.deepEqual(testsImporting('scripts/deploy.sh', DYN_TESTS, repo), []);
 });
