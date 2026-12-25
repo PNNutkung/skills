@@ -3,7 +3,7 @@ type: topic
 title: gather-facts
 summary: How the facts of a branch are saved and checked, what the guard denies, and the traps of its shell reader and store.
 covers: ["skills/gather-facts/SKILL.md", "skills/gather-facts/store.mjs", "skills/gather-facts/shell.mjs", "hooks/facts-guard.mjs"]
-checked: 8cb6f81b8
+checked: e76f94ac8
 hash: 8e4185ba3886
 ---
 
@@ -24,6 +24,7 @@ hash: 8e4185ba3886
 ## Traps
 
 - After a change in `shell.mjs`, run the tests of 3 guards: facts, workflow and verify all use it ([shell.mjs](../../skills/gather-facts/shell.mjs)).
+- A new kind of shell line gets a piece in `shell.bash.test.mjs`, which compares the reader with the real bash. macOS has bash 3.2 ([shell.bash.test.mjs](../../skills/gather-facts/shell.bash.test.mjs)).
 - A write inside a script, `rm`, `git apply` or `rsync` is not seen. The full list is under Limits ([ADR 41](../adr/0041-gather-facts.md)).
 - After a merge commit of the own work, a cited file counts as stale. `recheck` opens it again ([ADR 41](../adr/0041-gather-facts.md)).
 - The cache is lost with the container, so a new machine gathers again ([ADR 41](../adr/0041-gather-facts.md)).
