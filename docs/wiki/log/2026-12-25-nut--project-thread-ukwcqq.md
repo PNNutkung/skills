@@ -1,8 +1,8 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T01:35Z"
-commit: 8d235c877
+written: "2026-12-25T01:38Z"
+commit: fadbd20ea
 code: ae1d36646d0f
 state: open
 lessons: ""
@@ -14,7 +14,7 @@ lessons: ""
 
 ## Done
 
-- The user approved the DoD and the Interface, and the merge on conditions.
+- The user approved the DoD, the Interface (changed once after review F1) and the merge on conditions.
 - `skills/verify/shared.mjs`, the shared run in `verify.mjs`, `timeFiles` with `jobs` → tests written first by another agent, from the Interface.
 
 ## Tried, and it failed
@@ -24,10 +24,9 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The user decides on one changed sentence in the Interface of ADR 0043: when the run alone fails too, the longer time counts. The code does this already; the ADR text waits for the answer.
-2. Review round 2 over the fixes.
-3. Mutation gate, verify, retro.
-4. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request after #145.
+1. Review round 2 over the fixes.
+2. Mutation gate, verify, retro.
+3. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request after #145.
 
 ## Skills to use
 

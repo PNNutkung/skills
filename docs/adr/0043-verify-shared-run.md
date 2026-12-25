@@ -112,6 +112,37 @@ Recommended: A, no merge can happen without your approval line, so on by default
 Answer: A (three flags, all on: `WORKFLOW_ONE_PAGE_ROUNDS_ENABLED`, `WORKFLOW_EARLY_MERGE_ENABLED`, `VERIFY_SHARED_RUN_ENABLED`; `false` gives the old way; old commands and open runs still work; unit, integration, e2e and fuzz tests; verify in the cloud and CI, with one real trial on a sample project. Not in this work: macOS CI, the mutation gate, a standing merge permission)
 Trade-off accepted: the way you are asked changes in all projects at once
 
+### A13: May this pull request merge without asking you again?
+
+Context: source: Your answers Q3 and Q4: the merge choice is asked early, on the plan page, for one pull request
+Options considered (the agent's analysis when the question was asked):
+- (A) merge when every condition is true and all CI jobs are green
+  - pro: nothing unclean merges without you
+  - con: a macOS job with no machine brings the question back to you
+- (B) the same, but also when a job got no machine after 2 reruns and all other jobs are green
+  - pro: no wait for a machine that does not come
+  - con: the code can merge with no macOS result
+- (C) ask me before the merge
+  - pro: you see the final result first
+  - con: the finished work waits for you
+Recommended: A, this change starts processes, and macOS can behave differently there
+Answer: B (the same, but also when a job got no machine after 2 reruns and all other jobs are green)
+Trade-off accepted: the code can merge with no macOS result
+
+### A14: Which time counts when a test file fails in its run alone too?
+
+Context: source: review F1 of PR #156: a 9 s test, stopped at the cap, failed after 0.1 s the second time and passed the time check (rules/checks/test-time.mjs)
+Options considered (the agent's analysis when the question was asked):
+- (A) the longer of the two times counts
+  - pro: a slow file cannot pass the check
+  - con: a failing file can get the time it had beside the others
+- (B) the last time always counts, as approved
+  - pro: the plan stays as it is
+  - con: some slow files pass on the machine and fail in CI
+Recommended: A, the review repeated the wrong result with real runs
+Answer: A (the longer of the two times counts)
+Trade-off accepted: a failing file can get the time it had beside the others
+
 ## Interface
 
 `verify.mjs run` groups the local items by their exact command and starts each group once. The timing check runs its files side by side.
@@ -155,7 +186,7 @@ The `run` text is compared byte for byte. Two commands that differ by one space 
 | `files`, `cmd`, `cwd`, `env`, `caps` | as today |
 | `jobs` (new, optional) | how many files run at the same time; default: the number of CPU cores the process may use |
 
-It returns `[{ file, ms }]` in the order of `files`, as today. A file is timed again alone, after all others ended, when its command did not exit 0, was stopped, or took longer than the lowest level that is set (`CHECKS_TEST_FILE_WARN_SECONDS_MAX`, `CHECKS_TEST_FILE_SECONDS_MAX`). Only the last time of a file is returned.
+It returns `[{ file, ms }]` in the order of `files`, as today. A file is timed again alone, after all others ended, when its command did not exit 0, was stopped, or took longer than the lowest level that is set (`CHECKS_TEST_FILE_WARN_SECONDS_MAX`, `CHECKS_TEST_FILE_SECONDS_MAX`). Only the last time of a file is returned. When that last run does not exit 0 either, the longer of the two times is returned: a run that fails at once on what the first run left behind says nothing about the time.
 
 ### Flag
 
@@ -174,10 +205,12 @@ Trade-offs we accepted:
 - A10: tests that share a port or a database can fail and need the second run
 - A11: a PR with new questions will miss the target of 2
 - A12: the way you are asked changes in all projects at once
+- A13: the code can merge with no macOS result
+- A14: a failing file can get the time it had beside the others
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:1f666b2f85f73d0b -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:0126d7829b184673 -->
 
 - [ ] SharedRun (happy, fail, edge): items with the exact same run command start it once in one verify.mjs run: 16 items, 1 start; also with --only (A8)
 - [ ] SharedJudge (happy, fail, edge): each item is judged alone on the shared output, with its own expect, exit, number and preset: one failing item does not fail or pass another (A8)
@@ -185,7 +218,7 @@ Trade-offs we accepted:
 - [ ] SharedNote (happy, fail, edge): the section of an item names the other items of its run, inside the hashed body, and dev-workflow accepts the file as before (A8)
 - [ ] FreshCode (happy, fail, edge): each verify.mjs run starts its commands again: no result is kept from an earlier run or commit (A9)
 - [ ] TimeTogether (happy, fail, edge): the timing check runs the changed test files side by side, at most one per CPU core (A10)
-- [ ] TimeAlone (happy, fail, edge): a file that failed, was stopped, or passed the lowest time level in the parallel run is timed again alone after it, and only that time is reported (A10)
+- [ ] TimeAlone (happy, fail, edge): a file that failed, was stopped, or passed the lowest time level in the parallel run is timed again alone after it, and only that time is reported; when that run fails too, the longer of the two times is reported (A14)
 - [ ] TimeSame (happy, fail, edge): a file that is over the limit alone is still refused, and a file under it alone is never refused (A10)
 - [ ] SharedFlag (happy, fail, edge): VERIFY_SHARED_RUN_ENABLED is on by default; false gives one run per item as before; any other value stops with the fix (A12)
 - [ ] OldPlans (happy, fail, edge): a plan.json and a verify file made by an older version work without a change (A12)
