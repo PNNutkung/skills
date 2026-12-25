@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T05:45Z"
-commit: a636d4d9c
-code: b363f946e5ce
+written: "2026-12-25T05:54Z"
+commit: 5ee9fc7f7
+code: c2f48dc2c3d9
 state: open
 lessons: ""
 ---
@@ -25,7 +25,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Review rounds 1 and 2 are done; the fixes are in.
+1. Review is done: 3 rounds, 6 findings, all fixed.
 2. Mutation gate, verify, retro.
 3. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request after #145.
 
