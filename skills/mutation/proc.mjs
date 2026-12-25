@@ -189,9 +189,10 @@ function inprocRun(o, dir, command, env, t0, keep) {
       clearTimeout(hung);
       done({ exit, sec: Math.round((performance.now() - t0) / 100) / 10, tail: tail.trim().slice(-keep), run: /ZT-RUN (\S+) exit=/.exec(tail)?.[1], ...(aborted && { aborted }) });
     };
+    // r.aborted: a signal ends this process, so the runner stopped the command
     o.inproc({ cwd: dir, timeout: o.timeout, env, cmd: ['sh', '-c', command], procEnv: capHeap(o.procEnv ?? process.env, { add: false }), procCwd: o.procCwd, signal: term.signal, kill: hard.signal,
       onData: d => (tail = (tail + d).slice(-keep * 4)) })
-      .then(r => end(r.exit ?? TIMEOUT), e => { tail = e.message; end(1); });
+      .then(r => { aborted ||= r.aborted === true; end(r.exit ?? TIMEOUT); }, e => { tail = e.message; end(1); });
   });
 }
 

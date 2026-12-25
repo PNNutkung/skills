@@ -22,13 +22,19 @@ Read this before the first `next` out of step 4, and when one of these checks sh
 
 ## Mutation gate
 
-`next` runs [mutation](../mutation/SKILL.md) (ADR 0011) on the branch's committed source changes since the merge base (against `origin/HEAD`, else `origin/main`, `main` or `master`), with the changed tests plus every existing test whose imports reach a changed source. The closest tests run first. It can take hours on a large repo.
+`next` runs [mutation](../mutation/SKILL.md) (ADR 0011) on the branch's committed source changes since the merge base (against `origin/HEAD`, else `origin/main`, `main` or `master`), with the changed tests plus every existing test whose imports reach a changed source. The closest tests run first. The first run of the gate runs each of these test files once with coverage; a mutant then runs only against the test files that ran its line (ADR 0042). Survivors are checked at the end, all at once, against the files that were left out.
 
 1. First run each changed test file in a `git archive` extract of HEAD. A file that fails there (it needs a git checkout, say) is not usable for the gate, and all its mutants survive: move the tests of the changed source into a file that needs no checkout.
 2. Give the test command once, `next --test-cmd 'node --test {file}'`: `{file}` is one test file; without it `next` exits 2.
 3. A surviving mutant always shuts the gate and is listed by id and `file:line`. Add a test that kills it, or have a judge (not the author) mark it equivalent with a reason in `mutation-equivalent.json`. `next --ptdd-run <ptdd RUN>` (kept too) reads that paired-agent-tdd run's `mutation-equivalent.json` when it has one, else `RUN/mutation-equivalent.json` of this run is read.
 
-The result is `RUN/mutation.json`, written by `next` only: the agent never supplies a score. A rerun skips the mutants that result killed, while the file is byte for byte as `next` wrote it (its hash is kept in the run state) and the mutated file and the killing test have the same bytes.
+The result is `RUN/mutation.json`, written by `next` only: the agent never supplies a score. A rerun skips the mutants that result killed, while the file is byte for byte as `next` wrote it (its hash is kept in the run state) and the mutated file and the killing test have the same bytes. A survivor runs again only against test files that are new or changed, or whose loaded files or data files (JSON, YAML ...) changed.
+
+**A stopped gate goes on.** Each verdict is saved at once in `RUN/mutation.partial.jsonl`, so after a stop run `next` again: only the first run of the tests repeats. `status` shows `mutation: {running, done, total, survivors}`: fix the first survivors while the gate still runs. A second `next` for the same run is refused and names the process that has the gate.
+
+**Test files with no coverage** (a sandbox, Python without coverage.py) are picked by their imports, and a note counts them. For Python run `pip install coverage` in the Python that runs the tests. A test run stops after 5 times its normal time plus 10 seconds (at least 30, at most 120); a note lists each mutant that hung, so look at them when the machine was busy.
+
+`WORKFLOW_MUTATION_SELECT_MODE=imports` goes back to every test file whose imports reach the source, and to 120 seconds.
 
 `WORKFLOW_MUTATION_SCORE_MIN` (0-100, default `100`) only limits skipped, inconclusive and unverifiable mutants; a file with 0 mutants is ignored. `WORKFLOW_MUTATION_CHECK_ENABLED=false` turns the gate off, kill too.
 
