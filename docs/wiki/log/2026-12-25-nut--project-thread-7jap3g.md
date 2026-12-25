@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-7jap3g
-written: "2026-12-25T20:51Z"
-commit: b65c9ebbf
-code: aed26419f5ea
+written: "2026-12-25T20:56Z"
+commit: eb8131ab0
+code: 76e0abd1d3b8
 state: open
 lessons: ""
 ---
@@ -16,6 +16,7 @@ lessons: ""
 
 - Joined: #77 into #104, #40 into #119, #80 and #115 into #85, #134 into #118. Closed: #102 (the model asks the question with no skill).
 - 10 bugs → tests first; the whole suite passed on Node 22.
+- Mutation check of the changed lines: 22 mutants, 4 survivors; existing tests catch 2, a new test catches 1, and the code of the last one is gone.
 
 ## Tried, and it failed
 
@@ -23,7 +24,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. CI, an independent review, the mutation gate, and the user's word on the merge.
+1. CI, an independent review, and the user's word on the merge.
 2. #167 also changes `workflow.mjs`: the second one to merge takes in main.
 
 ## Skills to use
