@@ -59,11 +59,15 @@ test('should give one result for each start and count only the last when a gate 
 });
 
 // Save / fail
-test('should give null when there is no journal or a mutant was added before the start', t => {
-  const run = runFolder(t);
+test('should leave out a mutant when it was added before the start', t => {
+  const run = runFolder(t), journal = openJournal(run, KEY);
+  assert.equal(readJournal(run, KEY), null, 'no journal yet');
+  journal.add(killed(1));
   assert.equal(readJournal(run, KEY), null);
-  openJournal(run, KEY).add(killed(1));
-  assert.equal(readJournal(run, KEY), null);
+  journal.start(META);
+  journal.add(survived(2));
+  const got = readJournal(run, KEY);
+  assert.deepEqual([got.done, ids(got.results[0].mutants), ids(got.survivors)], [1, ids([survived(2)]), ids([survived(2)])]);
 });
 
 // Save / edge
@@ -87,13 +91,6 @@ test('should make files that only the owner can read when the umask is 0', t => 
 });
 
 // ---------------------------------------------------------------- Trust
-// Trust / happy
-test('should make another key each time when newKey is called', () => {
-  const keys = Array.from({ length: 50 }, () => newKey());
-  assert.equal(new Set(keys).size, keys.length);
-  for (const k of keys) assert.match(k, /^[0-9a-f]{32,}$/);
-});
-
 // Trust / fail
 test('should give null when the journal was written with another key', t => {
   const { run } = saved(t, [killed(1)]);
@@ -209,9 +206,13 @@ test('should take over the lock when the file holds garbage', t => {
 });
 
 // Lock / edge
-test('should ask ps for the start of a process when the system has no /proc', t => {
+test('should ask ps for the start of a process, the same in each time zone, when the system has no /proc', t => {
+  const was = process.env.TZ;
+  t.after(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
+  process.env.TZ = 'Asia/Bangkok';
   const none = runFolder(t), mine = bornOf(process.pid, none);
   assert.match(mine, /\d\d:\d\d:\d\d/);
+  process.env.TZ = 'UTC';
   assert.equal(bornOf(process.pid, none), mine);
   assert.equal(bornOf(2 ** 22 + 1, none), null, 'no such process');
   mkdirSync(join(none, '7'));
@@ -230,14 +231,6 @@ test('should add a test to the survivors that passed it when the sweep saved tha
   j.swept({ test: 't1', ids: ['a', 'c', 'gone'] });
   j.swept({ test: 't2', ids: ['a', 'b'] });
   assert.deepEqual(readJournal(run, key).results[0].mutants, [{ id: 'a', result: 'survived', tried: ['t1', 't2'] }, { id: 'b', result: 'survived', tried: ['t2'] }, { id: 'c', result: 'killed', by: 't2' }]);
-});
-
-// Lock / edge
-test('should name the same start of a process when the shell has another time zone', t => {
-  const none = runFolder(t), was = process.env.TZ;
-  t.after(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
-  const [here, there] = ['UTC', 'Asia/Bangkok'].map(tz => { process.env.TZ = tz; return bornOf(process.pid, none); });
-  assert.equal(there, here);
 });
 
 // Lock / fail
@@ -277,7 +270,7 @@ test('should let exactly one process win when two ask for the lock of a dead pro
   } finally { await pair.done(); }
 });
 
-// Trust / edge
+// Trust / happy
 test('should make a key of 32 random bytes when a run gets its first one', () => {
   const keys = [newKey(), newKey()];
   assert.ok(keys.every(k => /^[0-9a-f]{64}$/.test(k)), String(keys));

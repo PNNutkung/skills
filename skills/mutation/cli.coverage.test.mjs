@@ -51,6 +51,7 @@ test('should ask for the short hang limit when --select is coverage', t => {
 // Flag / fail
 test('should exit 2 and name the allowed values when --select has another value', t => {
   const fx = covRepo(t, FILES), r = cli(argv(fx, '--select', 'lines'));
+  assert.equal('hangLimit' in optionsOf(argv(fx, '--select', 'lines')), false);
   assert.equal(r.status, 2);
   assert.equal(r.stdout, '');
   assert.match(r.stderr, /select must be one of .*coverage.*, got lines/);
