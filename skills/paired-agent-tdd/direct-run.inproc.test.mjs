@@ -189,7 +189,9 @@ test('should kill the command group and end by the signal when a process running
 // ADR 0042: a stop decides nothing, so a caller must see which commands the signal ended and which never started
 test('should say aborted for the running and the next command when a signal ends the process', async t => {
   const d = join(work, 'sig-aborted'), code = `import { runDirect } from ${JSON.stringify(pathToFileURL(RUNNER).href)}; import { writeFileSync } from 'node:fs';
-const one = await runDirect({ cwd: process.argv[1], cmd: ['sh', '-c', 'echo > started; exec sleep 300'] }), two = await runDirect({ cmd: ['true'] });
+// this one ignores the signal until out.json is there: the process ends as soon as no command lives, and must not end before the results are written
+runDirect({ cwd: process.argv[1], cmd: ['sh', '-c', 'trap "" TERM; echo > held; until [ -f out.json ]; do sleep 0.05; done'] });
+const one = await runDirect({ cwd: process.argv[1], cmd: ['sh', '-c', 'until [ -f held ]; do sleep 0.05; done; echo > started; exec sleep 300'] }), two = await runDirect({ cmd: ['true'] });
 writeFileSync(process.argv[1] + '/out.json', JSON.stringify([one, two]));`;
   mkdirSync(d, { recursive: true });
   const p = spawn(process.execPath, ['--input-type=module', '-e', code, d], { stdio: 'ignore', env: ENV }), ended = new Promise(r => p.on('close', r));
