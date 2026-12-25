@@ -16,6 +16,6 @@
     ".github/workflows/exam-*.yml"
   ],
   "loop": { "linesMax": 60, "candidatesMax": 3, "costMaxUsd": 20 },
-  "textCapBytes": 398637,
+  "textCapBytes": 409061,
   "textRoomBytes": 2000
 }

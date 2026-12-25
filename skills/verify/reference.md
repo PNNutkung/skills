@@ -33,3 +33,13 @@ A `run`, `remote` or `perf` entry may add `number` (ADR 0032); `plan` refuses it
 - **Section.** The `expect:` line adds `number /…/ in [min, max]; drop <= 5% vs baseline …; why: …`. A `number:` line shows the value, and with a baseline the baseline and the change in % (`number: 587; baseline 6,348; change -90.75%`); a `baseline:` line lists every try (`baseline: try 1 exit 1; try 2 6,348`) or `6,348 (plan)`. Both lines are inside the hashed body.
 - **Perf.** Every counted run on both sides is judged with `number` too, so a run out of bounds is a failed run that fails the item. A baseline is read once before the warm-up. A claim with a change limit and no `baseline` takes the before side's counted runs as the baseline: they must all print the same value, else the item fails (`before side counts differ: 6,348, 6,350`); give a `baseline` when the before side's count moves. The section adds `number: before <min>..<max>; after <min>..<max>` (`runs` with no claim).
 - **Lint.** `plan` refuses: `from` that is not a /regex/ or does not have exactly one capture group; an unknown field (a typo would drop the check); no bound (no `min`, `max` or change limit); `min` above `max`; a change limit with no baseline (outside a perf claim); a baseline with no change limit; a percent below 0; a bound, baseline or percent that is not a finite number; a missing or bare-word `why`.
+
+## Shared runs
+
+`run` starts a command that several items share once (ADR 0043). So give items that one test command proves the same `run` text.
+
+- The `run` text must be the same, byte for byte. An item with `flag`, `image`, `perf` or `number.baseline` always runs alone.
+- Code judges each item alone on that output, with its own `exit`, `expect`, `number` and preset. A command that times out fails each item of its group.
+- The section of each item says `shared: one run for AC1, AC2`, and the JSON has `shared: [{run, ids}]`.
+- Nothing is kept between two `run` commands: each one starts the command again.
+- `VERIFY_SHARED_RUN_ENABLED=false` gives one run for each item.

@@ -23,6 +23,22 @@ describe('the problem that counts', () => {
     assert.equal(picked(line('a', 1, { asked: true })), 'a');
   });
 
+  // Pick / happy
+  it('should pick the problem that the user named when another one is more frequent', () => {
+    assert.equal(picked(line('a', 1), line('a', 2), line('b', 3, { asked: true })), 'b');
+  });
+
+  // Pick / edge
+  it('should pick the most frequent problem when the user corrected another one but did not name it', () => {
+    assert.equal(picked(line('a', 1), line('a', 2), line('b', 3, { corrected: true })), 'a');
+  });
+
+  // Pick / edge
+  it('should pick the most frequent problem when a round already tried the one that the user named', () => {
+    const signals = [line('a', 1), line('a', 2), line('a', 5), line('b', 3, { asked: true }), line('b', 4, { date: '2026-03-01' })];
+    assert.equal(choose({ signals, pages: [page('b')] }).pick.problem, 'a');
+  });
+
   // Pick / fail
   it('should not pick a problem when one pull request has it two times', () => {
     const out = choose({ signals: [line('a', 1), line('a', 1, { finding: 'F2' })] });

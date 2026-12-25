@@ -282,7 +282,7 @@ const TIME_OFF = 'test time: not checked (rules/checks/test-time.mjs is not inst
 
 const capsOf = (tt, env) => { try { return tt.readCaps(env); } catch (e) { throw new FlagError(e.message); } };
 
-/** Each test file the branch adds or changes (commits since the merge base, the work tree, new untracked files) runs once with the test command and is timed
+/** Each test file the branch adds or changes (commits since the merge base, the work tree, new untracked files) runs with the test command and is timed (timeFiles)
  *  against the CI per-file cap (CHECKS_TEST_FILE_SECONDS_MAX; a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX). tt: the test-time module (null: not installed).
  *  -> { errors, notes } */
 export async function testTimeGate({ env, root, state, tt = testTime }) {
