@@ -11,9 +11,9 @@ import { TESTS_AT_ONCE, dirOf, expectCode, git } from './fixtures/testkit.mjs';
 const PAGE = 'docs/wiki/experiments/7.md', INDEX = 'docs/wiki/index.md', NOTE = 'docs/wiki/log/loop-7.md';
 const WIKI = { [PAGE]: 'page\n', [INDEX]: 'index\n- 7\n', [NOTE]: 'note\n' };
 /** An open round on a main that has a wiki, and the commit of an add that passed the exam. */
-async function examined(more = {}) {
+async function examined(more = {}, onMain = {}) {
   const fx = await gateFixture();
-  fx.onMainAndHere({ [INDEX]: 'index\n', 'docs/wiki/experiments/6.md': 'old\n' });
+  fx.onMainAndHere({ [INDEX]: 'index\n', 'docs/wiki/experiments/6.md': 'old\n', ...onMain });
   expectCode(await fx.gate('start'), 0);
   const pull = fx.pull('loop/add', { [fx.alpha]: ADD, ...more });
   for (const command of ['try', 'final']) expectCode(await fx.gate(command, '--commit', pull.sha), 0);
@@ -37,6 +37,17 @@ describe('the wiki page of a round', { concurrency: TESTS_AT_ONCE }, () => {
     fx.again(number, { [PAGE]: 'page with the link\n' });
     assert.equal((await ci(fx, number))[0], 'success', 'also after the comment');
     assert.equal(fx.calls().length, from);
+  });
+
+  // Confirm / happy
+  it('should post and be green with no second exam when a later commit confirms a topic page, and be red when it edits the text', async () => {
+    const TOPIC = 'docs/wiki/alpha.md', topic = (hash, body) => `---\ntitle: Alpha\nchecked: ${hash}\nhash: ${hash}\n---\n\n${body}\n`;
+    const { fx, number } = await examined({}, { [TOPIC]: topic('aaaa1111', 'text') });
+    fx.again(number, { ...WIKI, [TOPIC]: topic('bbbb2222', 'text') });
+    expectCode(await fx.gate('post', '--pr', String(number)), 0);
+    assert.deepEqual(await ci(fx, number), ['success', 'add: alpha scores higher']);
+    fx.again(number, { [TOPIC]: topic('bbbb2222', 'other') });
+    assert.equal((await ci(fx, number))[0], 'failure');
   });
 
   // PageAfter / fail

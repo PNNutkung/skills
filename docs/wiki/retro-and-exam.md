@@ -3,8 +3,8 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: bed63fd86
-hash: 74c394199e78
+checked: a19c77ca6
+hash: 6e608e20e6e5
 ---
 
 ## How it works now
@@ -37,9 +37,9 @@ hash: 74c394199e78
 
 - A skill or rule and the exam never change in one pull request. A new skill comes first, its cases in the next one ([exam/README.md](../../tools/exam/README.md)).
 - Never write a name, a prompt or raw output of a hidden case in this repo or a chat ([exam/README.md](../../tools/exam/README.md)).
-- The exam sees only `SKILL.md` and `rules/reply-style.md`. A loop change may edit one `SKILL.md` and the plugin version. It may add one experiment page, its index line and one work note in `docs/wiki/` ([exam/README.md](../../tools/exam/README.md)).
+- The exam sees only `SKILL.md` and `rules/reply-style.md`. A loop change may edit one `SKILL.md` and the plugin version. In `docs/wiki/` it may add one experiment page, its index line and one work note, and confirm topic pages ([exam/README.md](../../tools/exam/README.md)).
 - An edit of a `SKILL.md`, or of a rule that it links to, makes the baseline of that skill old. An edit of a script does not ([ADR 36 A11](../adr/0036-rsi-gate.md)).
-- A round opens only when main has a practice case with the same name as the problem. So first run `improve.mjs start` on a copy of main ([improve.mjs](../../tools/improve/improve.mjs)).
+- A round opens only when main has a practice case with the same name as the problem. First run `start` on a copy of main ([improve.mjs](../../tools/improve/improve.mjs)).
 - A normal pull request can grow the `.md` text over `textCapBytes`. Then the gate refuses each loop change that does not make the text smaller. Only an exam pull request can raise the cap ([ADR 36 A8](../adr/0036-rsi-gate.md), [verdict.mjs](../../tools/exam/verdict.mjs)).
 - A text gets one exam only. A new try needs a new text: a commit that only adds wiki files does not count as one ([exam/README.md](../../tools/exam/README.md)).
 - Moved violations raise the count of the new file. Use `ratchet.mjs accept` with a reason ([retro/SKILL.md](../../skills/retro/SKILL.md)).
