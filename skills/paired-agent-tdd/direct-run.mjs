@@ -89,7 +89,7 @@ export async function runDirect({ cwd = process.cwd(), timeout = 120, env = [], 
     const timer = setTimeout(() => { timedOut = true; terminate(); }, Number(timeout) * 1000);
     const tracked = { term: terminate, killNow: () => killGroup('SIGKILL') };
     const release = () => { clearTimeout(timer); signal?.removeEventListener('abort', terminate); kill?.removeEventListener('abort', hardStop); untrack(tracked); };
-    const hardStop = () => { if (finished) return; finished = true; release(); clearTimeout(killer); killGroup('SIGKILL'); child.stdout.destroy(); child.stderr.destroy(); done({ exit: null, ...stopped() }); };
+    const hardStop = () => { finished = true; /* never after finish(): release() took the listener away */ release(); clearTimeout(killer); killGroup('SIGKILL'); child.stdout.destroy(); child.stderr.destroy(); done({ exit: null, ...stopped() }); };
     if (trap && child.pid) track(tracked);
     signal?.addEventListener('abort', terminate, { once: true });
     kill?.addEventListener('abort', hardStop, { once: true });
