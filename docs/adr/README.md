@@ -43,4 +43,5 @@
 | [39](0039-rsi-gate-files.md) | The gate accepts what the proposer needs (RSI loop, PR 3a) | Accepted | `tools/exam/**`, `.claude/hooks/exam-guard*.mjs`, `docs/adr/**` |
 | [40](0040-rsi-propose.md) | Signals and a proposer (RSI loop, PR 3b) | Accepted | `tools/improve/**`, `.claude/skills/improve/**`, `docs/retro/signals.jsonl`, `.github/workflows/test.yml`, `docs/adr/**` |
 | [41](0041-gather-facts.md) | Gather facts before work: a skill, a checked facts file and a hook | Accepted | `skills/gather-facts/**`, `hooks/facts-*.mjs`, `hooks/hooks.json`, `skills/dev-workflow/**`, `skills/definition-of-done/**`, `skills/verify/**`, `lib/**`, `rules/**`, `README.md`, `.claude-plugin/*.json`, `docs/adr/**`, `docs/verify/gather-facts.md`, `docs/retro/**`, `docs/wiki/**` |
+| [43](0043-verify-shared-run.md) | verify starts a shared command once, and test files are timed in parallel | Accepted | `skills/verify/**`, `rules/checks/test-time.mjs` |
 <!-- /adr-index -->

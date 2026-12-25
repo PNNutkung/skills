@@ -2,8 +2,8 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_SECONDS, FLAG, FlagError, checkTimings, gateLines, main, parseTimings, readCaps, timeFiles, warnLines } from './test-time.mjs';
@@ -299,7 +299,8 @@ test('should exit 2 with ok false and no CPU note when --cpu is given but the ar
 });
 
 // P3: a gate added to a shared e2e fixture pushed e2e.default.test.mjs to 35.1 s against the 30 s cap, and only CI found it
-describe('the per-file time cap at a workflow gate', () => {
+// side by side: a hanging file is stopped twice (6 s each, ADR 0043), and the other tests here mostly wait too
+describe('the per-file time cap at a workflow gate', { concurrency: 4 }, () => {
   // P3 / happy
   it('should give an error naming the file and the cap when a changed test file takes longer than the per-file cap', () => {
     const r = gateLines([{ file: 'a.test.mjs', ms: 35_100 }, { file: 'b.test.mjs', ms: 1_000 }], CAPS);
@@ -320,8 +321,8 @@ describe('the per-file time cap at a workflow gate', () => {
     writeFileSync(join(dir, 'log.sh'), 'echo "$1" >> runs.txt; [ "$1" = "slow file.test.mjs" ] && sleep 0.4; exit 0\n');
     const out = await timeFiles({ files: ['fast.test.mjs', 'slow file.test.mjs'], cmd: 'sh log.sh {file}', cwd: dir, caps: CAPS });
     assert.deepEqual(out.map(f => f.file), ['fast.test.mjs', 'slow file.test.mjs']);
-    assert.ok(out[1].ms >= 400 && out[0].ms < out[1].ms, JSON.stringify(out));
-    assert.equal(readFileSync(join(dir, 'runs.txt'), 'utf8'), 'fast.test.mjs\nslow file.test.mjs\n');
+    assert.ok(out[1].ms >= 400, JSON.stringify(out)); // no compare of the two real times: a busy macOS runner made the fast one 7 ms longer
+    assert.deepEqual(readFileSync(join(dir, 'runs.txt'), 'utf8').trim().split('\n').sort(), ['fast.test.mjs', 'slow file.test.mjs']); // side by side: either may start first
     const free = await timeFiles({ files: ['slow file.test.mjs'], cmd: 'sh log.sh {file}', cwd: dir, caps: { ...CAPS, file: null } });
     assert.ok(free[0].ms >= 400, 'no cap: no time limit');
   });
@@ -333,4 +334,182 @@ describe('the per-file time cap at a workflow gate', () => {
     assert.ok(out[0].ms >= 6000 && out[0].ms < 15_000, JSON.stringify(out));
     assert.equal(gateLines(out, { ...CAPS, file: 1 }).errors.length, 1);
   });
+
+  // ADR 0043: the files run side by side; one that failed or was slow there is timed again alone. Every command logs `start <file>` and `end <file>`.
+  describe('changed test files timed side by side', { concurrency: 4 }, () => {
+    const RUN = 'sh run.sh {file}';
+    // n: which start of this file it is. until_true <tries> <condition>: polls every 0.05 s, with an upper bound.
+    const HEAD = `f="$1"
+  echo "start $f" >> log.txt
+  echo x >> "n.$f"
+  n=$(grep -c x "n.$f")
+  until_true() { i=0; while [ $i -lt "$1" ] && ! eval "$2"; do sleep 0.05; i=$((i+1)); done; }
+  finish() { echo "end $f" >> log.txt; exit "$1"; }
+  `;
+    /** A temp folder with run.sh = HEAD + body; -> { dir, time(opts), log(), starts(file) }. */
+    const bench = (t, body) => {
+      const dir = tmp(t);
+      mkdirSync(join(dir, 'in'));
+      writeFileSync(join(dir, 'run.sh'), `${HEAD}${body}\nfinish 0\n`);
+      const log = () => readFileSync(join(dir, 'log.txt'), 'utf8').trim().split('\n');
+      return { dir, log, starts: f => log().filter(l => l === `start ${f}`).length, time: opts => timeFiles({ cmd: RUN, cwd: dir, caps: CAPS, ...opts }) };
+    };
+    // each run is in the folder in/ for about 0.3 s and notes how many runs it sees there
+    const CROWD = `: > "in/$f"
+  i=0; while [ $i -lt 6 ]; do ls in | wc -l >> seen.txt; sleep 0.05; i=$((i+1)); done
+  rm "in/$f"`;
+    const peak = dir => Math.max(...readFileSync(join(dir, 'seen.txt'), 'utf8').trim().split('\n').map(Number));
+    const many = n => Array.from({ length: n }, (_, i) => `f${i}`);
+
+    // TimeTogether / happy
+    it('should run four files at the same time when jobs is 4', async t => {
+      // each run stays until it sees all four starts, at most 2 s
+      const b = bench(t, `until_true 40 '[ $(grep -c start log.txt) -ge 4 ]'`);
+      const files = many(4);
+      const out = await b.time({ files, jobs: 4 });
+      assert.deepEqual(b.log().slice(0, 4).sort(), files.map(f => `start ${f}`), 'all four started before one ended');
+      assert.deepEqual(out.map(f => f.file), files);
+    });
+
+    // TimeTogether / fail
+    it('should never run more files at once than jobs allows when there are more files than jobs', async t => {
+      for (const jobs of [1, 2]) {
+        const b = bench(t, CROWD);
+        const out = await b.time({ files: many(5), jobs });
+        assert.equal(peak(b.dir), jobs);
+        assert.equal(out.length, 5);
+      }
+    });
+
+    // TimeTogether / edge
+    it('should run at most one file per core when jobs is left out', async t => {
+      const cores = availableParallelism(), files = many(cores + 2), b = bench(t, CROWD);
+      const out = await b.time({ files });
+      assert.deepEqual(out.map(f => f.file), files);
+      const seen = peak(b.dir);
+      assert.ok(seen <= cores && seen >= Math.min(2, cores), `${seen} at once on ${cores} cores`);
+    });
+
+    // TimeTogether / edge
+    it('should return the times in the order of the files when the first file ends last', async t => {
+      const b = bench(t, `[ "$f" != first ] || until_true 40 'grep -q "end second" log.txt && grep -q "end third" log.txt'`);
+      const out = await b.time({ files: ['first', 'second', 'third'], jobs: 3 });
+      assert.equal(b.log().at(-1), 'end first');
+      assert.deepEqual(out.map(f => f.file), ['first', 'second', 'third']);
+      assert.ok(out.every(f => Number.isInteger(f.ms)), JSON.stringify(out));
+      assert.deepEqual(await b.time({ files: [], jobs: 3 }), []);
+    });
+
+    // TimeAlone / happy
+    it('should run a file again alone after all others ended when it failed beside them', async t => {
+      // the good file stays until a second start of a bad file shows (a bug), at most 0.5 s after both bad ones ended
+      const b = bench(t, `case "$f" in
+  bad*) [ "$n" -ge 2 ] || finish 1;;
+  *) until_true 40 'grep -q "end bad1" log.txt && grep -q "end bad2" log.txt'; until_true 10 '[ $(grep -c "start bad" log.txt) -gt 2 ]';;
+  esac`);
+      const out = await b.time({ files: ['bad1', 'good', 'bad2'], jobs: 3 });
+      assert.deepEqual(out.map(f => f.file), ['bad1', 'good', 'bad2']);
+      assert.deepEqual(['bad1', 'good', 'bad2'].map(b.starts), [2, 1, 2]);
+      const again = b.log().slice(6);
+      assert.ok(b.log().slice(0, 6).includes('end good'), b.log().join(', '));
+      assert.deepEqual([again[0], again[2]].sort(), ['start bad1', 'start bad2']);
+      assert.deepEqual([again[1], again[3]], [again[0], again[2]].map(l => l.replace('start', 'end')), 'one after the other');
+    });
+
+    // TimeAlone / fail
+    it('should return only the last time when a file passed the lowest set level in the first round', async t => {
+      const levels = [{ file: 30, fileWarn: 1 }, { file: 1, fileWarn: null }, { file: 1, fileWarn: 20 }];
+      await Promise.all(levels.map(async level => {
+        const caps = { ...CAPS, ...level }, b = bench(t, '[ "$f" != slow ] || [ "$n" -ge 2 ] || sleep 1.3');
+        const out = await b.time({ files: ['slow', 'fast'], jobs: 2, caps });
+        assert.deepEqual([b.starts('slow'), b.starts('fast')], [2, 1], JSON.stringify(level));
+        assert.deepEqual(out.map(f => f.file), ['slow', 'fast']);
+        assert.ok(out[0].ms < 1000, JSON.stringify(out));
+      }));
+    });
+
+    // TimeAlone / edge
+    it('should run only the killed file again when a signal stopped it in the first round', async t => {
+      const b = bench(t, '[ "$f" != killed ] || [ "$n" -ge 2 ] || kill -9 $$');
+      const out = await b.time({ files: ['killed', 'fast'], jobs: 2 });
+      assert.deepEqual([b.starts('killed'), b.starts('fast')], [2, 1]);
+      assert.deepEqual(out.map(f => f.file), ['killed', 'fast']);
+    });
+
+    // TimeSame / happy
+    it('should not refuse a file when it is over the cap beside others and under it alone', async t => {
+      const caps = { ...CAPS, file: 1, fileWarn: null }, b = bench(t, '[ "$f" != slow ] || [ "$n" -ge 2 ] || sleep 1.3');
+      const out = await b.time({ files: ['slow', 'fast'], jobs: 2, caps });
+      assert.deepEqual(gateLines(out, caps), { errors: [], notes: [] });
+    });
+
+    // TimeSame / fail
+    it('should still refuse a file when it is over the cap alone too', async t => {
+      const caps = { ...CAPS, file: 1, fileWarn: null }, b = bench(t, '[ "$f" != slow ] || sleep 1.3');
+      const { errors } = gateLines(await b.time({ files: ['slow', 'fast'], jobs: 2, caps }), caps);
+      assert.equal(errors.length, 1);
+      assert.match(errors[0], /^test time: slow took \d+(\.\d+)? s, over the CI per-file cap of 1 s/);
+      assert.deepEqual([b.starts('slow'), b.starts('fast')], [2, 1]);
+    });
+
+    // TimeSame / edge
+    it('should give one time and no refusal when a fast file fails both times', async t => {
+      const b = bench(t, '[ "$f" != bad ] || finish 1');
+      const out = await b.time({ files: ['bad', 'fast'], jobs: 2 });
+      assert.deepEqual(out.map(f => f.file), ['bad', 'fast']);
+      assert.deepEqual([b.starts('bad'), b.starts('fast')], [2, 1]);
+      assert.deepEqual(gateLines(out, CAPS), { errors: [], notes: [] });
+    });
+
+    // TimeSame / fail (review F1): the first run leaves a folder behind, so the second one fails at once and says nothing about the time
+    it('should still refuse a slow file when its run alone fails fast on what the first run left behind', async t => {
+      const caps = { ...CAPS, file: 1, fileWarn: null }, b = bench(t, '[ "$f" != slow ] || { mkdir left || finish 1; sleep 1.3; }');
+      const out = await b.time({ files: ['slow', 'fast'], jobs: 2, caps });
+      assert.deepEqual([b.starts('slow'), b.starts('fast')], [2, 1]);
+      assert.ok(out[0].ms >= 1300, JSON.stringify(out));
+      assert.equal(gateLines(out, caps).errors.length, 1);
+    });
+
+    // TimeSame / edge
+    it('should keep the time of the run alone when that run fails too and took longer', async t => {
+      const b = bench(t, '[ "$f" != bad ] || { [ "$n" -lt 2 ] || sleep 0.6; finish 1; }');
+      const out = await b.time({ files: ['bad'], jobs: 1 });
+      assert.ok(out[0].ms >= 600, JSON.stringify(out));
+    });
+
+    // TimeTogether / edge (review F3)
+    it('should run the files one at a time when jobs is not a number above 0', async t => {
+      for (const jobs of [0, -1, NaN]) {
+        const b = bench(t, CROWD);
+        assert.deepEqual((await b.time({ files: many(2), jobs })).map(f => f.file), many(2));
+        assert.equal(peak(b.dir), 1, String(jobs));
+      }
+    });
+
+    // TimeSame / edge
+    it('should time a slow passing file once when no level is set', async t => {
+      const b = bench(t, 'sleep 0.2');
+      const out = await b.time({ files: ['a', 'b'], jobs: 2, caps: { ...CAPS, file: null, fileWarn: null } });
+      assert.deepEqual([b.starts('a'), b.starts('b')], [1, 1]);
+      assert.deepEqual(gateLines(out, { ...CAPS, file: null, fileWarn: null }), { errors: [], notes: [] });
+    });
+  });
+});
+
+// P3 / happy
+test('should give each file its own time when the clock gives exact times', async t => {
+  const dir = tmp(t), clock = [0, 5, 100, 109], now = t.mock.method(performance, 'now', () => clock.shift());
+  const out = await timeFiles({ files: ['a', 'b'], jobs: 1, cmd: ': {file}', cwd: dir, caps: CAPS }).finally(() => now.mock.restore());
+  assert.deepEqual(out, [{ file: 'a', ms: 5 }, { file: 'b', ms: 9 }]);
+});
+
+// TimeAlone / edge: a set clock gives exact times; outside the describe above, whose tests run at the same time and read the clock too
+test('should time a passing file again only when it took more than the lowest set level', async t => {
+  const dir = tmp(t);
+  for (const [ms, again] of [[20_000, false], [20_001, true]]) {
+    const clock = [0, ms, 0, 7], now = t.mock.method(performance, 'now', () => clock.shift());
+    const out = await timeFiles({ files: ['a'], jobs: 1, cmd: 'echo {file} >> runs.txt', cwd: dir, caps: { ...CAPS, file: 30, fileWarn: 20 } }).finally(() => now.mock.restore());
+    assert.deepEqual(out, [{ file: 'a', ms: again ? 7 : ms }]);
+  }
+  assert.equal(readFileSync(join(dir, 'runs.txt'), 'utf8'), 'a\n'.repeat(3));
 });

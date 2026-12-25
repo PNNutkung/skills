@@ -13,9 +13,10 @@
 //             test-cpu.txt holds "<user> <sys>" CPU seconds of the run (bash: TIMEFORMAT='%U %S'; time ...). Adds "cpu": <user+sys> to the JSON line and
 //             prints a GitHub notice `the test suite took W s wall, C CPU-s` (stderr), to follow CPU work over time (CpuTrend, ADR 0017). A missing or
 //             garbled file gives a note on stderr instead; it never changes the exit code.
-//   gate      timeFiles + gateLines (retro P3): dev-workflow's `next` out of tdd and review, and paired-agent-tdd's final gate time each changed test file once and
-//             refuse one over CHECKS_TEST_FILE_SECONDS_MAX (a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX), so the CI per-file cap fails before the push.
+//   gate      timeFiles + gateLines (retro P3): dev-workflow's `next` out of tdd and review, and paired-agent-tdd's final gate time each changed test file (again alone when it
+//             failed or was slow beside the others, ADR 0043) and refuse one over CHECKS_TEST_FILE_SECONDS_MAX (a note over CHECKS_TEST_FILE_WARN_SECONDS_MAX), so the CI per-file cap fails before the push.
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runShell, shq } from '../../skills/test-quality/blank.mjs'; // one way to run a shell line in its own process group and stop it
@@ -123,17 +124,28 @@ export function gateLines(files, caps) {
   };
 }
 
-/** Runs each test file once with cmd ({file}) in cwd, one at a time, and times it -> [{ file, ms }]. A run that passes caps.file + 5 s is stopped (it is over the
- *  cap then; test-quality's runShell kills its process group); no cap: a day. The exit code is not read: the gate's other checks judge the result. */
-export async function timeFiles({ files, cmd, cwd, env = process.env, caps }) {
-  const out = [], limit = caps.file === null ? 86_400 : caps.file + 5, runEnv = { ...env };
+/** Runs each test file with cmd ({file}) in cwd, up to `jobs` at a time, and times it -> [{ file, ms }] in the order of files (ADR 0043). Other files only make a
+ *  file slower, so a passing time under each level that is set is good. A file that failed, was stopped or took longer runs again alone after them, and that time
+ *  counts; when that run fails too, the longer time counts: a run that fails at once on what the first run left behind says nothing about the time.
+ *  A run that passes caps.file + 5 s is stopped (it is over the cap then; test-quality's runShell kills its process group); no cap: a day.
+ *  A failing test is not reported here: the gate's other checks judge the result. */
+export async function timeFiles({ files, cmd, cwd, env = process.env, caps, jobs = availableParallelism() }) {
+  const level = 1000 * Math.min(...[caps.file, caps.fileWarn].map(c => c ?? Infinity)), limit = caps.file === null ? 86_400 : caps.file + 5, runEnv = { ...env };
   delete runEnv.NODE_TEST_CONTEXT; // an outer node --test would turn the child's node --test into a silent subtest runner
-  for (const file of files) {
+  const time = async file => {
     const t0 = performance.now();
-    await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd, env: runEnv, timeout: limit });
-    out.push({ file, ms: Math.round(performance.now() - t0) });
+    const { exit } = await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd, env: runEnv, timeout: limit });
+    return { file, ms: Math.round(performance.now() - t0), exit };
+  };
+  const out = new Array(files.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, jobs || 1), files.length) }, async () => { while (next < files.length) { const i = next++; out[i] = await time(files[i]); } }));
+  for (const [i, r] of out.entries()) {
+    if (r.exit === 0 && r.ms <= level) continue;
+    const alone = await time(r.file);
+    out[i] = alone.exit === 0 ? alone : { file: r.file, ms: Math.max(r.ms, alone.ms) };
   }
-  return out;
+  return out.map(({ file, ms }) => ({ file, ms }));
 }
 
 /** The GitHub notice for the CPU trend, or none when the CPU time is unknown. */
