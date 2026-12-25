@@ -3,7 +3,7 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: feed7d523
+checked: c9d6bcd34
 hash: a16de6121277
 ---
 
@@ -22,7 +22,7 @@ hash: a16de6121277
 - A loop round: at most 3 candidates, 60 changed lines, $20, and one `SKILL.md`. Only the best candidate takes the hidden exam, one time ([ADR 36 A4](../adr/0036-rsi-gate.md), [settings.json](../../tools/exam/settings.json)).
 - The gate must be green for a loop pull request. A normal one shows "not examined" ([ADR 36 A6](../adr/0036-rsi-gate.md)).
 - Each finding of a new retro needs a line in `docs/retro/signals.jsonl`, or CI is red. Write it with `signals.mjs add` after `retro.mjs log` ([improve/README.md](../../tools/improve/README.md)).
-- The **proposer** (the skill `improve`) takes one problem of that file, seen in 2 pull requests or corrected by the user, and works on one `SKILL.md` ([ADR 40](../adr/0040-rsi-propose.md)).
+- The **proposer** (the skill `improve`) takes one problem of that file, seen in 2 pull requests or corrected by the user, and works on one `SKILL.md`. A problem that the user named (`signals.mjs ask`) comes first, then the most frequent one ([ADR 40](../adr/0040-rsi-propose.md)).
 - Nothing merges by itself; the user approves each pull request ([ADR 35 A1](../adr/0035-rsi-loop.md)).
 
 ## Tried, and it failed
@@ -48,6 +48,5 @@ hash: a16de6121277
 
 - Make rules and extra files visible to the exam ([#127](https://github.com/PNNutkung/skills/issues/127)).
 - Refuse a new case that passes with no skill ([#124](https://github.com/PNNutkung/skills/issues/124)).
-- The first real round of the proposer. No case can show [#102](https://github.com/PNNutkung/skills/issues/102), so the user chooses another problem ([ADR 40](../adr/0040-rsi-propose.md)).
+- The first real round of the proposer. No case can show [#102](https://github.com/PNNutkung/skills/issues/102), so the user chose [#157](https://github.com/PNNutkung/skills/issues/157) ([ADR 40](../adr/0040-rsi-propose.md)).
 - Read an answer letter with no space (`P2A`, [#32](https://github.com/PNNutkung/skills/issues/32)).
-- The `wiki` skill has no exam cases yet ([ADR 38 A21](../adr/0038-llm-wiki.md)).

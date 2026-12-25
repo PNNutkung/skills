@@ -269,6 +269,27 @@
         "noise": 0
       }
     },
+    "wiki": {
+      "hash": "8fc05dc51c0ca61729168d4021646306c653dd1076c0adfad9b936338bc00bc8",
+      "caseHash": "761b33c0d3e4a52b69481e502d72bd28e846448bc55641cef397d45fa89bba1d",
+      "noise": 0,
+      "practice": {
+        "score": 1,
+        "runs": 9,
+        "unstable": 0,
+        "cases": {
+          "close-note": 1,
+          "new-page": 1,
+          "still-right": 1
+        }
+      },
+      "hidden": {
+        "score": 1,
+        "runs": 6,
+        "noise": 0
+      },
+      "commit": "04650ccbfadd7fdfa51d7dbccc7b0f055f3e572d"
+    },
     "work-summary-deck": {
       "hash": "8061dd757aaf85c6af6fbe7f1bd1c9a412c6ae5941ddca14ad078614791c3dfa",
       "caseHash": "865d8326f3f50aa27a8e02434ae995603c84dc79d4c5abdb1e7235e3f0793de0",
