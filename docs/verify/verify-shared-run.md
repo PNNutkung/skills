@@ -1351,7 +1351,7 @@ ok 10 - groups of random plans
 ```
 
 ## TimeTogether
-<!-- verify: written by verify.mjs; sha256:2e3f7169608488a5 -->
+<!-- verify: written by verify.mjs; sha256:b5941e3c4c0744e3 -->
 env: cloud (local shell)
 run: node --test rules/checks/test-time.test.mjs
 result: pass
@@ -1362,203 +1362,204 @@ TAP version 13
 # Subtest: should use 30 s per file, 120 s for the suite and warn over 20 s a file when no flag is set
 ok 1 - should use 30 s per file, 120 s for the suite and warn over 20 s a file when no flag is set
   ---
-  duration_ms: 1.421378
+  duration_ms: 1.627471
   type: 'test'
   ...
 # Subtest: should read a number, unlimited in any case, and an empty value as the default when the flags are set
 ok 2 - should read a number, unlimited in any case, and an empty value as the default when the flags are set
   ---
-  duration_ms: 0.310651
+  duration_ms: 0.357937
   type: 'test'
   ...
 # Subtest: should throw a FlagError naming the fix when a flag value is not valid
 ok 3 - should throw a FlagError naming the fix when a flag value is not valid
   ---
-  duration_ms: 0.526135
+  duration_ms: 0.664265
   type: 'test'
   ...
 # Subtest: should never throw anything but a FlagError when the warn level is random (WarnFlag fuzz)
 ok 4 - should never throw anything but a FlagError when the warn level is random (WarnFlag fuzz)
   ---
-  duration_ms: 3.702852
+  duration_ms: 3.822383
   type: 'test'
   ...
 # Subtest: should warn about a file over the warn level and not one at it when every file is under the cap
 ok 5 - should warn about a file over the warn level and not one at it when every file is under the cap
   ---
-  duration_ms: 0.791253
+  duration_ms: 0.954112
   type: 'test'
   ...
 # Subtest: should escape the file name the way GitHub reads workflow commands when it holds %, :, a comma or a line break (WarnFlag)
 ok 6 - should escape the file name the way GitHub reads workflow commands when it holds %, :, a comma or a line break (WarnFlag)
   ---
-  duration_ms: 0.112224
+  duration_ms: 0.189103
   type: 'test'
   ...
 # Subtest: should pass and list the slowest files when every file and the suite are under their caps
 ok 7 - should pass and list the slowest files when every file and the suite are under their caps
   ---
-  duration_ms: 0.140195
+  duration_ms: 0.192113
   type: 'test'
   ...
 # Subtest: should fail naming the file and the suite when either takes longer than its cap
 ok 8 - should fail naming the file and the suite when either takes longer than its cap
   ---
-  duration_ms: 0.144476
+  duration_ms: 0.169749
   type: 'test'
   ...
 # Subtest: should never fail when both caps are unlimited, and skip the suite cap when the run line is missing
 ok 9 - should never fail when both caps are unlimited, and skip the suite cap when the run line is missing
   ---
-  duration_ms: 0.251423
+  duration_ms: 0.229956
   type: 'test'
   ...
 # Subtest: should throw when a timings line is not JSON, and ignore blank lines and lines of another shape
 ok 10 - should throw when a timings line is not JSON, and ignore blank lines and lines of another shape
   ---
-  duration_ms: 0.337508
+  duration_ms: 0.447228
   type: 'test'
   ...
 # Subtest: should exit 0, 1 or 2 when the CLI reads timings under the caps, over a cap, or with a flag that is not valid
 ok 11 - should exit 0, 1 or 2 when the CLI reads timings under the caps, over a cap, or with a flag that is not valid
   ---
-  duration_ms: 225.810161
+  duration_ms: 158.717455
   type: 'test'
   ...
 # Subtest: should exit 0 with a warning on stderr when a file is over the warn level, and 1 when another is over the cap
 ok 12 - should exit 0 with a warning on stderr when a file is over the warn level, and 1 when another is over the cap
   ---
-  duration_ms: 417.210296
+  duration_ms: 308.800351
   type: 'test'
   ...
 # Subtest: should exit 2 when the timings file is missing, empty or the arguments are wrong
 ok 13 - should exit 2 when the timings file is missing, empty or the arguments are wrong
   ---
-  duration_ms: 377.329503
+  duration_ms: 195.14378
   type: 'test'
   ...
 # Subtest: should write one line per test file and one for the run when node --test runs it as a reporter
 ok 14 - should write one line per test file and one for the run when node --test runs it as a reporter
   ---
-  duration_ms: 743.827928
+  duration_ms: 405.34696
   type: 'test'
   ...
 # Subtest: should warn about the suite over 100 s by default, and read a number or unlimited when the suite warn level is set (SuiteWarn)
 ok 15 - should warn about the suite over 100 s by default, and read a number or unlimited when the suite warn level is set (SuiteWarn)
   ---
-  duration_ms: 0.344619
+  duration_ms: 0.305504
   type: 'test'
   ...
-# Subtest: s
-... [cut: the output was 12267 chars; the first and last 4000 are kept] ...
-un more files at once than jobs allows when there are more files than jobs
-          ---
-          duration_ms: 3498.666643
-          type: 'test'
-          ...
-        # Subtest: should run at most one file per core when jobs is left out
+# Subtest: sho
+... [cut: the output was 12464 chars; the first and last 4000 are kept] ...
+le per core when jobs is left out
         ok 3 - should run at most one file per core when jobs is left out
           ---
-          duration_ms: 911.937245
+          duration_ms: 675.98953
           type: 'test'
           ...
         # Subtest: should return the times in the order of the files when the first file ends last
         ok 4 - should return the times in the order of the files when the first file ends last
           ---
-          duration_ms: 221.958708
+          duration_ms: 68.915027
           type: 'test'
           ...
         # Subtest: should run a file again alone after all others ended when it failed beside them
         ok 5 - should run a file again alone after all others ended when it failed beside them
           ---
-          duration_ms: 727.806139
+          duration_ms: 614.143714
           type: 'test'
           ...
         # Subtest: should return only the last time when a file passed the lowest set level in the first round
         ok 6 - should return only the last time when a file passed the lowest set level in the first round
           ---
-          duration_ms: 1472.754888
+          duration_ms: 1325.387396
           type: 'test'
           ...
         # Subtest: should run only the killed file again when a signal stopped it in the first round
         ok 7 - should run only the killed file again when a signal stopped it in the first round
           ---
-          duration_ms: 70.457314
+          duration_ms: 16.845169
           type: 'test'
           ...
         # Subtest: should not refuse a file when it is over the cap beside others and under it alone
         ok 8 - should not refuse a file when it is over the cap beside others and under it alone
           ---
-          duration_ms: 1376.063259
+          duration_ms: 1319.257989
           type: 'test'
           ...
         # Subtest: should still refuse a file when it is over the cap alone too
         ok 9 - should still refuse a file when it is over the cap alone too
           ---
-          duration_ms: 2689.39978
+          duration_ms: 2621.076673
           type: 'test'
           ...
         # Subtest: should give one time and no refusal when a fast file fails both times
         ok 10 - should give one time and no refusal when a fast file fails both times
           ---
-          duration_ms: 95.98531
+          duration_ms: 13.440356
           type: 'test'
           ...
         # Subtest: should still refuse a slow file when its run alone fails fast on what the first run left behind
         ok 11 - should still refuse a slow file when its run alone fails fast on what the first run left behind
           ---
-          duration_ms: 1414.478404
+          duration_ms: 1316.68561
           type: 'test'
           ...
         # Subtest: should keep the time of the run alone when that run fails too and took longer
         ok 12 - should keep the time of the run alone when that run fails too and took longer
           ---
-          duration_ms: 691.785396
+          duration_ms: 618.160182
           type: 'test'
           ...
         # Subtest: should run the files one at a time when jobs is not a number above 0
         ok 13 - should run the files one at a time when jobs is not a number above 0
           ---
-          duration_ms: 2491.985918
+          duration_ms: 2002.749454
           type: 'test'
           ...
         # Subtest: should time a slow passing file once when no level is set
         ok 14 - should time a slow passing file once when no level is set
           ---
-          duration_ms: 269.25182
+          duration_ms: 211.655205
           type: 'test'
           ...
         1..14
     ok 5 - changed test files timed side by side
       ---
-      duration_ms: 5499.428516
+      duration_ms: 4625.385206
       type: 'suite'
       ...
     1..5
 ok 25 - the per-file time cap at a workflow gate
   ---
-  duration_ms: 12054.295629
+  duration_ms: 12016.090477
   type: 'suite'
   ...
-# Subtest: should time a passing file again only when it took more than the lowest set level
-ok 26 - should time a passing file again only when it took more than the lowest set level
+# Subtest: should give each file its own time when the clock gives exact times
+ok 26 - should give each file its own time when the clock gives exact times
   ---
-  duration_ms: 29.554913
+  duration_ms: 9.742151
   type: 'test'
   ...
-1..26
-# tests 43
+# Subtest: should time a passing file again only when it took more than the lowest set level
+ok 27 - should time a passing file again only when it took more than the lowest set level
+  ---
+  duration_ms: 8.372165
+  type: 'test'
+  ...
+1..27
+# tests 44
 # suites 2
-# pass 43
+# pass 44
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 17521.303759
+# duration_ms 13776.671487
 ```
 
 ## TimeAlone
-<!-- verify: written by verify.mjs; sha256:c7d06d0414803d61 -->
+<!-- verify: written by verify.mjs; sha256:cfd46d23a9eb44d2 -->
 env: cloud (local shell)
 run: node --test rules/checks/test-time.test.mjs
 result: pass
@@ -1569,203 +1570,204 @@ TAP version 13
 # Subtest: should use 30 s per file, 120 s for the suite and warn over 20 s a file when no flag is set
 ok 1 - should use 30 s per file, 120 s for the suite and warn over 20 s a file when no flag is set
   ---
-  duration_ms: 1.421378
+  duration_ms: 1.627471
   type: 'test'
   ...
 # Subtest: should read a number, unlimited in any case, and an empty value as the default when the flags are set
 ok 2 - should read a number, unlimited in any case, and an empty value as the default when the flags are set
   ---
-  duration_ms: 0.310651
+  duration_ms: 0.357937
   type: 'test'
   ...
 # Subtest: should throw a FlagError naming the fix when a flag value is not valid
 ok 3 - should throw a FlagError naming the fix when a flag value is not valid
   ---
-  duration_ms: 0.526135
+  duration_ms: 0.664265
   type: 'test'
   ...
 # Subtest: should never throw anything but a FlagError when the warn level is random (WarnFlag fuzz)
 ok 4 - should never throw anything but a FlagError when the warn level is random (WarnFlag fuzz)
   ---
-  duration_ms: 3.702852
+  duration_ms: 3.822383
   type: 'test'
   ...
 # Subtest: should warn about a file over the warn level and not one at it when every file is under the cap
 ok 5 - should warn about a file over the warn level and not one at it when every file is under the cap
   ---
-  duration_ms: 0.791253
+  duration_ms: 0.954112
   type: 'test'
   ...
 # Subtest: should escape the file name the way GitHub reads workflow commands when it holds %, :, a comma or a line break (WarnFlag)
 ok 6 - should escape the file name the way GitHub reads workflow commands when it holds %, :, a comma or a line break (WarnFlag)
   ---
-  duration_ms: 0.112224
+  duration_ms: 0.189103
   type: 'test'
   ...
 # Subtest: should pass and list the slowest files when every file and the suite are under their caps
 ok 7 - should pass and list the slowest files when every file and the suite are under their caps
   ---
-  duration_ms: 0.140195
+  duration_ms: 0.192113
   type: 'test'
   ...
 # Subtest: should fail naming the file and the suite when either takes longer than its cap
 ok 8 - should fail naming the file and the suite when either takes longer than its cap
   ---
-  duration_ms: 0.144476
+  duration_ms: 0.169749
   type: 'test'
   ...
 # Subtest: should never fail when both caps are unlimited, and skip the suite cap when the run line is missing
 ok 9 - should never fail when both caps are unlimited, and skip the suite cap when the run line is missing
   ---
-  duration_ms: 0.251423
+  duration_ms: 0.229956
   type: 'test'
   ...
 # Subtest: should throw when a timings line is not JSON, and ignore blank lines and lines of another shape
 ok 10 - should throw when a timings line is not JSON, and ignore blank lines and lines of another shape
   ---
-  duration_ms: 0.337508
+  duration_ms: 0.447228
   type: 'test'
   ...
 # Subtest: should exit 0, 1 or 2 when the CLI reads timings under the caps, over a cap, or with a flag that is not valid
 ok 11 - should exit 0, 1 or 2 when the CLI reads timings under the caps, over a cap, or with a flag that is not valid
   ---
-  duration_ms: 225.810161
+  duration_ms: 158.717455
   type: 'test'
   ...
 # Subtest: should exit 0 with a warning on stderr when a file is over the warn level, and 1 when another is over the cap
 ok 12 - should exit 0 with a warning on stderr when a file is over the warn level, and 1 when another is over the cap
   ---
-  duration_ms: 417.210296
+  duration_ms: 308.800351
   type: 'test'
   ...
 # Subtest: should exit 2 when the timings file is missing, empty or the arguments are wrong
 ok 13 - should exit 2 when the timings file is missing, empty or the arguments are wrong
   ---
-  duration_ms: 377.329503
+  duration_ms: 195.14378
   type: 'test'
   ...
 # Subtest: should write one line per test file and one for the run when node --test runs it as a reporter
 ok 14 - should write one line per test file and one for the run when node --test runs it as a reporter
   ---
-  duration_ms: 743.827928
+  duration_ms: 405.34696
   type: 'test'
   ...
 # Subtest: should warn about the suite over 100 s by default, and read a number or unlimited when the suite warn level is set (SuiteWarn)
 ok 15 - should warn about the suite over 100 s by default, and read a number or unlimited when the suite warn level is set (SuiteWarn)
   ---
-  duration_ms: 0.344619
+  duration_ms: 0.305504
   type: 'test'
   ...
-# Subtest: s
-... [cut: the output was 12267 chars; the first and last 4000 are kept] ...
-un more files at once than jobs allows when there are more files than jobs
-          ---
-          duration_ms: 3498.666643
-          type: 'test'
-          ...
-        # Subtest: should run at most one file per core when jobs is left out
+# Subtest: sho
+... [cut: the output was 12464 chars; the first and last 4000 are kept] ...
+le per core when jobs is left out
         ok 3 - should run at most one file per core when jobs is left out
           ---
-          duration_ms: 911.937245
+          duration_ms: 675.98953
           type: 'test'
           ...
         # Subtest: should return the times in the order of the files when the first file ends last
         ok 4 - should return the times in the order of the files when the first file ends last
           ---
-          duration_ms: 221.958708
+          duration_ms: 68.915027
           type: 'test'
           ...
         # Subtest: should run a file again alone after all others ended when it failed beside them
         ok 5 - should run a file again alone after all others ended when it failed beside them
           ---
-          duration_ms: 727.806139
+          duration_ms: 614.143714
           type: 'test'
           ...
         # Subtest: should return only the last time when a file passed the lowest set level in the first round
         ok 6 - should return only the last time when a file passed the lowest set level in the first round
           ---
-          duration_ms: 1472.754888
+          duration_ms: 1325.387396
           type: 'test'
           ...
         # Subtest: should run only the killed file again when a signal stopped it in the first round
         ok 7 - should run only the killed file again when a signal stopped it in the first round
           ---
-          duration_ms: 70.457314
+          duration_ms: 16.845169
           type: 'test'
           ...
         # Subtest: should not refuse a file when it is over the cap beside others and under it alone
         ok 8 - should not refuse a file when it is over the cap beside others and under it alone
           ---
-          duration_ms: 1376.063259
+          duration_ms: 1319.257989
           type: 'test'
           ...
         # Subtest: should still refuse a file when it is over the cap alone too
         ok 9 - should still refuse a file when it is over the cap alone too
           ---
-          duration_ms: 2689.39978
+          duration_ms: 2621.076673
           type: 'test'
           ...
         # Subtest: should give one time and no refusal when a fast file fails both times
         ok 10 - should give one time and no refusal when a fast file fails both times
           ---
-          duration_ms: 95.98531
+          duration_ms: 13.440356
           type: 'test'
           ...
         # Subtest: should still refuse a slow file when its run alone fails fast on what the first run left behind
         ok 11 - should still refuse a slow file when its run alone fails fast on what the first run left behind
           ---
-          duration_ms: 1414.478404
+          duration_ms: 1316.68561
           type: 'test'
           ...
         # Subtest: should keep the time of the run alone when that run fails too and took longer
         ok 12 - should keep the time of the run alone when that run fails too and took longer
           ---
-          duration_ms: 691.785396
+          duration_ms: 618.160182
           type: 'test'
           ...
         # Subtest: should run the files one at a time when jobs is not a number above 0
         ok 13 - should run the files one at a time when jobs is not a number above 0
           ---
-          duration_ms: 2491.985918
+          duration_ms: 2002.749454
           type: 'test'
           ...
         # Subtest: should time a slow passing file once when no level is set
         ok 14 - should time a slow passing file once when no level is set
           ---
-          duration_ms: 269.25182
+          duration_ms: 211.655205
           type: 'test'
           ...
         1..14
     ok 5 - changed test files timed side by side
       ---
-      duration_ms: 5499.428516
+      duration_ms: 4625.385206
       type: 'suite'
       ...
     1..5
 ok 25 - the per-file time cap at a workflow gate
   ---
-  duration_ms: 12054.295629
+  duration_ms: 12016.090477
   type: 'suite'
   ...
-# Subtest: should time a passing file again only when it took more than the lowest set level
-ok 26 - should time a passing file again only when it took more than the lowest set level
+# Subtest: should give each file its own time when the clock gives exact times
+ok 26 - should give each file its own time when the clock gives exact times
   ---
-  duration_ms: 29.554913
+  duration_ms: 9.742151
   type: 'test'
   ...
-1..26
-# tests 43
+# Subtest: should time a passing file again only when it took more than the lowest set level
+ok 27 - should time a passing file again only when it took more than the lowest set level
+  ---
+  duration_ms: 8.372165
+  type: 'test'
+  ...
+1..27
+# tests 44
 # suites 2
-# pass 43
+# pass 44
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 17521.303759
+# duration_ms 13776.671487
 ```
 
 ## TimeSame
-<!-- verify: written by verify.mjs; sha256:bbe216a8b92b45de -->
+<!-- verify: written by verify.mjs; sha256:cf484ddf795d565a -->
 env: cloud (local shell)
 run: node --test rules/checks/test-time.test.mjs
 result: pass
@@ -1776,199 +1778,200 @@ TAP version 13
 # Subtest: should use 30 s per file, 120 s for the suite and warn over 20 s a file when no flag is set
 ok 1 - should use 30 s per file, 120 s for the suite and warn over 20 s a file when no flag is set
   ---
-  duration_ms: 1.421378
+  duration_ms: 1.627471
   type: 'test'
   ...
 # Subtest: should read a number, unlimited in any case, and an empty value as the default when the flags are set
 ok 2 - should read a number, unlimited in any case, and an empty value as the default when the flags are set
   ---
-  duration_ms: 0.310651
+  duration_ms: 0.357937
   type: 'test'
   ...
 # Subtest: should throw a FlagError naming the fix when a flag value is not valid
 ok 3 - should throw a FlagError naming the fix when a flag value is not valid
   ---
-  duration_ms: 0.526135
+  duration_ms: 0.664265
   type: 'test'
   ...
 # Subtest: should never throw anything but a FlagError when the warn level is random (WarnFlag fuzz)
 ok 4 - should never throw anything but a FlagError when the warn level is random (WarnFlag fuzz)
   ---
-  duration_ms: 3.702852
+  duration_ms: 3.822383
   type: 'test'
   ...
 # Subtest: should warn about a file over the warn level and not one at it when every file is under the cap
 ok 5 - should warn about a file over the warn level and not one at it when every file is under the cap
   ---
-  duration_ms: 0.791253
+  duration_ms: 0.954112
   type: 'test'
   ...
 # Subtest: should escape the file name the way GitHub reads workflow commands when it holds %, :, a comma or a line break (WarnFlag)
 ok 6 - should escape the file name the way GitHub reads workflow commands when it holds %, :, a comma or a line break (WarnFlag)
   ---
-  duration_ms: 0.112224
+  duration_ms: 0.189103
   type: 'test'
   ...
 # Subtest: should pass and list the slowest files when every file and the suite are under their caps
 ok 7 - should pass and list the slowest files when every file and the suite are under their caps
   ---
-  duration_ms: 0.140195
+  duration_ms: 0.192113
   type: 'test'
   ...
 # Subtest: should fail naming the file and the suite when either takes longer than its cap
 ok 8 - should fail naming the file and the suite when either takes longer than its cap
   ---
-  duration_ms: 0.144476
+  duration_ms: 0.169749
   type: 'test'
   ...
 # Subtest: should never fail when both caps are unlimited, and skip the suite cap when the run line is missing
 ok 9 - should never fail when both caps are unlimited, and skip the suite cap when the run line is missing
   ---
-  duration_ms: 0.251423
+  duration_ms: 0.229956
   type: 'test'
   ...
 # Subtest: should throw when a timings line is not JSON, and ignore blank lines and lines of another shape
 ok 10 - should throw when a timings line is not JSON, and ignore blank lines and lines of another shape
   ---
-  duration_ms: 0.337508
+  duration_ms: 0.447228
   type: 'test'
   ...
 # Subtest: should exit 0, 1 or 2 when the CLI reads timings under the caps, over a cap, or with a flag that is not valid
 ok 11 - should exit 0, 1 or 2 when the CLI reads timings under the caps, over a cap, or with a flag that is not valid
   ---
-  duration_ms: 225.810161
+  duration_ms: 158.717455
   type: 'test'
   ...
 # Subtest: should exit 0 with a warning on stderr when a file is over the warn level, and 1 when another is over the cap
 ok 12 - should exit 0 with a warning on stderr when a file is over the warn level, and 1 when another is over the cap
   ---
-  duration_ms: 417.210296
+  duration_ms: 308.800351
   type: 'test'
   ...
 # Subtest: should exit 2 when the timings file is missing, empty or the arguments are wrong
 ok 13 - should exit 2 when the timings file is missing, empty or the arguments are wrong
   ---
-  duration_ms: 377.329503
+  duration_ms: 195.14378
   type: 'test'
   ...
 # Subtest: should write one line per test file and one for the run when node --test runs it as a reporter
 ok 14 - should write one line per test file and one for the run when node --test runs it as a reporter
   ---
-  duration_ms: 743.827928
+  duration_ms: 405.34696
   type: 'test'
   ...
 # Subtest: should warn about the suite over 100 s by default, and read a number or unlimited when the suite warn level is set (SuiteWarn)
 ok 15 - should warn about the suite over 100 s by default, and read a number or unlimited when the suite warn level is set (SuiteWarn)
   ---
-  duration_ms: 0.344619
+  duration_ms: 0.305504
   type: 'test'
   ...
-# Subtest: s
-... [cut: the output was 12267 chars; the first and last 4000 are kept] ...
-un more files at once than jobs allows when there are more files than jobs
-          ---
-          duration_ms: 3498.666643
-          type: 'test'
-          ...
-        # Subtest: should run at most one file per core when jobs is left out
+# Subtest: sho
+... [cut: the output was 12464 chars; the first and last 4000 are kept] ...
+le per core when jobs is left out
         ok 3 - should run at most one file per core when jobs is left out
           ---
-          duration_ms: 911.937245
+          duration_ms: 675.98953
           type: 'test'
           ...
         # Subtest: should return the times in the order of the files when the first file ends last
         ok 4 - should return the times in the order of the files when the first file ends last
           ---
-          duration_ms: 221.958708
+          duration_ms: 68.915027
           type: 'test'
           ...
         # Subtest: should run a file again alone after all others ended when it failed beside them
         ok 5 - should run a file again alone after all others ended when it failed beside them
           ---
-          duration_ms: 727.806139
+          duration_ms: 614.143714
           type: 'test'
           ...
         # Subtest: should return only the last time when a file passed the lowest set level in the first round
         ok 6 - should return only the last time when a file passed the lowest set level in the first round
           ---
-          duration_ms: 1472.754888
+          duration_ms: 1325.387396
           type: 'test'
           ...
         # Subtest: should run only the killed file again when a signal stopped it in the first round
         ok 7 - should run only the killed file again when a signal stopped it in the first round
           ---
-          duration_ms: 70.457314
+          duration_ms: 16.845169
           type: 'test'
           ...
         # Subtest: should not refuse a file when it is over the cap beside others and under it alone
         ok 8 - should not refuse a file when it is over the cap beside others and under it alone
           ---
-          duration_ms: 1376.063259
+          duration_ms: 1319.257989
           type: 'test'
           ...
         # Subtest: should still refuse a file when it is over the cap alone too
         ok 9 - should still refuse a file when it is over the cap alone too
           ---
-          duration_ms: 2689.39978
+          duration_ms: 2621.076673
           type: 'test'
           ...
         # Subtest: should give one time and no refusal when a fast file fails both times
         ok 10 - should give one time and no refusal when a fast file fails both times
           ---
-          duration_ms: 95.98531
+          duration_ms: 13.440356
           type: 'test'
           ...
         # Subtest: should still refuse a slow file when its run alone fails fast on what the first run left behind
         ok 11 - should still refuse a slow file when its run alone fails fast on what the first run left behind
           ---
-          duration_ms: 1414.478404
+          duration_ms: 1316.68561
           type: 'test'
           ...
         # Subtest: should keep the time of the run alone when that run fails too and took longer
         ok 12 - should keep the time of the run alone when that run fails too and took longer
           ---
-          duration_ms: 691.785396
+          duration_ms: 618.160182
           type: 'test'
           ...
         # Subtest: should run the files one at a time when jobs is not a number above 0
         ok 13 - should run the files one at a time when jobs is not a number above 0
           ---
-          duration_ms: 2491.985918
+          duration_ms: 2002.749454
           type: 'test'
           ...
         # Subtest: should time a slow passing file once when no level is set
         ok 14 - should time a slow passing file once when no level is set
           ---
-          duration_ms: 269.25182
+          duration_ms: 211.655205
           type: 'test'
           ...
         1..14
     ok 5 - changed test files timed side by side
       ---
-      duration_ms: 5499.428516
+      duration_ms: 4625.385206
       type: 'suite'
       ...
     1..5
 ok 25 - the per-file time cap at a workflow gate
   ---
-  duration_ms: 12054.295629
+  duration_ms: 12016.090477
   type: 'suite'
   ...
-# Subtest: should time a passing file again only when it took more than the lowest set level
-ok 26 - should time a passing file again only when it took more than the lowest set level
+# Subtest: should give each file its own time when the clock gives exact times
+ok 26 - should give each file its own time when the clock gives exact times
   ---
-  duration_ms: 29.554913
+  duration_ms: 9.742151
   type: 'test'
   ...
-1..26
-# tests 43
+# Subtest: should time a passing file again only when it took more than the lowest set level
+ok 27 - should time a passing file again only when it took more than the lowest set level
+  ---
+  duration_ms: 8.372165
+  type: 'test'
+  ...
+1..27
+# tests 44
 # suites 2
-# pass 43
+# pass 44
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 17521.303759
+# duration_ms 13776.671487
 ```
 
 ## SharedFlag
