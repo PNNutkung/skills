@@ -3,8 +3,8 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: 6de7d4075
-hash: d007e1b29eec
+checked: feed7d523
+hash: a16de6121277
 ---
 
 ## How it works now
@@ -29,6 +29,7 @@ hash: d007e1b29eec
 
 - Exam cases with `Read` and `Grep` → the agent found the answer in the scripts: 12 of 14 damaged skills still passed. With only the Skill tool, 2 of 10 ([exam/README.md](../../tools/exam/README.md)).
 - All skills had the score 1.0 when the gate was planned → added text could not prove a gain. So a failing case comes first; dev-workflow now has one (score 0.75, [ADR 36](../adr/0036-rsi-gate.md), [baseline.json](../../tools/exam/baseline.json)).
+- A case for [#102](https://github.com/PNNutkung/skills/issues/102) (a later write fails after an earlier one) → today's model asks the question also with no skill: 9 of 9 runs. Run `claude plugin eval --ablation with-without` on a new case before you plan a round on it ([work note](log/2026-12-25-nut--project-thread-3xvop3.md)).
 - `pull_request_target` for the lock → GitHub blocks it in public repos; `workflow_run` replaced it ([exam-lock.yml](../../.github/workflows/exam-lock.yml)).
 - A rule that is only text → the same path mistake was found 4 times before ADR 13, and 6 times by now. So each rule got an id and an entry in `enforcers.json` ([ADR 13](../adr/0013-rule-enforcers.md), [paths.md](../../rules/paths.md)).
 
@@ -47,6 +48,6 @@ hash: d007e1b29eec
 
 - Make rules and extra files visible to the exam ([#127](https://github.com/PNNutkung/skills/issues/127)).
 - Refuse a new case that passes with no skill ([#124](https://github.com/PNNutkung/skills/issues/124)).
-- Exam cases for the proposer, then its first real round on [#102](https://github.com/PNNutkung/skills/issues/102) ([ADR 40](../adr/0040-rsi-propose.md)).
+- The first real round of the proposer. No case can show [#102](https://github.com/PNNutkung/skills/issues/102), so the user chooses another problem ([ADR 40](../adr/0040-rsi-propose.md)).
 - Read an answer letter with no space (`P2A`, [#32](https://github.com/PNNutkung/skills/issues/32)).
 - The `wiki` skill has no exam cases yet ([ADR 38 A21](../adr/0038-llm-wiki.md)).
