@@ -2,7 +2,7 @@
 type: note
 branch: nut/project-thread-3xvop3
 written: "2026-12-25T01:08Z"
-commit: c8c350cf2
+commit: 4c7fef2a9
 code: add6f32b92d7
 state: open
 lessons: ""
@@ -19,7 +19,7 @@ Give the proposer (the skill `improve`) its own exam cases, and prepare the firs
 
 ## Tried, and it failed
 
-- A case for issue 102 (a later write fails after an earlier one) → 4 behaviour cases passed all runs, also with no skill: today's model asks the question itself. So no case can show the problem.
+- A case for issue 102 (a later write fails after an earlier one) → 4 behaviour cases passed all 12 runs, and 3 of them also passed all 9 runs with no skill: today's model asks the question itself. So no case can show the problem.
 - A case that asks only for "cut or add" → it passes with no skill too. It now also asks what the exam session needs.
 
 ## Left, and the next step
