@@ -28,7 +28,7 @@ def _write(folder, doc):
     import json
     import uuid
 
-    path = os.path.join(folder, "py-%d-%s.json" % (os.getpid(), uuid.uuid4().hex))
+    path = os.path.join(folder, f"py-{os.getpid()}-{uuid.uuid4().hex}.json")
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(doc, f)
@@ -48,7 +48,7 @@ def _start(folder, root):
             data_file=None, config_file=False, include=[os.path.join(root, "*")], omit=["*/site-packages/*", "*/node_modules/*"], messages=False
         )
         ours.start()
-    except Exception:
+    except Exception:  # noqa: BLE001 (a broken install must not break the test)
         _write(folder, {"state": "nocov"})
         return
     finally:
@@ -78,7 +78,7 @@ def _start(folder, root):
                     continue
                 _, statements, _, missing, _ = ours.analysis2(path)
                 files[os.path.relpath(real, root)] = {"statements": statements, "ran": sorted(set(statements) - set(missing))}
-        except Exception:
+        except Exception:  # noqa: BLE001 (the same: the program is ending)
             state = "partial"
         _write(folder, {"state": state, "files": files})
 
