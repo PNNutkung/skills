@@ -92,17 +92,21 @@ export function dropTemp(dir) {
   untrack(temps, dir);
 }
 
-/** Runs a shell line in its own process group; after `timeout` seconds the group gets SIGTERM, and SIGKILL `grace` ms later (default 5000). A signal to
+/** Runs a shell line in its own process group; after `timeout` seconds the group gets SIGTERM, and SIGKILL `grace` ms later (default 5000); it
+ * ends when no process of the group is left (at most 1 s after the SIGKILL), so the next run is not beside an old one. A signal to
  * this process kills the group at once (see onSignal). -> Promise<{exit}> (null when killed or not started) */
 export function runShell(cmd, { cwd, env, timeout, grace = KILL_GRACE_MS }) {
   return new Promise(done => {
     const p = spawn('sh', ['-c', cmd], { cwd, env, stdio: 'ignore', detached: true });
     if (p.pid) track(groups, p.pid);
     const kill = sig => { try { process.kill(-p.pid, sig); } catch { /* gone */ } };
-    const timer = setTimeout(() => { kill('SIGTERM'); setTimeout(() => kill('SIGKILL'), grace).unref(); }, timeout * 1000);
+    let killBy = null;
+    const timer = setTimeout(() => { killBy = Date.now() + grace + 1000; kill('SIGTERM'); setTimeout(() => kill('SIGKILL'), grace).unref(); }, timeout * 1000);
     const end = exit => { clearTimeout(timer); untrack(groups, p.pid); done({ exit }); };
     p.on('error', () => end(null));
-    p.on('close', code => end(code));
+    const alive = () => { try { process.kill(-p.pid, 0); return true; } catch { return false; } };
+    const ended = code => { if (killBy !== null && Date.now() < killBy && alive()) setTimeout(ended, 20, code); else end(code); };
+    p.on('close', ended);
   });
 }
 

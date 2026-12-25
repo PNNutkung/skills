@@ -360,7 +360,7 @@ async function run(v, ctx, deps) {
     if (!existsSync(abs)) { r2.pass = false; r2.why.push(`image ${e.image} was not made by the run`); } else if (deps.perf.imageSeen && r2.pass && statSync(abs).size === 0) { r2.pass = false; r2.why.push(`image ${e.image} is empty`); } // A10
   };
   const groups = runGroups(entries, deps.sharedRun), shared = groups.filter(g => g.length > 1);
-  const one = async (e, ran) => {
+  const one = async (e, ran, titles) => {
     if (e.kind === KIND.remote || isPerf(e)) return null;
     if (e.kind === KIND.accept) {
       return { e, pass: true, why: [], env: `${e.env} (${HOW.accept})`, run: '(none: accepted by the user)', result: acceptedLine(e.accepted, e.missed), output: `${e.accepted}: ${c.answers[e.accepted]}` };
@@ -370,15 +370,16 @@ async function run(v, ctx, deps) {
       const r2 = ciCheck(e.ci, { sha, cwd: repo, gh: deps.gh });
       return { e, ...r2, env: `${e.env} (${HOW.ci})`, run: `gh api repos/{owner}/{repo}/commits/${sha}/check-runs (check "${e.ci}")` };
     }
-    const r2 = await runLocal(e, deps, repo, tags.titlesOf(e), ran);
+    const r2 = await runLocal(e, deps, repo, titles, ran);
     imageCheck(e, r2);
     return { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
   };
   const byEntry = new Map();
   await pool(groups, availableParallelism(), async group => {
+    const titles = group.map(e => tags.titlesOf(e)); // before the command, which may write or remove its test files
     const ran = group.length > 1 ? await runCommand(group[0].run, { cwd: repo, env: deps.env, timeoutSec: deps.timeoutSec }) : undefined;
-    for (const e of group) {
-      const x = await one(e, ran);
+    for (const [i, e] of group.entries()) {
+      const x = await one(e, ran, titles[i]);
       if (ran) x.extra = [`shared: one run for ${group.map(g => g.id).join(', ')}`, ...x.extra];
       byEntry.set(e, x);
     }

@@ -461,6 +461,31 @@ describe('the per-file time cap at a workflow gate', { concurrency: 4 }, () => {
       assert.deepEqual(gateLines(out, CAPS), { errors: [], notes: [] });
     });
 
+    // TimeSame / fail (review F1): the first run leaves a folder behind, so the second one fails at once and says nothing about the time
+    it('should still refuse a slow file when its run alone fails fast on what the first run left behind', async t => {
+      const caps = { ...CAPS, file: 1, fileWarn: null }, b = bench(t, '[ "$f" != slow ] || { mkdir left || finish 1; sleep 1.3; }');
+      const out = await b.time({ files: ['slow', 'fast'], jobs: 2, caps });
+      assert.deepEqual([b.starts('slow'), b.starts('fast')], [2, 1]);
+      assert.ok(out[0].ms >= 1300, JSON.stringify(out));
+      assert.equal(gateLines(out, caps).errors.length, 1);
+    });
+
+    // TimeSame / edge
+    it('should keep the time of the run alone when that run fails too and took longer', async t => {
+      const b = bench(t, '[ "$f" != bad ] || { [ "$n" -lt 2 ] || sleep 0.6; finish 1; }');
+      const out = await b.time({ files: ['bad'], jobs: 1 });
+      assert.ok(out[0].ms >= 600, JSON.stringify(out));
+    });
+
+    // TimeTogether / edge (review F3)
+    it('should run the files one at a time when jobs is not a number above 0', async t => {
+      for (const jobs of [0, -1, NaN]) {
+        const b = bench(t, CROWD);
+        assert.deepEqual((await b.time({ files: many(2), jobs })).map(f => f.file), many(2));
+        assert.equal(peak(b.dir), 1, String(jobs));
+      }
+    });
+
     // TimeSame / edge
     it('should time a slow passing file once when no level is set', async t => {
       const b = bench(t, 'sleep 0.2');

@@ -186,6 +186,23 @@ describe('each item judged alone on the shared output', () => {
     assert.match(whyOf(r, 'AC3'), /no passing test named or tagged with AC3/);
   });
 
+  // SharedJudge / edge (review F2): the tags of the test files count as they were before the command, the same as for an item alone
+  it('should credit only the tags there were before the start when the shared command writes or removes its test file', async t => {
+    const test = "import { test } from 'node:test';\n// AC1 / happy\ntest('should add when called', () => {});\n// AC2 / happy\ntest('should subtract when called', () => {});\n";
+    const cases = [
+      { run: 'cp tests.txt gen.test.mjs && node --test gen.test.mjs', before: false, passed: [] },
+      { run: 'node --test gen.test.mjs && rm gen.test.mjs', before: true, passed: names(2) },
+    ];
+    for (const { run, before, passed } of cases) {
+      const s = setup(t, names(2), { files: { 'tests.txt': test, '.gitignore': 'gen.test.mjs\n' } });
+      if (before) writeFileSync(join(s.repo, 'gen.test.mjs'), test);
+      await s.open(names(2).map(id => ({ id, env: 'cloud', run })));
+      const r = await s.cli(['run']);
+      assert.deepEqual(r.out.shared, [{ run, ids: names(2) }]);
+      assert.deepEqual(r.out.passed, passed, run);
+    }
+  });
+
   // SharedJudge / edge
   it('should fail every item of the group when the shared command is stopped by the timeout', async t => {
     const ids = names(3), s = setup(t, ids);
