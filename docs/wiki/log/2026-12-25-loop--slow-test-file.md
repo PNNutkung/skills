@@ -1,11 +1,11 @@
 ---
 type: note
 branch: loop/slow-test-file
-written: "2026-12-25T15:11Z"
-commit: 8cb59f8ef
+written: "2026-12-25T15:40Z"
+commit: 20a146b53
 code: dfa603b7c628
-state: open
-lessons: ""
+state: closed
+lessons: ["experiments/slow-test-file-1.md"]
 ---
 
 ## Goal
@@ -15,15 +15,15 @@ The first real round of the skill loop, on issue #157: `dev-workflow` says that 
 ## Done
 
 - `skills/dev-workflow/SKILL.md`: the line of the quick checks names both limits. Version 2.39.1.
-- `improve.mjs candidate` accepted commit 8cb59f8.
+- The exam passed on the first candidate, 8cb59f8: practice 0.75 to 1, hidden 1 to 1, $2.69.
 
 ## Tried, and it failed
 
-- Nothing yet.
+- The gate refused the wiki page that `wiki.mjs check` wanted confirmed. #162 changed the gate.
 
 ## Left, and the next step
 
-- The exam session runs `gate.mjs try`, then `gate.mjs final`, on 8cb59f8. Then the pull request and the report page.
+- Nothing. The user decides the merge.
 
 ## Skills to use
 
