@@ -2,10 +2,11 @@
 // its own bytes, the repo files it loaded (from its coverage), and the data files, since nothing shows which of them it read. A language whose coverage is
 // missing or cut counts with all its files. earlierSurvivors() reads old Results: a survivor need not run again against a test with the same key.
 import { createHash } from 'node:crypto';
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
 import { familyOf } from './coverage.mjs';
-import { TEST, gitOut } from './proc.mjs';
+import { gitOut } from './proc.mjs';
 
+const TEST_NAME = /^test_|[._-](test|spec)\.[^.]+$/i; // a test file by its name; a helper in a test folder is not one
 const PROSE = new Set(['.md', '.mdx', '.rst']);
 const hash = lines => createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 32);
 
@@ -21,7 +22,7 @@ export function testKeysOf(repo, head, tests, records, cmd = '') {
   for (const [path, meta] of blobs) {
     const family = familyOf(path);
     if (family) code[family].push(`${meta} ${path}`);
-    if (family && !known.has(path) && !TEST.test(path)) data.push(`${meta} ${path}`);
+    if (family && !known.has(path) && !TEST_NAME.test(basename(path))) data.push(`${meta} ${path}`);
     if (!family && !PROSE.has(extname(path).toLowerCase())) data.push(`${meta} ${path}`);
   }
   const shared = hash(data), whole = { js: hash(code.js), py: hash(code.py) };

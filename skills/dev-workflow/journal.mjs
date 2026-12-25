@@ -34,7 +34,7 @@ export function openJournal(run, key) {
   };
 }
 
-/** What a gate that is running, or was stopped, has so far: { results: one Result-like { blobs, testBlobs, testKeys, mutants } per start, done, total, survivors }
+/** What a gate that is running, or was stopped, has so far: { results: one Result-like { blobs, testBlobs, testKeys, cmd, mutants } per start, done, total, survivors }
  *  (the numbers are those of the last start), or null when there is nothing to read. */
 export function readJournal(run, key) {
   let text;
@@ -64,7 +64,7 @@ const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { re
 /** When the process started, in a form that only compares with itself: a pid is used again after a crash. null: this system does not say. */
 export function bornOf(pid, proc = '/proc') {
   try { return readFileSync(`${proc}/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')[19]; } catch { /* no /proc: ask ps */ }
-  try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { return null; }
+  try { return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; }
 }
 const readText = f => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
 /** The holder that a lock text names, when it still runs; else null. */

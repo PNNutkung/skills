@@ -28,7 +28,9 @@ export class UsageError extends Error {
 }
 const PATCH_FAILED = 125;
 const SELECT = ['imports', 'all', 'coverage'], HANG = ['fixed', 'baseline'];
-const HANG_TIMES = 5, HANG_EXTRA_SEC = 10, HANG_SLACK = 2;
+const HANG_TIMES = 5, HANG_EXTRA_SEC = 10;
+// so many times longer may the limit of now be before a hang that an earlier run saw runs again
+const SLACK = { baseline: 2, fixed: 1 };
 export const HANG_MIN_SEC = 30;
 /** The time limit of a mutant run of a test file that takes `sec` with no mutant (ADR 0042 A4); unknown sec: the full timeout. */
 export const hangSeconds = (sec, timeout) => (sec === undefined ? timeout : Math.min(timeout, Math.max(HANG_MIN_SEC, Math.ceil(HANG_TIMES * sec + HANG_EXTRA_SEC))));
@@ -155,13 +157,14 @@ const readResults = reuse => reuse.flatMap(r => { if (typeof r !== 'string') ret
 // Killed verdicts of earlier Results, by mutant id, only where that Result saw the same bytes of the mutated file AND of the test file that killed it
 // (testBlobs[by]): a test weakened since then must kill again. A Result with no testBlobs, or a document that is not a Result, gives nothing.
 // A Result of another test command (doc.cmd) gives nothing either.
+// A hang can be a busy machine: it counts again only while a stopped run goes on (doc.stopped, dev-workflow's journal), never from a finished Result.
 function reusable(docs, blobs, testBlobs, verdicts, cmd) {
   const out = new Map();
   for (const doc of docs) {
     const seen = doc?.blobs, seenTests = doc?.testBlobs;
     if (!Array.isArray(doc?.mutants) || typeof seen !== 'object' || seen === null || typeof seenTests !== 'object' || seenTests === null || (doc.cmd !== undefined && doc.cmd !== cmd)) continue;
     for (const m of doc.mutants) {
-      if (!verdicts.includes(m?.result) || typeof m.id !== 'string' || typeof m.file !== 'string') continue;
+      if (!verdicts.includes(m?.result) || (m.result === 'timeout' && doc.stopped !== true) || typeof m.id !== 'string' || typeof m.file !== 'string') continue;
       if (!blobs[m.file] || seen[m.file] !== blobs[m.file]) continue;
       if (typeof m.by !== 'string' || !testBlobs[m.by] || seenTests[m.by] !== testBlobs[m.by]) continue;
       out.set(m.id, m);
@@ -308,8 +311,7 @@ export async function runMutation(opts = {}) {
 
     o.limitOf = o.hangLimit === 'baseline' ? t => hangSeconds(base[tests.indexOf(t)].sec, o.timeout) : () => o.timeout;
     // a hang that an earlier run saw counts again only when this run would not wait (much) longer: the times of a test differ a little from run to run
-    const slack = o.hangLimit === 'baseline' ? HANG_SLACK : 1;
-    for (const [id, m] of earlier) if (m.result === 'timeout' && (!usable.includes(m.by) || !(m.limit * slack >= o.limitOf(m.by)))) earlier.delete(id);
+    for (const [id, m] of earlier) if (m.result === 'timeout' && (!usable.includes(m.by) || !(m.limit * SLACK[o.hangLimit] >= o.limitOf(m.by)))) earlier.delete(id);
 
     // which usable tests each mutated file is run against: its importers (select imports), all of them, or the ones that ran the line (select coverage)
     const cache = new Map(), at = workers[0].tree;
@@ -352,17 +354,24 @@ export async function runMutation(opts = {}) {
     // kill of a test file counts only after it passed once more with no mutant and without them.
     const plain = new Map(); // test file -> Promise<true when it passes | null when stopped>
     const passesPlain = t => {
-      if (!plain.has(t)) plain.set(t, onFresh(async tree => { const r = await runTest(tree, t); return r.aborted ? null : r.exit === 0; }));
+      if (!plain.has(t)) plain.set(t, onFresh(async tree => {
+        let r = await runTest(tree, t);
+        if (!r.aborted && r.exit !== 0) r = await runTest(tree, t); // a second try: one bad moment of the machine must not drop a good test
+        return r.aborted ? null : r.exit === 0;
+      }));
       return plain.get(t);
     };
+    // -> the verdict; passed (on a survivor): the test files that ran against it and count
     const decide = async (tree, mutant, list) => {
       const r = await tryMutant(run, tree, mutant, list);
+      if (r.result === 'survived') return { ...r, passed: list };
       if (r.result === 'skipped') { watch({ aborted: true }); return r; }
       if (!cover || !['killed', 'timeout'].includes(r.result)) return r;
       const good = await passesPlain(r.by);
       if (good) return r;
       if (good === null) return { result: 'skipped', dirty: true };
       const rest = list.filter(t => t !== r.by); // as a test file that fails on HEAD: it is not usable
+      if (!rest.length) return { result: 'survived', reason: 'the test files that ran this line fail without a mutant too', passed: [], dirty: r.dirty };
       if (r.dirty) return { ...await onFresh(fresh => decide(fresh, mutant, rest)), dirty: true };
       return decide(tree, mutant, rest);
     };
@@ -386,16 +395,16 @@ export async function runMutation(opts = {}) {
           const mutant = strip(picked[i]);
           if (performance.now() > deadline || stop.signal.aborted) { results[i] = { ...mutant, result: 'skipped' }; report(i); continue; }
           const known = lived.get(mutant.id)?.tried ?? new Set(), list = pick(mutant).run.filter(t => !known.has(t));
-          const { dirty, ...v } = await decide(w.tree, picked[i], killerFirst(list, killers.get(mutant.file))).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
+          const { dirty, passed, ...v } = await decide(w.tree, picked[i], killerFirst(list, killers.get(mutant.file))).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
           if (v.result === 'killed' && v.by) killers.set(mutant.file, v.by);
-          results[i] = { ...mutant, ...v, ...(keyed && v.result === 'survived' && { tried: [...new Set([...known, ...list])].sort() }) };
+          results[i] = { ...mutant, ...v, ...(keyed && v.result === 'survived' && { tried: [...new Set([...known, ...passed])].sort() }) };
           report(i);
           if (dirty) { discard(w.tree); w.tree = stop.signal.aborted ? null : await newTree(o, scratch, linkedDirs, sources); }
         }
       }));
       if (cover) {
         const swept = await sweepSurvivors({ marks, picked, results, pick, stopped: () => stop.signal.aborted || performance.now() > deadline, newTree: () => newTree(o, scratch, linkedDirs, sources),
-          jobs: Math.min(o.jobs, tests.length), sec: t => base[tests.indexOf(t)].sec ?? 0, runTest, single: (dir, m, t) => decide(dir, m, [t]), onSwept: o.onSwept,
+          jobs: Math.min(o.jobs, tests.length), sec: t => base[tests.indexOf(t)].sec, runTest, single: (dir, m, t) => decide(dir, m, [t]), onSwept: o.onSwept,
           again: i => o.onProgress?.({ done, total: picked.length, mutant: results[i], sweep: true }) });
         if (swept) extra.sweep = swept;
       }

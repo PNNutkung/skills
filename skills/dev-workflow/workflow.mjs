@@ -253,7 +253,7 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
   // The engine then skips a mutant that result killed, when the mutated file and the killing test are the same bytes (ADR 0011).
   const earlier = join(run, MUTATION_FILE);
   // ADR 0042: the verdicts a stopped gate saved count the same way (readJournal checks who wrote each line).
-  const reuse = [...(state.mutationSha && fileSha(earlier) === state.mutationSha ? [earlier] : []), ...(readJournal(run, state.journalKey)?.results ?? [])];
+  const reuse = [...(state.mutationSha && fileSha(earlier) === state.mutationSha ? [earlier] : []), ...(readJournal(run, state.journalKey)?.results ?? []).map(r => ({ ...r, stopped: true }))]; // stopped: its hangs count too
   const journal = openJournal(run, state.journalKey);
   try {
     r = await runMutation({ repo: root, base, head: 'HEAD', tests, first: closestTests(sources, tests, changedTests), reuse, cmd: state.testCmd, runner, ...await inprocOf(runner), max: 'unlimited', budget: 'none', jobs: Math.ceil(JOBS_PER_CORE * availableParallelism()), select, hangLimit: select === 'coverage' ? 'baseline' : 'fixed',

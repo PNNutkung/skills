@@ -242,3 +242,21 @@ test('should skip every mutant and say interrupted when the runner reports a sto
     assert.equal(seen.includes('killed') || seen.includes('timeout'), false);
   }
 });
+
+// Save / fail
+test('should skip the mutant when a signal stops the run of its killer with no mutant', async t => {
+  const fx = covRepo(t, { [A]: importing('a', 'assert.equal(add(2, 1), 3);') });
+  let n = 0;
+  const inproc = async o => (++n === 3 ? { exit: 128, aborted: true } : runDirect(o)); // the first run, the kill, then this one
+  const r = await runMutation(covOpts(fx, ADD, [A], { inproc }));
+  assert.deepEqual([n, r.interrupted, r.pass, r.mutants.map(m => m.result)], [3, true, false, ['skipped']]);
+});
+
+// Limit / edge
+test('should try the other tests in a clean tree when a test hangs with and without a mutant', async t => {
+  const hangs = importing('a', `${WEAK_BODY}\nif (!process.env.NODE_V8_COVERAGE) await new Promise(done => setTimeout(done, 20000));`);
+  const fx = covRepo(t, { [A]: hangs, [B]: importing('b', 'assert.equal(add(2, 1), 3);') });
+  const r = await runMutation(covOpts(fx, ADD, [A, B], { timeout: 2, first: [[A]] }));
+  assert.deepEqual(verdicts(r), [[ADD, 'killed', B]]);
+  assert.deepEqual(r.tests, { run: [B], notUsable: [A] });
+});

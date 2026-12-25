@@ -183,3 +183,16 @@ test('should kill the command group and end by the signal when a process running
     assert.ok(await gone(bg), `${sig}: the background child of the command is gone`);
   }));
 });
+
+// ADR 0042: a stop decides nothing, so a caller must see which commands the signal ended and which never started
+test('should say aborted for the running and the next command when a signal ends the process', async t => {
+  const d = join(work, 'sig-aborted'), code = `import { runDirect } from ${JSON.stringify(pathToFileURL(RUNNER).href)}; import { writeFileSync } from 'node:fs';
+const one = await runDirect({ cwd: process.argv[1], cmd: ['sh', '-c', 'echo > started; exec sleep 300'] }), two = await runDirect({ cmd: ['true'] });
+writeFileSync(process.argv[1] + '/out.json', JSON.stringify([one, two]));`;
+  mkdirSync(d, { recursive: true });
+  const p = spawn(process.execPath, ['--input-type=module', '-e', code, d], { stdio: 'ignore', env: ENV }), ended = new Promise(r => p.on('close', r));
+  for (const until = performance.now() + 10000; !existsSync(join(d, 'started')) && performance.now() < until;) await tick(50);
+  p.kill('SIGTERM');
+  await ended;
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'out.json'), 'utf8')).map(r => [r.exit, r.aborted]), [[128, true], [null, true]]);
+});

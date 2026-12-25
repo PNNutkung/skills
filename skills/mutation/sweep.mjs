@@ -31,7 +31,7 @@ export function rounds(mutants) {
 
 /**
  * entries: [{ mutant, left: tests to check }]. deps: jobs; sec(test) -> its normal time; newTree() / discard(tree); runTest(tree, test) -> { exit, aborted };
- * single(tree, mutant, test) -> the verdict of the normal run; stopped() -> true when the run must end; tried(mutant, test): the mutant passed this test;
+ * single(tree, mutant, test) -> the verdict of the normal run, on a survivor with passed: the tests that count; stopped() -> true when the run must end; tried(mutant, test): the mutant passed this test;
  * testDone(test): this test has run against all its survivors; found(mutant, verdict); roundDone(mutants). -> { tests, survivors, found }
  */
 export async function sweep(entries, { jobs, sec, newTree, discard, runTest, single, stopped, tried, testDone, found, roundDone }) {
@@ -44,7 +44,7 @@ export async function sweep(entries, { jobs, sec, newTree, discard, runTest, sin
   const alone = async (m, test) => {
     if (dead.has(m) || stopped()) return;
     const v = await withTree(null, tree => single(tree, m, test));
-    if (v.result === 'survived') tried(m, test);
+    if (v.result === 'survived') { if (v.passed.includes(test)) tried(m, test); }
     else if (['killed', 'timeout'].includes(v.result) && !dead.has(m)) { dead.add(m); found(m, v); }
   };
   const narrow = async (list, test) => {

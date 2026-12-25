@@ -22,7 +22,7 @@ async function run(t, mutants, tests, { fails, verdict = (m, name) => (fails([m.
       log.together.push([name, ids.join(' ')]);
       return { exit: fails(ids, name) ? 1 : 0 };
     },
-    single: async (dir, m, name) => { log.single.push([name, m.id]); return { result: verdict(m, name), by: name }; },
+    single: async (dir, m, name) => { log.single.push([name, m.id]); return { result: verdict(m, name), by: name, passed: [name] }; },
     tried: (m, name) => log.tried.push([name, m.id]), testDone: name => log.done.push([name, log.tried.filter(([n]) => n === name).length]), found: (m, v) => log.found.push([v.by, m.id, v.result]), roundDone: list => log.rounds.push(list.map(m => m.id)), ...more,
   });
   assert.equal(open.size, 0, 'each tree is removed');
@@ -50,21 +50,20 @@ test('should leave a found mutant out of the later runs when more tests follow',
 
 // Sweep / edge
 test('should plant a found mutant no more when two tests run at the same moment', async t => {
-  // B passes while A is narrowed, so B's worker keeps a tree with m1 in it: C, on that worker, needs a new one
-  let release;
-  const found = new Promise(done => { release = done; }), log = [];
-  const { out } = await run(t, all.slice(0, 2), ['A', 'B', 'C'], {
+  // B runs until A has found m1, and C until D has started: so D gets the worker of B, whose tree still holds m1
+  const gate = () => { let open; const wait = new Promise(done => { open = done; }); return { open, wait }; }, found = gate(), last = gate(), log = [];
+  const { out } = await run(t, all.slice(0, 2), ['A', 'B', 'C', 'D'], {
     jobs: 2, fails: () => false,
     runTest: async (dir, name) => {
-      const ids = readFileSync(join(dir, FILE), 'utf8').split('\n').filter(l => l.startsWith('m')).join(' ');
-      if (name === 'B') await found;
-      log.push([name, ids]);
+      log.push([name, readFileSync(join(dir, FILE), 'utf8').split('\n').filter(l => l.startsWith('m')).join(' ')]);
+      if (name === 'B') await found.wait;
+      if (name === 'C') { found.open(); await last.wait; }
+      if (name === 'D') last.open();
       return { exit: name === 'A' ? 1 : 0 };
     },
-    single: async (dir, m) => ({ result: m.id === 'm1' ? 'killed' : 'survived', by: 'A' }),
-    found: () => setImmediate(release),
+    single: async (dir, m) => ({ result: m.id === 'm1' ? 'killed' : 'survived', by: 'A', passed: ['A'] }),
   });
-  assert.deepEqual(log.sort(), [['A', 'm1 m2'], ['B', 'm1 m2'], ['C', 'm2']]);
+  assert.deepEqual(log.sort(), [['A', 'm1 m2'], ['B', 'm1 m2'], ['C', 'm2'], ['D', 'm2']]);
   assert.equal(out.found, 1);
 });
 
@@ -80,6 +79,12 @@ test('should keep the survivor and not mark it as tried when its single run is n
   const { out, log } = await run(t, all.slice(0, 1), ['T'], { fails: () => true, verdict: () => 'inconclusive' });
   assert.deepEqual([log.found, log.tried, out.found], [[], [], 0]);
   assert.deepEqual(log.rounds, [['m1']]);
+});
+
+// Sweep / fail
+test('should not mark a survivor as tried when its test does not count', async t => {
+  const { log } = await run(t, all.slice(0, 1), ['T'], { fails: () => true, single: async () => ({ result: 'survived', passed: [] }) });
+  assert.deepEqual([log.tried, log.found, log.rounds], [[], [], [['m1']]]);
 });
 
 // Sweep / fail

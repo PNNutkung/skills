@@ -41,7 +41,8 @@ def _hides(folder, name):
 
 def _own(root):
     """The entries of sys.path that hold the project's own modules: this hook must not load one of them."""
-    inside = [p for p in sys.path if (os.path.realpath(p or ".") + os.sep).startswith(root + os.sep)]
+    scripts = [os.path.dirname(os.path.abspath(a)) for a in getattr(sys, "orig_argv", [])[1:] if a.endswith(".py")]  # Python adds the folder of the script later
+    inside = [p for p in sys.path + scripts if (os.path.realpath(p or ".") + os.sep).startswith(root + os.sep)]
     return [p for p in inside if "site-packages" not in p]
 
 

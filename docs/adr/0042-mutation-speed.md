@@ -305,13 +305,13 @@ flowchart TD
 - The signature stops a wrong or edited file, not a person who reads the key in the run folder.
 - `testKeys` does not see a changed prose file (`.md`, `.mdx`, `.rst`), or a code file that a test only reads as text while another test loads it. An old survivor then stays on the list. The note of `next` names the file to delete for a full run.
 
-### Changes after the first review
+### Changes after the review
 
-An independent review of the code found 11 faults. These parts differ from the tables above, or are new:
+An independent review of the code found 11 faults, and a second round found 4 more in the fixes. These parts differ from the tables above, or are new:
 
 - **A stop by a signal decides nothing.** The runner ends its tests when `next` gets SIGINT, SIGTERM or SIGHUP. Each such run now has `aborted: true` and its mutant is `skipped`. The Result has `interrupted: true`, and the gate writes no result. Before this, also in the old gate, such a mutant counted as caught.
-- **One more run for each test that catches a bug.** The first run has coverage variables, the later ones have not. So the first kill of a test file counts only after the file passed with no mutant and without these variables. A file that fails there is `notUsable`.
-- **A saved hang has its limit** (`mutants[].limit`). It counts again only when the limit of now is not more than 2 times as long, or not longer at all with the fixed limit.
+- **One more run for each test that catches a bug.** The first run has coverage variables, the later ones have not. So the first kill of a test file counts only after the file passed with no mutant and without these variables (two tries). A file that fails there is `notUsable`, and it is not in `tried`.
+- **A saved hang counts again only while a stopped gate goes on.** It has its limit (`mutants[].limit`); the limit of now may not be more than 2 times as long, or not longer at all with the fixed limit. A new gate runs each hung mutant again, since a busy machine can look like a hang.
 - **The test command is part of the reuse.** `testKeys` holds it, and the Result and `onStart` have `cmd`. A code file that no record shows counts for the key of every test.
 - **The sweep saves after each test file:** new option `onSwept({ test, ids })`, and `swept({ test, ids })` in the journal.
 - **The Python hook** loads coverage.py from outside the project only, and writes no warning to stderr. When the project has a file with the name of a module that the hook needs, such as `coverage.py`, the run counts as `nocov`.

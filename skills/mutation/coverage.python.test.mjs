@@ -128,6 +128,12 @@ test('should leave the program its own modules when the project has a file with 
 });
 
 // Python / edge
+test('should leave a script the module that lies beside it when the hook needs one with the same name', t => {
+  const p = project(t, { lib: { 'coverage/__init__.py': `import glob\n${STUB}` }, files: { 'tools/glob.py': 'mine = "own glob"\n', 'tools/x.py': 'import glob\nprint(glob.mine)\n' } });
+  assert.equal(p.run('tools/x.py').stdout, 'own glob\n');
+});
+
+// Python / edge
 test('should write nothing to stderr when coverage.py warns', t => {
   const p = project(t, { lib: { 'coverage/__init__.py': STUB } });
   assert.equal(p.run().stderr, '');
