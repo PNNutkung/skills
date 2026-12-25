@@ -19,7 +19,7 @@ CI is red when a new row of `docs/retro/log.md` has fewer lines in `docs/retro/s
    - `corrected`: optional, the id of a proposal whose text starts with "Nut corrected this" and that has a yes in `answers.md`.
 2. Run `node tools/improve/signals.mjs add --run <folder> --pr <n>`.
 
-A problem that Nut names goes in with `signals.mjs ask`.
+A problem that Nut names goes in with `signals.mjs ask`. It comes before the most frequent one, until a round tried it.
 
 ## A round
 
