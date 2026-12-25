@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-h7wo12
-written: "2026-12-24T22:35Z"
-commit: ec33a9b38
-code: 7644b0d486fe
-state: open
-lessons: ""
+written: "2026-12-25T00:42Z"
+commit: 6a02df835
+code: c58856e0b4f2
+state: closed
+lessons: ["gather-facts.md"]
 ---
 
 ## Goal
@@ -18,6 +18,7 @@ lessons: ""
 - `hooks/facts-guard.mjs` and `hooks/facts-remind.mjs` → `node --test hooks/facts-*.test.mjs`.
 - dev-workflow, definition-of-done and verify read the facts of the branch → `workflow.test.mjs`, `skills/verify/facts-check.test.mjs`.
 - Review: 4 rounds, 25 findings, all fixed with tests or written in Limits of the ADR. `shell.mjs` is now a lexer; random lines gave the same files as a real `bash`.
+- Retro: a test compares the reader with the real `bash` (`shell.bash.test.mjs`); a comment on #118.
 - Issue #149 holds the other copies of the shell parser.
 
 ## Tried, and it failed
@@ -28,8 +29,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The mutation gate (score 100) and verify (16 of 16 items, `docs/verify/gather-facts.md`) are done.
-2. Retro: 2 proposals wait for the answer of the user. Then merge, when the user says so.
+1. Nothing: the user approved the merge. Issue #149 has the follow-up work.
 
 ## Skills to use
 
