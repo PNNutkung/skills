@@ -403,7 +403,7 @@ describe('Compat', () => {
       assert.equal(run.status, want.ok ? 0 : 1, run.stderr);
       if (want.ok) assert.equal(readFileSync(htmlPath, 'utf8'), buildReport(md, template));
       else assert.ok(!existsSync(htmlPath));
-      assert.ok(!/Why|ticket-writer/.test(run.stderr), run.stderr);
+      assert.ok(!/Why|ticket-writer/.test(run.stderr.replace(/\/\S+/g, '')), run.stderr); // no paths: a random temp folder name can hold "Why"
     }
   });
 
