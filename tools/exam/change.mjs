@@ -1,7 +1,7 @@
 // Reads a loop change from git, only as data (ADR 0036): its files, the hashes of the skill before and after, the text size and the cap.
 import { matches } from './lock.mjs';
 import { UsageError, git, gitTry, gitWith, lines } from './git.mjs';
-import { PROPOSER_FOLDER, TEXT_FOLDERS, folderOf, isWikiFile } from './places.mjs';
+import { PROPOSER_FOLDER, TEXT_FOLDERS, folderOf, isConfirmed, isTopicPage, isWikiFile } from './places.mjs';
 import { hashSkill } from './table.mjs';
 import { lowerCap, skillOf } from './verdict.mjs';
 
@@ -54,7 +54,13 @@ function isVersionOnly(root, base, commit) {
   } catch { return false; }
 }
 
-/** The files that a commit changes since it left main: [{path, status, added, removed, isLink?, versionOnly?}]; a rename is a D and an A. */
+/** Does a commit only confirm this topic page of the base? */
+function isConfirm(root, base, commit, path) {
+  const [old, now] = [base, commit].map(c => blob(root, c, path));
+  return Boolean(old && now) && isConfirmed(String(old), String(now));
+}
+
+/** The files that a commit changes since it left main: [{path, status, added, removed, isLink?, versionOnly?, confirmed?}]; a rename is a D and an A. */
 export function changedFiles(root, commit) {
   const from = gitTry(root, ['merge-base', MAIN, commit]);
   if (!from.ok) throw new UsageError(`${commit.slice(0, 12)} has no common commit with main`);
@@ -66,7 +72,8 @@ export function changedFiles(root, commit) {
   }
   return diff('--numstat').map(l => /^(\S+)\t(\S+)\t([\s\S]+)$/.exec(l)).map(([, added, removed, path]) => {
     const count = n => (n === '-' ? Infinity : Number(n)); // git counts no lines in a binary file, so it is never under the limit
-    return { path, ...found.get(path), added: count(added), removed: count(removed), ...(path === MANIFEST && { versionOnly: isVersionOnly(root, base, commit) }) };
+    return { path, ...found.get(path), added: count(added), removed: count(removed), ...(path === MANIFEST && { versionOnly: isVersionOnly(root, base, commit) }),
+      ...(isTopicPage(path) && { confirmed: !found.get(path).isLink && isConfirm(root, base, commit, path) }) };
   });
 }
 
@@ -89,10 +96,10 @@ export function readChange(root, commit, { cutCase = null } = {}) {
 
 const WALK_MAX = 50; // a pull request with thousands of commits must not fill the time of the CI job
 
-/** The newest commits of a range (first parents) up to the one that last changed another file than those of the wiki: all of them hold the same text. */
+/** The newest commits of a range (first parents) up to the one that last changed more than files of the wiki and the stamps of its topic pages: all of them hold the same text. */
 function sameText(root, range) {
   const log = git(root, '-c', 'core.quotePath=false', 'log', '--first-parent', '-m', '--no-renames', '--no-ext-diff', '--name-only', `--max-count=${WALK_MAX}`, '--format=%x00%H', range);
-  const commits = lines(log).map(l => l.split('\n').filter(Boolean)).map(([id, ...paths]) => ({ id, isWiki: paths.every(isWikiFile) }));
+  const commits = lines(log).map(l => l.split('\n').filter(Boolean)).map(([id, ...paths]) => ({ id, isWiki: paths.every(p => isWikiFile(p) || (isTopicPage(p) && isConfirm(root, `${id}^`, id, p))) }));
   const last = commits.findIndex(c => !c.isWiki);
   return (last < 0 ? commits : commits.slice(0, last + 1)).map(c => c.id);
 }

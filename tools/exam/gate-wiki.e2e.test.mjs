@@ -8,12 +8,13 @@ import { textBytes } from './change.mjs';
 import { ADD, CUT, gateFixture, opened, plugin, refused } from './fixtures/gate-testkit.mjs';
 import { TESTS_AT_ONCE, dirOf, expectCode, git } from './fixtures/testkit.mjs';
 
-const PAGE = 'docs/wiki/experiments/7.md', INDEX = 'docs/wiki/index.md', NOTE = 'docs/wiki/log/loop-7.md';
+const PAGE = 'docs/wiki/experiments/7.md', INDEX = 'docs/wiki/index.md', NOTE = 'docs/wiki/log/loop-7.md', TOPIC = 'docs/wiki/alpha.md';
 const WIKI = { [PAGE]: 'page\n', [INDEX]: 'index\n- 7\n', [NOTE]: 'note\n' };
+const topic = stamp => `---\ntitle: Alpha\nchecked: ${stamp}\nhash: ${stamp}\n---\n\ntext\n`;
 /** An open round on a main that has a wiki, and the commit of an add that passed the exam. */
 async function examined(more = {}) {
   const fx = await gateFixture();
-  fx.onMainAndHere({ [INDEX]: 'index\n', 'docs/wiki/experiments/6.md': 'old\n' });
+  fx.onMainAndHere({ [INDEX]: 'index\n', 'docs/wiki/experiments/6.md': 'old\n', [TOPIC]: topic('aaaa1111') });
   expectCode(await fx.gate('start'), 0);
   const pull = fx.pull('loop/add', { [fx.alpha]: ADD, ...more });
   for (const command of ['try', 'final']) expectCode(await fx.gate(command, '--commit', pull.sha), 0);
@@ -27,10 +28,10 @@ const ci = async (fx, number) => {
 };
 
 describe('the wiki page of a round', { concurrency: TESTS_AT_ONCE }, () => {
-  // PageAfter / happy
+  // PageAfter, Confirm / happy
   it('should post and be green with no second exam when the page comes in a later commit', async () => {
     const { fx, number } = await examined(), from = fx.calls().length;
-    const head = fx.again(number, WIKI);
+    const head = fx.again(number, { ...WIKI, [TOPIC]: topic('bbbb2222') }); // the page of the round, and a topic page that wiki.mjs confirm stamped
     expectCode(await fx.gate('post', '--pr', String(number)), 0);
     assert.deepEqual(await ci(fx, number), ['success', 'add: alpha scores higher']);
     assert.equal(fx.gh().statuses.at(-1).sha, head);

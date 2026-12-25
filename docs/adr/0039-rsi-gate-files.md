@@ -404,7 +404,7 @@ Trade-offs we accepted:
 - A3: you merge 2 small PRs for one "add"
 - A4: the loop does not run by itself yet
 - A5: a small exam does not show if its real proposals get better; about $2 for its first scores
-- A6: a small change of the gate: it must accept this one page
+- A6: a small change of the gate: it must accept this one page. Since 2026-12-25 (the user's answer in the first round) it also accepts a topic page that `wiki.mjs confirm` stamped: only the values of `checked` and `hash` differ. `wiki.mjs check` demands that stamp when a skill changes
 - A7: you must read one line more
 - A8: the number is my estimate; we correct it after 2 rounds
 - A9: it can fail; then the first round ends with only a report

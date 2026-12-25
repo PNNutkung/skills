@@ -161,6 +161,13 @@ describe('limits of a loop change', () => {
   });
 
   // WikiPage / edge
+  it('should accept a topic page when it is only confirmed', () => {
+    const page = confirmed => reasons({ files: [skillFile(), { path: 'docs/wiki/a.md', status: 'M', added: 2, removed: 2, confirmed }] });
+    assert.deepEqual(page(true), []);
+    assert.equal(page(false).length, 1);
+  });
+
+  // WikiPage / edge
   it('should count no line of the wiki files when the page is long', () => {
     const wiki = [['docs/wiki/experiments/7.md', 'A'], ['docs/wiki/index.md', 'M'], ['docs/wiki/log/7.md', 'A']].map(([path, status]) => ({ path, status, added: 500, removed: 0 }));
     assert.deepEqual(reasons({ files: [skillFile({ added: 40, removed: 20 }), ...wiki] }), []);
@@ -173,6 +180,7 @@ describe('limits of a loop change', () => {
     assert.match(wiki('docs/wiki/experiments/7.md', 'D').join(), /^docs\/wiki\/experiments\/7\.md is on main/);
     assert.deepEqual(wiki('docs/adr/0001-x.md', 'A'), ['docs/adr/0001-x.md is not part of a loop change']);
     assert.deepEqual(wiki('docs/wiki/other.md', 'A'), ['docs/wiki/other.md is not part of a loop change']);
+    assert.deepEqual(wiki('docs/wiki/other.md', 'M'), ['docs/wiki/other.md is not part of a loop change: only wiki.mjs confirm may change it']);
   });
 
   // Cap / happy

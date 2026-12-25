@@ -1,5 +1,5 @@
 // Pure rules of the gate (ADR 0036): the limits of a loop change, the verdict, the size cap, and the result comment. No I/O.
-import { PROPOSER, isWikiFile, skillAt, wikiReasons } from './places.mjs';
+import { PROPOSER, isTopicPage, isWikiFile, skillAt, wikiReasons } from './places.mjs';
 import { compareTables } from './table.mjs';
 
 export const RESULT_VERSION = 1;
@@ -18,6 +18,7 @@ export function skillOf(files) {
 function fileReason(f, skill) {
   if (f.path === MANIFEST && skill === PROPOSER) return `users do not get the proposer: leave ${MANIFEST} as it is`;
   if (f.path === MANIFEST) return f.status === 'M' && f.versionOnly ? null : `only the version of ${MANIFEST} may change`;
+  if (f.status === 'M' && isTopicPage(f.path)) return `${f.path} is not part of a loop change: only wiki.mjs confirm may change it`;
   return /^(skills|rules)\//.test(f.path) ? `the exam cannot see ${f.path}` : `${f.path} is not part of a loop change`;
 }
 
@@ -26,7 +27,7 @@ export function limitReasons({ files, textBytes, isSmaller, candidates, spentUsd
   const reasons = [];
   const main = files.filter(isSkillFile), skill = skillOf(files), others = files.filter(f => !isSkillFile(f));
   if (!skill) reasons.push(`a loop change edits exactly one SKILL.md that is on main; this one has ${main.map(f => `${f.status} ${f.path}`).join(', ') || 'none'}`);
-  reasons.push(...others.filter(f => !isWikiFile(f.path)).map(f => fileReason(f, skill)).filter(Boolean), ...wikiReasons(others));
+  reasons.push(...others.filter(f => !isWikiFile(f.path) && !f.confirmed).map(f => fileReason(f, skill)).filter(Boolean), ...wikiReasons(others));
   const lines = main.reduce((n, f) => n + f.added + f.removed, 0);
   if (lines > limits.linesMax) reasons.push(`${lines} changed lines, the limit is ${limits.linesMax}`);
   if (candidates > limits.candidatesMax) reasons.push(`${candidates} candidates, the limit is ${limits.candidatesMax}`);

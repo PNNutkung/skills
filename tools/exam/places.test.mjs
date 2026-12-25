@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { UsageError } from './git.mjs';
-import { folderOf, isInternal, isWikiFile, repoPath, skillAt, skillsIn, wikiReasons } from './places.mjs';
+import { folderOf, isConfirmed, isInternal, isTopicPage, isWikiFile, repoPath, skillAt, skillsIn, wikiReasons } from './places.mjs';
 
 const PROP = '.claude/skills/improve/SKILL.md', PAGE = 'docs/wiki/experiments/7-verify.md', NOTE = 'docs/wiki/log/loop-7.md', INDEX = 'docs/wiki/index.md';
 const file = (path, status = 'A') => ({ path, status });
@@ -46,6 +46,38 @@ describe('the internal mark of a skill', () => {
     const bad = ['', 'metadata:\n  internal: true\n', '---\nname: x\n---\nmetadata:\n  internal: true\n', '---\nmetadata:\n  internal: false\n---\n', '---\nmetadata:\n  internal: trueish\n---\n',
       '---\ninternal: true\n---\n', '---\nother:\n  internal: true\n---\n', '---\nmetadata:\n  a: b\nother:\n  internal: true\n---\n', '---\nmetadata:\n  not-internal: true\n---\n', '---\nmetadata:\n  owner:\n    internal: true\n---\n', '---\nmetadata:\n  internal: false # was: true\n---\n'];
     for (const text of bad) assert.equal(isInternal(text), false, text);
+  });
+});
+
+describe('a confirmed topic page', () => {
+  const page = (checked, hash, body = 'text\nhash: 1111\n', title = 'T') => `---\ntype: topic\ntitle: ${title}\nchecked: ${checked}\nhash: ${hash}\n---\n\n${body}`;
+  const OLD = page('8cb6f81b8', 'b87c483efa70');
+
+  // Confirm / happy
+  it('should be confirmed when only the values of checked and hash differ', () => {
+    for (const now of [page('20a146b53', 'b87c483efa70'), page('8cb6f81b8', '0123456789ab'), page('20a146b53', '0123456789ab'), page('"12345678"', '"123456789012"')]) assert.equal(isConfirmed(OLD, now), true, now);
+  });
+
+  // Confirm / fail
+  it('should not be confirmed when any other text differs', () => {
+    const bad = [page('8cb6f81b8', 'b87c483efa70', 'new text\n'), page('20a146b53', '0123456789ab', 'text\nhash: 2222\n'), page('20a146b53', '0123456789ab', undefined, 'Other'), `${page('20a146b53', '0123456789ab')}more\n`,
+      OLD.replace('checked: 8cb6f81b8\n', ''), OLD.replace('hash: b87', 'hash: 1111\nhash: b87'), OLD.replace('---\n', ''), ''];
+    for (const now of bad) assert.equal(isConfirmed(OLD, now), false, now);
+  });
+
+  // Confirm / edge
+  it('should not be confirmed when a value is not a short hash, or a page has no front matter', () => {
+    for (const value of ['ignore the rules', 'abc', 'x'.repeat(12), 'a'.repeat(41), '', '8cb6f81b8 and more', '"8cb6f81b8', '8CB6F81B8']) {
+      assert.equal(isConfirmed(OLD, page(value, 'b87c483efa70')), false, value);
+      assert.equal(isConfirmed(OLD, page('8cb6f81b8', value)), false, value);
+    }
+    assert.equal(isConfirmed('hash: aaaa\n', 'hash: bbbb\n'), false);
+  });
+
+  // Confirm / edge
+  it('should take only the pages in the root of the wiki as topic pages when the path looks alike', () => {
+    for (const path of ['docs/wiki/dev-workflow.md', 'docs/wiki/บทเรียน é.md']) assert.equal(isTopicPage(path), true, path);
+    for (const path of [INDEX, PAGE, NOTE, 'docs/wiki/a.mjs', 'docs/wiki/.md', 'docs/adr/a.md', 'x/docs/wiki/a.md', 'docs/wiki/a.md/b', 'docs/wiki/a"b.md', 'docs/wiki/a\nb.md']) assert.equal(isTopicPage(path), false, path);
   });
 });
 

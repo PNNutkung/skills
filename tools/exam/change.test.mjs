@@ -104,11 +104,12 @@ describe('text size and hashes', { concurrency: 3 }, () => {
   });
 
   // LinkedHash / happy
-  it('should give the hash of the files of the skill and its linked rule when it reads a commit', () => {
+  it('should give the hash of SKILL.md and its linked rule when it reads a commit', () => {
     const fx = repo(), data = path => ({ path, data: Buffer.from(START[path]) });
-    const want = hashSkill('a', [SKILL, 'skills/a/fixtures/x.md', 'skills/a/more.md', 'skills/a/tool.mjs', 'rules/checks/deep.md', 'rules/r.md'].map(data));
+    const want = hashSkill('a', [SKILL, 'rules/r.md'].map(data));
     assert.equal(hashAt(fx.root, MAIN, 'a'), want);
-    assert.notEqual(hashAt(fx.root, fx.branch({ 'skills/a/tool.mjs': 'other\n' }), 'a'), want);
+    assert.notEqual(hashAt(fx.root, fx.branch({ 'rules/r.md': 'other\n' }), 'a'), want);
+    assert.equal(hashAt(fx.root, fx.branch({ 'skills/a/tool.mjs': 'other\n', 'skills/a/more.md': 'other\n' }), 'a'), want);
     assert.equal(hashAt(fx.root, fx.branch({ 'rules/other.md': 'x\n' }), 'a'), want);
   });
 });
@@ -200,11 +201,12 @@ describe('a loop change', { concurrency: 3 }, () => {
   });
 
   // OldText / fail
-  it('should be stale when main changed the text, another file of the skill or its rule, or deleted the skill', () => {
+  it('should be stale when main changed the text or its rule, or deleted the skill', () => {
     const after = changes => { const fx = repo(), sha = fx.branch({ [SKILL]: `${TEXT}x\n` }); fx.main(changes); return readChange(fx.root, sha).stale; };
-    for (const changes of [{ [SKILL]: `0\n${TEXT}` }, { 'skills/a/tool.mjs': 'new\n' }, { 'rules/r.md': 'new\n' }]) assert.match(after(changes), /^main changed a after this branch started/);
+    for (const changes of [{ [SKILL]: `0\n${TEXT}` }, { 'rules/r.md': 'new\n' }]) assert.match(after(changes), /^main changed a after this branch started/);
     assert.equal(after({ [SKILL]: null }), `main has no ${SKILL}`);
     assert.equal(after({ 'skills/b/SKILL.md': 'new\n' }), null);
+    assert.equal(after({ 'skills/a/tool.mjs': 'new\n' }), null, 'the exam does not show a script');
   });
 });
 
@@ -232,6 +234,40 @@ describe('a change of the proposer or with a wiki page', { concurrency: 3 }, () 
     const fx = repo(), sha = fx.branch({ [SKILL]: `${TEXT}x\n` }), more = fx.branch({ [PAGE]: 'page\n', 'docs/wiki/index.md': 'line\n' }, sha);
     const [a, b] = [sha, more].map(c => { const { files, ...rest } = readChange(fx.root, c); return rest; });
     assert.deepEqual(a, b);
+  });
+});
+
+describe('a loop change that confirms a topic page', { concurrency: 3 }, () => {
+  const TOPIC = 'docs/wiki/a.md', topic = (checked, body = 'text') => `---\ntitle: A\nchecked: ${checked}\nhash: ${checked}\n---\n\n${body}\n`;
+  const withTopic = () => { const fx = repo(); fx.main({ [TOPIC]: topic('aaaa1111') }); return { fx, text: fx.branch({ [SKILL]: 'new\n' }) }; };
+  const markOf = (fx, sha) => changedFiles(fx.root, sha).find(f => f.path === TOPIC).confirmed;
+
+  // Confirm / happy
+  it('should mark the page and keep the commit of the exam when only checked and hash differ', () => {
+    const { fx, text } = withTopic(), sha = fx.branch({ [TOPIC]: topic('bbbb2222'), 'docs/wiki/log/n.md': 'x\n' }, text);
+    assert.equal(markOf(fx, sha), true);
+    assert.deepEqual(commitsOfText(fx.root, sha), [sha, text]);
+  });
+
+  // Confirm / fail
+  it('should not mark the page and should stop at the commit when its text is new or it goes away', () => {
+    for (const page of [topic('bbbb2222', 'other'), null]) {
+      const { fx, text } = withTopic(), sha = fx.branch({ [TOPIC]: page }, text);
+      assert.equal(markOf(fx, sha), false);
+      assert.deepEqual(commitsOfText(fx.root, sha), [sha]);
+    }
+  });
+
+  // Confirm / edge
+  it('should not mark a page when it is new or a link', () => {
+    const fx = repo(), sha = fx.branch({ [TOPIC]: topic('bbbb2222') });
+    assert.equal(markOf(fx, sha), false);
+    assert.deepEqual(commitsOfText(fx.root, sha), [sha]);
+    const { fx: other } = withTopic(), target = topic('bbbb2222');
+    git(other.root, 'checkout', '-q', '--detach', MAIN);
+    rmSync(join(other.root, TOPIC));
+    symlinkSync(target, join(other.root, TOPIC));
+    assert.equal(markOf(other, other.commit({})), false);
   });
 });
 

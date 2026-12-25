@@ -3,8 +3,8 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: edfa37580
-hash: 66725b280b09
+checked: a19c77ca6
+hash: 6e608e20e6e5
 ---
 
 ## How it works now
@@ -29,7 +29,7 @@ hash: 66725b280b09
 
 - Exam cases with `Read` and `Grep` → the agent found the answer in the scripts: 12 of 14 damaged skills still passed. With only the Skill tool, 2 of 10 ([exam/README.md](../../tools/exam/README.md)).
 - All skills had the score 1.0 when the gate was planned → added text could not prove a gain. So a failing case comes first; dev-workflow now has one (score 0.75, [ADR 36](../adr/0036-rsi-gate.md), [baseline.json](../../tools/exam/baseline.json)).
-- A case for [#102](https://github.com/PNNutkung/skills/issues/102) (a later write fails after an earlier one) → today's model asks the question also with no skill: 9 of 9 runs. Run `claude plugin eval --ablation with-without` on a new case before you plan a round on it ([work note](log/2026-12-25-nut--project-thread-3xvop3.md)).
+- A case for [#102](https://github.com/PNNutkung/skills/issues/102) (a later write fails after an earlier one) → today's model asks the question also with no skill: 9 of 9 runs. Try a new case with `--ablation with-without` first ([work note](log/2026-12-25-nut--project-thread-3xvop3.md)).
 - `pull_request_target` for the lock → GitHub blocks it in public repos; `workflow_run` replaced it ([exam-lock.yml](../../.github/workflows/exam-lock.yml)).
 - A rule that is only text → the same path mistake was found 4 times before ADR 13, and 6 times by now. So each rule got an id and an entry in `enforcers.json` ([ADR 13](../adr/0013-rule-enforcers.md), [paths.md](../../rules/paths.md)).
 
@@ -37,8 +37,9 @@ hash: 66725b280b09
 
 - A skill or rule and the exam never change in one pull request. A new skill comes first, its cases in the next one ([exam/README.md](../../tools/exam/README.md)).
 - Never write a name, a prompt or raw output of a hidden case in this repo or a chat ([exam/README.md](../../tools/exam/README.md)).
-- The exam sees only `SKILL.md` and `rules/reply-style.md`. A loop change may edit one `SKILL.md` and the plugin version. It may add one experiment page, its index line and one work note in `docs/wiki/` ([exam/README.md](../../tools/exam/README.md)).
-- An edit of a rule that a `SKILL.md` links to makes the baseline of that skill old ([ADR 36 A11](../adr/0036-rsi-gate.md)).
+- The exam sees only `SKILL.md` and `rules/reply-style.md`. A loop change may edit one `SKILL.md` and the plugin version. In `docs/wiki/` it may add one experiment page, its index line and one work note, and confirm topic pages ([exam/README.md](../../tools/exam/README.md)).
+- An edit of a `SKILL.md`, or of a rule that it links to, makes the baseline of that skill old. An edit of a script does not ([ADR 36 A11](../adr/0036-rsi-gate.md)).
+- A round opens only when main has a practice case with the same name as the problem. First run `start` on a copy of main ([improve.mjs](../../tools/improve/improve.mjs)).
 - A normal pull request can grow the `.md` text over `textCapBytes`. Then the gate refuses each loop change that does not make the text smaller. Only an exam pull request can raise the cap ([ADR 36 A8](../adr/0036-rsi-gate.md), [verdict.mjs](../../tools/exam/verdict.mjs)).
 - A text gets one exam only. A new try needs a new text: a commit that only adds wiki files does not count as one ([exam/README.md](../../tools/exam/README.md)).
 - Moved violations raise the count of the new file. Use `ratchet.mjs accept` with a reason ([retro/SKILL.md](../../skills/retro/SKILL.md)).
@@ -49,4 +50,3 @@ hash: 66725b280b09
 - Make rules and extra files visible to the exam ([#127](https://github.com/PNNutkung/skills/issues/127)).
 - Refuse a new case that passes with no skill ([#124](https://github.com/PNNutkung/skills/issues/124)).
 - The first real round of the proposer. No case can show [#102](https://github.com/PNNutkung/skills/issues/102), so the user chose [#157](https://github.com/PNNutkung/skills/issues/157) ([ADR 40](../adr/0040-rsi-propose.md)).
-- Read an answer letter with no space (`P2A`, [#32](https://github.com/PNNutkung/skills/issues/32)).
