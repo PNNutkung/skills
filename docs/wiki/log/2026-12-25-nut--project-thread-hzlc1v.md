@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-hzlc1v
-written: "2026-12-25T12:39Z"
-commit: b8ef67845
-code: a4a4f0256954
+written: "2026-12-25T15:48Z"
+commit: c4f1d63ae
+code: 390f8cdc9696
 state: open
 lessons: ""
 ---
@@ -31,8 +31,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The gate passed (60 minutes, 374 mutants). Verify (`docs/verify/mutation-speed/trial.mjs`: speed, then same), retro.
-2. Tell the RSI thread (issue 157) before the merge: it measures `skills/dev-workflow/SKILL.md`.
+1. The gate passed (60 minutes, 374 mutants). Verify: the scripts are in `docs/verify/mutation-speed/`. Then the retro.
+2. Issue 160 has what is left.
 
 ## Skills to use
 
