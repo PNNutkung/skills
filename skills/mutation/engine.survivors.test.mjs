@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD, CALC3, SRC, SUB, WEAK_BODY, covOpts, covRepo, importing, logSize, logged, mutantRuns, testsRun, unrelated } from './fixtures/coverage.mjs';
+import { ADD, CALC3, SRC, SUB, WEAK_BODY, covOpts, covRepo, importing, logSize, logged, mutantRuns, realTemp, testsRun, unrelated } from './fixtures/coverage.mjs';
 import { commit } from './fixtures/repo.mjs';
 import { runMutation } from './engine.mjs';
 
@@ -32,6 +32,16 @@ async function again(t, change, { tests = [A, B], lines = LINES, reuse = [first]
   return { fx, r, ran: testsRun(fx.log, { source: change?.[SRC] ?? CALC3 }) };
 }
 const short = r => r.mutants.map(m => [m.line, m.result, m.tried, m.reused === true]);
+
+// Reuse / edge
+test('should read the Results that can be read when reuse holds paths', async t => {
+  const dir = realTemp(t), good = join(dir, 'good.json'), bad = join(dir, 'bad.json');
+  writeFileSync(good, JSON.stringify(first));
+  writeFileSync(bad, '{"mutants": [');
+  const { r, ran } = await again(t, null, { reuse: [join(dir, 'missing.json'), bad, good] });
+  assert.deepEqual(ran, []);
+  assert.deepEqual(r.mutants.map(m => m.result), ['survived', 'survived']);
+});
 
 // Reuse / happy
 test('should run no test against a survivor when nothing changed since the earlier Result', async t => {

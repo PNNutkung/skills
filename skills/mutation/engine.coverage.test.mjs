@@ -2,10 +2,12 @@
 // so the log proves which test ran against which mutant.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD, AREA, SRC, SUB, WEAK_BODY, computing, covOpts, covRepo, importing, logged, mutantRuns, spawning, testsRun, unrelated, verdicts } from './fixtures/coverage.mjs';
+import { ADD, AREA, SRC, SUB, WEAK_BODY, computing, covOpts, covRepo, importing, logSize, logged, mutantRuns, spawning, testsRun, unrelated, verdicts } from './fixtures/coverage.mjs';
 import { NODE_CMD, attempt, calcOpts, calcRepo, git } from './fixtures/repo.mjs';
 import { UsageError, runMutation } from './engine.mjs';
+import { headRunDoc, runIdentity } from './proc.mjs';
 
 const A = 'test/a.test.mjs', B = 'test/b.test.mjs', C = 'test/c.test.mjs';
 const NONE = { line: 0, file: 0, none: 0, nocov: 0, partial: 0 };
@@ -196,4 +198,16 @@ test('should throw a UsageError that names the option when its value is not vali
     assert.match(r.error.message, new RegExp(`\\b${name}\\b`));
   }
   assert.deepEqual(testsRun(join(fx.dir, 'runs.log')), []);
+});
+
+// ByLine / edge
+test('should use a saved first run only when the choice is not by coverage', async t => {
+  const fx = covRepo(t, { [A]: importing('a', 'assert.equal(add(2, 1), 3);') }), baselineFrom = join(fx.dir, 'head.json');
+  const opts = covOpts(fx, ADD, [A], { baselineFrom });
+  writeFileSync(baselineFrom, JSON.stringify(headRunDoc(runIdentity({ ...opts, head: 'HEAD', link: [], extraRo: [] }), [{ file: A, exit: 0, sec: 1 }])));
+  for (const [select, runs, baseline] of [['imports', 1, { reused: true }], ['coverage', 2, undefined]]) { // a saved run has no coverage
+    const from = logSize(fx.log), r = await runMutation({ ...opts, env: [...opts.env], select });
+    assert.deepEqual([select, logSize(fx.log) - from, r.baseline], [select, runs, baseline]);
+    assert.deepEqual(verdicts(r), [[ADD, 'killed', A]]);
+  }
 });

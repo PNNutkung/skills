@@ -1,3 +1,5 @@
+# Node's coverage has no data for Python; coverage.python.test.mjs runs this file.
+# allow: NoData A8
 """Line coverage of each Python process that a test run starts (ADR 0042).
 
 coverage.mjs puts this folder first on PYTHONPATH, so Python imports this file at start. It starts coverage.py, and at exit it writes one file

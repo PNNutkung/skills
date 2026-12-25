@@ -4,8 +4,10 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { newKey, openJournal } from './journal.mjs';
+import { lockRun, newKey, openJournal } from './journal.mjs';
 import { PARTIAL } from './fixtures/journal.mjs';
+import { PR, TEST_CMD, reviewHead } from './fixtures/mutation.mjs';
+import { main } from './workflow.mjs';
 import { ADD, AREA, SRC, SUB, WEAK, WEAK_BODY, gateRun, importing, logSize, mutantRuns, mutationJson, mutationNotes } from './fixtures/gate.mjs';
 
 const FILES = { [WEAK]: importing('weak', WEAK_BODY) };
@@ -101,4 +103,19 @@ test('should name the mutant and its test in a note when a mutant hung', async t
   assert.deepEqual(ran, []);
   assert.deepEqual(mutationNotes(r), [`mutation: 2 mutant(s) hung and count as caught: ${label(mutants[0])} (${WEAK}), ${label(mutants[1])} (${WEAK})`]);
   assert.equal(r.out.errors.filter(e => e.startsWith('surviving mutant')).length, 3);
+});
+
+// Lock / fail
+test('should start no mutant when another gate takes the lock while the quick checks run', async t => {
+  const { fx, mutants, write } = await stopped(t);
+  write(mutants.slice(0, 2));
+  reviewHead(fx);
+  let lock;
+  const gh = () => { lock ??= lockRun(fx.run); return readFileSync(fx.body, 'utf8'); }; // next reads the pull request after its first look at the lock
+  const r = await main(['next', '--pr', PR, '--test-cmd', TEST_CMD], { env: fx.env, cwd: fx.repo, gh, dodMjs: '/none' });
+  assert.equal(r.code, 1, JSON.stringify(r.out));
+  assert.equal(r.out.errors.length, 1);
+  assert.match(r.out.errors[0], new RegExp(`already running \\(pid ${process.pid}, started \\S+, 2 of 5 done\\)`));
+  assert.deepEqual(mutantRuns(fx.log), []);
+  lock.release();
 });

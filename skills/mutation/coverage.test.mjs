@@ -84,7 +84,7 @@ test('should read an absolute path and a name with a space when Node wrote them'
 test('should leave out files when they are outside the tree, in node_modules or not on disk paths', t => {
   const { root, tree, dir } = folders(t), all = calc(1, 1, 1);
   node(dir, script(pathToFileURL(join(root, 'tree-2/a.mjs')).href, ...all), script(pathToFileURL(join(tree, 'node_modules/x/a.mjs')).href, ...all), script(pathToFileURL(join(tree, '../b.mjs')).href, ...all),
-    script('node:fs', ...all), script('data:text/javascript,1', ...all), script('', ...all), script('evalmachine.<anonymous>', ...all));
+    script('node:fs', ...all), script('data:text/javascript,1', ...all), script('', ...all), script('evalmachine.<anonymous>', ...all), script('file://other-host/a.mjs', ...all));
   const got = readCoverage(dir, tree);
   assert.deepEqual([[...got.files.keys()], got.state], [[], 'ok']);
 });

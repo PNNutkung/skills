@@ -1,10 +1,10 @@
 // ADR 0042: journal.mjs keeps the results of a mutation gate while it runs (Save, Trust, Cut) and lets one gate at a time run in a run folder (Lock).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { lockOf, lockRun, newKey, openJournal, readJournal } from './journal.mjs';
+import { bornOf, lockOf, lockRun, newKey, openJournal, readJournal } from './journal.mjs';
 import { LOCK, META, PARTIAL, deadLock, killed, lineSpans, lockText, lockers, runFolder, survived } from './fixtures/journal.mjs';
 
 const KEY = newKey();
@@ -205,6 +205,21 @@ test('should take over the lock when the file holds garbage', t => {
     assert.equal(lockOf(run).pid, process.pid);
     lock.release();
   }
+});
+
+// Lock / edge
+test('should ask ps for the start of a process when the system has no /proc', t => {
+  const none = runFolder(t), mine = bornOf(process.pid, none);
+  assert.match(mine, /\d\d:\d\d:\d\d/);
+  assert.equal(bornOf(process.pid, none), mine);
+  assert.equal(bornOf(2 ** 22 + 1, none), null, 'no such process');
+});
+
+// Lock / fail
+test('should throw and leave no file when the lock cannot be made', t => {
+  const run = runFolder(t), link = () => { throw Object.assign(new Error('no hard links here'), { code: 'EPERM' }); };
+  assert.throws(() => lockRun(run, { link }), /no hard links here/);
+  assert.deepEqual(readdirSync(run), []);
 });
 
 // Lock / edge

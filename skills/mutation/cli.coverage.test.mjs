@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { DIRECT_RUNNER, MUTATION_DIR, NODE_CMD } from './fixtures/repo.mjs';
-import { ADD, SRC, covRepo, importing, testsRun, unrelated } from './fixtures/coverage.mjs';
+import { ADD, SRC, WEAK_BODY, covRepo, importing, testsRun, unrelated } from './fixtures/coverage.mjs';
 import { optionsOf } from './cli.mjs';
 
 const A = 'test/a.test.mjs', B = 'test/b.test.mjs';
@@ -21,6 +21,14 @@ test('should pick the tests by coverage and print the new fields when --select i
   assert.deepEqual(testsRun(fx.log), ['a']);
   assert.deepEqual(Object.keys(out.coverage).sort(), ['file', 'line', 'nocov', 'none', 'partial']);
   assert.deepEqual(Object.keys(out.testKeys).sort(), [A, B]);
+});
+
+// Flag / edge
+test('should mark the progress lines of the sweep when a left-out test runs against a survivor', t => {
+  const fx = covRepo(t, { [A]: importing('a', WEAK_BODY), [B]: unrelated('b') });
+  const r = cli(argv(fx, '--select', 'coverage'));
+  const id = JSON.parse(r.stdout).mutants[0].file;
+  assert.deepEqual(r.stderr.split('\n').filter(l => l.startsWith('mutation: ')), [`mutation: 1/1 survived ${id}:${ADD}`, `mutation: sweep 1/1 survived ${id}:${ADD}`]);
 });
 
 // Flag / edge

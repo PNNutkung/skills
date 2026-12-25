@@ -28,7 +28,8 @@ export class UsageError extends Error {
 }
 const PATCH_FAILED = 125;
 const SELECT = ['imports', 'all', 'coverage'], HANG = ['fixed', 'baseline'];
-const HANG_TIMES = 5, HANG_EXTRA_SEC = 10, HANG_MIN_SEC = 30;
+const HANG_TIMES = 5, HANG_EXTRA_SEC = 10;
+export const HANG_MIN_SEC = 30;
 /** The time limit of a mutant run of a test file that takes `sec` with no mutant (ADR 0042 A4); unknown sec: the full timeout. */
 export const hangSeconds = (sec, timeout) => (sec === undefined ? timeout : Math.min(timeout, Math.max(HANG_MIN_SEC, Math.ceil(HANG_TIMES * sec + HANG_EXTRA_SEC))));
 

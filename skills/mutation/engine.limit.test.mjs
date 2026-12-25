@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ADD, covOpts, covRepo, importing, runDirect, spawning } from './fixtures/coverage.mjs';
-import { hangSeconds, runMutation } from './engine.mjs';
+import { HANG_MIN_SEC, hangSeconds, runMutation } from './engine.mjs';
 
 const A = 'test/a.test.mjs', WEAK = 'test/weak.test.mjs';
 // `a - b` never reaches the end of this loop; `a + b` does at once
@@ -24,10 +24,10 @@ test('should give 5 times the normal time plus 10 seconds when that lies between
 
 // Limit / edge
 test('should stay between 30 seconds and the timeout when the test is very fast, very slow or not timed', () => {
-  assert.equal(hangSeconds(0, 120), 30);
-  assert.equal(hangSeconds(4, 120), 30);
+  assert.equal(hangSeconds(0, 120), HANG_MIN_SEC);
+  assert.equal(hangSeconds(4, 120), HANG_MIN_SEC);
   assert.equal(hangSeconds(100, 120), 120);
-  assert.equal(hangSeconds(0.1, 5), 5);
+  assert.equal(hangSeconds(0.1, 7), 7);
   assert.equal(hangSeconds(undefined, 120), 120);
 });
 
@@ -36,7 +36,7 @@ test('should limit only the runs against a mutant when hangLimit is baseline', a
   const fx = covRepo(t, { [A]: strong }), { limits, inproc } = watch();
   const r = await runMutation(covOpts(fx, ADD, [A], { inproc, timeout: 120, hangLimit: 'baseline' }));
   assert.deepEqual(r.mutants.map(m => m.result), ['killed']);
-  assert.deepEqual(limits, { first: [120], mutant: [30] });
+  assert.deepEqual(limits, { first: [120], mutant: [HANG_MIN_SEC] });
 });
 
 // Limit / edge
