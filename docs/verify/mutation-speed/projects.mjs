@@ -14,6 +14,7 @@ const kinds = {
 };
 const tsBody = (n, op) => `// ${n}\nexport function ${n}(x: number): boolean {\n  return x ${op} 10;\n}\nexport const free_${n} = (x: number) => x ${op} 4;\n`;
 const pyBody = (n, op) => `def ${n}(x):\n    return x ${op} 10\n\n\ndef free_${n}(x):\n    return x ${op} 4\n\n\n`;
+if (process.argv[3] && !kinds[process.argv[3]]) throw new Error(`no project ${process.argv[3]}: use ${Object.keys(kinds).join(', ')}`);
 let ok = true;
 
 for (const [kind, k] of Object.entries(kinds)) {

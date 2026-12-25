@@ -9,7 +9,7 @@ try {
   if (r.code === 2) { console.log(r.out.errors.join('\n')); process.exitCode = 2; }
   else {
     const m = mutationJson(fx.run), idle = mutantRuns(fx.log).filter(x => x.test === 'idle').length;
-    console.log(`rule: ${m.sweep ? 'coverage, with a sweep' : 'imports'}; ${m.mutants.length} mutants, ${m.mutants.filter(x => x.result === 'survived').length} survived`);
+    console.log(`rule: ${m.coverage ? `coverage, ${m.sweep ? 'with' : 'without'} a sweep` : 'imports'}; ${m.mutants.length} mutants, ${m.mutants.filter(x => x.result === 'survived').length} survived`);
     console.log(`runs of the unrelated test file against mutants: ${idle}`);
   }
 } finally { for (const f of ends.reverse()) await f(); }
