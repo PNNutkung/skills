@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-hzlc1v
-written: "2026-12-25T01:00Z"
-commit: 0c4e3a226
-code: e3b0c44298fc
+written: "2026-12-25T01:34Z"
+commit: eeb876ac5
+code: 86f78e4349e1
 state: open
 lessons: ""
 ---
@@ -15,7 +15,8 @@ lessons: ""
 ## Done
 
 - Trials on 3 pull requests; the questions Q1 to Q10 are answered, the answers are in the ADR.
-- The DoD, the Interface and the ticket text are written. The user has not approved them yet.
+- The user approved the DoD, the Interface and the ticket.
+- The code and 131 tests: coverage, sweep, hang limit, reuse, saved verdicts, lock, status, flag.
 
 ## Tried, and it failed
 
@@ -24,8 +25,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Wait for the approval of the Interface. Write no product code before it.
-2. Then tests and code, review, mutation gate, verify, retro.
+1. Independent review, mutation gate, verify on commit c016007, retro.
 
 ## Skills to use
 
