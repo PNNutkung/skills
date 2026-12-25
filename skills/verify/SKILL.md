@@ -23,7 +23,7 @@ Every command prints one JSON line; exit 1 means refused or an item failed (the 
 
 ```
 - [ ] 1 node "$SK/verify.mjs" open --slug <slug>   (items, booked envs, new flags; no ADR: claims first)
-- [ ] 2 <run>/plan.json written; node "$SK/verify.mjs" plan is ok; plan shown to the user
+- [ ] 2 `verify` facts saved; <run>/plan.json written; node "$SK/verify.mjs" plan is ok; plan shown to the user
 - [ ] 3 remote envs: the user's approval saved in <run>/answers.md before they run
 - [ ] 4 node "$SK/verify.mjs" run; failures reported, never fixed here; each needsSeen image opened with Read, then node "$SK/verify.mjs" seen
 - [ ] 5 remote items run where the user allowed; node "$SK/verify.mjs" record for each
@@ -37,6 +37,8 @@ Every command prints one JSON line; exit 1 means refused or an item failed (the 
 No ADR (standalone use): `node "$SK/verify.mjs" claims --base main` lists what the branch adds: env flags, CLI options and config keys. Ask the user which of these are claims to verify and what each should do (ask in one round, with a recommended answer). Save each answer in `<run>/answers.md` as `A<n>: <their words>` and the confirmed claims in `<run>/claims.json`: `[{"id": "C1", "text": "DEMO_X_ENABLED=false hides the export button", "answer": "A1"}]`. Only confirmed claims are verified; they are the items.
 
 ## 2. Plan
+
+**Facts first:** save the `verify` part with [gather-facts](../gather-facts/SKILL.md); `run` refuses without it (ADR 0041).
 
 Write `<run>/plan.json`, one entry per item:
 
@@ -117,6 +119,7 @@ Run the command where the user allowed it (Remote Control, a device shell), then
 | `VERIFY_PERF_P_MAX` | a number above 0 and below 1 | `0.05` | the p limit: a difference is measurable only below it |
 | `VERIFY_PRESET_TAG_ENABLED` | `true` \| `false` | `true` | presets also credit a passing test tagged `// <Id> / <kind>`; `false`: only the id in the name, as before (ADR 0024) |
 | `VERIFY_IMAGE_SEEN_ENABLED` | `true` \| `false` | `true` | an image item needs `want:` and a `seen:` after a recorded Read; `false`: the file existing is enough (ADR 0027) |
+| `VERIFY_FACTS_CHECK_ENABLED` | `true` \| `false` | `true` | `run` needs the `verify` facts of the branch |
 | `VERIFY_REVIEW_HTML_ENABLED` | `true` \| `false` | `true` | `run` and `record` also write the HTML page of `docs/verify/<slug>.md` in the run folder (`page` in the output; give it to the user, as an Artifact when the host has one); `false`: no page (ADR 0025) |
 
 An invalid value, or the removed `VERIFY_FLAG_RUNS_ENABLED` still set, stops every command with exit 2 and the fix.

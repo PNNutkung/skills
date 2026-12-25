@@ -23,7 +23,7 @@ const main = async (argv, deps) => {
 
 async function opened({ flags = {}, plan = imagePlan() } = {}) {
   const fx = makeRepo({ files: { 'shot.mjs': SHOT } });
-  const env = { PATH: process.env.PATH, HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', VERIFY_REVIEW_HTML_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, ...flags };
+  const env = { PATH: process.env.PATH, VERIFY_FACTS_CHECK_ENABLED: 'false', HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', VERIFY_REVIEW_HTML_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, ...flags };
   const cli = (argv, extra = {}) => main(argv, { env: { ...env, ...extra }, cwd: fx.repo });
   const o = await cli(['open', '--slug', SLUG]);
   assert.equal(o.code, 0, JSON.stringify(o.out));

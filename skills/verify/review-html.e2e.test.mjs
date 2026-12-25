@@ -16,7 +16,7 @@ const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.
 function fixture(cliPath = CLI, extra = {}) {
   const fx = makeRepo({});
   // English pages unless a test drops REVIEW_PAGE_LANGUAGE (undefined: the default th) or sets it
-  const env = { ...clean, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}`, REVIEW_PAGE_LANGUAGE: 'en', ...extra };
+  const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}`, REVIEW_PAGE_LANGUAGE: 'en', ...extra };
   const cli = (args, extra = {}) => {
     const all = Object.fromEntries(Object.entries({ ...env, ...extra }).filter(([, v]) => v !== undefined));
     const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: fx.repo, env: all, encoding: 'utf8' });
