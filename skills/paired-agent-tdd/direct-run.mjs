@@ -72,8 +72,9 @@ export async function runDirect({ cwd = process.cwd(), timeout = 120, env = [], 
   // `node --test {file}` silent and the gates misread its result, so it never passes through unless --env sets it.
   const inherited = { ...procEnv };
   delete inherited.NODE_TEST_CONTEXT;
+  const stopped = () => (trap && dying ? { aborted: true } : {});
   return new Promise(done => {
-    if (kill?.aborted || (trap && dying)) { done({ exit: null, ...(trap && dying && { aborted: true }) }); return; }
+    if (kill?.aborted || (trap && dying)) { done({ exit: null, ...stopped() }); return; }
     const child = spawn(cmd[0], cmd.slice(1), { cwd: procCwd === undefined ? cwd : resolve(procCwd, cwd), env: { ...inherited, ...userEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     const tee = (src, dst) => {
       const dec = new StringDecoder('utf8'), add = s => { if (s) { cap.add(s); onData(s); } };
@@ -88,7 +89,7 @@ export async function runDirect({ cwd = process.cwd(), timeout = 120, env = [], 
     const timer = setTimeout(() => { timedOut = true; terminate(); }, Number(timeout) * 1000);
     const tracked = { term: terminate, killNow: () => killGroup('SIGKILL') };
     const release = () => { clearTimeout(timer); signal?.removeEventListener('abort', terminate); kill?.removeEventListener('abort', hardStop); untrack(tracked); };
-    const hardStop = () => { if (finished) return; finished = true; release(); clearTimeout(killer); killGroup('SIGKILL'); child.stdout.destroy(); child.stderr.destroy(); done({ exit: null, ...(trap && dying && { aborted: true }) }); };
+    const hardStop = () => { if (finished) return; finished = true; release(); clearTimeout(killer); killGroup('SIGKILL'); child.stdout.destroy(); child.stderr.destroy(); done({ exit: null, ...stopped() }); };
     if (trap && child.pid) track(tracked);
     signal?.addEventListener('abort', terminate, { once: true });
     kill?.addEventListener('abort', hardStop, { once: true });
@@ -104,7 +105,7 @@ export async function runDirect({ cwd = process.cwd(), timeout = 120, env = [], 
         try { ledger.append(ledger.run, ledger.file, `${JSON.stringify({ id, ts: new Date(t0).toISOString(), cmd: cmd.join(' '), cwd, exit, sec: Math.round((Date.now() - t0) / 100) / 10, out: cap.out, backend: 'direct' })}\n`); line = `ZT-RUN ${id} exit=${exit}\n`; run = id; }
         catch (e) { say(`WARNING: ledger ${ledger.file} not written: ${e.message}\n`); }
       }
-      const end = () => { onData(line); done({ exit, run, ...(trap && dying && { aborted: true }) }); };
+      const end = () => { onData(line); done({ exit, run, ...stopped() }); };
       if (stdout) stdout.write('', () => stderr.write(line, end)); else end(); // flush the tee before the ZT-RUN line
     };
     child.on('error', e => { say(`direct-run: cannot start ${cmd[0]}: ${e.message}\n`); finish(127); });

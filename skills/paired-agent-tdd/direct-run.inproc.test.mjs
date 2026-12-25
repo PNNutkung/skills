@@ -195,4 +195,5 @@ writeFileSync(process.argv[1] + '/out.json', JSON.stringify([one, two]));`;
   p.kill('SIGTERM');
   await ended;
   assert.deepEqual(JSON.parse(readFileSync(join(d, 'out.json'), 'utf8')).map(r => [r.exit, r.aborted]), [[128, true], [null, true]]);
+  assert.equal('aborted' in await runDirect({ cmd: ['true'] }), false, 'no signal: nothing was stopped');
 });

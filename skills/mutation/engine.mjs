@@ -371,9 +371,9 @@ export async function runMutation(opts = {}) {
       if (good) return r;
       if (good === null) return { result: 'skipped', dirty: true };
       const rest = list.filter(t => t !== r.by); // as a test file that fails on HEAD: it is not usable
-      if (!rest.length) return { result: 'survived', reason: 'the test files that ran this line fail without a mutant too', passed: [], dirty: r.dirty };
-      if (r.dirty) return { ...await onFresh(fresh => decide(fresh, mutant, rest)), dirty: true };
-      return decide(tree, mutant, rest);
+      const next = !rest.length ? { result: 'survived', reason: 'the test files that ran this line fail without a mutant too', passed: [] }
+        : r.dirty ? await onFresh(fresh => decide(fresh, mutant, rest)) : await decide(tree, mutant, rest);
+      return { ...next, dirty: r.dirty || next.dirty };
     };
     const results = new Array(picked.length);
     let done = 0; // onProgress({done, total, mutant}): once per mutant, in the order verdicts arrive
