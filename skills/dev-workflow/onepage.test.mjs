@@ -226,9 +226,9 @@ describe('the flags of the rounds and of the early merge', { concurrency: true }
     assert.doesNotMatch(await stays(fx, 'lock', /dod\.mjs"? plan\b/), /--merge/);
   }, { env: { [EARLY]: 'false' } }));
 
-  // allow: Kill RoundsFlags
-  // RoundsFlags / fail
   for (const name of [ONE_PAGE, EARLY]) {
+    // allow: Kill RoundsFlags
+    // RoundsFlags / fail
     test(`should stop with exit 2 and the fix when ${name} is not true or false`, async () => {
       const fx = historyRepo({ 'README.md': 'demo\n' });
       try {
