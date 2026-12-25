@@ -17,7 +17,7 @@ import { adrItems, adrNumber, adrOutcomes, bookedEnvs, flagNames, newFlags, pars
 import { ciCheck } from './ci.mjs';
 import { candidatesFromDiff, claimItems } from './claims.mjs';
 import { describeExpect, flagErrorShown, judge, presetOf } from './expect.mjs';
-import { FlagError, checkRemoved, guardEnabled, imageSeenEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, reviewHtmlEnabled, timeoutMax } from './flags.mjs';
+import { FlagError, checkRemoved, guardEnabled, imageSeenEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, reviewHtmlEnabled, sharedRunEnabled, timeoutMax } from './flags.mjs';
 import { tagMap } from './tagmap.mjs';
 import { FILES, SLUG_RE, findAdr, git, readJson, readOr, removeFile, repoRoot, verifyPath, writePrivateJson, writeText } from './io.mjs';
 import { duplicateMarked, markedSections, splitSections } from './marker.mjs';
@@ -28,6 +28,7 @@ import { readReads, sha256File } from './readlog.mjs';
 import { checkSeenText, readOk, seenFix } from './seen.mjs';
 import { acceptedLine } from '../../lib/outcome/outcome.mjs';
 import { runCommand } from './runner.mjs';
+import { runGroups } from './shared.mjs';
 import { baselineLine, readBaseline } from './baseline.mjs';
 import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
@@ -81,7 +82,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     // tags and imageSeen ride along: plan writes the expect line with tags and checks image entries with imageSeen (ADR 0027)
     const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env), tags: presetTagEnabled(env), imageSeen: imageSeenEnabled(env) };
     const { cmd, v } = parse(argv);
-    const deps = { env, cwd, gh, stdin, home, timeoutSec, perf, reviewHtml: reviewHtmlEnabled(env) };
+    const deps = { env, cwd, gh, stdin, home, timeoutSec, perf, sharedRun: sharedRunEnabled(env), reviewHtml: reviewHtmlEnabled(env) };
     if (deps.reviewHtml && reviewPage) { // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops the command like this skill's own flags
       try { deps.pageLang = reviewPage.pageLanguage(env); } catch (e) { throw new FlagError(e.message); }
     }
@@ -276,11 +277,12 @@ const partCap = Math.floor(CAP / 3) - 100;
 const numberLines = (e, j, base) => (e.number === undefined ? [] : [j.numberLine, base && baselineLine(base)].filter(Boolean));
 
 /** -> { pass, why[], output, extra } for one local entry; a flag entry runs three times (ADR 0009 A3).
- * A number baseline is read just before the entry's own command (ADR 0032 A7), so the command can make the change and then count. */
-async function runLocal(e, { env, timeoutSec }, repo, titles) {
+ * A number baseline is read just before the entry's own command (ADR 0032 A7), so the command can make the change and then count.
+ * ran: the result of a command that the items of a group share (ADR 0043); such an entry has no flag and no baseline. */
+async function runLocal(e, { env, timeoutSec }, repo, titles, ran) {
   if (!e.flag) {
     const base = e.number?.baseline === undefined ? undefined : await readBaseline(e.number, { cwd: repo, env, timeoutSec });
-    const r = await runCommand(e.run, { cwd: repo, env, timeoutSec });
+    const r = ran ?? await runCommand(e.run, { cwd: repo, env, timeoutSec });
     const j = judge(e, r, { titles, baseline: base && (base.error === undefined ? { value: base.value } : { error: base.error }) });
     return { pass: j.pass, why: j.why, output: r.output, extra: numberLines(e, j, base) };
   }
@@ -357,7 +359,8 @@ async function run(v, ctx, deps) {
     const abs = join(repo, e.image);
     if (!existsSync(abs)) { r2.pass = false; r2.why.push(`image ${e.image} was not made by the run`); } else if (deps.perf.imageSeen && r2.pass && statSync(abs).size === 0) { r2.pass = false; r2.why.push(`image ${e.image} is empty`); } // A10
   };
-  const results = await pool(entries, availableParallelism(), async e => {
+  const groups = runGroups(entries, deps.sharedRun), shared = groups.filter(g => g.length > 1);
+  const one = async (e, ran) => {
     if (e.kind === KIND.remote || isPerf(e)) return null;
     if (e.kind === KIND.accept) {
       return { e, pass: true, why: [], env: `${e.env} (${HOW.accept})`, run: '(none: accepted by the user)', result: acceptedLine(e.accepted, e.missed), output: `${e.accepted}: ${c.answers[e.accepted]}` };
@@ -367,10 +370,20 @@ async function run(v, ctx, deps) {
       const r2 = ciCheck(e.ci, { sha, cwd: repo, gh: deps.gh });
       return { e, ...r2, env: `${e.env} (${HOW.ci})`, run: `gh api repos/{owner}/{repo}/commits/${sha}/check-runs (check "${e.ci}")` };
     }
-    const r2 = await runLocal(e, deps, repo, tags.titlesOf(e));
+    const r2 = await runLocal(e, deps, repo, tags.titlesOf(e), ran);
     imageCheck(e, r2);
     return { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
+  };
+  const byEntry = new Map();
+  await pool(groups, availableParallelism(), async group => {
+    const ran = group.length > 1 ? await runCommand(group[0].run, { cwd: repo, env: deps.env, timeoutSec: deps.timeoutSec }) : undefined;
+    for (const e of group) {
+      const x = await one(e, ran);
+      if (ran) x.extra = [`shared: one run for ${group.map(g => g.id).join(', ')}`, ...x.extra];
+      byEntry.set(e, x);
+    }
   });
+  const results = entries.map(e => byEntry.get(e));
   // perf entries run one at a time after every other entry ended, so no other work adds noise to the timings (ADR 0014 A9)
   for (const [i, e] of entries.entries()) {
     if (!isPerf(e)) continue;
@@ -400,7 +413,7 @@ async function run(v, ctx, deps) {
   const needsSeen = done.filter(x => x.result === WAITING).map(x => ({ id: x.e.id, image: x.e.image, want: x.e.want, next: `node "${VERIFY_MJS}" seen --id ${x.e.id} --text "<what the image shows>"` }));
   const errors = duplicateErrors(readOr(f, ''), f);
   const bad = failed.length || errors.length || needsSeen.length;
-  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
+  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), ...(shared.length ? { shared: shared.map(g => ({ run: g[0].run, ids: g.map(e => e.id) })) } : {}), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
 }
 
 /** seen --id ID --text TEXT (ADR 0027 A3, A5, A6, A7): the item's section goes from waiting (or pass) to pass with seen: TEXT. */

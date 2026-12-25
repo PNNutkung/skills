@@ -3,6 +3,7 @@
 //   VERIFY_PERF_CHECK_ENABLED=true|false (default true)   VERIFY_PERF_RUNS_MIN=<whole number, 3 or more> (default 5)
 //   VERIFY_PERF_P_MAX=<number above 0 and below 1> (default 0.05)   VERIFY_PRESET_TAG_ENABLED=true|false (default true)
 //   VERIFY_REVIEW_HTML_ENABLED=true|false (default true)   VERIFY_IMAGE_SEEN_ENABLED=true|false (default true; ADR 0027)
+//   VERIFY_SHARED_RUN_ENABLED=true|false (default true; ADR 0043)
 // Unset or empty keeps the default. This skill reads only its own flags.
 export class FlagError extends Error {}
 
@@ -12,6 +13,7 @@ export const FLAG = {
   presetTag: 'VERIFY_PRESET_TAG_ENABLED',
   reviewHtml: 'VERIFY_REVIEW_HTML_ENABLED',
   imageSeen: 'VERIFY_IMAGE_SEEN_ENABLED',
+  sharedRun: 'VERIFY_SHARED_RUN_ENABLED',
 };
 export const PERF_DEFAULT = { runsMin: 5, pMax: 0.05 };
 // the exact test cannot say anything useful with fewer runs per side (ADR 0014 A3)
@@ -52,6 +54,9 @@ export const reviewHtmlEnabled = (env = process.env) => toggle(env, FLAG.reviewH
 
 /** VERIFY_IMAGE_SEEN_ENABLED: true unless set to false; an image item needs want: in the plan and a seen: after a recorded Read (ADR 0027). */
 export const imageSeenEnabled = (env = process.env) => toggle(env, FLAG.imageSeen);
+
+/** VERIFY_SHARED_RUN_ENABLED: true unless set to false; items with the same command share one start of it (ADR 0043). */
+export const sharedRunEnabled = (env = process.env) => toggle(env, FLAG.sharedRun);
 
 /** VERIFY_PERF_RUNS_MIN: counted runs per side, at least 3. */
 export function perfRunsMin(env = process.env) {

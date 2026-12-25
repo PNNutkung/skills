@@ -3,8 +3,8 @@ type: topic
 title: verify
 summary: How verify.mjs plans, runs and records evidence, what it refuses, and the mistakes that make every item fail.
 covers: ["skills/verify/SKILL.md", "skills/verify/verify.mjs", "hooks/verify-guard.mjs"]
-checked: 3bdb69360
-hash: ab3bc8efd1df
+checked: fab06a092
+hash: f9635b70872d
 ---
 
 ## How it works now
@@ -40,6 +40,7 @@ hash: ab3bc8efd1df
 - A real before/after run must not use the branch under test as its target: the before side would copy the new behaviour ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 - With an npx install alone verify crashes, because it needs `lib/outcome` ([#116](https://github.com/PNNutkung/skills/issues/116)).
 - `tags.mjs` and `testlines.mjs` are byte copies of the ones in paired-agent-tdd. Change both ([ADR 24 A2](../adr/0024-verify-preset-tags.md)).
+- Items with the exact same command share one run, and each is judged alone ([ADR 43](../adr/0043-verify-shared-run.md)). Before plugin 2.39 each item started its own run: 16 items took 53.5 s against 12.9 s.
 - Perf entries run one at a time after all others, so they take long ([ADR 14 A9](../adr/0014-verify-perf.md)).
 
 ## Open work

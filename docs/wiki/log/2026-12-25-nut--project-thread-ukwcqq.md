@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T01:16Z"
-commit: 680175c27
-code: e3b0c44298fc
+written: "2026-12-25T01:27Z"
+commit: fab06a092
+code: d49c6bd2725d
 state: open
 lessons: ""
 ---
@@ -14,7 +14,8 @@ lessons: ""
 
 ## Done
 
-- The DoD (12 items) and the draft of the Interface → in the ADR. No code yet.
+- The user approved the DoD and the Interface, and the merge on conditions.
+- `skills/verify/shared.mjs`, the shared run in `verify.mjs`, `timeFiles` with `jobs` → tests written first by another agent, from the Interface.
 
 ## Tried, and it failed
 
@@ -22,8 +23,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The user approves the Interface. Write no product code before that.
-2. TDD, review, mutation gate, verify, retro.
+1. Review by an agent that did not write the code.
+2. Mutation gate, verify, retro.
 3. [Issue 155](https://github.com/PNNutkung/skills/issues/155): two question rounds and an early merge approval, in its own pull request after #145.
 
 ## Skills to use

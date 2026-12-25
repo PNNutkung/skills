@@ -98,6 +98,8 @@ When the ADR has an `### Expected outcome` table with a `Proven by` column (ADR 
 
 **Seen** (ADR 0027): for each `needsSeen` item, open the image with the Read tool, then `node "$SK/verify.mjs" seen --id AC5 --text "<what you see>"` ([reference](./reference.md#image-seen)).
 
+**Shared runs:** items with the exact same `run` text start it once, and each is judged alone ([reference](./reference.md#shared-runs)).
+
 ## 5. Record a remote run
 
 Run the command where the user allowed it (Remote Control, a device shell), then pass its output in: `node "$SK/verify.mjs" record --id AC4 --from "Remote Control on nut-wsl" --exit 0 --file out.txt` (or on stdin). Code judges it by the same rules and writes `env: nut-wsl (relayed: Remote Control on nut-wsl)`. `record` takes only a `remote` entry, and `--from` is one line with no parentheses.
@@ -117,6 +119,7 @@ Run the command where the user allowed it (Remote Control, a device shell), then
 | `VERIFY_PERF_P_MAX` | a number above 0 and below 1 | `0.05` | the p limit: a difference is measurable only below it |
 | `VERIFY_PRESET_TAG_ENABLED` | `true` \| `false` | `true` | presets also credit a passing test tagged `// <Id> / <kind>`; `false`: only the id in the name, as before (ADR 0024) |
 | `VERIFY_IMAGE_SEEN_ENABLED` | `true` \| `false` | `true` | an image item needs `want:` and a `seen:` after a recorded Read; `false`: the file existing is enough (ADR 0027) |
+| `VERIFY_SHARED_RUN_ENABLED` | `true` \| `false` | `true` | items with the same command share one run (ADR 0043) |
 | `VERIFY_REVIEW_HTML_ENABLED` | `true` \| `false` | `true` | `run` and `record` also write the HTML page of `docs/verify/<slug>.md` in the run folder (`page` in the output; give it to the user, as an Artifact when the host has one); `false`: no page (ADR 0025) |
 
 An invalid value, or the removed `VERIFY_FLAG_RUNS_ENABLED` still set, stops every command with exit 2 and the fix.
