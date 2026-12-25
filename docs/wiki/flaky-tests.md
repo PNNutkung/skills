@@ -3,7 +3,7 @@ type: topic
 title: Tests that are not flaky
 summary: Why tests failed at random here (time, order, shared files, runner images) and how to write and hunt them.
 covers: ["rules/flaky-tests.md", ".github/workflows/flake-hunt.yml"]
-checked: 3bdb69360
+checked: 60ceb00b0
 hash: 0ab3fbf6797d
 ---
 
@@ -26,6 +26,7 @@ hash: 0ab3fbf6797d
 - A regex such as `^2\.[2-9]\.` for the plugin version → it broke at 2.10.0. Compare the parts as numbers ([flaky-tests.md](../../rules/flaky-tests.md)).
 - A compare of stdout and stderr lines in one order → failed on macOS. Two pipes can mix in any order; compare them as a set ([flaky-tests.md](../../rules/flaky-tests.md)).
 - A changed sleep → poll test no longer showed the bug that it was for. Plant the bug and see the test fail before **and** after such a change ([flaky-tests.md](../../rules/flaky-tests.md)).
+- A compare of the times of two commands that ran side by side, 0.4 s apart → on macOS the short one read 539 ms and the long one 532 ms, because a busy process sees an exit late. Test only a lower limit with real time, and give exact times with a set clock ([test-time.test.mjs](../../rules/checks/test-time.test.mjs)).
 
 ## Traps
 

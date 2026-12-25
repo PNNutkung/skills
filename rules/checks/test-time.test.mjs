@@ -321,7 +321,7 @@ describe('the per-file time cap at a workflow gate', { concurrency: 4 }, () => {
     writeFileSync(join(dir, 'log.sh'), 'echo "$1" >> runs.txt; [ "$1" = "slow file.test.mjs" ] && sleep 0.4; exit 0\n');
     const out = await timeFiles({ files: ['fast.test.mjs', 'slow file.test.mjs'], cmd: 'sh log.sh {file}', cwd: dir, caps: CAPS });
     assert.deepEqual(out.map(f => f.file), ['fast.test.mjs', 'slow file.test.mjs']);
-    assert.ok(out[1].ms >= 400 && out[0].ms < out[1].ms, JSON.stringify(out));
+    assert.ok(out[1].ms >= 400, JSON.stringify(out)); // no compare of the two real times: a busy macOS runner made the fast one 7 ms longer
     assert.deepEqual(readFileSync(join(dir, 'runs.txt'), 'utf8').trim().split('\n').sort(), ['fast.test.mjs', 'slow file.test.mjs']); // side by side: either may start first
     const free = await timeFiles({ files: ['slow file.test.mjs'], cmd: 'sh log.sh {file}', cwd: dir, caps: { ...CAPS, file: null } });
     assert.ok(free[0].ms >= 400, 'no cap: no time limit');
@@ -494,6 +494,13 @@ describe('the per-file time cap at a workflow gate', { concurrency: 4 }, () => {
       assert.deepEqual(gateLines(out, { ...CAPS, file: null, fileWarn: null }), { errors: [], notes: [] });
     });
   });
+});
+
+// P3 / happy
+test('should give each file its own time when the clock gives exact times', async t => {
+  const dir = tmp(t), clock = [0, 5, 100, 109], now = t.mock.method(performance, 'now', () => clock.shift());
+  const out = await timeFiles({ files: ['a', 'b'], jobs: 1, cmd: ': {file}', cwd: dir, caps: CAPS }).finally(() => now.mock.restore());
+  assert.deepEqual(out, [{ file: 'a', ms: 5 }, { file: 'b', ms: 9 }]);
 });
 
 // TimeAlone / edge: a set clock gives exact times; outside the describe above, whose tests run at the same time and read the clock too
