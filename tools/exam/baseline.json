@@ -9,7 +9,7 @@
   "skills": {
     "ai-code-delivery": {
       "hash": "ca477187e69df5e78b86941b2782be191028af6ea401f2a9b1b61f5f11f2b031",
-      "caseHash": "dcd94151450a86be06668e4a77c4997d7321d7328e30c2498bd76e24ea6e7492",
+      "caseHash": "9e7aa54ad9c41fcb9f8cc2a96837e25f1995d56532bfb4d2c57d90ac98c0b7a0",
       "noise": 0,
       "practice": {
         "score": 1,
@@ -26,7 +26,7 @@
         "runs": 6,
         "noise": 0
       },
-      "commit": "53c9ab24f7e406e561b670ff304fcffc7b1808d3"
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     },
     "branch-summary": {
       "hash": "35ad8c372a83af6c1664c38287dbcc3cfa63de16bec09b98531c8964c3f5b01d",
@@ -49,14 +49,15 @@
       }
     },
     "definition-of-done": {
-      "hash": "44f5c453db945467902669e0539a098322c0d9e2bd9406d7699992889f3d143d",
-      "caseHash": "2e721342d9c4619cce84127616be0af92aab5a4fcdc9ccebe90061c77359fe01",
+      "hash": "46b726e53bedc6006a6b135afddb9b27ba3e6991be6ca6c53c522ffd9d29d3c1",
+      "caseHash": "196250f0a4e96f8315a5602d5da7a3923e22815e911f6d10bf561f8f8942bcaf",
       "noise": 0,
       "practice": {
         "score": 1,
-        "runs": 9,
+        "runs": 12,
         "unstable": 0,
         "cases": {
+          "item-ids": 1,
           "question-block": 1,
           "required-sections": 1,
           "time-target": 1
@@ -66,18 +67,20 @@
         "score": 1,
         "runs": 6,
         "noise": 0
-      }
+      },
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     },
     "dev-workflow": {
       "hash": "2ed004dcfc59b97d2c258595f93d76583d77099ef48e9685c09ea3b9eec87321",
-      "caseHash": "fc5c5793fdca70e2d5e8ad9084fc2d0b4be90f44b685395ab4d9aab5e117ad9e",
+      "caseHash": "49234a435bc721bc9c632310a298e4dbb8eb8e140d56017061b5fa5e6e4427b2",
       "noise": 0,
       "practice": {
         "score": 1,
-        "runs": 12,
+        "runs": 15,
         "unstable": 0,
         "cases": {
           "board-answer": 1,
+          "env-names": 1,
           "slow-test-file": 1,
           "speed-work": 1,
           "what-can-skip": 1
@@ -88,7 +91,7 @@
         "runs": 6,
         "noise": 0
       },
-      "commit": "972e8fb54f2a2823d2edcdf796b501281b04b7fc"
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     },
     "improve": {
       "hash": "ffe59a72dd3ca67d9e6f814e0af97d1ddbfb9ccd38e705df8cee3e85827ede05",
@@ -112,7 +115,7 @@
       "commit": "feed7d523b655ad69d279244201091eb3705191b"
     },
     "mutation": {
-      "hash": "eebeba8c1469ff285b6ce8f9e71baba85052edef5a1d09e26ca21a9c1fadad6e",
+      "hash": "4f3b33c875e8640c0ec8e2b47f4d694c9dcc2f466343dd9cab6f04c9411d3037",
       "caseHash": "aac2332087e0e41b5f86fc77592bc32268b16470dfcaf2d88de227d046d29dc4",
       "noise": 0,
       "practice": {
@@ -129,19 +132,21 @@
         "score": 1,
         "runs": 6,
         "noise": 0
-      }
+      },
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     },
     "paired-agent-tdd": {
-      "hash": "e0f4ad76b75a023da8bb24c9fcadceb4f79157a7ac6813d72aa71f8b825dc09a",
-      "caseHash": "c8fbfa17747487fcc4b257aa23682f10964961acb92280370bc2111a4d0b7832",
+      "hash": "4c5e614c6a277ece027b9c63f1dc49a213a6340d658d947c0c257fc6c766c433",
+      "caseHash": "3b662f3c4f9fd661c22dbd6489a13dc1ddf2891bd13268d1bf1d9fd7fd7ffda7",
       "noise": 0,
       "practice": {
-        "score": 0.75,
-        "runs": 12,
+        "score": 1,
+        "runs": 15,
         "unstable": 0,
         "cases": {
           "agent-limit": 1,
-          "large-input-untested": 0,
+          "large-input-untested": 1,
+          "missing-field": 1,
           "record-the-run": 1,
           "wrong-test-note": 1
         }
@@ -151,7 +156,7 @@
         "runs": 6,
         "noise": 0
       },
-      "commit": "d5f5a6c4bdd940ad905d6867a6fe313f89086bde"
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     },
     "qa-sweep": {
       "hash": "b8c988ea18620e94bf24f5d1e2f6b50efbdcc75184db691d4b5b6722b6150278",
@@ -175,8 +180,8 @@
       "commit": "53c9ab24f7e406e561b670ff304fcffc7b1808d3"
     },
     "retro": {
-      "hash": "6de7899ead09d0faddc9b403ad9cdb14dcc4aab06ce80ec7af9e2affcfdb9d41",
-      "caseHash": "c1a2a848ab7fe978dbc5a17610364c361740b677024f3e7fd2f5e487154ead9d",
+      "hash": "84f07b06d8d469654c9055789504a3df366b48ed4ead6ce69dd7ce7bb9c2a173",
+      "caseHash": "40cb3a486e66c5e2f2fcd9aa99b1d8997467d865a34a70e6c5f35200e5d04d4e",
       "noise": 0,
       "practice": {
         "score": 1,
@@ -193,7 +198,7 @@
         "runs": 6,
         "noise": 0
       },
-      "commit": "53c9ab24f7e406e561b670ff304fcffc7b1808d3"
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     },
     "review-page": {
       "hash": "cae1ffbe0120ef3edbbdd90acc1c2aaadb59608d53bb9a95ee6e3c6f04af76ce",
@@ -217,14 +222,15 @@
     },
     "test-quality": {
       "hash": "4f167544200968a3ddd87d86bc486ea3d18ad8afdece439660d1ef11c8f3ac5f",
-      "caseHash": "592be86adaa9ff8a0923265fdaee7055a513171088523c4abaedd6d5ba80922c",
+      "caseHash": "705c032d6f479875f7fd91d593592b3c75229b147b2cd516da935158019a4440",
       "noise": 0,
       "practice": {
         "score": 1,
-        "runs": 9,
+        "runs": 12,
         "unstable": 0,
         "cases": {
           "allow-tag": 1,
+          "branch-findings": 1,
           "name-the-check": 1,
           "other-language": 1
         }
@@ -234,7 +240,7 @@
         "runs": 6,
         "noise": 0
       },
-      "commit": "53c9ab24f7e406e561b670ff304fcffc7b1808d3"
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     },
     "ticket-writer": {
       "hash": "ef86a1fce9cff7a30245e8107fd61087dae2ba05c1d1c14162f06b5fcf6dd52b",
@@ -257,14 +263,15 @@
       }
     },
     "verify": {
-      "hash": "42509c6bc239f74a612cbe7bd815abf0a7302395a73e4a3bafe6f3759fbf5f8b",
-      "caseHash": "9c0931b6c59eae8df347d73917495437c9286f27090049f06e54100030010eef",
+      "hash": "ed836bcc2f125463df96f24794374ee803708a729b3a1a31c660dabc3d645789",
+      "caseHash": "42ce457062370419d126366c01fb25fbbed8b198e3b5cdf2a0878ecf9c12b9f1",
       "noise": 0,
       "practice": {
         "score": 1,
-        "runs": 9,
+        "runs": 12,
         "unstable": 0,
         "cases": {
+          "accepted-miss": 1,
           "flag-runs": 1,
           "item-fails": 1,
           "weak-expect": 1
@@ -275,7 +282,7 @@
         "runs": 6,
         "noise": 0
       },
-      "commit": "53c9ab24f7e406e561b670ff304fcffc7b1808d3"
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     },
     "wiki": {
       "hash": "4a2da8f7062287947b08993af92b5bf4cada8fce56adc30026c03b16b5cd9e4c",
@@ -321,7 +328,7 @@
     },
     "zero-trust-review": {
       "hash": "b8030b9025bf074c8d17a3bfb403b3b94a28263311df8a1d97fe5a86cca670c6",
-      "caseHash": "8329321de541eea16847184dcefdb934055277b7d9a4f132aac584c5132e9e89",
+      "caseHash": "ed5d260b4871925acf94ef05c45c422f011d0bc45a78fe35a8cf31591d367531",
       "noise": 0,
       "practice": {
         "score": 1,
@@ -338,7 +345,7 @@
         "runs": 6,
         "noise": 0
       },
-      "commit": "53c9ab24f7e406e561b670ff304fcffc7b1808d3"
+      "commit": "f34df448cd0d07f0eb984b349677e1fc9fd8802c"
     }
   }
 }
