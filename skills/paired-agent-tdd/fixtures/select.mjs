@@ -76,9 +76,10 @@ const pidRunner = fx => writeRunner(join(fx.dir, 'pid-runner'), `#!/bin/sh\nRUNN
 
 /**
  * Runs one command through the real CLI and stops it while a test runs: to 'tool' sends SIGTERM to tdd.mjs (the commands run in its process), to 'runner' sends it to
- * the process of the runner (PTDD_INPROCESS_RUNNER_ENABLED=false); 'tool, own runner' sends it to tdd.mjs while the runner is such a process. env: more of its environment. -> { code, signal, out, err }
+ * the process of the runner (PTDD_INPROCESS_RUNNER_ENABLED=false); 'tool, own runner' sends it to tdd.mjs while the runner is such a process. env: more of its environment.
+ * closed: nobody reads its stderr any more when the signal comes. -> { code, signal, out, err }
  */
-export async function stopDuring(t, fx, to, cmd, args = [], env = {}) {
+export async function stopDuring(t, fx, to, cmd, args = [], env = {}, { closed = false } = {}) {
   const hold = join(fx.dir, 'hold');
   mkdirSync(hold);
   writeFileSync(join(hold, 'armed'), '');
@@ -95,6 +96,7 @@ export async function stopDuring(t, fx, to, cmd, args = [], env = {}) {
   });
   const seen = await waitFor({ file: started, timeout: 60, every: 0.02, delay: ms => { assert.equal(over, false, `${cmd} ended before a test started: ${out}${err}`); return pause(ms); } });
   assert.equal(seen.ok, true, seen.why);
+  if (closed) { const gone = new Promise(done => p.stderr.once('close', done)); p.stderr.destroy(); await gone; }
   if (to === 'runner') process.kill(Number(readFileSync(started, 'utf8').split(' ')[0]), 'SIGTERM'); else p.kill('SIGTERM');
   return ended;
 }

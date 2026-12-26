@@ -973,7 +973,7 @@ const isMain = () => { try { return realpathSync(process.argv[1]) === realpathSy
 if (isMain()) {
   const stop = new AbortController(), text = `tdd: ${stoppedText(process.argv[2])}\n`;
   // said at once: when a command does not die by itself, direct-run.mjs ends this process by the signal and nothing after this runs
-  for (const s of STOPS) process.once(s, () => { if (!stop.signal.aborted) { try { writeSync(2, text); } catch { /* stderr is closed: stop anyway */ } } stop.abort(s); });
+  for (const s of STOPS) process.once(s, () => { try { writeSync(2, text); } catch { /* stderr is closed: stop anyway */ } stop.abort(s); });
   const r = await main(process.argv.slice(2), { stop: stop.signal });
   for (const [fd, t] of r.chunks) if (t !== text || !stop.signal.aborted) (fd === 1 ? process.stdout : process.stderr).write(t);
   if (r.code) process.exit(r.code);

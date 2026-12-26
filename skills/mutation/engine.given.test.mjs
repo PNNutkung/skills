@@ -62,7 +62,7 @@ test('should run a survivor once with the fastest test file when no test ran its
   assert.deepEqual(runner.calls.filter(c => c.ids.length).map(c => [c.kind, c.test]), [['mutant', quick], ['sweep', slow]], 'the first run is the proof, the last check runs only the other one');
 });
 
-const ONLY_COVERED = importing('covered', 'if (!process.env.NODE_V8_COVERAGE) process.exit(1);\nadd(1, 1);'); // passes only while its coverage is recorded: it proves nothing
+const ONLY_COVERED = importing('covered', 'if (!process.env.MUTATION_COVER_DIR) process.exit(1);\nadd(1, 1);'); // passes only while its coverage is recorded: it proves nothing
 
 // AllGiven / edge
 test('should take the proof of a survivor from another test when the one that ran the line fails without a mutant', async t => {

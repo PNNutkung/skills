@@ -2,8 +2,8 @@
 // runner lives. Run: node --test tdd.select.stopped-rest.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { availableParallelism } from 'node:os';
-import { existsSync, readFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from './tdd.mjs';
 import { CALC } from './fixtures/mutation.mjs';
@@ -42,6 +42,31 @@ if (readFileSync('${CALC}', 'utf8') !== ${JSON.stringify(src)}) {
     const before = gatesOf(fx), had = lines(log), r = await stopDuring(t, fx, 'tool, own runner', 'green', ['--group', 'a'], { ZT_TEST_PROCESS_MAX: '1' });
     assertStopped(r, 'green', before, gatesOf(fx));
     assert.equal(lines(log) - had, 1, 'only the run that was stopped had started');
+  });
+
+  // Stopped / edge
+  it('should end in order when nobody reads stderr at the time of the signal', async t => {
+    const file = 'tests/test_alpha.sh', fx = splitFx(t, [file], { plan: { cmd: 'sh {file}' } }), log = join(fx.dir, 'starts.log');
+    await fx.planOk();
+    put(fx.repo, { [file]: `echo x >> '${log}'\n${holdTest('grep -q "return 2" src/calc.mjs')}` });
+    await fx.go('red', ['--group', 'a']);
+    put(fx.repo, { [CALC]: 'export function f() {\n  return 2;\n}\n' });
+    const before = gatesOf(fx), had = lines(log), r = await stopDuring(t, fx, 'tool, own runner', 'green', ['--group', 'a'], { ZT_TEST_PROCESS_MAX: '1' }, { closed: true });
+    assert.deepEqual([r.code, r.signal, r.out], [1, null, '']);
+    assert.deepEqual(readdirSync(JSON.parse(readFileSync(join(fx.run, 'plan.json'), 'utf8')).scratch), [], 'it ended in order: the trees of the stopped run are gone');
+    assert.equal(lines(log) - had, 1, 'only the run that was stopped had started');
+    assert.deepEqual(gatesOf(fx), before);
+  });
+
+  // Stopped / edge
+  it('should start no test-quality command when the signal came before the first one', async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'stopped-')), log = join(dir, 'cover.log');
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const fx = splitFx(t, [F_TEST], { env: { PTDD_TEST_QUALITY_CHECK_ENABLED: 'true' }, plan: { cover: `echo x >> '${log}'; : > {out}` } });
+    await ready(fx, { [F_TEST]: pins('f', 2) }, 'export function f() {\n  return 2;\n}\n');
+    const r = await main(argvOf({ ...fx, runner: DIRECT_RUNNER }, 'green', ['--group', 'a']), { env: envOf(fx, fx.env), stop: AbortSignal.abort('SIGTERM') });
+    assert.match(r.stderr, /stopped by a signal/);
+    assert.equal(lines(log), 0);
   });
 
   // Stopped / edge
