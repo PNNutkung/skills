@@ -36,6 +36,7 @@ hash: 3bccfbccbaca
 ## Traps
 
 - **Commit first, then `open`.** `open` records HEAD and the files. After a later change `run` fails each item with "changed product files". Do `close`, then `open` again ([verify/SKILL.md](../../skills/verify/SKILL.md)).
+- Write the trial scripts of `docs/verify/` before the review, together with the code. A script written after the mutation gate makes the work note old, so the push is refused ([PR 167](https://github.com/PNNutkung/skills/pull/167)).
 - Never edit product code to make an item pass. A failure goes back to TDD ([ADR 9 A7](../adr/0009-verify-skill.md)).
 - While a run is open the guard denies commits, pushes and edits outside `docs/verify/` ([verify-guard.mjs](../../hooks/verify-guard.mjs)).
 - Do not edit a section by hand: its hash breaks ([verify/SKILL.md](../../skills/verify/SKILL.md)).

@@ -39,6 +39,7 @@ hash: 4e1068760985
 - `WORKFLOW_GUARD_ENABLED` is `true` by default. Answers A1 and A8 of ADR 4 still say `false`; they were amended ([ADR 4](../adr/0004-dev-workflow.md)).
 - The review record is written by the agent. Code cannot prove that the review was good or that the reviewer was another agent ([ADR 34](../adr/0034-review-before-verify.md)).
 - Two open branches can take the same ADR number or plugin version. Look at the open pull requests before you take one ([#119](https://github.com/PNNutkung/skills/issues/119), [dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
+- Before you write a guard or a gate, list every form of the command it must see and every state it must read: squash, rebase, fork, torn file, taken-back answer. Write one test for each. In PR 167 the review found 25 such and other problems one by one, in 3 rounds ([PR 167](https://github.com/PNNutkung/skills/pull/167)).
 - `next` runs the quick checks 2 times, but uses a clean result again while nothing changed. Delete `RUN/quick-checks.json` after a change in files that git ignores ([gates.md](../../skills/dev-workflow/gates.md)).
 
 ## Open work
