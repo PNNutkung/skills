@@ -1,7 +1,9 @@
 // Warns about dense text (ADR 0037): a text block of more than BLOCK_WORDS_MAX words is hard to scan. Pure: no IO.
 // ticket.mjs issue-check uses it, and branch-summary's build-report.mjs when this skill is installed next to it.
 import { enabled } from './flags.mjs';
+import { countWords } from './words.mjs';
 
+export { countWords };
 export const BLOCK_WORDS_MAX = 60;
 // One flag for the reply-style hook and both tools: the layout belongs to the reader, not to a skill (ADR 0037, like REVIEW_PAGE_LANGUAGE).
 export const KIGOU_FLAG = 'REPLY_STYLE_KIGOU_ENABLED';
@@ -15,15 +17,6 @@ const TABLE = /^[ \t]*\|/;
 const QUOTE = /^ {0,3}>/;
 // Not to split: notes are kept word for word, and dod.mjs writes the checklist and reads it back one line an item.
 const NOTES = /^(?:original notes|previous notes|บันทึกเดิม|definition of done)[ \t#]*$/i;
-const WORDS = new Intl.Segmenter('th', { granularity: 'word' });
-
-/** Words of a text in Thai, English or both; a code span or a URL is one word. */
-export function countWords(text) {
-  const plain = String(text).replace(/`[^`]+`|https?:\/\/[^\s)]+/g, ' x ');
-  let n = 0;
-  for (const s of WORDS.segment(plain)) if (s.isWordLike) n++;
-  return n;
-}
 
 /** HTML comments become blank text with the same line count. indexOf, because a regex is quadratic on many unclosed `<!--`. */
 function noComments(md) {

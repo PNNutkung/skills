@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Asks questions on a page and saves the answers, with this skill alone (ADR 0033). Every command prints one JSON line.
 //   check FILE                                       the question file (.md or .json) has all a reader needs: a brief, and per question a
-//                                                    source, doing, why, gain, two options or more with a pro and a con each, and a reason
+//                                                    source, doing, why, gain, two options or more with a pro and a con each, and a reason; no
+//                                                    line of an open question has more than 25 words (REPLY_STYLE_KIGOU_ENABLED=false: no limit)
 //   page FILE [--answers FILE] [--out DIR]           write <name>.html: answered questions folded, new ones open, Copy takes only the open ones
 //   answers FILE --line TEXT [--answers FILE] [--out DIR]
 //                                                    save the line the user copied ("Q1 A, Q2 B: note"; - reads stdin), then write the page again;
@@ -15,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseLine, readAnswers, saveAnswers } from './answers.mjs';
 import { gitTree, labels, pageLanguage, writePage } from './page.mjs';
-import { boardErrors, checkAnswerable, checkQuestions, readQuestions, sameShape } from './questions.mjs';
+import { boardErrors, checkAnswerable, checkQuestions, kigouLimit, layoutErrors, readQuestions, sameShape } from './questions.mjs';
 
 const USAGE = 'usage: review-page.mjs check FILE | page FILE [--answers FILE] [--out DIR] | answers FILE --line TEXT [--answers FILE] [--out DIR]';
 const COMMANDS = ['check', 'page', 'answers'];
@@ -23,8 +24,16 @@ class Usage extends Error {}
 
 const formatOf = file => /\.(md|json)$/i.exec(file)?.[1].toLowerCase();
 
-/** The errors of a Markdown question file's text; for `dod.mjs questions`, which has the text already. */
-export const checkText = text => checkQuestions(readQuestions(text, 'md'));
+/** The errors of a question file that the user must read next: an answered question was sent already, so its lines have no limit (ADR 0047). */
+function checkOpen(doc, answers, limit) {
+  const errors = checkQuestions(doc);
+  if (!limit || doc.errors.length) return errors;
+  const saved = readAnswers(answers, doc.questions);
+  return [...errors, ...layoutErrors(doc.questions.filter(q => !saved.has(q.id)))];
+}
+/** checkOpen of a Markdown text; for `dod.mjs questions`, which has both texts already. limit: kigouLimit(env). */
+export const checkText = (text, { answers = '', limit = true } = {}) => checkOpen(readQuestions(text, 'md'), answers, limit);
+export { kigouLimit };
 export { lineDiff } from './diff.mjs';
 
 /** A round is one time the user sent answers: the different first-answer times, plus the round that is open now. */
@@ -36,8 +45,8 @@ function roundOf(answered, open) {
 /** The errors of a board question that differs from board.json; for `dod.mjs questions --board`. */
 export const checkBoardQuestion = (text, board) => boardErrors(readQuestions(text, 'md').questions, board, { last: true });
 
-/** The question page of file, with the saved answers in it. above: Markdown shown in the last question, before its options (a design choice). -> { page, round, answered, open }, { translate, pageWarning } or { errors } */
-export function questionPage(file, { answersFile = join(dirname(file), 'answers.md'), outDir, lang, above } = {}) {
+/** The question page of file, with the saved answers in it. above: Markdown shown in the last question, before its options (a design choice). limit: also refuse a translated copy with a line over the limit. -> { page, round, answered, open }, { translate, pageWarning } or { errors } */
+export function questionPage(file, { answersFile = join(dirname(file), 'answers.md'), outDir, lang, above, limit = false } = {}) {
   const format = formatOf(file);
   const doc = readQuestions(readFileSync(file, 'utf8'), format);
   const saved = readAnswers(existsSync(answersFile) ? readFileSync(answersFile, 'utf8') : '', doc.questions);
@@ -47,6 +56,7 @@ export function questionPage(file, { answersFile = join(dirname(file), 'answers.
   const r = writePage(file, { outDir, lang, compose: (text, { lang: pageLang }) => {
     const copy = readQuestions(text, format);
     const errors = copy.errors.length ? copy.errors : sameShape(doc, copy);
+    if (limit && !errors.length) errors.push(...layoutErrors(copy.questions.filter(q => !has(q))).map(e => `the copy: ${e}`));
     if (errors.length) return { errors };
     return { title: labels(pageLang).questions, picker: { brief: copy.brief, round, items: copy.questions.map((q, i) => ({ ...q, answered: saved.get(q.id), ...(above && i === copy.questions.length - 1 ? { above } : {}) })) } };
   } });
@@ -77,14 +87,14 @@ function parse(argv) {
 export function main(argv, { env = process.env, stdin = () => readFileSync(0, 'utf8') } = {}) {
   try {
     const { cmd, file, line, answersFile, outDir } = parse(argv);
-    let lang;
-    try { lang = pageLanguage(env); } catch (e) { throw new Usage(e.message); }
+    let lang, limit;
+    try { lang = pageLanguage(env); limit = kigouLimit(env); } catch (e) { throw new Usage(e.message); }
     let text;
     try { text = readFileSync(file, 'utf8'); } catch (e) { return { code: 1, out: { ok: false, errors: [`cannot read ${file}: ${e.message}`] } }; }
-    const doc = readQuestions(text, formatOf(file)), errors = (cmd === 'answers' ? checkAnswerable : checkQuestions)(doc);
+    const doc = readQuestions(text, formatOf(file)), errors = cmd === 'answers' ? checkAnswerable(doc) : checkOpen(doc, existsSync(answersFile) ? readFileSync(answersFile, 'utf8') : '', limit);
     if (errors.length) return { code: 1, out: { ok: false, errors } };
     if (cmd === 'check') return { code: 0, out: { ok: true, questions: doc.questions.length } };
-    if (cmd === 'page') return result({ ok: true }, questionPage(file, { answersFile, outDir, lang }));
+    if (cmd === 'page') return result({ ok: true }, questionPage(file, { answersFile, outDir, lang, limit }));
     const read = parseLine(line === '-' ? stdin() : line, doc.questions);
     if (read.errors.length) return { code: 1, out: { ok: false, errors: read.errors } };
     const inRepo = [...new Set([dirname(answersFile), outDir ?? dirname(file)])].filter(gitTree);

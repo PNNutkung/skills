@@ -4,6 +4,7 @@ touches:
   - "skills/paired-agent-tdd/**"
   - "skills/zero-trust-review/**"
   - "skills/qa-sweep/**"
+  - "skills/test-quality/**"
 dod: mutation-select-skills
 ---
 # 46. Choose tests by coverage in paired-agent-tdd and zero-trust-review

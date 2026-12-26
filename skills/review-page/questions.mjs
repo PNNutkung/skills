@@ -1,6 +1,7 @@
 // The rules of a question file (ADR 0033): one reader for Markdown and JSON, one check, and the comparison of a translated copy with
 // its source. Pure: no file I/O. definition-of-done's `dod.mjs questions` runs the same check (A24).
-import { parseQuestions } from './page.mjs';
+import { parseQuestions, splitText } from './page.mjs';
+import { countWords } from './words.mjs';
 
 const isObj = v => typeof v === 'object' && v !== null && !Array.isArray(v);
 const TEXT_KEYS = ['title', 'source', 'context', 'doing', 'why', 'gain', 'recommended', 'reason'];
@@ -78,7 +79,7 @@ function questionErrors(q, seen) {
     if (!/^[A-Z]$/.test(o.letter)) errors.push(`${q.id} option letter ${JSON.stringify(o.letter)} must be one letter A to Z`);
     if (letters.has(o.letter)) errors.push(`${q.id} (${o.letter}) is there twice`);
     letters.add(o.letter);
-    if (!o.text.trim()) errors.push(`${q.id} (${o.letter}) needs a text`);
+    if (!splitText(o.text).lead.trim()) errors.push(`${q.id} (${o.letter}) needs a text`);
     if (!filled(o.pros) || !filled(o.cons)) errors.push(`${q.id} (${o.letter}) needs at least one pro and one con`);
   }
   if (!q.recommended || !q.reason.trim()) errors.push(`${q.id} needs recommended: <letter>, <why this option>`);
@@ -95,6 +96,46 @@ export function checkQuestions({ brief, questions, errors }) {
     ...(questions.length ? [] : ['no question found: write Q1: <question>']),
     ...questions.flatMap(q => questionErrors(q, seen)),
   ];
+}
+
+export const LINE_WORDS_MAX = 25;
+// The flag of the Kigou layout (ADR 0037, ADR 0047): it belongs to the reader, not to a skill, like REVIEW_PAGE_LANGUAGE.
+export const KIGOU_FLAG = 'REPLY_STYLE_KIGOU_ENABLED';
+
+/** REPLY_STYLE_KIGOU_ENABLED -> true (also when unset) or false. Throws, naming the fix, for any other value. */
+export function kigouLimit(env) {
+  const v = String(env?.[KIGOU_FLAG] ?? '').trim().toLowerCase();
+  if (v === '' || v === 'true') return true;
+  if (v === 'false') return false;
+  throw new Error(`${KIGOU_FLAG}=${JSON.stringify(env[KIGOU_FLAG])} is not valid: use true or false`);
+}
+
+const BOX = ['source', 'context', 'doing', 'why', 'gain', 'reason'];
+const SPLIT = 'Split it, one idea a line';
+const SHORT_TITLE = 'Keep a short title and put each detail on its own Kigou line below it (◆ ...)';
+
+/** Each line of an option, of the box above the options and of the reason that has more than LINE_WORDS_MAX words (ADR 0047). -> errors */
+export function layoutErrors(questions) {
+  const errors = [];
+  const check = (text, at, fix = SPLIT) => {
+    const words = countWords(text);
+    if (words > LINE_WORDS_MAX) errors.push(`${at}: ${words} words, the limit is ${LINE_WORDS_MAX}. ${fix}`);
+  };
+  const checkText = (text, at, leadAt, fix) => {
+    const { lead, rows } = splitText(text);
+    check(lead, leadAt, fix);
+    rows.forEach((r, i) => check(r.text, `${at} detail ${i + 1}`));
+  };
+  for (const q of questions) {
+    for (const k of BOX) checkText(q[k], `${q.id} ${k}`, `${q.id} ${k}`);
+    for (const o of q.options) {
+      const at = `${q.id} (${o.letter})`;
+      checkText(o.text, at, `${at} title`, SHORT_TITLE);
+      o.pros.forEach((p, i) => check(p, `${at} + line ${i + 1}`));
+      o.cons.forEach((c, i) => check(c, `${at} - line ${i + 1}`));
+    }
+  }
+  return errors;
 }
 
 /** What saving an answer needs: questions with one id each, and options with one letter each; the page was sent already. -> errors */
@@ -115,10 +156,15 @@ const TEXTS = ['title', 'source', 'context', 'doing', 'why', 'gain', 'reason'];
 
 /** What the source tells the reader and the copy leaves out: the reader sees only the copy. */
 function leftOut(q, c) {
+  const details = (a, b, at) => {
+    const [want, got] = [a, b].map(t => splitText(t).rows.length);
+    return want === got ? [] : [`${at}: the copy has ${got} details but the source has ${want}`];
+  };
   return [
     ...TEXTS.filter(k => q[k].trim() && !c[k].trim()).map(k => `${q.id}: the copy has no ${k}`),
+    ...BOX.filter(k => c[k].trim()).flatMap(k => details(q[k], c[k], `${q.id} ${k}`)),
     ...q.options.flatMap((o, i) => [
-      ...(o.text.trim() && !c.options[i].text.trim() ? [`${q.id} (${o.letter}): the copy has no text`] : []),
+      ...(o.text.trim() && !c.options[i].text.trim() ? [`${q.id} (${o.letter}): the copy has no text`] : details(o.text, c.options[i].text, `${q.id} (${o.letter})`)),
       ...['pros', 'cons'].filter(k => filled(o[k]) !== filled(c.options[i][k])).map(k => `${q.id} (${o.letter}): the copy has ${filled(c.options[i][k])} ${k} but the source has ${filled(o[k])}`),
     ]),
   ];
