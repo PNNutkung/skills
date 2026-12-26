@@ -1,4 +1,4 @@
-# The checks `next` runs out of steps 4 and 5
+# The checks `next` runs out of steps 4 and 5, and the merge check
 
 Read this before the first `next` out of step 4, and when one of these checks shuts a gate. `RUN` is the run folder that `workflow.mjs open` printed. The quick checks run out of step 4 (TDD) and again out of step 5 (Review); the mutation gate and the kill check run only out of step 5, once the review record and the quick checks are clean (ADR 0034).
 
@@ -41,3 +41,31 @@ The result is `RUN/mutation.json`, written by `next` only: the agent never suppl
 ## Kill
 
 Each added test must fail on at least one killed mutant that it reaches. Left out with a note: a test that runs no line of a mutant, an old test that checks the same as before (only its name, its comments or the call that sets up its fixture changed; any other edit, a row in a table too, is checked), and a test with `// allow: Kill <id>`.
+
+## Merge check
+
+`workflow.mjs merge-check` (ADR 0044) says if the merge may run on the choice that the user gave with the plan. It reads git, the run folder and the server, and changes nothing there. With choice A or B it passes when all of these are true:
+
+1. The run is at `done`, and the head commit of the pull request is HEAD.
+2. The DoD section and the Interface of the ADR are the approved ones.
+3. Each DoD item has `result: pass`, and its `commit:` line names a commit with the same product code as HEAD. An accepted item (`accepted A9`) is a reason to ask.
+4. No finding above low is `accepted` or `refuted`, no review was skipped, and all product code is reviewed.
+5. The mutation gate ran and passed, and no product code came after it.
+6. The default branch on the server is in HEAD, and no merge or rebase since the approval has a hand-made change in product code.
+7. The checks of HEAD have at least one green result, and each one is green or skipped. A check named with `dod.mjs plan --not-counted` may still be pending. With choice B a job that never got a machine in 3 attempts is left out, when all other checks are green.
+
+Choice C, no choice, and all that it cannot read (no network, a lost `plan.json`, an unknown CI) are reasons to ask. `RUN/merge.json` holds the commit that passed: a new commit needs a new check.
+
+**A later yes** (`--answer A<n>`): pass it only when the answer says yes; code does not read its words. It covers the reasons that `merge-check` listed before the user answered. A new reason makes the check refuse again, and the user answers that one too. Condition 1 has no yes: push, or open the pull request again.
+
+**What the check cannot see:**
+- An item with no `commit:` line (a hand-written section, or one that `verify.mjs record` wrote for another machine) is always a reason to ask.
+- Keep a check that you name with `--not-counted` in a workflow of its own: while it is the only check of its run that waits, the check does not see a job of that run that has not started.
+- Run it when CI is over. Just after a push the server may not list every workflow yet.
+- On GitLab it reads the last pipeline of the commit only.
+- The guard reads the command text and, for a GraphQL call, each file that the command names and that is there at that time. A text that a program makes is not seen, nor is a run folder that someone deleted.
+- The guard does not compare the number of the pull request in the command: merge only the one that `merge-check` read.
+- A run whose `state.json` cannot be read stops every merge of the repo.
+- When the DoD folder of the run is gone, the check reads the copy in `RUN/plan.json`. A `Plan B` that the user gives in a new DoD run is not in that copy: do not merge after it.
+
+`WORKFLOW_EARLY_MERGE_ENABLED=false` turns the check and the merge choice off, and the guard then opens at `done`.
