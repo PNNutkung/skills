@@ -3,12 +3,13 @@
 // extracted again, how the budget stops the loop, and what a reused verdict carries, in well under a second per run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { calcOpts, calcRepo } from './fixtures/repo.mjs';
 import { runMutation } from './engine.mjs';
+import { headRunDoc, runIdentity, writeHeadRun } from './proc.mjs';
 
 const STAMP = /ZT-MUTANT (X-[0-9a-f]{8})/;
 // decide(call, signal) -> { exit, stamp = true } for each mutant run; a run that is not a mutant (the baseline) passes. stamp: false leaves out the line the wrapped
@@ -188,12 +189,15 @@ test('should end at once and say interrupted when the signal comes while the fir
 });
 
 // Stopped / edge
-test('should start no test outside the sandbox when the signal came before that', async t => {
-  const fx = abcRepo(t), up = join(fx.dir, 'up'), stop = new AbortController();
-  const inproc = async () => { stop.abort(); return { exit: 1 }; }; // the signal comes as the last run in the sandbox ends
-  const r = await runMutation(calcOpts(fx, { inproc, jobs: 1, signal: stop.signal, cmd: `: > '${up}'; : {file}` }));
-  assert.equal(r.interrupted, true);
-  assert.equal(existsSync(up), false);
+test('should start no test outside the sandbox when the signal came before that and a saved head run gives the results', async t => {
+  const fx = abcRepo(t), up = join(fx.dir, 'up'), baselineFrom = join(fx.dir, 'head-run.json'), cmd = `: > '${up}'; : {file}`;
+  const opts = calcOpts(fx, { inproc: async () => ({ exit: 1 }), jobs: 1, baselineFrom, cmd });
+  writeHeadRun(baselineFrom, headRunDoc(runIdentity({ ...opts, env: [], link: [], extraRo: [] }), [{ file: 'test/calc.test.mjs', exit: 1, sec: 1 }]));
+  const free = await runMutation(opts);
+  assert.deepEqual([free.baseline, existsSync(up)], [{ reused: true }, true], 'with no signal the test runs outside the sandbox');
+  rmSync(up);
+  const r = await runMutation({ ...opts, signal: AbortSignal.abort() });
+  assert.deepEqual([r.interrupted, existsSync(up)], [true, false]);
 });
 
 // Stopped / edge
