@@ -159,12 +159,13 @@ function branchProblem(root, { name, tip, base, files }) {
 export function pushProblem(root, rev = null, pages = () => []) {
   const own = defaultBranch(root), from = defaultRef(root), lists = new Map(); // many branches start at the same commit
   const listOf = fork => { if (!lists.has(fork)) lists.set(fork, filesOf(root, fork)); return lists.get(fork); };
-  // with no fork there is nothing to compare with: do not stand in the way
-  const tips = tipsOf(root, rev).filter(t => t.name && t.name !== own).map(t => ({ ...t, fork: forkPoint(root, t.tip, from) })).filter(t => t.fork)
-    .map(t => ({ ...t, base: listOf(t.fork), files: filesOf(root, t.tip) }));
-  for (const tip of tips) {
-    const why = branchProblem(root, tip);
-    if (why) return { name: tip.name, why };
+  const tips = [];
+  for (const { name, tip } of tipsOf(root, rev)) {
+    const fork = name && name !== own && forkPoint(root, tip, from);
+    if (!fork) continue; // nothing to compare with: do not stand in the way
+    const branch = { name, tip, base: listOf(fork), files: filesOf(root, tip) }, why = branchProblem(root, branch);
+    if (why) return { name, why };
+    tips.push(branch);
   }
   for (const tip of tips) { // after all notes: with many branches the hook can run out of time here, and the notes count more
     const errors = pages(root, tip);

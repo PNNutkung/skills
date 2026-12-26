@@ -41,20 +41,20 @@ export function checkPages({ files, pages, touched }) {
 }
 
 const isText = f => f.mode.startsWith('100'); // not a link and not a repo in the repo
-/** The errors in the wiki of a commit, or null: from a time before the wiki, or with files that only the check on the disk can read. Private text has a guard of its own. */
+/** The errors in the wiki of a commit; none from a time before the wiki. Private text has a guard of its own. A link is not read here, so then nobody can say if the index is right. */
 function errorsIn(root, files, touched) {
   const wiki = files.filter(f => f.path.startsWith(`${WIKI}/`));
-  if (!wiki.some(f => f.path === INDEX) || !wiki.every(isText)) return null;
-  const texts = textsOf(root, wiki);
-  return checkPages({ files, pages: wiki.map(f => ({ file: f.path, text: texts.get(f.sha) })), touched }).errors.filter(e => e.kind !== 'private');
+  if (!wiki.some(f => f.path === INDEX)) return [];
+  const plain = wiki.filter(isText), texts = textsOf(root, plain), skip = plain.length < wiki.length ? ['private', 'index'] : ['private'];
+  return checkPages({ files, pages: plain.map(f => ({ file: f.path, text: texts.get(f.sha) })), touched }).errors.filter(e => !skip.includes(e.kind));
 }
 const starts = new WeakMap(); // list of files -> its errors: `git push --all` asks for the same start many times
-const same = (a, b) => a.file === b.file && a.kind === b.kind && a.message === b.message;
+const same = (a, b) => a.file === b.file && a.kind === b.kind && (a.kind === 'size' || a.message === b.message); // the size message has the number of bytes
 /** The errors of `wiki.mjs check` in the commit tip that are not in the commit where the branch started. files, base: the files of the two commits. */
 export function branchErrors(root, { tip, base, files }) {
-  if (!starts.has(base)) starts.set(base, errorsIn(root, base, []) ?? []);
+  if (!starts.has(base)) starts.set(base, errorsIn(root, base, []));
   const known = starts.get(base), touched = changes(base, files).map(f => f.path);
-  const errors = errorsIn(root, files, touched) ?? [], times = (list, e) => list.filter(x => same(x, e)).length;
+  const errors = errorsIn(root, files, touched), times = (list, e) => list.filter(x => same(x, e)).length;
   return errors.filter(e => times(errors, e) > times(known, e)).map(e => (e.kind === 'old' ? { ...e, message: notInCommit(root, tip, files, e.file) ?? e.message } : e));
 }
 /** `confirm` reads the disk: a page that is right for the disk and old for the commit needs the other files in the commit, not one more `confirm`. */
@@ -62,6 +62,6 @@ function notInCommit(root, tip, files, file) {
   if (git(root, ['rev-parse', tip]) !== git(root, ['rev-parse', 'HEAD'])) return null; // the disk has another branch
   const { data } = parsePage(git(root, ['show', `${tip}:${file}`])), covers = coversOf(data), disk = diskFiles(root);
   if (coverHash(disk, covers).hash !== data.hash) return null;
-  const others = changes(files, disk).map(f => f.path).filter(f => covers.some(g => globMatch(g, f)));
-  return `it was confirmed with changes that are not in this commit (${others.slice(0, 5).join(', ')}): commit them too, or stash them and run wiki.mjs confirm ${basename(file)} again`;
+  const others = changes(files, disk).map(f => f.path).filter(f => !f.startsWith(`${WIKI}/`) && covers.some(g => globMatch(g, f)));
+  return `it was confirmed with changes that are not in this commit (${others.slice(0, 5).join(', ')}): commit them too, or stash them (git stash -u) and run wiki.mjs confirm ${basename(file)} again`;
 }

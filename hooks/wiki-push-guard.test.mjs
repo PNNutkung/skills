@@ -241,7 +241,7 @@ describe('wiki-push-guard', () => {
   it('should deny only the new errors when main already had errors in the same page or an old index', () => {
     const r = withPage(), page = 'docs/wiki/a.md', add = (file, text) => r.write(file, `${readFileSync(join(r.dir, file), 'utf8')}${text}`);
     git(r.dir, 'checkout', '-q', 'main');
-    add(page, '- main has no source\n'); add('docs/wiki/index.md', 'by hand\n'); r.commit('main is wrong'); git(r.dir, 'push', '-q', 'origin', 'main');
+    add(page, `- main has no source\n${'<!-- long -->'.repeat(600)}\n`); add('docs/wiki/index.md', 'by hand\n'); r.commit('main is wrong'); git(r.dir, 'push', '-q', 'origin', 'main');
     git(r.dir, 'checkout', '-q', 'feat/x'); git(r.dir, 'merge', '-q', 'main');
     r.write('src/b.js', '1\n'); r.note(); r.commit('code and its note');
     assert.equal(push(r.dir, 'git push'), null, 'a new note does not make the index of main an error of this branch');
@@ -264,11 +264,11 @@ describe('wiki-push-guard', () => {
   // Push / fail
   it('should name the files to commit when the page was confirmed with changes that are not in the commit', () => {
     const r = withPage(), page = 'docs/wiki/a.md';
-    r.write(page, readFileSync(join(r.dir, page), 'utf8').replace('"src/a.js"', '"src/**"'));
+    r.write(page, readFileSync(join(r.dir, page), 'utf8').replace('"src/a.js"', '"src/**", "docs/**"'));
     r.write('src/a.js', '2\n'); r.note(); r.run('confirm', 'a'); r.run('index'); r.commit('two');
     r.write('src/a.js', '3\n'); r.note(); r.commit('three');
-    r.write('src/new.js', '1\n'); r.write('other.js', '1\n'); r.run('confirm', 'a'); git(r.dir, 'commit', '-qm', 'confirm', 'docs');
-    assert.match(push(r.dir, 'git push'), /a\.md:1: it was confirmed with changes that are not in this commit \(src\/new\.js\): commit them too, or stash them and run wiki\.mjs confirm a\.md again\. The tool/);
+    r.write('src/new.js', '1\n'); r.write('other.js', '1\n'); r.write('docs/wiki/log/x.txt', '1\n'); r.run('confirm', 'a'); git(r.dir, 'commit', '-qm', 'confirm', '--', 'docs/wiki/a.md');
+    assert.match(push(r.dir, 'git push'), /a\.md:1: it was confirmed with changes that are not in this commit \(src\/new\.js\): commit them too, or stash them \(git stash -u\) and run wiki\.mjs confirm a\.md again\. The tool/);
     git(r.dir, 'add', 'src/new.js'); git(r.dir, 'commit', '-qm', 'the file too');
     r.note(); r.commit('note');
     assert.equal(push(r.dir, 'git push'), null);
@@ -283,7 +283,7 @@ describe('wiki-push-guard', () => {
   });
 
   // Push / edge
-  it('should leave the pages to wiki.mjs check when the wiki holds a link or a repo in the repo', () => {
+  it('should not read a link or a repo in the repo, and still check the pages, when the wiki holds one', () => {
     const r = withPage();
     r.write('docs/real.md', readFileSync(join(r.dir, 'docs/wiki/a.md'), 'utf8'));
     symlinkSync('../real.md', join(r.dir, 'docs/wiki/link.md')); r.run('index'); r.commit('link');
@@ -291,5 +291,7 @@ describe('wiki-push-guard', () => {
     git(r.dir, 'reset', '-q', '--hard', 'HEAD~1');
     git(r.dir, 'update-index', '--add', '--cacheinfo', `160000,${git(r.dir, 'rev-parse', 'HEAD').trim()},docs/wiki/aaa`); git(r.dir, 'commit', '-qm', 'repo in the repo');
     assert.equal(push(r.dir, 'git push'), null);
+    r.write('src/a.js', '2\n'); r.note(); git(r.dir, 'add', 'src', 'docs/wiki/log'); git(r.dir, 'commit', '-qm', 'two');
+    assert.match(push(r.dir, 'git push'), /1 wiki error that CI would find: docs\/wiki\/a\.md:1: this branch changed src\/a\.js/);
   });
 });
