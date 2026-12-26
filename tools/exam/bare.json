@@ -8,10 +8,10 @@
       "passed": 0
     },
     "ai-code-delivery/leaf-depth": {
-      "hash": "06ed9d291ec25542a75e72220b5a4b4c5daab9333903887f5119af95b20be0bb",
+      "hash": "0d1e80bf23677a0ac7c7b49fcecd1261e8d2dc75d06b64f93af2a58ba92da3cf",
       "model": "claude-opus-5-6",
       "runs": 3,
-      "passed": 1
+      "passed": 0
     },
     "ai-code-delivery/missing-proof": {
       "hash": "25be7e69bd521c085107ad1bba85859ac693487f99ea019cb4743022433f9dad",
@@ -37,6 +37,12 @@
       "runs": 3,
       "passed": 0
     },
+    "definition-of-done/item-ids": {
+      "hash": "408c6c7d33875da366252d531ed459eb43e75f2b59c8b8901fae39390270f5ee",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
     "definition-of-done/question-block": {
       "hash": "9cd97c9992d434be5d5c8d9e9798ab83274a04834a191e2a9dddd2ce4947d9d4",
       "model": "claude-opus-5-6",
@@ -57,6 +63,12 @@
     },
     "dev-workflow/board-answer": {
       "hash": "01d8eab210b413fe55823ea21206fed7eac526df8ce33a2872d2a77a624bc7fa",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "dev-workflow/env-names": {
+      "hash": "5be84875b3357a50132cc627067616fd2968b1a1a1a0a632508fea52939edc42",
       "model": "claude-opus-5-6",
       "runs": 3,
       "passed": 0
@@ -127,6 +139,12 @@
       "runs": 3,
       "passed": 0
     },
+    "paired-agent-tdd/missing-field": {
+      "hash": "5feb98ce22704418b010f866143b6a3cdf22ca14f5c3291659685610a0a1f830",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
     "paired-agent-tdd/record-the-run": {
       "hash": "80afb8d2923ac62d693a966f5d388e662a1349204ba66932ff6134148064b4ed",
       "model": "claude-opus-5-6",
@@ -170,10 +188,10 @@
       "passed": 0
     },
     "retro/where-it-goes": {
-      "hash": "fd78a5cf0c246230e1ff275a7ccd4635f6a29bc8a2c13f231500b99c1f89b4b4",
+      "hash": "caa25eed3ef94f6d2a9c85e393fe83b58affcde04d8c6706f9ad6e35f9e7db65",
       "model": "claude-opus-5-6",
       "runs": 3,
-      "passed": 1
+      "passed": 0
     },
     "review-page/changed-answer": {
       "hash": "205f889a342f740bcd4b58afa53363d1aa8dccc3d663e0be52d6069caa2df8ef",
@@ -195,6 +213,12 @@
     },
     "test-quality/allow-tag": {
       "hash": "c98f165fa6c0413e3124ec974f9a8ea4db29b8be7ec9c73b019bcc7b322d45bf",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "test-quality/branch-findings": {
+      "hash": "1829ecf7b10bf8ab55f1fea78c03309327b086bf92086155ccca6da63c20cb5f",
       "model": "claude-opus-5-6",
       "runs": 3,
       "passed": 0
@@ -225,6 +249,12 @@
     },
     "ticket-writer/unknown-today": {
       "hash": "306141edb0d8dc8a83d88ae3cfbb4bebe40bc975c407d91193e1869b8550934b",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "verify/accepted-miss": {
+      "hash": "567fa3a3cd2ad3e6a6fe4a07eddc902732fc7a0a53ab6b665821f1857c1d1a15",
       "model": "claude-opus-5-6",
       "runs": 3,
       "passed": 0
@@ -290,7 +320,7 @@
       "passed": 0
     },
     "zero-trust-review/old-hazard": {
-      "hash": "a689006e0ad850dc31b83ba6e45c185e70e4da8e4457325a0b2b14f20903d28f",
+      "hash": "af29dd2ffcf7904af14e4122cce058c70b8daf8c883bb9790c5f9efc2b8efc9b",
       "model": "claude-opus-5-6",
       "runs": 3,
       "passed": 0
@@ -316,13 +346,13 @@
       "weak": 0
     },
     "definition-of-done": {
-      "hash": "1d14caf56fc262ac143e7963c09bac87d1ef9f87eb7ebfcdfa967e285d247db7",
+      "hash": "dbba92586a77b902000ee99ebb786afe9f2229bee9e4fe0bf81233e1b584f670",
       "model": "claude-opus-5-6",
       "cases": 2,
       "weak": 0
     },
     "dev-workflow": {
-      "hash": "e16c9849cf6e3d17911a46a8aeb154aafd4c53048041daf78e4e185c8c6453af",
+      "hash": "7366b822643784b60b3e7b984a04f611d2050eaea9e06ca60ced08b8f6683dec",
       "model": "claude-opus-5-6",
       "cases": 2,
       "weak": 0
@@ -340,7 +370,7 @@
       "weak": 0
     },
     "paired-agent-tdd": {
-      "hash": "7410562b4bd8f360e58ca0798685749524fac74693f2bc9ec3889f6bb28f2ef2",
+      "hash": "6afe11851fc5f4946ad5d6c4dbdbc74657beda1121efd1ccfffd1847bf448aa5",
       "model": "claude-opus-5-6",
       "cases": 2,
       "weak": 0
@@ -364,7 +394,7 @@
       "weak": 0
     },
     "test-quality": {
-      "hash": "5ac9ad689c8e1834c2d0ef1750a1ad21ee7879a4840966708232faff9bd644c5",
+      "hash": "a271e6546ea690e515c70e6d1b7c7ceb25dd9ed65e224fb7c97d3dc483babc12",
       "model": "claude-opus-5-6",
       "cases": 2,
       "weak": 0
@@ -376,7 +406,7 @@
       "weak": 0
     },
     "verify": {
-      "hash": "0d36f8306340c27b48fa4710be082ff1dd3f319a20a425c59c034beebda02514",
+      "hash": "58e8c724d6235d202b02681c0be50f1ea7d46d6f2ebd77dab50f67c805df449e",
       "model": "claude-opus-5-6",
       "cases": 2,
       "weak": 0

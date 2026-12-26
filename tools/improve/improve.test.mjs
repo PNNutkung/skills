@@ -32,7 +32,7 @@ describe('improve.mjs next', () => {
   // PickNone / happy
   it('should pick nothing and change nothing when no problem counts', () => {
     const fx = fixture();
-    assert.deepEqual(passed(fx.improve('next')), { ok: true, pick: null, needsCode: [], waiting: [] });
+    assert.deepEqual(passed(fx.improve('next')), { ok: true, pick: null, needsCode: [], waiting: [], turn: null });
     assert.equal(git(fx.repo, 'status', '--porcelain'), '');
   });
 

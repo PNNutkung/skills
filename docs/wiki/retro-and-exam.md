@@ -3,8 +3,8 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: 65a695c73
-hash: 8ba7de25bf05
+checked: a35fe2d30
+hash: efe750373635
 ---
 
 ## How it works now
@@ -23,7 +23,7 @@ hash: 8ba7de25bf05
 - A loop round: at most 3 candidates, 60 changed lines, $20, and one `SKILL.md`. Only the best candidate takes the hidden exam, one time ([ADR 36 A4](../adr/0036-rsi-gate.md), [settings.json](../../tools/exam/settings.json)).
 - The gate must be green for a loop pull request. A normal one shows "not examined" ([ADR 36 A6](../adr/0036-rsi-gate.md)).
 - Each finding of a new retro needs a line in `docs/retro/signals.jsonl`, or CI is red. Write it with `signals.mjs add` after `retro.mjs log` ([improve/README.md](../../tools/improve/README.md)).
-- The **proposer** (the skill `improve`) takes one problem of that file, seen in 2 pull requests or corrected by the user, and works on one `SKILL.md`. A problem that the user named (`signals.mjs ask`) comes first, then the most frequent one ([ADR 40](../adr/0040-rsi-propose.md)).
+- The **proposer** (the skill `improve`) takes one problem of that file, seen in 2 pull requests or corrected by the user, and works on one `SKILL.md`. One that the user named (`signals.mjs ask`) comes first, then the most frequent ([ADR 40](../adr/0040-rsi-propose.md)).
 - Nothing merges by itself; the user approves each pull request ([ADR 35 A1](../adr/0035-rsi-loop.md)).
 
 ## Tried, and it failed
@@ -49,4 +49,4 @@ hash: 8ba7de25bf05
 ## Open work
 
 - Make rules and extra files visible to the exam ([#127](https://github.com/PNNutkung/skills/issues/127)).
-- Cut rounds and a monthly refresh of the cases, the second part of [ADR 45](../adr/0045-rsi-case-check.md).
+- No round checks yet if its problem comes back. Cuts and new cases: [ADR 48](../adr/0048-rsi-cut-refresh.md).
