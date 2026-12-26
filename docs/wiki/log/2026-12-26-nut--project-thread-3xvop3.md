@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-26T08:00Z"
-commit: eb319ff98
+written: "2026-12-26T08:08Z"
+commit: da61d6410
 code: ce84edeab5bb
-state: open
-lessons: ""
+state: closed
+lessons: ["retro-and-exam.md"]
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Give the loop cut rounds and a monthly refresh of the exam cases (issue 175, ADR
 - The 3 practice cases that were loose or near weak ask for other facts now.
 
 - The first real refresh is done: 5 new hidden cases, 5 moved ones, 9 renewed rows with the score 1.0, 0 weak cases, 23.43 USD.
-- The review found 10 defects, all fixed: a "no" to a cut had no way on, the cap after a merged cut was too high, a link as the new case lost a case.
+- The review found 12 defects, all fixed: a "no" to a cut had no way on, the cap after a merged cut was too high, a link as the new case lost a case.
 
 ## Tried, and it failed
 
@@ -28,7 +28,7 @@ Give the loop cut rounds and a monthly refresh of the exam cases (issue 175, ADR
 
 ## Left, and the next step
 
-1. Verify, retro and merge. The review (12 findings) and the mutation gate are done.
+1. Merge pull request 176: verify is 16 of 16, the retro is logged.
 2. After the merge, give the weekly task the text of `tools/improve/weekly.md`.
 3. The first real cut round is of `dev-workflow`; Nut gets the question about money first.
 
