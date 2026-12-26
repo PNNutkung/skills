@@ -105,7 +105,7 @@ describe('the turn of a refresh', () => {
   });
 
   // RefreshPick / edge
-  it('should list each problem one time with its newest text, and the rules of the newest cut page', () => {
+  it('should list each problem one time with its newest text when a skill has many signals and 2 cut pages', () => {
     const signals = [signal('alpha', 'p', { text: 'new', date: '2026-01-09' }), signal('alpha'), ...Array.from({ length: 9 }, (_, i) => signal('alpha', `q${i}`))];
     const pages = [cut({ date: '2026-02-02', untested: ['newer rule'] }), cut({ untested: ['older rule'] }), page({ date: '2026-02-09', untested: ['no cut'] })];
     const { skills: [alpha] } = turn({ days: {}, signals, pages });

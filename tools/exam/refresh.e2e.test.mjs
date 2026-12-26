@@ -91,7 +91,7 @@ describe('exam.mjs refresh', () => {
   });
 
   // PracticeMax / fail
-  it('should keep a case that a passed round of this skill solved, and no case of another page', async () => {
+  it('should keep only the solved case when a passed page of this skill names it', async () => {
     const fx = world();
     for (const [name, day] of [['a', '2019-01-01'], ['b', '2019-01-02'], ['c', '2019-01-03']]) fx.add('practice', name, day);
     put(join(fx.repo, 'docs/wiki/experiments/a-1.md'), page({ case: 'a' }));
