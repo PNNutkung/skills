@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-26T02:08Z"
-commit: 32bf700ea
+written: "2026-12-26T02:18Z"
+commit: 16f4d1d9d
 code: 137b9511389d
-state: open
-lessons: ""
+state: closed
+lessons: ["retro-and-exam.md", "ci.md"]
 ---
 
 ## Goal
@@ -27,6 +27,7 @@ Refuse an exam case that also passes with no skill (issue 124, ADR 45, PR 4a of 
 
 1. PR 4b: cut rounds and the monthly refresh.
 2. The baseline rows of definition-of-done, mutation, paired-agent-tdd, retro and verify are old, because main changed their text. Renew a row before a loop round on that skill (1.5 to 2.7 USD each).
+3. In PR 4b or the first refresh: the graders of `zero-trust-review/old-hazard` accept some wrong answers (they look for 1 word), and `ai-code-delivery/leaf-depth` and `retro/where-it-goes` pass 1 of 3 times with no skill.
 
 ## Skills to use
 
