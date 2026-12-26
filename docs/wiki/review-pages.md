@@ -3,8 +3,8 @@ type: topic
 title: Review pages and their language
 summary: How documents become HTML pages for the user, why a command exits 3, and the rules for questions and answers.
 covers: ["skills/review-page/SKILL.md", "skills/review-page/page.mjs"]
-checked: caf74608f
-hash: 1a40bf8f5865
+checked: e0fc7718a
+hash: fff9d12db817
 ---
 
 ## How it works now
@@ -40,5 +40,4 @@ hash: 1a40bf8f5865
 
 ## Open work
 
-- `**` shows when bold text holds a code span ([#131](https://github.com/PNNutkung/skills/issues/131)).
 - One shared reader for `answers.md` ([#120](https://github.com/PNNutkung/skills/issues/120)).
