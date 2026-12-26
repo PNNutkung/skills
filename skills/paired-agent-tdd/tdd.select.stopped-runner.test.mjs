@@ -1,21 +1,36 @@
 // ADR 0046 A6: as tdd.select.stopped.test.mjs, but the signal goes to the process of the runner (PTDD_INPROCESS_RUNNER_ENABLED=false), so tdd.mjs itself lives on and must
 // see that the run was stopped. Run: node --test tdd.select.stopped-runner.test.mjs
 import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { put } from './fixtures/test-fixture.mjs';
+import { assertStopped, gatesOf, holdTest, splitFx, stopDuring } from './fixtures/select.mjs';
 import { stoppedFinal, stoppedGreen, stoppedPlan, stoppedRed, stoppedVerify } from './fixtures/select-stop.mjs';
 
 describe('a signal to the runner process while a test runs', () => {
   // Stopped / fail
-  it('should keep the preflight result and print no Workflow args when the runner of plan is stopped', async t => stoppedPlan(t, 'runner'));
+  it('should keep the preflight result and print no Workflow args when the runner of plan is stopped', async t => assertStopped(...await stoppedPlan(t, 'runner')));
 
   // Stopped / fail
-  it('should keep the RED gate of before when the runner of red is stopped', async t => stoppedRed(t, 'runner'));
+  it('should keep the RED gate of before when the runner of red is stopped', async t => assertStopped(...await stoppedRed(t, 'runner')));
 
   // Stopped / fail
-  it('should keep the GREEN gate, its cache and the head-run file of before when a runner of green is stopped', async t => stoppedGreen(t, 'runner'));
+  it('should keep the GREEN gate, its cache and the head-run file of before when a runner of green is stopped', async t => assertStopped(...await stoppedGreen(t, 'runner')));
 
   // Stopped / fail
-  it('should keep the final gate and its cache of before when a runner of final is stopped', async t => stoppedFinal(t, 'runner'));
+  it('should keep the final gate and its cache of before when a runner of final is stopped', async t => assertStopped(...await stoppedFinal(t, 'runner')));
 
   // Stopped / fail
-  it('should keep the verify result of before when a runner of verify is stopped', async t => stoppedVerify(t, 'runner'));
+  it('should keep the verify result of before when a runner of verify is stopped', async t => assertStopped(...await stoppedVerify(t, 'runner')));
+
+  // Stopped / edge
+  it('should start no further test file when one runner is stopped and others wait for their turn', async t => {
+    const files = ['tests/test_one.sh', 'tests/test_two.sh'], fx = splitFx(t, files, { plan: { cmd: 'sh {file}', jobs: 1 } }), later = join(fx.dir, 'later');
+    await fx.planOk();
+    put(fx.repo, { [files[0]]: holdTest('exit 1'), [files[1]]: `# test_ac1_happy\n: > '${later}'\nexit 1\n` });
+    const before = gatesOf(fx), r = await stopDuring(t, fx, 'runner', 'red', ['--group', 'a']);
+    assertStopped(r, 'red', before, gatesOf(fx));
+    assert.equal(existsSync(later), false, 'the second file never ran');
+  });
 });

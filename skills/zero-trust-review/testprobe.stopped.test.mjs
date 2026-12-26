@@ -34,8 +34,10 @@ function started(t, file, args, more = {}) {
   p.stderr.setEncoding('utf8').on('data', d => { stderr += d; });
   return { p, ended: new Promise(done => p.on('close', (code, signal) => done({ code, signal, stdout, stderr }))) };
 }
+// only the sandbox refuses NODE_OPTIONS and the like: with the direct runner the tool gets the whole environment
+const open = envWith({ ZT_MARKER_DIR: env.ZT_MARKER_DIR });
 const probe = (t, fx, { runner = ['--runner', DIRECT_RUNNER], flake = 0, tests = [T, OK] } = {}) => started(t, PROBE, ['--repo', fx.repo, '--base', fx.base, '--head', fx.head,
-  '--scratch', join(fx.dir, 'scratch'), '--cmd', 'sh {file}', '--tests', tests.join(','), '--flake', String(flake), '--head-out', fx.headOut, '--env', `PID=${fx.pid}`, ...runner]);
+  '--scratch', join(fx.dir, 'scratch'), '--cmd', 'sh {file}', '--tests', tests.join(','), '--flake', String(flake), '--head-out', fx.headOut, '--env', `PID=${fx.pid}`, ...runner], { env: runner[1] === DIRECT_RUNNER ? open : env });
 const pidOf = fx => waitFor(() => existsSync(fx.pid) && Number(readFileSync(fx.pid, 'utf8')), 'the run to stop');
 // sh code of a test file: writes the pid of the runner and hangs. The runner starts `sh -c <command>`, so it is the parent of the leader of this process group,
 // or of this shell when sh -c gave its place to it: the leader's parent is right in both cases.
@@ -92,7 +94,9 @@ test('should end with an error and save no head run when the tool itself gets th
   assert.equal(existsSync(fx.headOut), false);
 });
 
+// the sandbox refuses NODE_OPTIONS, so the blank run cannot stub the tool
 // allow: Skip A8
+// allow: Blank Stopped
 // Stopped / happy
 test('should say stopped when a signal ends the sandbox of a test', { skip }, async t => {
   const fx = repo(t, 'if grep -q new src/value.txt; then echo up > src/up; exec sleep 50; fi\nexit 1\n'), runner = join(fx.dir, 'box');
@@ -126,6 +130,7 @@ test('should stop the command, write the ledger line and end by the same signal 
 });
 
 // allow: Skip A8
+// allow: Blank Stopped
 // Stopped / edge
 test('should end with the exit code and not by a signal when only the command in the sandbox was ended by one', { skip }, async t => {
   const dir = realTemp(t, 'boxstop-');

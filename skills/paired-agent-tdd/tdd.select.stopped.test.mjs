@@ -4,23 +4,23 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { stoppedFinal, stoppedGreen, stoppedPlan, stoppedRed, stoppedVerify, redThenStop } from './fixtures/select-stop.mjs';
 import { put } from './fixtures/test-fixture.mjs';
-import { F_TEST, IMPORTS, assertStopped, cannedZt, engineSpy, gatesOf, pins, ready, splitFx } from './fixtures/select.mjs';
+import { F_TEST, IMPORTS, assertStopped, cannedZt, engineSpy, gatesOf, holdTest, pins, ready, splitFx, stopDuring } from './fixtures/select.mjs';
 
 describe('a signal to tdd.mjs while a test runs', () => {
   // Stopped / fail
-  it('should keep the preflight result and print no Workflow args when plan is stopped', async t => stoppedPlan(t, 'tool'));
+  it('should keep the preflight result and print no Workflow args when plan is stopped', async t => assertStopped(...await stoppedPlan(t, 'tool')));
 
   // Stopped / fail
-  it('should keep the RED gate of before when red is stopped', async t => stoppedRed(t, 'tool'));
+  it('should keep the RED gate of before when red is stopped', async t => assertStopped(...await stoppedRed(t, 'tool')));
 
   // Stopped / fail
-  it('should keep the GREEN gate, its cache and the head-run file of before when green is stopped', async t => stoppedGreen(t, 'tool'));
+  it('should keep the GREEN gate, its cache and the head-run file of before when green is stopped', async t => assertStopped(...await stoppedGreen(t, 'tool')));
 
   // Stopped / fail
-  it('should keep the final gate and its cache of before when final is stopped', async t => stoppedFinal(t, 'tool'));
+  it('should keep the final gate and its cache of before when final is stopped', async t => assertStopped(...await stoppedFinal(t, 'tool')));
 
   // Stopped / fail
-  it('should keep the verify result of before when verify is stopped', async t => stoppedVerify(t, 'tool'));
+  it('should keep the verify result of before when verify is stopped', async t => assertStopped(...await stoppedVerify(t, 'tool')));
 
   // Stopped / happy
   it('should write the normal RED gate when red runs again after the stop', async t => {
@@ -28,6 +28,16 @@ describe('a signal to tdd.mjs while a test runs', () => {
     assert.deepEqual(gatesOf(fx), {}, 'the stopped run left no gate file at all');
     assert.match((await fx.tdd('red', ['--group', 'a'])).out, /^RED a ok=true/);
     assert.equal(fx.gate('a.red.json').tests[0].verdict, 'fails');
+  });
+
+  // Stopped / edge
+  it('should still say that it was stopped when the test ignores the signal and must be killed', async t => {
+    const fx = splitFx(t, ['tests/test_deaf.sh'], { plan: { cmd: 'sh {file}' } });
+    await fx.planOk();
+    put(fx.repo, { 'tests/test_deaf.sh': `trap '' TERM\n${holdTest('exit 1')}` });
+    const before = gatesOf(fx), r = await stopDuring(t, fx, 'tool', 'red', ['--group', 'a']);
+    assertStopped(r, 'red', before, gatesOf(fx));
+    assert.equal(r.err.match(/stopped by a signal/g).length, 1, r.err);
   });
 
   // Stopped / edge

@@ -79,6 +79,8 @@ describe('a signal to the runner', () => {
 });
 
 describe('no signal to the runner', () => {
+  // the runner has no import that the blank run can stub: it loads runctx.mjs by its URL
+  // allow: Blank Stopped
   // Stopped / edge
   it('should exit with a code when the command ends itself with a signal or runs over its time', async t => {
     const self = await start(t, 'self', 'kill -TERM $$').ended, late = await start(t, 'late', 'exec sleep 300', ['--timeout', '1']).ended;

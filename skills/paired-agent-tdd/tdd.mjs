@@ -961,13 +961,10 @@ export async function main(argv, { env = process.env, cwd, stop } = {}) { // cwd
 // the CLI: only when this file is the script node runs (an import, as the tests do, runs nothing)
 const isMain = () => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
-  const stop = new AbortController();
-  let said = false;
-  for (const s of STOPS) process.once(s, () => stop.abort(s));
-  // direct-run.mjs ends this process itself when its commands take long to die: the user still learns why there is no result
-  process.on('exit', () => { if (stop.signal.aborted && !said) writeSync(2, `tdd: ${stoppedText(process.argv[2])}\n`); });
+  const stop = new AbortController(), text = `tdd: ${stoppedText(process.argv[2])}\n`;
+  // said at once: when a command does not die by itself, direct-run.mjs ends this process by the signal and nothing after this runs
+  for (const s of STOPS) process.once(s, () => { if (!stop.signal.aborted) writeSync(2, text); stop.abort(s); });
   const r = await main(process.argv.slice(2), { stop: stop.signal });
-  said = r.stderr.includes(stoppedText(process.argv[2])) || !r.code;
-  for (const [fd, t] of r.chunks) (fd === 1 ? process.stdout : process.stderr).write(t);
+  for (const [fd, t] of r.chunks) if (t !== text || !stop.signal.aborted) (fd === 1 ? process.stdout : process.stderr).write(t);
   if (r.code) process.exit(r.code);
 }

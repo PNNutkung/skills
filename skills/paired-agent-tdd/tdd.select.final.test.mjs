@@ -82,4 +82,13 @@ describe('the report of the final gate', () => {
     assert.ok(lines.some(l => /hung|hang/i.test(l) && l.includes(hung[0].id)), r.out);
     assert.ok(lines.some(l => /no coverage/i.test(l) && l.includes(G_TEST) && !l.includes(F_TEST)), r.out);
   });
+
+  // LastGate / edge
+  it('should name 10 test files and count the others when more than 10 gave no coverage', async t => {
+    const blind = Array.from({ length: 12 }, (_, i) => `tests/n${i}.test.mjs`), fx = await built(t, { [F_TEST]: pins('f', 2) }, {}, 'export function f() {\n  return 2;\n}\n');
+    const r = fx.cli('final', [], { ...fx.env, ...engineSpy(fx, { noCoverage: blind }).env }), line = r.out.split('\n').find(l => /no coverage/i.test(l)) ?? '';
+    assert.ok(line.includes(blind[9]) && !line.includes(blind[10]), r.out + r.err);
+    assert.match(line, /12 test file\(s\).* and 2 more$/);
+    assert.deepEqual(jsonGate(fx, 'final.json').mutation.noCoverage, blind);
+  });
 });

@@ -17,31 +17,31 @@ async function started(t, env = ON_ENV, files = {}) {
   return fx;
 }
 async function ok(fx, want, cmd, args) { const r = await fx.tdd(cmd, args); assert.match(r.out, want, r.out + r.err); }
-/** the command again, stopped: nothing in the gates folder changed; has: gate files that must be there to compare */
+/** the command again, stopped -> the arguments of assertStopped, for the test to check; has: gate files that must be there to compare */
 async function stop(t, fx, to, cmd, args, has) {
   const before = gatesOf(fx);
   for (const f of has) assert.ok(f in before, `${f} was there before the stop`);
   const r = await stopDuring(t, fx, to, cmd, args);
-  assertStopped(r, cmd, before, gatesOf(fx));
-  return r;
+  return [r, cmd, before, gatesOf(fx)];
 }
 
 export async function stoppedPlan(t, to) {
   const fx = await started(t, ON_ENV, { [SMOKE]: holdTest('test -f src/alpha.txt') });
-  const r = await stop(t, fx, to, 'plan', ['--plan', join(fx.dir, 'plan.json'), '--run', fx.run], ['preflight.json']);
-  assert.equal(r.out, '', 'no Workflow args: nothing may start from a stopped plan');
+  const end = await stop(t, fx, to, 'plan', ['--plan', join(fx.dir, 'plan.json'), '--run', fx.run], ['preflight.json']);
+  assert.equal(end[0].out, '', 'no Workflow args: nothing may start from a stopped plan');
+  return end;
 }
 export async function stoppedRed(t, to) {
   const fx = await started(t);
   await ok(fx, /^RED a ok=true/, 'red', ['--group', 'a']);
-  await stop(t, fx, to, 'red', ['--group', 'a'], ['a.red.json']);
+  return stop(t, fx, to, 'red', ['--group', 'a'], ['a.red.json']);
 }
 /** plan with no preflight result, then the first red of the group is stopped */
 export async function redThenStop(t) {
   const { fx } = await plannedWith(t, ON_ENV, { plan: ONE_GROUP });
   rmSync(join(fx.run, 'gates', 'preflight.json'));
   put(fx.repo, { [TEST]: holdTest('grep -q new src/alpha.txt') });
-  await stop(t, fx, 'tool', 'red', ['--group', 'a'], []);
+  assertStopped(...await stop(t, fx, 'tool', 'red', ['--group', 'a'], []));
   return fx;
 }
 export async function stoppedGreen(t, to) {
@@ -49,13 +49,13 @@ export async function stoppedGreen(t, to) {
   await ok(fx, /^RED a ok=true/, 'red', ['--group', 'a']);
   put(fx.repo, CODE);
   await ok(fx, /^GREEN a ok=true/, 'green', ['--group', 'a']);
-  await stop(t, fx, to, 'green', ['--group', 'a'], ['a.green.json', 'a.green.cache.json', 'a.green.head.json']);
+  return stop(t, fx, to, 'green', ['--group', 'a'], ['a.green.json', 'a.green.cache.json', 'a.green.head.json']);
 }
 export async function stoppedFinal(t, to) {
   const fx = await started(t);
   put(fx.repo, CODE);
   await ok(fx, /^FINAL ok=true/m, 'final', []);
-  await stop(t, fx, to, 'final', ['--again'], ['final.json', 'reviewed.json', 'final.cache.json']);
+  return stop(t, fx, to, 'final', ['--again'], ['final.json', 'reviewed.json', 'final.cache.json']);
 }
 /** the speed flags are off: with gate reuse on, verify takes the stored final result and starts no test */
 export async function stoppedVerify(t, to) {
@@ -63,5 +63,5 @@ export async function stoppedVerify(t, to) {
   put(fx.repo, CODE);
   writeFileSync(ret, JSON.stringify({ groups: { a: RET([]).groups.a }, clusters: [] }));
   await ok(fx, /"final":true/, 'verify', ['--ret', ret]);
-  await stop(t, fx, to, 'verify', ['--ret', ret], ['verify.json', 'final.json']);
+  return stop(t, fx, to, 'verify', ['--ret', ret], ['verify.json', 'final.json']);
 }
