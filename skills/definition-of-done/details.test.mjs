@@ -103,6 +103,12 @@ Answer: A (Keep it)
     }
   });
 
+  // Adr / edge
+  it('should join a line that starts with a sign to the detail above it when no option is open yet', () => {
+    const q = parseQuestions('Q1: x\nsource: s\n  ◆ total is price\n    - discount\n    + tax\n(A) a').get(1);
+    assert.equal(q.context, 'source: s; total is price - discount + tax');
+  });
+
   // Same / happy
   it('should give no details when questions.md has no Kigou line', () => {
     const plain = QUESTIONS.split('\n').filter(l => !/^\s*[◆→※①]/.test(l)).join('\n');
@@ -161,6 +167,14 @@ describe('dod.mjs questions with the limit', () => {
   it('should name the install line when the review-page skill is an older one', () => {
     assert.deepEqual(questionsCmd({ run: tmpdir() }, EN, { checkText: () => [] }),
       { ok: false, errors: ['questions needs a newer review-page skill: npx skills add PNNutkung/skills --skill review-page'] });
+  });
+
+  // Flag / edge
+  it('should need no newer review-page skill when the question check is off', () => {
+    const older = { questionPage: (file, { limit }) => ({ page: '/x.html', limit }) }, dir = mkdtempSync(join(tmpdir(), 'dod-details-'));
+    writeFileSync(join(dir, 'questions.md'), QUESTIONS);
+    assert.deepEqual(questionsCmd({ run: dir }, { ...EN, DOD_QUESTIONS_CHECK_ENABLED: 'false' }, older),
+      { ok: true, questions: join(dir, 'questions.md'), page: '/x.html', limit: false });
   });
 
   // Copy / fail

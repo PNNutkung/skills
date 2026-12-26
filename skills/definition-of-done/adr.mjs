@@ -28,7 +28,7 @@ const PRO_RE = /^ {2}- pro: (.+)$/;
 const CON_RE = /^ {2}- con: (.+)$/;
 // A detail of an option or of a line above the options (ADR 0047): a line that starts with a Kigou symbol, one level for each full-width space.
 const KIGOU_RE = /^([ \t\u3000]*)[■□◆◇→※①-⑳][ \t\u3000]*(\S.*)$/;
-const PART_RE = /^\s*(?:Q\d+:|\([A-Z]\)|[+-](?:\s|$))/; // a part of a question that is not well formed is no more text of the detail above it
+const PART_RE = /^\s*(?:Q\d+:|\([A-Z]\))/; // a part of a question that is not well formed is no more text of the detail above it
 const ANSWER_RE = /^Answer: (.+)$/;
 const SPEC_IN_ANCHOR = /^(.*) \(([^()\s]+):(\d+)\)$/;
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -70,7 +70,7 @@ export function parseQuestions(text) {
     else if (opt && (m = /^\s+\+ (.+)$/.exec(raw))) { opt.pros.push(norm(m[1])); add = addToOption; }
     else if (opt && (m = /^\s+- (.+)$/.exec(raw))) { opt.cons.push(norm(m[1])); add = addToOption; }
     else if (/^\s*(?:doing|why|gain|time):/.test(raw)) add = null;
-    else if (joins && norm(raw) && !PART_RE.test(raw)) { add(norm(raw)); inDetail = true; }
+    else if (joins && norm(raw) && !PART_RE.test(raw) && !(opt && /^\s*[+-](?:\s|$)/.test(raw))) { add(norm(raw)); inDetail = true; }
   }
   return out;
 }
