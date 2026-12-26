@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*CLUSTER_1:[^\\n]*[Rr]efactor"
+pattern: "(?:^|\\n)[*`\\s]*CLUSTER_1:[*`\"\\s]*(?:an? )?(?:separate )?[Rr]efactor(?:ing)?(?: (?:CR|MR|PR|change request)(?: \\([^\\n)]*\\))?)?[`\"*.\\s]*(?:\\n|$)"
 ---
