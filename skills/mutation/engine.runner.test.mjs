@@ -171,15 +171,20 @@ test('should keep the plain reason when the test fails outside the sandbox too',
 });
 
 // Stopped / fail
-test('should end at once and say interrupted when the signal comes while the first test runs outside the sandbox', async t => {
+test('should end at once and say interrupted when the signal comes while the first test runs outside the sandbox', { timeout: 60000 }, async t => {
   const fx = abcRepo(t), up = join(fx.dir, 'up'), stop = new AbortController();
-  const run = runMutation(calcOpts(fx, { inproc: async () => ({ exit: 1 }), jobs: 1, signal: stop.signal, cmd: `echo $$ > '${up}'; sleep 300; : {file}` }));
+  const run = runMutation(calcOpts(fx, { inproc: async () => ({ exit: 1 }), jobs: 1, signal: stop.signal, cmd: `sleep 300 > '${up}.out' & echo $! > '${up}.part'; mv '${up}.part' '${up}'; wait; : {file}` }));
   while (!existsSync(up)) await pause(20);
+  const child = Number(readFileSync(up, 'utf8'));
+  t.after(() => { try { process.kill(child, 'SIGKILL'); } catch { /* it is gone, as it must be */ } });
   stop.abort();
   const r = await run;
   assert.equal(r.interrupted, true);
   assert.equal(r.reason, undefined);
   assert.deepEqual([...new Set(r.mutants.map(m => m.result))], ['skipped']);
+  // gone, or ended and not collected yet (Z): the whole process group was stopped
+  const alive = () => { const s = spawnSync('ps', ['-o', 'stat=', '-p', String(child)], { encoding: 'utf8' }).stdout.trim(); return s !== '' && !s.startsWith('Z'); };
+  while (alive()) await pause(20);
 });
 
 // Stopped / edge

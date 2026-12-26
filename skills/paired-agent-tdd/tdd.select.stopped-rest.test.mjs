@@ -59,7 +59,7 @@ if (readFileSync('${CALC}', 'utf8') !== ${JSON.stringify(src)}) {
   });
 
   // Stopped / fail
-  it('should end the test-quality run too when the runner of a test is stopped', async t => {
+  it('should end the test-quality run too when the runner of a test is stopped', { timeout: 60000 }, async t => {
     const fx = splitFx(t, [F_TEST], { env: { PTDD_TEST_QUALITY_CHECK_ENABLED: 'true' }, plan: { cover: ': > {out}' } }), blank = join(fx.dir, 'hold', 'blank');
     await fx.planOk();
     // the run with the stubbed source holds; when armed, the first other run holds too and says so once both are up
@@ -82,6 +82,27 @@ test('should give 2 when f runs', () => { assert.equal(m.f(), 2); });
     assertStopped(r, 'green', before, gatesOf(fx));
     assert.equal(existsSync(blank), true, 'the test-quality run was going');
     assert.deepEqual(readdirSync(JSON.parse(readFileSync(join(fx.run, 'plan.json'), 'utf8')).scratch), [], 'it ended before tdd.mjs did');
+  });
+
+  // Stopped / fail
+  it('should keep the final gate and its cache of before when the kill stage is stopped', { timeout: 60000 }, async t => {
+    const ON = { PTDD_TEST_QUALITY_CHECK_ENABLED: 'true', PTDD_GATE_REUSE_ENABLED: 'true' }, src = 'export function f() {\n  return 2;\n}\n';
+    const fx = splitFx(t, [F_TEST], { env: ON, plan: { cover: ': > {out}' } });
+    await fx.planOk();
+    // the kill stage is the only one that asks for a report file; its first run holds
+    const text = `import { test } from 'node:test';
+import assert from 'node:assert/strict'; import { existsSync, writeFileSync } from 'node:fs'; import * as m from '../src/calc.mjs';
+if (process.cwd().includes('tq-kill-') && existsSync(process.env.HOLD_DIR + '/armed')) { writeFileSync(process.env.HOLD_DIR + '/started', '0 ' + process.pid); await new Promise(() => { setInterval(() => {}, 1000); }); }
+// AC1 / happy
+test('should give 2 when f runs', () => { assert.equal(m.f(), 2); });
+`;
+    put(fx.repo, { [F_TEST]: text });
+    assert.match((await fx.go('red', ['--group', 'a'])).out, /^RED a ok=true/);
+    put(fx.repo, { [CALC]: src });
+    const gates = () => { const { 'final.mutation.json': mutants, ...rest } = gatesOf(fx); return [rest, mutants]; };
+    const [before] = gates(), r = await stopDuring(t, fx, 'tool, own runner', 'final', [], ON), [after, mutants] = gates();
+    assertStopped(r, 'final', before, after);
+    assert.equal(JSON.parse(mutants).mutants.every(m => m.result === 'killed'), true, 'the mutation run had ended, so its mutants are kept');
   });
 
   // Stopped / edge

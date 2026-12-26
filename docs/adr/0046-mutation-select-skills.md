@@ -320,6 +320,8 @@ Trade-offs we accepted:
 - A5: a run of the last check that is neither a pass nor a kill (for example an exit that is not in `--kill-exits`) makes its survivor `inconclusive`, or `unverifiable` when the sandbox was missing. This holds in dev-workflow too
 - A3: coverage of more than 32 MB in one document, or 256 MB for one test file, is not read: the record counts as `partial`. Hostile tests can still make the read take some seconds for each file, and a signal waits for it
 - A6: a little more code and tests in paired-agent-tdd; the commands of `test-quality` take a stop signal too
+- A6: a `final` that is stopped after its mutation run keeps the mutants of that run (`final.mutation.json`), because they are decided; the next run uses them again
+- A6: a signal in the middle of a `test-quality` command can leave its folder in the scratch folder
 - A8: the old rule does not run in full on PR #122
 - A9: the pull request waits until you answer
 - A10: in the worst case a group gate waits 3 minutes longer, and a review 30 minutes longer

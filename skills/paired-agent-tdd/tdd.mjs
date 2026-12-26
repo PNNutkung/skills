@@ -228,7 +228,8 @@ async function tree(ctx, rev, tag) {
 }
 const discard = d => { try { rmSync(d, { recursive: true, force: true }); } catch { /* untrusted code may have locked it: scratch is disposable */ } };
 // A test run that a signal stopped says nothing about the code (ADR 0046): halt() marks the command, stops the runs and probes that are going (halted is the signal of
-// each run) and no further run starts. The command ends at its next refuseStopped, before it writes a gate, a head run or a cache entry, and no test outlives it.
+// each run) and no further run starts. The command ends at its next refuseStopped, before it writes a gate, a head run or a cache entry.
+// Its runners end their tests; a test that ignores the signal can outlive it by the grace time of its runner.
 const STOPS = new Set(['SIGINT', 'SIGTERM', 'SIGHUP']);
 const stoppedText = cmd => `stopped by a signal: run ${cmd} again`;
 function halt(ctx, sig = 'SIGTERM') {
@@ -465,14 +466,13 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
 // ---------------------------------------------------------------- the test-quality check (ADR 0028): GREEN runs static, branch, blank; final runs kill
 const TQ_SHOWN = 8;
 /** the check on the commit `head` against `base`, in a throwaway repo under the scratch folder (quality.mjs). The plan's env and links are the commands'. */
-async function quality(ctx, base, head, stages, mutation) {
+async function quality(ctx, base, head, stages, mutation) { // the caller runs refuseStopped before it uses the result
   if (ctx.stopped) return { error: stoppedText(ctx.command) };
   const { plan } = ctx;
   if (stages.includes('branch') && !plan.cover) return { error: `plan.cover is missing: the test-quality check needs a cover command writing lcov to {out} (run plan again with it), or ${TQ_FLAGS.enabled}=false` };
   const env = { ...ctx.env, ...Object.fromEntries(ctx.probe.env.map(e => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)])) };
   const tq = await loadTestQuality(ctx.env, HERE);
-  const r = await checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env, signal: ctx.halted.signal });
-  return ctx.stopped ? { error: stoppedText(ctx.command) } : r;
+  return checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env, signal: ctx.halted.signal });
 }
 /** a gate reason for each test-quality problem: the skill missing or a usage error, and the findings (each one closes the gate) */
 const qualityReasons = tq => (tq.error ? [tq.error] : tq.findings?.length ? [`test-quality: ${tq.findings.length} finding(s): fix each one (testQuality.findings)`] : []);
@@ -671,7 +671,6 @@ async function final(ctx, quiet, again, reuse = false) {
   refuseStopped(ctx);
   // testKeys and cmd: the next final run then checks an old survivor only against new or changed test files
   if (mutation && !mutation.error) keepMutation(ctx, 'final', snap, mutation.mutants, mutation.testKeys ? { testKeys: mutation.testKeys, cmd: mutation.cmd } : {});
-  if (key && !hit) storeGate(ctx, 'final', key, { together, existing, testTime: timed });
   const { regressions } = existing;
   const stray = strayFiles(ctx), patch = writeDiff(ctx, 'final.patch', ['diff', '-U15', plan.base, snap]), reasons = []; // the scope scan reads the whole working tree: never reused
   if (together.some(r => r.exit !== 0)) reasons.push(`group tests fail together: ${together.filter(r => r.exit !== 0).map(r => r.file).join(', ')}`);
@@ -685,6 +684,7 @@ async function final(ctx, quiet, again, reuse = false) {
   reasons.push(...qualityReasons(tq));
   const out = { kind: 'final', base: plan.base, snapshot: snap, ok: !reasons.length, reasons, together, existing, outOfScope: stray.files, strayScan: stray.error, ...(mut.gate ? { mutation: mut.gate } : {}), ...(tq.off ? {} : { testQuality: tq }), testTime: timed };
   refuseStopped(ctx);
+  if (key && !hit) storeGate(ctx, 'final', key, { together, existing, testTime: timed });
   writeGate(ctx, 'final.json', out);
   if (!quiet && !again && !readGate(ctx, 'reviewed.json')) writeGate(ctx, 'reviewed.json', out); // the FIRST final run is the reviewer's view: its proofs are checked against that tree, not the post-fix one (--again: a re-run after fixes never is)
   if (!quiet) say(ctx, [`FINAL ok=${out.ok} snapshot ${short(snap)} patch ${patch}${reasons.length ? `\n  not ok: ${reasons.join('; ')}` : ''}`,
