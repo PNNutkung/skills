@@ -25,10 +25,12 @@ class Usage extends Error {}
 const formatOf = file => /\.(md|json)$/i.exec(file)?.[1].toLowerCase();
 
 /** The errors of a question file that the user must read next: an answered question was sent already, so its lines have no limit (ADR 0047). */
-const checkOpen = (doc, answers, limit) => [
-  ...checkQuestions(doc),
-  ...(limit && !doc.errors.length ? layoutErrors(doc.questions.filter(q => !readAnswers(answers, doc.questions).has(q.id))) : []),
-];
+function checkOpen(doc, answers, limit) {
+  const errors = checkQuestions(doc);
+  if (!limit || doc.errors.length) return errors;
+  const saved = readAnswers(answers, doc.questions);
+  return [...errors, ...layoutErrors(doc.questions.filter(q => !saved.has(q.id)))];
+}
 /** checkOpen of a Markdown text; for `dod.mjs questions`, which has both texts already. limit: kigouLimit(env). */
 export const checkText = (text, { answers = '', limit = true } = {}) => checkOpen(readQuestions(text, 'md'), answers, limit);
 export { kigouLimit };

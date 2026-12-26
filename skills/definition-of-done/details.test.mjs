@@ -81,6 +81,28 @@ Answer: A (Keep it)
     assert.deepEqual(parseAdr(text).decisions.get('A1').options.map(o => [o.label, o.pros, o.cons]), [['Keep it', ['pro: no work'], ['slow']], ['Change it', ['fast'], ['big']]]);
   });
 
+  // Adr / edge
+  it('should keep details of one level side by side when a level above them is missing', () => {
+    const levels = body => parseQuestions(`Q1: x\n(A) a\n${body}`).get(1).options[0].details.map(d => d.level);
+    assert.deepEqual(levels(`${J}${J}→ a\n${J}${J}→ b\n${J}→ c\n◆ d\n${J}${J}→ e\n${J}${J}→ f`), [0, 0, 0, 0, 1, 1]);
+    assert.deepEqual(levels(`◆ a\n${J}→ b\n${J}${J}※ c\n${J}→ d\n◆ e`), [0, 1, 2, 1, 0]);
+  });
+
+  // Adr / edge
+  it('should put no semicolon before the first detail when the line above it is empty', () => {
+    const q = parseQuestions('Q1: x\nsource:\n◆ one\n◆ two\ncontext:\n◆ three\nrecommended: A,\n◆ why').get(1);
+    assert.deepEqual([q.context, q.recommended], ['source: one; two; three', 'A, why']);
+  });
+
+  // Adr / fail
+  it('should not join a line to the detail above it when the line is a part of the question', () => {
+    const q = parseQuestions('Q1: x\n(A) a\n  ◆ d\n  recommended:A, x\n  ◆ why').get(1);
+    assert.deepEqual([q.options[0].details, q.recommended], [[{ level: 0, text: 'd' }], 'A, x; why']);
+    for (const line of ['  source: s', ' context: c', ' doing: x', ' why: x', '  time: t', '  (B) b', ' Q2: y', '  +', '  -']) {
+      assert.deepEqual(parseQuestions(`Q1: x\n(A) a\n  ◆ d\n${line}`).get(1).options[0].details, [{ level: 0, text: 'd' }], line);
+    }
+  });
+
   // Same / happy
   it('should give no details when questions.md has no Kigou line', () => {
     const plain = QUESTIONS.split('\n').filter(l => !/^\s*[◆→※①]/.test(l)).join('\n');
@@ -133,6 +155,12 @@ describe('dod.mjs questions with the limit', () => {
   // Flag / fail
   it('should stop with the fix when the flag is neither true nor false', () => {
     assert.throws(() => run(QUESTIONS, { REPLY_STYLE_KIGOU_ENABLED: '1' }), /REPLY_STYLE_KIGOU_ENABLED="1" is not valid: use true or false/);
+  });
+
+  // Same / fail
+  it('should name the install line when the review-page skill is an older one', () => {
+    assert.deepEqual(questionsCmd({ run: tmpdir() }, EN, { checkText: () => [] }),
+      { ok: false, errors: ['questions needs a newer review-page skill: npx skills add PNNutkung/skills --skill review-page'] });
   });
 
   // Copy / fail

@@ -114,12 +114,12 @@ function rowInline(text) {
     .replace(/\0(\d+)\0/g, (_, n) => inline(codes[n]));
 }
 
-/** The first Kigou line at or after from, or -1. A symbol inside a code span that wraps over lines starts no row. */
-function firstRow(lines, from = 0) {
+/** The first Kigou line, or -1. A symbol inside a code span that wraps over lines starts no row. */
+function firstRow(lines) {
   const lastTick = lines.findLastIndex(l => l.includes('`'));
   let open = false; // an odd count of backticks so far
   return lines.findIndex((l, i) => {
-    const row = i >= from && KIGOU.test(l) && !(open && i <= lastTick);
+    const row = KIGOU.test(l) && !(open && i <= lastTick);
     if (l.split('`').length % 2 === 0) open = !open;
     return row;
   });
@@ -145,8 +145,8 @@ function kigouRows(lines, at) {
 
 /** A text of a question -> { lead, rows: [{ level, sign, text }] } (pure): the Kigou lines below its first line are its details (ADR 0047). */
 export function splitText(text) {
-  const lines = text.split(/\r?\n/), at = firstRow(lines, 1);
-  return at < 0 ? { lead: text, rows: [] } : { lead: lines.slice(0, at).join('\n'), rows: rowsOf(lines.slice(at)) };
+  const lines = String(text).split(/\r?\n/), at = lines.findIndex((l, i) => i > 0 && KIGOU.test(l)); // a board may hold a number
+  return at < 0 ? { lead: String(text), rows: [] } : { lead: lines.slice(0, at).join('\n'), rows: rowsOf(lines.slice(at)) };
 }
 
 /** Markdown -> HTML (pure). A subset: headings, paragraphs, emphasis, code, lists, task boxes, tables, quotes, rules, links. */

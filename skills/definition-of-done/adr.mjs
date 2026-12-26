@@ -28,6 +28,7 @@ const PRO_RE = /^ {2}- pro: (.+)$/;
 const CON_RE = /^ {2}- con: (.+)$/;
 // A detail of an option or of a line above the options (ADR 0047): a line that starts with a Kigou symbol, one level for each full-width space.
 const KIGOU_RE = /^([ \t\u3000]*)[■□◆◇→※①-⑳][ \t\u3000]*(\S.*)$/;
+const PART_RE = /^\s*(?:Q\d+:|\([A-Z]\)|[+-](?:\s|$))/; // a part of a question that is not well formed is no more text of the detail above it
 const ANSWER_RE = /^Answer: (.+)$/;
 const SPEC_IN_ANCHOR = /^(.*) \(([^()\s]+):(\d+)\)$/;
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -46,8 +47,14 @@ const valueText = v => (Array.isArray(v) ? v.map(norm).join(', ') : norm(v));
 export function parseQuestions(text) {
   const out = new Map();
   let q = null, opt = null, add = null, inDetail = false; // add(text, level): puts a detail where it belongs; with no level, more of the last one
-  const addTo = key => (t, level) => { q[key] += level === undefined ? ` ${t}` : `${q[key] && '; '}${t}`; };
-  const addToOption = (t, level) => { if (level === undefined) opt.details.at(-1).text += ` ${t}`; else opt.details.push({ level: Math.min(level, (opt.details.at(-1)?.level ?? -1) + 1), text: t }); };
+  let above = []; // the levels in the file of the details that the last one is under, and its own
+  const addTo = key => (t, level) => { q[key] += level === undefined || /[:,]$/.test(q[key]) ? ` ${t}` : `${q[key] && '; '}${t}`; };
+  const addToOption = (t, level) => {
+    if (level === undefined) { opt.details.at(-1).text += ` ${t}`; return; }
+    above = above.filter(l => l < level);
+    opt.details.push({ level: above.length, text: t }); // a list item can be only one level deeper than the item above it
+    above.push(level);
+  };
   for (const raw of lines(text)) {
     const joins = inDetail;
     inDetail = false;
@@ -57,13 +64,13 @@ export function parseQuestions(text) {
     let m;
     if ((m = KIGOU_RE.exec(raw))) { if (add) { add(norm(m[2]), m[1].split('\u3000').length - 1); inDetail = true; } continue; }
     // where the question comes from (source:, ADR 0033) is part of its context in the ADR
-    if ((m = /^(source|context):(?: (.*))?$/.exec(raw))) { q.context = [q.context, norm(m[1] === 'source' ? m[0] : m[2])].filter(Boolean).join('; '); add = addTo('context'); }
-    else if ((m = /^recommended: (.*)$/.exec(raw))) { q.recommended = norm(m[1]); add = addTo('recommended'); }
-    else if ((m = /^\(([A-Z])\) (.+)$/.exec(raw))) { opt = { key: m[1], label: norm(m[2]), details: [], pros: [], cons: [] }; q.options.push(opt); add = addToOption; }
+    if ((m = /^\s*(source|context):(.*)$/.exec(raw))) { q.context = [q.context, norm(m[1] === 'source' ? m[0] : m[2])].filter(Boolean).join('; '); add = addTo('context'); }
+    else if ((m = /^\s*recommended:(.*)$/.exec(raw))) { q.recommended = norm(m[1]); add = addTo('recommended'); }
+    else if ((m = /^\(([A-Z])\) (.+)$/.exec(raw))) { opt = { key: m[1], label: norm(m[2]), details: [], pros: [], cons: [] }; q.options.push(opt); add = addToOption; above = []; }
     else if (opt && (m = /^\s+\+ (.+)$/.exec(raw))) { opt.pros.push(norm(m[1])); add = addToOption; }
     else if (opt && (m = /^\s+- (.+)$/.exec(raw))) { opt.cons.push(norm(m[1])); add = addToOption; }
     else if (/^\s*(?:doing|why|gain|time):/.test(raw)) add = null;
-    else if (joins && norm(raw)) { add(norm(raw)); inDetail = true; }
+    else if (joins && norm(raw) && !PART_RE.test(raw)) { add(norm(raw)); inDetail = true; }
   }
   return out;
 }

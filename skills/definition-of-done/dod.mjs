@@ -214,6 +214,7 @@ function lineLimit(env, loop) {
 /** questions: the review-page skill owns the rules and the page (ADR 0033, A24), so without it there is no way to ask (A19). */
 export function questionsCmd(active, env, loop = reviewLoop, boardFile = undefined) {
   if (!loop) return { ok: false, errors: [`questions needs the review-page skill: ${INSTALL}`] };
+  if (!loop.kigouLimit) return { ok: false, errors: [`questions needs a newer review-page skill: ${INSTALL}`] }; // skills install one by one
   const file = join(active.run, 'questions.md'), text = readOr(file);
   const errors = [], answers = readOr(join(active.run, 'answers.md')), full = enabled(env, QUESTIONS_ENV, true), limit = full && lineLimit(env, loop);
   if (!full) errors.push(...checkQuestions(text));

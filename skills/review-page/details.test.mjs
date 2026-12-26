@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseQuestions, renderPage, splitText } from './page.mjs';
 import { LINE_WORDS_MAX, checkQuestions, kigouLimit, layoutErrors, readQuestions, sameShape } from './questions.mjs';
-import { main } from './review-page.mjs';
+import { checkText, main } from './review-page.mjs';
 
 const J = '\u3000', EN = { REVIEW_PAGE_LANGUAGE: 'en' }, FLAG = 'REPLY_STYLE_KIGOU_ENABLED';
 const words = n => Array.from({ length: n }, () => 'word').join(' ');
@@ -108,6 +108,19 @@ describe('reading the details of a question', () => {
 });
 
 describe('showing the details on the page', () => {
+  // Rows / fail
+  it('should keep the rows and the limit when the title or a detail has a single backtick', () => {
+    const text = `use the \` key\n◆ ${LONG}\n◆ run \`x\``;
+    assert.deepEqual(splitText(text), { lead: 'use the ` key', rows: [{ level: 0, sign: '◆', text: LONG }, { level: 0, sign: '◆', text: 'run `x`' }] });
+    assert.equal(layoutErrors([question('Q1', { options: [option('A', { text }), option('B')] })]).length, 1);
+  });
+
+  // Same / fail
+  it('should render a text that is not a string as before when a board or a script gives one', () => {
+    const html = page(question('Q1', { source: 3, why: ['slow', 'costly'], options: [option('A', { text: 7 }), option('B')] }));
+    assert.ok(html.includes('<dd>3</dd>') && html.includes('<dd>slow,costly</dd>') && html.includes('<b>A</b> 7 '));
+  });
+
   // Rows / happy
   it('should show the title in bold, then the rows, then the pros and cons when an option has details', () => {
     const want = `<span class="ot"><b>A</b> Keep the old rule <span class="rec">Recommended</span></span>${details([0, '◆', '<strong>Target</strong>'], [1, '→', '0 missed bugs on the big case'], [0, '※', 'see #5'])}<ul><li class="pro">nothing to learn</li><li class="con">slow</li></ul>`;
@@ -285,6 +298,14 @@ describe('commands with the limit', () => {
     assert.equal(existsSync(at('answers.md')), false);
     assert.throws(() => kigouLimit({ [FLAG]: 'yes' }), /true or false/);
     assert.equal(kigouLimit(undefined), true);
+  });
+
+  // Sent / edge
+  it('should stay fast when a file has 2000 answered questions', () => {
+    const list = Array.from({ length: 2000 }, (_, i) => question(`Q${i + 1}`)), start = process.cpuUsage();
+    assert.deepEqual(checkText(toMd(list), { answers: list.map(q => `A${q.id.slice(1)}: A\ntime: t\n`).join('') }), []);
+    const { user, system } = process.cpuUsage(start);
+    assert.ok(user + system < 1_500_000, `${user + system} µs`);
   });
 
   // Stop / edge
