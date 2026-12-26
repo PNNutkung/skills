@@ -19,11 +19,11 @@ describe('improve.mjs next and start in a cut round', () => {
 
   // CutTurn / edge
   it('should use the lower cap of a merged cut and the text of main when it looks at the size', () => {
-    const page = verdict => `---\ntype: experiment\nid: cut-alpha-1\ndate: 2026-01-01\nturn: cut\ntext: x\nskill: alpha\nkind: cut\ncase: cut-alpha\ncommit: none\npr: none\nverdict: ${verdict}\nreasons: none\npractice: x\nhidden: x\ncostUsd: 0\n---\nText.\n`;
+    const page = verdict => `---\ntype: experiment\nid: cut-alpha-1\ndate: 2026-01-01\nturn: cut\ntext: x\nskill: alpha\nkind: add\ncase: cut-alpha\ncommit: none\npr: none\nverdict: ${verdict}\nreasons: none\npractice: x\nhidden: x\ncostUsd: 0\n---\nText.\n`;
     const fx = fixture({ signals: TWICE }), text = get(fx.repo, ALPHA);
     fx.edit('A rule of the branch that main does not have.\n'.repeat(20));
     assert.equal(passed(fx.improve('next')).turn.kind, 'problem');
-    fx.onMain({ [ALPHA]: text.replace('One rule.', 'One.'), 'docs/wiki/experiments/cut-alpha-1.md': page('pass') });
+    fx.onMain({ [ALPHA]: text.replace('One rule.', 'One.'), 'docs/wiki/experiments/cut-alpha-1.md': page('pass') }); // the text is smaller and a score went up: the kind is add
     assert.equal(passed(fx.improve('next')).turn.kind, 'problem'); // 5 bytes smaller, and 5 bytes are free
     fx.onMain({ [ALPHA]: text.replace('One rule.', 'One rule and more.') });
     assert.deepEqual(passed(fx.improve('next')).turn.why, 'the text on main is 9 bytes over its cap');

@@ -96,10 +96,10 @@ function readMain(root, { now, flags }) {
 }
 
 const settingsOf = root => parseSettings(onMain(root, SETTINGS) ?? '', SETTINGS);
-/** The cap of the gate: each merged cut lowers it. The gate finds them on GitHub; here the page of a passed cut names the commit that brought it. */
+/** The cap of the gate: each merged loop change that made the text smaller lowers it. The gate finds them on GitHub; here the page of a passed round names the commit. */
 function capOf(root, settings) {
-  const cuts = pagesOnMain(root).filter(p => p.verdict === 'pass' && p.kind === 'cut').map(p => git(root, 'log', '-1', '--first-parent', '-m', '--no-renames', '--diff-filter=A', '--format=%H', MAIN, '--', p.path).trim());
-  return capNow(root, settings, cuts);
+  const merged = pagesOnMain(root).filter(p => p.verdict === 'pass').map(p => git(root, 'log', '-1', '--first-parent', '-m', '--no-renames', '--diff-filter=A', '--format=%H', MAIN, '--', p.path).trim());
+  return capNow(root, settings, merged);
 }
 
 // ---- commands
@@ -287,7 +287,7 @@ function pageOf({ n, round, result, pr, tokens, needsCode, now, untested, text }
     `## Needs code\n\n${code.length ? tableOf(['problem', 'skill', 'pull requests', 'newest proof'], code) : 'None.'}`,
   ].join('\n\n'));
   let seen = SEEN_MAX;
-  while (Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM) seen--; // one text always fits: every other part has a limit
+  while (Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM && seen) seen--; // one text fits with normal words; at 0 all are back, and the wiki refuses the page
   return page(seen);
 }
 

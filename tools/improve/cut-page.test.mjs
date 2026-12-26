@@ -70,6 +70,8 @@ describe('the page of a cut round', () => {
     const code = Array.from({ length: 10 }, (_, i) => signal({ finding: `C${i}`, problem: `code-${i}-${'x'.repeat(30)}`, skill: 'none', fix: 'code' })), fx = overCap({ signals: [...TWICE, ...code] });
     passed(fx.improve('start'));
     put(fx.repo, '.git/u.txt', `${'r'.repeat(160)}\n`.repeat(10));
+    assert.match(refused(fx.improveAt(LATER, 'report', '--stopped', '\u0001'.repeat(400), '--untested', '.git/u.txt')), /bytes, the limit is 6144/);
+    assert.ok(fx.hasRound());
     passed(fx.improveAt(LATER, 'report', '--stopped', '\u{1F600}'.repeat(400), '--untested', '.git/u.txt'));
     assert.ok(Buffer.byteLength(get(fx.repo, 'docs/wiki/experiments/cut-alpha-1.md')) <= LIMITS.page);
   });
