@@ -6,21 +6,27 @@ import { stoppedFinal, stoppedGreen, stoppedPlan, stoppedRed, stoppedVerify, red
 import { put } from './fixtures/test-fixture.mjs';
 import { F_TEST, IMPORTS, assertStopped, cannedZt, engineSpy, gatesOf, holdTest, pins, ready, splitFx, stopDuring } from './fixtures/select.mjs';
 
+/** [the result, the command, the gate files before, the gate files after] of a stopped command: it said so, and the files are the same */
+function isStopped([r, cmd, before, after]) {
+  assertStopped(r, cmd, before, after);
+  assert.notDeepEqual(before, {}, 'there was a gate file to lose');
+}
+
 describe('a signal to tdd.mjs while a test runs', () => {
   // Stopped / fail
-  it('should keep the preflight result and print no Workflow args when plan is stopped', async t => { assertStopped(...await stoppedPlan(t, 'tool')); });
+  it('should keep the preflight result and print no Workflow args when plan is stopped', async t => isStopped(await stoppedPlan(t, 'tool')));
 
   // Stopped / fail
-  it('should keep the RED gate of before when red is stopped', async t => { assertStopped(...await stoppedRed(t, 'tool')); });
+  it('should keep the RED gate of before when red is stopped', async t => isStopped(await stoppedRed(t, 'tool')));
 
   // Stopped / fail
-  it('should keep the GREEN gate, its cache and the head-run file of before when green is stopped', async t => { assertStopped(...await stoppedGreen(t, 'tool')); });
+  it('should keep the GREEN gate, its cache and the head-run file of before when green is stopped', async t => isStopped(await stoppedGreen(t, 'tool')));
 
   // Stopped / fail
-  it('should keep the final gate and its cache of before when final is stopped', async t => { assertStopped(...await stoppedFinal(t, 'tool')); });
+  it('should keep the final gate and its cache of before when final is stopped', async t => isStopped(await stoppedFinal(t, 'tool')));
 
   // Stopped / fail
-  it('should keep the verify result of before when verify is stopped', async t => { assertStopped(...await stoppedVerify(t, 'tool')); });
+  it('should keep the verify result of before when verify is stopped', async t => isStopped(await stoppedVerify(t, 'tool')));
 
   // Stopped / happy
   it('should write the normal RED gate when red runs again after the stop', async t => {
