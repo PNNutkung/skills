@@ -145,8 +145,8 @@ function kigouRows(lines, at) {
 
 /** A text of a question -> { lead, rows: [{ level, sign, text }] } (pure): the Kigou lines below its first line are its details (ADR 0047). */
 export function splitText(text) {
-  const lines = String(text).split(/\r?\n/), at = lines.findIndex((l, i) => i > 0 && KIGOU.test(l)); // a board may hold a number
-  return at < 0 ? { lead: String(text), rows: [] } : { lead: lines.slice(0, at).join('\n'), rows: rowsOf(lines.slice(at)) };
+  const [first, ...below] = String(text).split(/\r?\n/), at = below.findIndex(l => KIGOU.test(l)); // String: a board may hold a number
+  return at < 0 ? { lead: String(text), rows: [] } : { lead: [first, ...below.slice(0, at)].join('\n'), rows: rowsOf(below.slice(at)) };
 }
 
 /** Markdown -> HTML (pure). A subset: headings, paragraphs, emphasis, code, lists, task boxes, tables, quotes, rules, links. */
@@ -224,7 +224,7 @@ export function renderMarkdown(md) {
 export function parseQuestions(md) {
   const out = [];
   let q = null, opt = null;
-  let of = null, inDetail = false; // [object, key] of the text that a detail belongs to; the line above is a detail
+  let of = null, inDetail; // [object, key] of the text that a detail belongs to; the line above is a detail
   for (const raw of String(md).replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim(), joins = inDetail;
     let m;

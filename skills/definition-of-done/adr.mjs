@@ -46,7 +46,7 @@ const valueText = v => (Array.isArray(v) ? v.map(norm).join(', ') : norm(v));
  */
 export function parseQuestions(text) {
   const out = new Map();
-  let q = null, opt = null, add = null, inDetail = false; // add(text, level): puts a detail where it belongs; with no level, more of the last one
+  let q = null, opt = null, add = null, inDetail; // add(text, level): puts a detail where it belongs; with no level, more of the last one
   let above = []; // the levels in the file of the details that the last one is under, and its own
   const addTo = key => (t, level) => { q[key] += level === undefined || /[:,]$/.test(q[key]) ? ` ${t}` : `${q[key] && '; '}${t}`; };
   const addToOption = (t, level) => {
@@ -62,7 +62,7 @@ export function parseQuestions(text) {
     if (head) { q = { n: Number(head[1]), text: norm(head[2]), context: '', options: [], recommended: '' }; out.set(q.n, q); opt = add = null; continue; }
     if (!q) continue;
     let m;
-    if ((m = KIGOU_RE.exec(raw))) { if (add) { add(norm(m[2]), m[1].split('\u3000').length - 1); inDetail = true; } continue; }
+    if ((m = KIGOU_RE.exec(raw))) { if (add) { add(norm(m[2]), m[1].split('\u3000').length); inDetail = true; } continue; }
     // where the question comes from (source:, ADR 0033) is part of its context in the ADR
     if ((m = /^\s*(source|context):(.*)$/.exec(raw))) { q.context = [q.context, norm(m[1] === 'source' ? m[0] : m[2])].filter(Boolean).join('; '); add = addTo('context'); }
     else if ((m = /^\s*recommended:(.*)$/.exec(raw))) { q.recommended = norm(m[1]); add = addTo('recommended'); }

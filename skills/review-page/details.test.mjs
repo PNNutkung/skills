@@ -82,6 +82,11 @@ describe('reading the details of a question', () => {
   });
 
   // Rows / edge
+  it('should join each line of a detail when it goes over three lines', () => {
+    assert.equal(parseQuestions('Q1: x\n(A) one\n  ◆ a\n    b\n    c')[0].options[0].text, 'one\n◆ a b c');
+  });
+
+  // Rows / edge
   it('should not join a line to the detail when a blank line, a time line or a + line stands between them', () => {
     const md = 'Q1: x\n(A) one\n  ◆ a\n\n  lost\n(B) two\n  ◆ b\ntime: t\nlost\n(C) three\n  ◆ c\n  + pro\n  lost';
     assert.deepEqual(parseQuestions(md)[0].options.map(o => o.text), ['one\n◆ a', 'two\n◆ b', 'three\n◆ c']);
@@ -214,6 +219,13 @@ describe('the limit of words in a line', () => {
   it('should count Thai words when the text has no spaces between them', () => {
     const [error] = layoutErrors([question('Q1', { why: 'ฉันกินข้าว'.repeat(9) })]);
     assert.equal(error, `Q1 why: 27 words, the limit is 25. ${SPLIT}`);
+  });
+
+  // Stop / fail
+  it('should hold a text to the limit when the caller gives only the text', () => {
+    const packed = toMd([question('Q1', { why: LONG })]);
+    assert.deepEqual(checkText(packed), [`Q1 why: 26 words, the limit is 25. ${SPLIT}`]);
+    assert.deepEqual(checkText(packed, { limit: false }), []);
   });
 
   // Stop / edge
