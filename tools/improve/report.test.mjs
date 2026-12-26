@@ -12,7 +12,7 @@ describe('the page of a round', () => {
     const out = passed(report({ ok: true, commit, verdict: { ok: true, kind: 'add', reasons: [] }, spentUsd: 1.5, result: fx.whole(commit) }, '--pr', '12'));
     assert.deepEqual([out.file, out.verdict, out.needsCode.map(p => p.problem)], ['docs/wiki/experiments/slow-ci-1.md', 'pass', ['bad-tool']]);
     const { data, body } = readPage(fx, 'slow-ci-1');
-    assert.deepEqual(data, { type: 'experiment', date: '2026-03-04', skill: 'alpha', kind: 'add', case: 'slow-ci', commit, pr: `${URL}/pull/12`, verdict: 'pass', reasons: 'none', practice: '0.5 -> 1', hidden: '1 -> 1', costUsd: '1.5', id: 'slow-ci-1' });
+    assert.deepEqual(data, { type: 'experiment', date: '2026-03-04', at: LATER.toISOString(), skill: 'alpha', kind: 'add', case: 'slow-ci', commit, pr: `${URL}/pull/12`, verdict: 'pass', reasons: 'none', practice: '0.5 -> 1', hidden: '1 -> 1', costUsd: '1.5', id: 'slow-ci-1' });
     for (const part of [`- ${TWICE[0].text} ([proof](${URL}/pull/1))`, `([proof](${URL}/pull/2))`, `[${commit.slice(0, 12)}](${URL}/commit/${commit})`, '| verdict | pass |', '| candidates | 1 |', '| exam cost | $1.5 |', '| tokens of the proposer | 1000 |', '| try | round 1 for slow-ci |', `| bad-tool | none | 1 | [proof](${URL}/pull/1) |`]) assert.ok(body.includes(part), part);
     assert.match(get(fx.repo, 'docs/wiki/index.md'), /\[slow-ci-1\]\(experiments\/slow-ci-1\.md\): 2026-03-04, alpha, pass/);
     assert.equal(wiki(['check'], { cwd: fx.repo }).code, 0);

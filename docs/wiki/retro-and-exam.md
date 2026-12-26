@@ -49,4 +49,4 @@ hash: 8ba7de25bf05
 ## Open work
 
 - Make rules and extra files visible to the exam ([#127](https://github.com/PNNutkung/skills/issues/127)).
-- Cut rounds and a monthly refresh of the cases, the second part of [ADR 45](../adr/0045-rsi-case-check.md).
+- No round checks yet if its problem comes back. Cuts and new cases: [ADR 48](../adr/0048-rsi-cut-refresh.md).

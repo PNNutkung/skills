@@ -24,3 +24,9 @@ A problem that Nut names goes in with `signals.mjs ask`. It comes before the mos
 ## A round
 
 The skill [`improve`](../../.claude/skills/improve/SKILL.md) tells the steps. The commands are in the head of [improve.mjs](improve.mjs), the weekly task is in [weekly.md](weekly.md).
+
+`next` names one kind of `turn` ([ADR 0048](../../docs/adr/0048-rsi-cut-refresh.md)), and `start` opens only that one:
+
+- **refresh**: fewer than 5 skills got a new exam case in this month (UTC). It comes first, and the exam session does it. When Nut says no, `--skip refresh` goes on to the next kind.
+- **cut**: the text on main is over its cap, or the last 2 rounds with an exam were not cuts. The code names the largest `SKILL.md` whose text of today had no cut round. At least 5% must go, and `candidate --cut-case <skill>/<case>` names the case that tests the cut text. The rules that no case tests go into the page with `report --untested <file>`: the next refresh of that skill lists them.
+- **problem**: the most frequent problem that counts.
