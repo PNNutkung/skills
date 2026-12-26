@@ -35,10 +35,12 @@ From code: `runMutation(opts)` in `engine.mjs` (it reads no environment variable
 | `runner` | - | path of the runner every command goes through |
 | `tests` | changed test files | test files to run |
 | `max` | `unlimited` | mutants to run (an even sample when fewer) |
-| `budget` | `none` | seconds; mutants not started in time are `skipped` |
+| `budget` | `none` | seconds; mutants not started in time are `skipped`. With `coverage`, so is a survivor whose test files did not all run (`reason` says how many did) |
+| `rounds` | `1` | how many times `budget` may start while something is open; it stops earlier when no test run ended in a round. The result has `rounds: {used, max}` (code only, no CLI flag) |
 | `jobs` | all cores | mutants run at once |
 | `scoreMin` | `100` | the score (0-100) that passes |
 | `select` | `imports` | run each mutant only against the tests whose imports reach its file; `all` runs every test; `coverage` runs the tests that ran its line, then checks all survivors at once against the ones left out ([ADR 0042](../../docs/adr/0042-mutation-speed.md)). Much faster on a repo with many tests; Python needs coverage.py |
+| `sweepOver` | `linked` | with `coverage`: the last check of the survivors runs the files whose imports reach the source; `given`: every usable test file ([ADR 0046](../../docs/adr/0046-mutation-select-skills.md); code only) |
 | `hangLimit` | `fixed` | `baseline`: a mutant run stops after 5 times the normal time of the test file plus 10 s (at least 30, at most `timeout`). The CLI sets it with `--select coverage` |
 | `reuse` | none | earlier Result files (or Results): a mutant killed there on the same bytes of its file is not run again (`reused: true`); with `coverage` a survivor runs only against tests that are new or changed |
 | `first` | none | tiers of test files, a list of lists: for every mutant the files of tier 1 run first, then tier 2, then the rest by baseline time. Only the order changes: a survivor still runs every file |

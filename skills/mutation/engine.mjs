@@ -10,11 +10,13 @@
 // allow: NoData A18
 // ADR 0042: select 'coverage' runs a mutant only against the test files that ran its line in the baseline (coverage.mjs), then the sweep (sweep.mjs) plants all
 // survivors at once against the test files that were left out; earlier survivors run only against tests that are new or changed (keys.mjs).
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+// ADR 0046: sweepOver 'given' sweeps over every usable test file; `rounds` lets a budget start again while something is open; with select 'coverage' a survivor
+// whose test files did not all run when the time ended is `skipped`, never `survived`.
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
-import { byLine, coverageRun, readCoverage, testsReaching } from './coverage.mjs';
+import { PYHOOK, byLine, coverageRun, readCoverage, testsReaching } from './coverage.mjs';
 import { applyMarks, readMarks } from './equivalent.mjs';
 import { earlierSurvivors, testKeysOf } from './keys.mjs';
 import { fileRanges, generateMutants, sample, touchedLines } from './mutants.mjs';
@@ -27,7 +29,8 @@ export class UsageError extends Error {
   constructor(message) { super(message); this.name = 'UsageError'; }
 }
 const PATCH_FAILED = 125;
-const SELECT = ['imports', 'all', 'coverage'], HANG = ['fixed', 'baseline'];
+const SELECT = ['imports', 'all', 'coverage'], HANG = ['fixed', 'baseline'], SWEEP = ['linked', 'given'];
+const TIMER_MAX_MS = 2 ** 31 - 1; // a longer setTimeout fires at once
 const HANG_TIMES = 5, HANG_EXTRA_SEC = 10;
 // so many times longer may the limit of now be before a hang that an earlier run saw runs again
 const SLACK = { baseline: 2, fixed: 1 };
@@ -74,6 +77,10 @@ function options(opts) {
   if (!SELECT.includes(o.select)) usage(`select must be one of ${SELECT.join(', ')}, got ${String(o.select)}`);
   o.hangLimit ??= 'fixed';
   if (!HANG.includes(o.hangLimit)) usage(`hangLimit must be one of ${HANG.join(', ')}, got ${String(o.hangLimit)}`);
+  o.sweepOver ??= 'linked';
+  if (!SWEEP.includes(o.sweepOver)) usage(`sweepOver must be one of ${SWEEP.join(', ')}, got ${String(o.sweepOver)}`);
+  o.rounds ??= 1;
+  if (!isInt(o.rounds, 1)) usage(`rounds must be a whole number from 1, got ${String(o.rounds)}`);
   for (const name of ['onStart', 'onSwept']) if (o[name] !== undefined && typeof o[name] !== 'function') usage(`${name} must be a function`);
   if (o.killExits !== undefined && (!Array.isArray(o.killExits) || !o.killExits.every(n => isInt(n, 1) && n <= 255))) usage('killExits must be a list of integers 1-255');
   o.tests = o.tests === undefined ? undefined : strings(o.tests, 'tests').map(t => { try { return rel(t); } catch (e) { return usage(e.message); } });
@@ -123,6 +130,7 @@ async function tryMutant(o, tree, mutant, tests) {
   for (const t of tests) {
     last = await runIn({ ...o, timeout: o.limitOf(t) }, tree, wrap(o.cmd.replaceAll('{file}', () => shq(t)), mutant));
     if (last.aborted) return { result: 'skipped' }; // stopped by the budget, the caller or a signal: it decided nothing
+    o.onRun();
     if (last.exit === NO_SANDBOX) return { result: 'unverifiable', reason: 'no sandbox', dirty: false };
     if (last.exit === PATCH_FAILED) return { result: 'inconclusive', reason: 'the mutant could not be applied in the tree', dirty: true };
     if (last.exit === TIMEOUT) return { ...verdict(mutant, 'timeout', { ...last, by: t }), limit: o.limitOf(t), dirty: true }; // a mutant that hangs the tests is caught; the restore never ran
@@ -197,12 +205,13 @@ function byTier(list, tiers) {
 }
 const killerFirst = (list, killer) => (killer && list.includes(killer) ? [killer, ...list.filter(t => t !== killer)] : list);
 
-// One test file with no mutant. records (select coverage): the run writes its coverage into a folder beside the tree, read and deleted at once.
-async function baselineRun(o, tree, test, scratch, records) {
+// One test file with no mutant. records (select coverage): the run writes its coverage into a folder beside the tree, read and deleted at once. That folder is the
+// only thing outside its tree that a sandboxed test may write; hook: the copy of the Python hook, which it may only read.
+async function baselineRun(o, tree, test, scratch, records, hook) {
   const cmd = o.cmd.replaceAll('{file}', () => shq(test));
   if (!records) return runIn(o, tree, cmd);
   const dir = mkdtempSync(join(scratch, 'cov-'));
-  const r = await runIn({ ...o, env: [...o.env, ...coverageRun(dir, tree, o.env)] }, tree, cmd); // the last value of a name counts
+  const r = await runIn({ ...o, rw: [dir], ro: [...o.ro, hook], env: [...o.env, ...coverageRun(dir, tree, o.env, hook)] }, tree, cmd); // the last value of a name counts
   records.set(test, readCoverage(dir, tree));
   discard(dir);
   return r;
@@ -242,12 +251,25 @@ async function sweepSurvivors({ marks, picked, results, pick, stopped, again, on
  *  cmd?, testKeys?, coverage?, noCoverage?, sweep?, interrupted?}; a usage error throws UsageError. interrupted: a signal ends this process, nothing more was decided */
 const NO_USABLE = 'no changed test file passes on HEAD';
 
+/** Runs a command outside the sandbox. -> its exit code, null when it was stopped. A caller with a signal gets the whole process group stopped; without one, the
+ * command stays in the group of this process, so that a Ctrl-C reaches it. */
+function runOutside(o, command) {
+  if (o.signal?.aborted) return null;
+  return new Promise(done => {
+    const group = !!o.signal, p = spawn('sh', ['-c', command], { cwd: o.repo, stdio: 'ignore', detached: group });
+    const stop = () => { try { process.kill(group ? -p.pid : p.pid, 'SIGKILL'); } catch { /* it is gone */ } };
+    const timer = setTimeout(stop, o.timeout * 1000), end = code => { clearTimeout(timer); o.signal?.removeEventListener('abort', stop); done(code); };
+    o.signal?.addEventListener('abort', stop, { once: true });
+    p.on('error', () => end(null));
+    p.on('exit', end);
+  });
+}
+
 /** Why no test passed on HEAD. When the first test passes outside the sandbox, the sandbox is the likely cause: say so and name the fix (retro of issue #45). */
-function noUsableReason(o, tests) {
+async function noUsableReason(o, tests) {
   const file = tests[0];
   if (!file) return NO_USABLE;
-  const direct = spawnSync('sh', ['-c', o.cmd.replaceAll('{file}', () => shq(file))], { cwd: o.repo, stdio: 'ignore', timeout: o.timeout * 1000 });
-  if (direct.status !== 0) return NO_USABLE;
+  if (await runOutside(o, o.cmd.replaceAll('{file}', () => shq(file))) !== 0) return NO_USABLE;
   return `${NO_USABLE} inside the sandbox, but ${file} passes outside it: the sandbox lacks a tool or a mount (install bubblewrap; give --ro <folder> for a tool outside /usr, such as node in ${dirname(process.execPath)})`;
 }
 
@@ -293,20 +315,26 @@ export async function runMutation(opts = {}) {
     // the baseline runs in a tree of its own, thrown away afterwards: whatever the tests wrote there never reaches a mutant
     // a head run of this exact tree (testprobe.mjs --head-out) already says which test files pass unmutated
     const records = new Map(); // test file -> its coverage in the baseline
+    const hook = cover ? mkdtempSync(join(scratch, 'hook-')) : null;
+    if (hook) cpSync(PYHOOK, hook, { recursive: true });
     const reused = identity && readBaseline(o.baselineFrom, identity, tests);
     const baseline = reused && (reused.exits ? { reused: true } : { reused: false, reason: reused.reason });
     const toRun = picked.filter(m => earlier.get(m.id)?.result !== 'killed');
     const workers = Array.from({ length: Math.min(o.jobs, Math.max(1, toRun.length)) }, () => ({ tree: null }));
     const [baseTree] = await Promise.all([reused?.exits ? null : newTree(o, scratch, linkedDirs, sources), ...workers.map(async w => { w.tree = await newTree(o, scratch, linkedDirs, sources); })]);
-    const base = reused?.exits ? reused.exits.map(exit => ({ exit })) : await pool(tests, o.jobs, f => baselineRun(o, baseTree, f, scratch, cover && records));
-    if (baseTree) discard(baseTree);
-    if (base.some(r => r.aborted)) return finish({ available: all.length, blobs, testBlobs, interrupted: true }, picked.map(({ newLine, ...m }) => ({ ...m, result: 'skipped' })));
+    const base = reused?.exits ? reused.exits.map(exit => ({ exit })) : await pool(tests, o.jobs, f => baselineRun(o, baseTree, f, scratch, cover && records, hook));
+    for (const dir of [baseTree, hook]) if (dir) discard(dir);
+    const stoppedEarly = () => finish({ available: all.length, blobs, testBlobs, interrupted: true }, picked.map(({ newLine, ...m }) => ({ ...m, result: 'skipped' })));
+    if (base.some(r => r.aborted)) return stoppedEarly();
     const strip = ({ newLine, ...m }) => m;
     const extra = { available: all.length, blobs, testBlobs, ...(keyed && { cmd: o.cmd }), ...(baseline && { baseline }) };
     const unverifiable = reason => finish({ ...extra, reason: `unverifiable: ${reason}` }, picked.map(m => ({ ...strip(m), result: 'unverifiable' })));
     if (base.some(r => r.exit === NO_SANDBOX)) return unverifiable('no sandbox');
     const usable = tests.filter((_, i) => base[i].exit === 0); // only test files that pass on the unmutated head can say anything about a mutant
-    if (!usable.length) return unverifiable(noUsableReason(o, tests));
+    if (!usable.length) {
+      const reason = await noUsableReason(o, tests);
+      return o.signal?.aborted ? stoppedEarly() : unverifiable(reason);
+    }
 
     o.limitOf = o.hangLimit === 'baseline' ? t => hangSeconds(base[tests.indexOf(t)].sec, o.timeout) : () => o.timeout;
     // a hang that an earlier run saw counts again only when this run would not wait (much) longer: the times of a test differ a little from run to run
@@ -319,11 +347,16 @@ export async function runMutation(opts = {}) {
     const usableRecords = cover && new Map(usable.map(t => [t, records.get(t)]));
     const strict = cover && Object.fromEntries(Object.keys(blobs).map(f => [f, testsImporting(f, usable, at, cache)]));
     const perFile = !cover && Object.fromEntries(Object.keys(blobs).map(f => [f, { run: order(linked[f]), left: [] }]));
-    const picks = new Map(); // file:line -> { run, left }: the mutants of a line share it
+    const picks = new Map(); // file:line -> { run, left, unreached }: the mutants of a line share it
+    const cites = cover && o.sweepOver === 'given'; // a review files a survivor by a run of that one mutant: also one whose line no test ran gets one, with the fastest test file
+    const NOT_REACHED = 'no test file ran this line';
     const pick = m => {
       if (!cover) return perFile[m.file];
       const k = JSON.stringify([m.file, m.line]);
-      if (!picks.has(k)) { const r = testsReaching({ ...m, text: texts.get(m.file) }, usableRecords, linked[m.file], { strict: strict[m.file] }); picks.set(k, { run: order(r.run), left: r.left }); }
+      if (!picks.has(k)) {
+        const r = testsReaching({ ...m, text: texts.get(m.file) }, usableRecords, linked[m.file], { strict: strict[m.file] }), unreached = !r.run.length, run = cites && unreached ? order(usable).slice(0, 1) : order(r.run);
+        picks.set(k, { run, unreached, left: cites ? usable.filter(t => !run.includes(t)) : r.left });
+      }
       return picks.get(k);
     };
     const testKeys = keyed ? testKeysOf(o.repo, o.head, usable, cover ? usableRecords : null, o.cmd) : {};
@@ -337,18 +370,30 @@ export async function runMutation(opts = {}) {
     o.onStart?.({ total: picked.length, blobs, testBlobs, testKeys, cmd: o.cmd });
     const killers = new Map(); // mutated file -> the test file that killed its last mutant: it runs first for the next mutant of that file
 
-    const deadline = o.budget === 'none' ? Infinity : performance.now() + o.budget * 1000;
-    const stop = new AbortController(); // the caller's signal, and with a strict budget the deadline, stop the mutants still running
+    const stop = new AbortController(); // the caller's signal, and with a strict budget the end of the last round, stop the mutants still running
     const onAbort = () => stop.abort();
     o.signal?.addEventListener('abort', onAbort, { once: true });
     if (o.signal?.aborted) stop.abort();
-    const timer = o.budgetStrict && deadline !== Infinity ? setTimeout(() => stop.abort(), Math.max(0, deadline - performance.now())) : null;
-    const over = () => stop.signal.aborted || performance.now() > deadline; // no new work starts
-    const run = { ...o, signal: stop.signal };
+    // A round is one budget. When it ends and a test run ended in it, the next one starts, up to o.rounds (ADR 0046): the time goes on, nothing starts again.
+    const roundMs = o.budget === 'none' ? Infinity : o.budget * 1000;
+    let deadline = performance.now() + roundMs, used = 1, ranInRound = 0, timeUp = false, timer = null;
+    const over = () => { // -> true: no new work starts
+      if (!timeUp && performance.now() > deadline) {
+        if (used < o.rounds && ranInRound > 0) { used++; ranInRound = 0; deadline = performance.now() + roundMs; } else timeUp = true;
+      }
+      return timeUp || stop.signal.aborted;
+    };
+    const arm = () => { timer = setTimeout(() => { if (over()) stop.abort(); else arm(); }, Math.min(TIMER_MAX_MS, Math.max(0, deadline - performance.now()))); };
+    if (o.budgetStrict && deadline !== Infinity) arm();
+    const run = { ...o, signal: stop.signal, onRun: () => { ranInRound++; } };
     let interrupted = false;
     // a run that ended although nobody here stopped it: a signal ends this process (paired-agent-tdd's direct-run.mjs traps it), so nothing more can be decided
     const watch = r => { if (r.aborted && !stop.signal.aborted) { interrupted = true; stop.abort(); } return r; };
-    const runTest = async (dir, t) => watch(await runIn({ ...run, timeout: o.limitOf(t) }, dir, o.cmd.replaceAll('{file}', () => shq(t))));
+    const runTest = async (dir, t) => {
+      const r = watch(await runIn({ ...run, timeout: o.limitOf(t) }, dir, o.cmd.replaceAll('{file}', () => shq(t))));
+      if (!r.aborted) run.onRun();
+      return r;
+    };
     const onFresh = async fn => { const tree = await newTree(o, scratch, linkedDirs, sources); try { return await fn(tree); } finally { discard(tree); } };
     // The first run had the coverage variables and a mutant has not: a test file that fails without them fails with every mutant and proves nothing. So the first
     // kill of a test file counts only after it passed once more with no mutant and without them.
@@ -361,8 +406,9 @@ export async function runMutation(opts = {}) {
       }));
       return plain.get(t);
     };
-    // -> the verdict; passed (on a survivor): the test files that ran against it and count
-    const decide = async (tree, mutant, list) => {
+    const failsPlain = new Set(); // test files that passesPlain refused
+    // -> the verdict; passed (on a survivor): the test files that ran against it and count. spare: when none of them counts, any other usable test file runs, for the proof
+    const decide = async (tree, mutant, list, spare = false) => {
       const r = await tryMutant(run, tree, mutant, list);
       if (r.result === 'survived') return { ...r, passed: list };
       if (r.result === 'skipped') { watch({ aborted: true }); return r; }
@@ -370,9 +416,11 @@ export async function runMutation(opts = {}) {
       const good = await passesPlain(r.by);
       if (good) return r;
       if (good === null) return { result: 'skipped' };
-      const rest = list.filter(t => t !== r.by); // as a test file that fails on HEAD: it is not usable
+      failsPlain.add(r.by);
+      let rest = list.filter(t => t !== r.by); // as a test file that fails on HEAD: it is not usable
+      if (!rest.length && spare) rest = order(usable).filter(t => !failsPlain.has(t)).slice(0, 1);
       const next = !rest.length ? { result: 'survived', reason: 'the test files that ran this line fail without a mutant too', passed: [] }
-        : r.dirty ? await onFresh(fresh => decide(fresh, mutant, rest)) : await decide(tree, mutant, rest);
+        : r.dirty ? await onFresh(fresh => decide(fresh, mutant, rest, spare)) : await decide(tree, mutant, rest, spare);
       return { ...next, dirty: r.dirty || next.dirty };
     };
     const results = new Array(picked.length);
@@ -386,6 +434,7 @@ export async function runMutation(opts = {}) {
       results[i] = { ...again(strip(m), old.was, 'survived'), tried: [...old.tried].sort() };
       report(i);
     });
+    const odd = new Map(); // mutant -> the verdict of its run in the sweep that was neither a pass nor a kill
     let next = 0;
     try {
       await Promise.all(workers.map(async w => {
@@ -395,15 +444,16 @@ export async function runMutation(opts = {}) {
           const mutant = strip(picked[i]);
           if (over()) { results[i] = { ...mutant, result: 'skipped' }; report(i); continue; }
           const known = lived.get(mutant.id)?.tried ?? new Set(), list = pick(mutant).run.filter(t => !known.has(t));
-          const { dirty, passed, ...v } = await decide(w.tree, picked[i], killerFirst(list, killers.get(mutant.file))).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
+          const { dirty, passed, ...v } = await decide(w.tree, picked[i], killerFirst(list, killers.get(mutant.file)), cites).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
           if (v.result === 'killed' && v.by) killers.set(mutant.file, v.by);
+          if (v.result === 'survived' && pick(mutant).unreached) v.reason = NOT_REACHED;
           results[i] = { ...mutant, ...v, ...(keyed && v.result === 'survived' && { tried: [...new Set([...known, ...passed])].sort() }) };
           report(i);
           if (dirty) { discard(w.tree); w.tree = stop.signal.aborted ? null : await newTree(o, scratch, linkedDirs, sources); }
         }
       }));
       if (cover) {
-        const swept = await sweepSurvivors({ marks, picked, results, pick, stopped: over, newTree: () => newTree(o, scratch, linkedDirs, sources),
+        const swept = await sweepSurvivors({ unclear: (m, { dirty, ...v }) => odd.set(m, v), marks, picked, results, pick, stopped: over, newTree: () => newTree(o, scratch, linkedDirs, sources),
           jobs: Math.min(o.jobs, tests.length), sec: t => base[tests.indexOf(t)].sec, runTest, single: (dir, m, t) => decide(dir, m, [t]), onSwept: o.onSwept,
           again: i => o.onProgress?.({ done, total: picked.length, mutant: results[i], sweep: true }) });
         if (swept) extra.sweep = swept;
@@ -415,6 +465,17 @@ export async function runMutation(opts = {}) {
     }
     const good = [];
     for (const t of usable) if (await plain.get(t) !== false) good.push(t);
+    if (cover) { // a survivor with test files that did not pass against it is not decided: the time ended in the sweep, or one ended in a way that is no kill (killExits)
+      const marked = applyMarks(results, marks);
+      picked.forEach((m, i) => {
+        if (marked[i].result !== 'survived') return;
+        const { run: ran, left } = pick(m), tried = new Set(results[i].tried), due = [...ran, ...left].filter(t => good.includes(t)), n = due.filter(t => tried.has(t)).length;
+        if (n === due.length) return;
+        const { tried: _, reason: __, ...rest } = results[i];
+        results[i] = odd.has(m) ? { ...rest, ...odd.get(m) } : { ...results[i], result: 'skipped', reason: `survived ${n} of ${due.length} test files, then the time ended` };
+      });
+    }
+    if (o.rounds > 1) extra.rounds = { used, max: o.rounds };
     return finish({ ...extra, ...(interrupted && { interrupted }), tests: { run: good, notUsable: tests.filter(t => !good.includes(t)) } }, results);
   } finally {
     for (const src of sources.values()) await src.then(discard, () => {});

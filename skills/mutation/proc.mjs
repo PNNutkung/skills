@@ -10,6 +10,7 @@ import { capHeap, capOptions } from './heap.mjs'; // the heap cap of a mutant ru
 export { capHeap, HEAP_MB } from './heap.mjs'; // test-quality's kill stage takes the cap from the mutation skill it loads
 
 export const NO_SANDBOX = 86, TIMEOUT = 124;
+const STOPPED = 128; // the exit of a command that a signal stopped, as the runners write it in the ledger
 const TAIL = 200, KILL_GRACE_SEC = 10;
 export const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright)\/|(^|\/)(test_|conftest)[^/]*$|[_.](test|spec)\.\w+$/i; // same as triage.py
 export const DOC = /\.(md|json|ya?ml|toml|ini|cfg)$/i;
@@ -120,10 +121,14 @@ export function restore(repo, copy, srcChanges) {
 
 // Runs `command` (a shell line) in `dir` through the sandbox runner. -> { exit, sec, tail, run } where run = the id of the runner's ledger entry (ZT-RUN <id>)
 // o.slots (a limiter) caps how many commands run at once. o.signal (an AbortSignal) stops the command: SIGTERM makes the runner kill the command's process group;
-// a stopped or never-started command comes back with aborted: true and decides nothing.
+// a stopped or never-started command comes back with aborted: true and decides nothing. So does one whose runner somebody else stopped: both runners end by the
+// signal that stopped them, which tested code cannot do for them (a command that ends itself by a signal is only a failed command). A runner of your own
+// must do the same: one that gives its process to the command (sh `exec`) makes a test that ends itself by a signal look like a stop.
+// o.rw: folders beside `dir` that the runner may let the command write.
 // o.procEnv / o.procCwd: the runner process's own environment and cwd (an in-process caller's injected ones; unset: this process's).
 // o.inproc (ADR 0008 A18): a function with the shape of paired-agent-tdd's direct-run.mjs runDirect(); the caller says the runner runs in this process, so it is
 // called instead of starting o.runner. Same result, same ledger entry and ZT-RUN line, same timeout, stop and backstop behavior.
+const STOPS = ['SIGINT', 'SIGTERM', 'SIGHUP']; // never SIGKILL: that is also how our own backstop ends a hung runner
 export function runIn(o, dir, command) {
   return o.slots ? o.slots(() => spawnRun(o, dir, command)) : spawnRun(o, dir, command);
 }
@@ -135,7 +140,7 @@ function spawnRun(o, dir, command) {
   const env = env0.map(e => (e.startsWith('NODE_OPTIONS=') ? `NODE_OPTIONS=${capOptions(e.slice(13))}` : e));
   if (o.inproc) return inprocRun(o, dir, command, env, t0, keep);
   const procEnv = runnerEnv(o);
-  const argv = [o.runner, '--cwd', dir, '--rw', dir, '--timeout', String(o.timeout), ...o.ro.flatMap(p => ['--ro', p]), ...env.flatMap(e => ['--env', e]),
+  const argv = [o.runner, '--cwd', dir, '--rw', dir, ...(o.rw ?? []).flatMap(p => ['--rw', p]), '--timeout', String(o.timeout), ...o.ro.flatMap(p => ['--ro', p]), ...env.flatMap(e => ['--env', e]),
     '--', 'sh', '-c', command];
   return new Promise(done => {
     const p = spawn(...runnerCommand(argv), { ...(procEnv ? { env: procEnv } : {}), ...(o.procCwd ? { cwd: o.procCwd } : {}), stdio: ['ignore', 'pipe', 'pipe'] });
@@ -158,7 +163,7 @@ function spawnRun(o, dir, command) {
       done({ exit, sec: Math.round((performance.now() - t0) / 100) / 10, tail: tail.trim().slice(-keep), run: /ZT-RUN (\S+) exit=/.exec(tail)?.[1], ...(aborted && { aborted }) });
     };
     p.on('error', e => { tail = e.message; end(1); });
-    p.on('close', code => end(code ?? TIMEOUT));
+    p.on('close', (code, sig) => { const stopped = STOPS.includes(sig); aborted ||= stopped; end(code ?? (stopped ? STOPPED : TIMEOUT)); });
   });
 }
 // The heap cap (lib/heap) of a mutant run (retro P1): the runner passes its own NODE_OPTIONS on to the command, so a larger --max-old-space-size there

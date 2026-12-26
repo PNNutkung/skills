@@ -93,14 +93,17 @@ export function dropTemp(dir) {
 }
 
 /** Runs a shell line in its own process group; after `timeout` seconds the group gets SIGTERM, and SIGKILL `grace` ms later (default 5000). A signal to
- * this process kills the group at once (see onSignal). -> Promise<{exit}> (null when killed or not started) */
-export function runShell(cmd, { cwd, env, timeout, grace = KILL_GRACE_MS }) {
+ * this process kills the group at once (see onSignal), and so does `signal` (an AbortSignal); once that is aborted no command starts. -> Promise<{exit}> (null when killed or not started) */
+export function runShell(cmd, { cwd, env, timeout, grace = KILL_GRACE_MS, signal }) {
+  if (signal?.aborted) return Promise.resolve({ exit: null });
   return new Promise(done => {
     const p = spawn('sh', ['-c', cmd], { cwd, env, stdio: 'ignore', detached: true });
     if (p.pid) track(groups, p.pid);
     const kill = sig => { try { process.kill(-p.pid, sig); } catch { /* gone */ } };
     const timer = setTimeout(() => { kill('SIGTERM'); setTimeout(() => kill('SIGKILL'), grace).unref(); }, timeout * 1000);
-    const end = exit => { clearTimeout(timer); untrack(groups, p.pid); done({ exit }); };
+    const stop = () => kill('SIGKILL');
+    signal?.addEventListener('abort', stop, { once: true });
+    const end = exit => { clearTimeout(timer); signal?.removeEventListener('abort', stop); untrack(groups, p.pid); done({ exit }); };
     p.on('error', () => end(null));
     p.on('close', code => end(code));
   });
@@ -108,11 +111,12 @@ export function runShell(cmd, { cwd, env, timeout, grace = KILL_GRACE_MS }) {
 
 /**
  * repo: the work tree; file: the test file (repo path); lang: its parseTests lang; testCmd: the run's test command with {file}; changed: the changed lines
- * of the file (null = all); text: the file's text (default: read it); env: the base environment; timeout: seconds (default 120); allow: the valid allow ids.
+ * of the file (null = all); text: the file's text (default: read it); env: the base environment; timeout: seconds (default 120); allow: the valid allow ids;
+ * signal: runShell's.
  * jest and vitest load modules through their own module system, which the Node hook does not reach: they get a temp config instead (runner-stub.mjs).
  * -> {skipped: 'e2e'}, {skipped: 'runner', reason} (jest or vitest with no config this run can make) or {findings, passed: [name], exit, note?}
  */
-export async function blankRun({ repo, file, lang, testCmd, changed = null, text, env = process.env, timeout = 120, allow }) {
+export async function blankRun({ repo, file, lang, testCmd, changed = null, text, env = process.env, timeout = 120, allow, signal }) {
   const parsed = parseTests(text ?? readFileSync(join(repo, file), 'utf8'), lang);
   if (isE2e(parsed)) return { skipped: 'e2e' };
   const root = realpathSync(repo);
@@ -125,7 +129,7 @@ export async function blankRun({ repo, file, lang, testCmd, changed = null, text
     const { cmd, format } = reporterFor(setup.cmd, out);
     const { NODE_TEST_CONTEXT, ...plain } = env;
     void NODE_TEST_CONTEXT;
-    const r = await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: root, env: own ? plain : stubEnv({ lang, root, env }), timeout });
+    const r = await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: root, env: own ? plain : stubEnv({ lang, root, env }), timeout, signal });
     let results;
     let note;
     if (format) {

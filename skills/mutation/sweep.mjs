@@ -32,9 +32,9 @@ export function rounds(mutants) {
 /**
  * entries: [{ mutant, left: tests to check }]. deps: jobs; sec(test) -> its normal time; newTree() / discard(tree); runTest(tree, test) -> { exit, aborted };
  * single(tree, mutant, test) -> the verdict of the normal run, on a survivor with passed: the tests that count; stopped() -> true when the run must end; tried(mutant, test): the mutant passed this test;
- * testDone(test): this test has run against all its survivors; found(mutant, verdict); roundDone(mutants). -> { tests, survivors, found }
+ * testDone(test): this test has run against all its survivors; found(mutant, verdict); unclear(mutant, verdict): a run that is neither a pass nor a kill; roundDone(mutants). -> { tests, survivors, found }
  */
-export async function sweep(entries, { jobs, sec, newTree, discard, runTest, single, stopped, tried, testDone, found, roundDone }) {
+export async function sweep(entries, { jobs, sec, newTree, discard, runTest, single, stopped, tried, testDone, found, unclear, roundDone }) {
   const leftOf = new Map(entries.map(e => [e.mutant, new Set(e.left)]));
   const dead = new Set(), ran = new Set();
   const withTree = async (mutants, fn) => {
@@ -46,6 +46,7 @@ export async function sweep(entries, { jobs, sec, newTree, discard, runTest, sin
     const v = await withTree(null, tree => single(tree, m, test));
     if (v.result === 'survived') { if (v.passed.includes(test)) tried(m, test); }
     else if (['killed', 'timeout'].includes(v.result) && !dead.has(m)) { dead.add(m); found(m, v); }
+    else if (['inconclusive', 'unverifiable'].includes(v.result)) unclear?.(m, v);
   };
   const narrow = async (list, test) => {
     const live = list.filter(m => !dead.has(m));

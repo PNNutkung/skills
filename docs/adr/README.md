@@ -47,5 +47,6 @@
 | [43](0043-verify-shared-run.md) | verify starts a shared command once, and test files are timed in parallel | Accepted | `skills/verify/**`, `rules/checks/test-time.mjs` |
 | [44](0044-fewer-waits.md) | Two pages before the code, and an early merge choice that code checks | Accepted | `skills/dev-workflow/**`, `skills/definition-of-done/**`, `skills/review-page/**`, `skills/verify/**`, `skills/retro/**`, `hooks/workflow-guard.mjs` |
 | [45](0045-rsi-case-check.md) | An exam case must fail with no skill (RSI loop, PR 4a) | Accepted | `tools/exam/**`, `evals/**`, `tools/improve/weekly.md`, `.github/workflows/test.yml`, `docs/adr/**` |
+| [46](0046-mutation-select-skills.md) | Mutation select skills | Accepted | `skills/mutation/**`, `skills/paired-agent-tdd/**`, `skills/zero-trust-review/**`, `skills/qa-sweep/**`, `skills/test-quality/**` |
 | [47](0047-kigou-options.md) | Options on a question page follow the Kigou layout | Accepted | `skills/review-page/**`, `skills/definition-of-done/**`, `skills/ticket-writer/**`, `rules/checks/copies.mjs` |
 <!-- /adr-index -->

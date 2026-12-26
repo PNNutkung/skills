@@ -338,12 +338,14 @@ function start() {
   const timer = setTimeout(() => { timedOut = true; terminate(); }, o.timeout * 1000);
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { interrupted ??= s; terminate(); });
 
+  const endBy = (sig, exit) => { process.removeAllListeners(sig); process.kill(process.pid, sig); setTimeout(() => process.exit(exit), 1000); }; // the timer: a process 1 of a container ignores the signal
   const finish = exit => {
     if (finished) return;
     finished = true;
     const entry = { id, ts: new Date(t0).toISOString(), cmd: o.cmd, cwd: o.cwd, exit, sec: Math.round((Date.now() - t0) / 100) / 10, out: cap.out, backend };
     const line = ledger && appendLedger(ledger, entry) ? `ZT-RUN ${id} exit=${exit}\n` : '';
-    process.stdout.write('', () => process.stderr.write(line, () => process.exit(exit))); // flush the tee before exiting
+    // flush the tee before exiting; a stopped run ends by the signal that stopped it, so the caller can tell it from a command that failed
+    process.stdout.write('', () => process.stderr.write(line, () => { if (interrupted) endBy(interrupted, exit); else process.exit(exit); }));
   };
 
   child.on('error', e => {

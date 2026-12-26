@@ -24,11 +24,12 @@
 // Every test command runs through a runner: direct-run.mjs (no confinement: your rights, your network) unless plan.sandbox is true, which selects the sandbox runner of the
 // zero-trust-review skill (ZT_DIR overrides where it lives; exit 86 = no sandbox). Exit 124 = timeout, and the run id of each command is in RUN/exec.jsonl. RUN is made by `plan` under the per-user zt-review base (the only place the ledger tools approve) and gets NO marker:
 // the review-only guard hook must not restrict the agents that write the code. Gates write RUN/gates/*.json and RUN/diff/*.patch.
-// Exit: 0 (results are data, read `ok`); 2 usage or invalid plan; 3 no trusted run dir; 1 other error.
+// Exit: 0 (results are data, read `ok`); 2 usage or invalid plan; 3 no trusted run dir; 1 other error, or a signal stopped a test run (nothing is written then).
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeSync } from 'node:fs';
 import { dirname, extname, join, posix, resolve, sep } from 'node:path';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { LIM, worst } from './graph.mjs';
@@ -74,7 +75,8 @@ const mimp = f => import(pathToFileURL(join(MUT_DIR, f)).href);
 const [{ runMutation }, { scoreOf }, { addMarks }, { testsFor }] = await Promise.all(['engine.mjs', 'score.mjs', 'equivalent.mjs', 'select.mjs'].map(mimp));
 
 const COMMIT_ENV = { GIT_AUTHOR_NAME: 'pat', GIT_AUTHOR_EMAIL: 'pat@localhost', GIT_COMMITTER_NAME: 'pat', GIT_COMMITTER_EMAIL: 'pat@localhost' };
-const MUTATION = { max: 12, budget: 60 }; // per group, inside the navigator's own turn: small enough to stay well under the harness's ~180 s silence limit
+const MUTATION = { max: 12, budget: 60 }; // per group, inside the navigator's own turn: a round; up to PTDD_MUTATION_ROUNDS_MAX rounds, so a large group can pass the ~180 s of tiering.md R1
+const JOBS_PER_CORE = 1.5; // measured on 4 cores (ADR 0042): 6 runs at once end 21 % sooner than 4, 8 give nothing more
 const SUMMARY_MAX = 2400, TAIL_SHOWN = 300, TAIL_KEPT = 1200;
 const FLAKE_RUNS = 2; // the GREEN probe's flake sample, and what a reused GREEN gate runs again
 const QUICK_REASON = 'skipped (--quick)';
@@ -203,7 +205,7 @@ function load(cx, o, testing = false) {
   mkdirSync(join(run, 'diff'), { recursive: true, mode: 0o700 });
   // ZT_TEST_PROCESS_MAX caps the whole gate: this process's own test commands share one limiter, and `green` splits the cap with the probes it starts (processShares)
   const slots = zt?.testProcessMax ? { slots: lib.limiter(zt.testProcessMax) } : {};
-  return Object.assign(cx, { run, plan, linked, zt, mut, tq, dodTag: tagOn, jobs: plan.jobs ?? 4, probe: { runner, env, ro, timeout: plan.timeout ?? 120, tail: TAIL_KEPT, ...slots, ...inproc, procEnv: cx.env, procCwd: cx.cwd } });
+  return Object.assign(cx, { run, plan, linked, zt, mut, tq, dodTag: tagOn, jobs: plan.jobs ?? 4, probe: { runner, env, ro, timeout: plan.timeout ?? 120, tail: TAIL_KEPT, signal: cx.halted.signal, ...slots, ...inproc, procEnv: cx.env, procCwd: cx.cwd } });
 }
 const gatePath = (ctx, name) => join(ctx.run, 'gates', name);
 const writeGate = (ctx, name, obj) => writeSafe(ctx.run, gatePath(ctx, name), `${JSON.stringify(obj)}\n`);
@@ -213,7 +215,9 @@ const treeOf = (ctx, rev) => { const read = () => git(ctx, ctx.plan.repo, ['rev-
 const bytesOf = (ctx, files) => files.map(f => { try { return [f, readFileSync(join(ctx.plan.repo, f))]; } catch { return [f, null]; } }); // a missing file is part of the key too
 // the mutation policy and the sandbox image decide a result as much as the command does: resolved values, so `TRUE` and `true` are one key
 const runArgs = ctx => JSON.stringify({ cmd: ctx.plan.cmd, base: ctx.plan.base, runner: ctx.probe.runner, env: ctx.probe.env, ro: ctx.probe.ro, link: ctx.plan.link ?? [], timeout: ctx.probe.timeout, jobs: ctx.jobs,
-  zt: ctx.zt && { ...ctx.zt, sandboxImage: ctx.env.ZT_SANDBOX_IMAGE ?? '' } });
+  mutants: ctx.mut && selectOf(ctx), zt: ctx.zt && { ...ctx.zt, sandboxImage: ctx.env.ZT_SANDBOX_IMAGE ?? '' } });
+/** how the mutants of a gate find their test files (ADR 0046): imports is the rule from before it, with one round */
+const selectOf = ctx => (ctx.mut.select === 'imports' ? { select: 'imports', rounds: 1 } : { select: ctx.mut.select, rounds: ctx.mut.roundsMax });
 const writeDiff = (ctx, name, args) => { const f = join(ctx.run, 'diff', name); writeSafe(ctx.run, f, git(ctx, ctx.plan.repo, args)); return f; };
 
 async function tree(ctx, rev, tag) {
@@ -223,7 +227,25 @@ async function tree(ctx, rev, tag) {
   return dir;
 }
 const discard = d => { try { rmSync(d, { recursive: true, force: true }); } catch { /* untrusted code may have locked it: scratch is disposable */ } };
-const runFile = (ctx, dir, file) => lib.runIn(ctx.probe, dir, ctx.plan.cmd.replaceAll('{file}', () => lib.shq(file)));
+// A test run that a signal stopped says nothing about the code (ADR 0046): halt() marks the command, stops the runs and probes that are going (halted is the signal of
+// each run) and no further run starts. The command ends at its next refuseStopped, before it writes a gate, a head run or a cache entry.
+// Its runners end their tests; a test that ignores the signal can outlive it by the grace time of its runner.
+const STOPS = new Set(['SIGINT', 'SIGTERM', 'SIGHUP']);
+const stoppedText = cmd => `stopped by a signal: run ${cmd} again`;
+function halt(ctx, sig = 'SIGTERM') {
+  if (ctx.stopped) return;
+  ctx.stopped = true;
+  ctx.halted.abort();
+  for (const p of ctx.children) p.kill(sig);
+}
+const refuseStopped = ctx => { if (ctx.stopped) fail(1, stoppedText(ctx.command)); };
+async function runProbe(ctx, dir, command) {
+  if (ctx.stopped) return { exit: null, sec: 0, tail: '', aborted: true };
+  const r = await lib.runIn(ctx.probe, dir, command);
+  if (r.aborted) halt(ctx);
+  return r;
+}
+const runFile = (ctx, dir, file) => runProbe(ctx, dir, ctx.plan.cmd.replaceAll('{file}', () => lib.shq(file)));
 const snapOf = (ctx, files, on = ctx.plan.base) => snapshot(ctx, ctx.plan.scratch, ctx.plan.repo, on, files);
 // Files that differ from the base and that no group or the integration test owns. A scan that fails (a file vanished mid-add) is `unknown`, never a gate failure.
 function strayFiles(ctx) {
@@ -233,15 +255,22 @@ function strayFiles(ctx) {
 
 // testprobe.mjs and mutate.mjs run as their own processes: proven units, one JSON line each
 function child(ctx, script, base, head, tests, tag, extra = [], max = null) { // max: the share of ZT_TEST_PROCESS_MAX this probe gets (null: what the environment says)
+  if (ctx.stopped) return { error: stoppedText(ctx.command) };
   const { plan } = ctx, scratch = mkdtempSync(join(plan.scratch, `${tag}-`));
   const argv = [join(ZT, script), '--repo', plan.repo, '--base', base, '--head', head, '--scratch', scratch, '--cmd', plan.cmd, '--tests', tests.join(','), '--runner', ctx.probe.runner,
     '--jobs', String(ctx.jobs), '--timeout', String(ctx.probe.timeout), ...(plan.link ?? []).flatMap(n => ['--link', n]), ...(plan.ro ?? []).flatMap(p => ['--ro', p]), ...ctx.probe.env.flatMap(e => ['--env', e]), ...(ctx.probe.inproc && PROBES_INPROC ? ['--runner-inprocess'] : []), ...extra];
   return new Promise(done => {
     const p = spawn(process.execPath, argv, { cwd: ctx.cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...ctx.env, ...MUTATION_ENV, ...(max === null ? {} : { ZT_TEST_PROCESS_MAX: String(max) }) } });
     let out = '', err = '';
+    ctx.children.add(p);
     p.stdout.on('data', d => (out += d));
     p.stderr.on('data', d => (err += d));
-    p.on('close', code => { discard(scratch); try { done(JSON.parse(out.trim().split('\n').pop())); } catch { done({ error: `${script} exited ${code}: ${err.trim().split('\n')[0] ?? ''}`.slice(0, 300) }); } });
+    p.on('close', (code, sig) => {
+      ctx.children.delete(p);
+      discard(scratch);
+      if (STOPS.has(sig)) halt(ctx); // the probe itself was stopped, or it says that one of its runs was
+      try { const doc = JSON.parse(out.trim().split('\n').pop()); if (doc.stopped || doc.interrupted) halt(ctx); done(doc); } catch { done({ error: `${script} exited ${code}: ${err.trim().split('\n')[0] ?? ''}`.slice(0, 300) }); }
+    });
   });
 }
 
@@ -272,9 +301,10 @@ async function preflight(ctx) {
       if (!has(ctx, plan.repo, plan.base, file)) { tried.push({ file, exit: null, tail: 'not a file at the base' }); continue; }
       const r = await runFile(ctx, dir, file);
       tried.push({ file, exit: r.exit, sec: r.sec, run: r.run, tail: clipTail(r.tail), ...(r.exit !== 0 && classifyRed(r) === 'no-tests' ? { empty: true } : {}) });
-      if (r.exit === 0 || r.exit === 86 || r.exit === 127) break; // it works, or it cannot start: another file would say the same
+      if (r.exit === 0 || r.exit === 86 || r.exit === 127 || r.aborted) break; // it works, or it cannot start: another file would say the same
     }
   } finally { if (dir) discard(dir); }
+  refuseStopped(ctx);
   const pass = tried.find(t => t.exit === 0), real = tried.filter(t => !t.empty), codes = real.map(t => t.exit); // a file that holds no test says nothing about the environment
   const verdict = !candidates.length || (!pass && !real.length) ? 'skipped' : pass ? 'ok' : codes.every(c => c === 86 || c === 127) ? 'unverifiable' : codes.every(c => c === 124) ? 'timeout' : 'broken';
   const ok = verdict === 'ok' || verdict === 'skipped', out = { kind: 'preflight', ok, verdict, base: plan.base, tried };
@@ -295,6 +325,7 @@ async function red(ctx, gid, rewrite = false) { // rewrite: the test writer chan
     return { file, verdict, exit: r.exit, sec: r.sec, run: r.run, ...(verdict === 'fails' ? {} : { tail: clipTail(r.tail) }) };
   });
   discard(dir);
+  refuseStopped(ctx);
   const patch = writeDiff(ctx, `${gid}.red.patch`, ['diff', '-U10', plan.base, snap, '--', ...g.tests]);
   // fast mode: one driver holds the RED command while it writes code. The RED the code was built against stays the frozen reference (firstSnapshot) from the moment the group's
   // source exists (any src file differs from the base) or a GREEN gate has run: a driver that edits a test to get green and re-runs RED cannot re-bless it, because the RED snapshot
@@ -351,11 +382,11 @@ function mutationReasons(mutants, min, where) {
 }
 const mutationFile = (ctx, name) => gatePath(ctx, `${name}.mutation.json`);
 /** the mutation Result a gate keeps for later runs: final reuses its kills on the same bytes, `equivalent --add` checks a mark against its survivors */
-function keepMutation(ctx, name, rev, mutants) {
+function keepMutation(ctx, name, rev, mutants, more = {}) { // more: what the reuse of a survivor needs (testKeys, cmd)
   const blobsOf = files => Object.fromEntries([...new Set(files)].sort().map(f => { try { return [f, git(ctx, ctx.plan.repo, ['rev-parse', '--verify', `${rev}:${f}`]).trim()]; } catch { return [f, '']; } }).filter(([, b]) => b));
   // testBlobs: the bytes of each killing test, so a later run reuses a kill only while that test is unchanged too
   const blobs = blobsOf(mutants.map(m => m.file)), testBlobs = blobsOf(mutants.map(m => m.by).filter(b => typeof b === 'string'));
-  writeSafe(ctx.run, mutationFile(ctx, name), `${JSON.stringify({ kind: name, snapshot: rev, mutants, blobs, testBlobs })}\n`);
+  writeSafe(ctx.run, mutationFile(ctx, name), `${JSON.stringify({ kind: name, snapshot: rev, mutants, blobs, testBlobs, ...more })}\n`);
 }
 
 /** A stored GREEN result on the same tree: only the flake sample is new (mutant sampling is deterministic), so each test file runs FLAKE_RUNS more times against its head exit. */
@@ -372,7 +403,7 @@ async function reflake(ctx, snap, probe) {
 }
 
 async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
-  const { plan } = ctx, g = group(plan, gid), deps = needs(plan, g);
+  const { plan } = ctx, g = group(plan, gid), deps = needs(plan, g), how = selectOf(ctx);
   if (retest && writerMode(ctx)) fail(2, 'green --retest is refused while the test writer is on (fast mode, PTDD_TEST_WRITER_ENABLED=true): only the test writer changes a test after RED; it runs `tdd.mjs red --rewrite` to make the new tests the RED reference, then green runs without --retest');
   const baseDeps = deps.length ? snapOf(ctx, filesOf(deps)) : plan.base; // the tests must need THIS group's code, with the groups it waits for already in place
   const snap = snapOf(ctx, [...g.tests, ...g.src], baseDeps); // a CHILD of baseDeps: the probes diff `base...head` (merge base), so it must hold exactly this group's files
@@ -396,12 +427,13 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
   if (baselineFrom && baselineFrom !== headRun) { if (existsSync(headRun)) writeSafe(ctx.run, baselineFrom, readFileSync(headRun, 'utf8')); else rmSync(baselineFrom, { force: true }); }
   const parts = [
     () => child(ctx, 'testprobe.mjs', baseDeps, snap, g.tests, 'gp', ['--flake', String(FLAKE_RUNS), ...(g.src.some(f => !lib.isSource(f)) ? ['--src', g.src.join(',')] : []), ...(headRun ? ['--head-out', headRun] : [])], share.probe), // a config file the tests need is reverted too
-    () => (mut.off ? { reason: 'switched off in the plan' } : quick ? { reason: QUICK_REASON } : child(ctx, 'mutate.mjs', baseDeps, snap, mutTests, 'gm', ['--max', String(mut.max ?? MUTATION.max), '--budget', String(mut.budget ?? MUTATION.budget), ...kill, ...(baselineFrom ? ['--baseline-from', baselineFrom] : [])], share.mutate)),
+    () => (mut.off ? { reason: 'switched off in the plan' } : quick ? { reason: QUICK_REASON } : child(ctx, 'mutate.mjs', baseDeps, snap, mutTests, 'gm', ['--max', String(mut.max ?? MUTATION.max), '--budget', String(mut.budget ?? MUTATION.budget), '--select', how.select === 'imports' ? 'all' : how.select, '--rounds', String(how.rounds), ...kill, ...(baselineFrom ? ['--baseline-from', baselineFrom] : [])], share.mutate)),
     () => coverage(ctx, g, snap, baseDeps),
     () => (!ctx.tq.enabled ? { off: true } : quick ? { reason: QUICK_REASON } : quality(ctx, baseDeps, snap, ['static', 'branch', 'blank'])), // ADR 0028
   ];
   const inTurn = async () => { const r = []; for (const p of parts) r.push(await p()); return r; }; // a cap too small to split: one part after the other, each within it
   const [probe, mutants, cover, tq] = hit ? [await reflake(ctx, snap, hit.probe), hit.mutants, hit.cover, hit.tq ?? await parts[3]()] : share.together ? await Promise.all(parts.map(p => p())) : await inTurn();
+  refuseStopped(ctx);
   if (store && !hit && !probe.error && !mutants.error && !tq.error) storeGate(ctx, gate, key, { probe, mutants, cover, tq });
   const tests = (probe.tests ?? []).map(t => { const cannotStart = t.verdict === 'fails-on-head' && t.head?.exit === 127; return { file: t.file, verdict: cannotStart ? 'unverifiable' : t.verdict, reason: cannotStart ? 'the test command cannot start (exit 127)' : t.reason, head: t.head?.exit, base: t.base?.exit, nondeterministic: t.flake?.nondeterministic }; }); // 127 is the environment, as at RED
   const judged = mutationReasons(mutants.mutants ?? [], ctx.mut.scoreMin, ''), survivors = judged.survivors;
@@ -426,7 +458,7 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
     stray.files.length ? `  note: files outside the plan exist in the shared tree: ${stray.files.slice(0, 5).join(', ')} (judge from the patch whether this group made them; \`final\` blocks on them)` : '',
     `  tests since RED: ${frozen ? (frozen.changed.length ? `CHANGED ${frozen.changed.join(', ')} (${frozen.removed} line(s) removed)${retest ? ' [--retest: sanctioned]' : ''}` : 'unchanged') : 'unknown'}`,
     `  ${mutants.summary ?? `mutation: ${mutants.reason ?? mutants.error ?? 'not run'}`}${mutants.mutants?.length ? ` (score ${pct(judged.score.value)}, min ${ctx.mut.scoreMin}%; tests ${mutTests.length})` : ''}`,
-    ...survivors.slice(0, 3).map(s => `  survivor ${s.id} ${s.file}:${s.line} ${s.op}: ${s.before.slice(0, 50)} -> ${s.after.slice(0, 50)} (run ${s.run}; quote "${s.quote}")`),
+    ...survivors.slice(0, 3).map(s => `  survivor ${s.id} ${s.file}:${s.line} ${s.op}: ${s.before.slice(0, 50)} -> ${s.after.slice(0, 50)} (${s.run ? `run ${s.run}; quote "${s.quote}"` : s.reason ?? 'no run'})`),
     cover ? `  coverage: ${cover.error ?? `${cover.pct ?? 'n/a'}% of ${cover.total} changed line(s), min ${cover.min}%${cover.noData.length ? `, no data for ${cover.noData.join(', ')}` : ''}${Object.keys(cover.uncovered).length ? `; uncovered ${spread(Object.entries(cover.uncovered))}` : ''}`}` : '  coverage: not configured',
     ...qualityRows(tq)]);
 }
@@ -434,12 +466,13 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
 // ---------------------------------------------------------------- the test-quality check (ADR 0028): GREEN runs static, branch, blank; final runs kill
 const TQ_SHOWN = 8;
 /** the check on the commit `head` against `base`, in a throwaway repo under the scratch folder (quality.mjs). The plan's env and links are the commands'. */
-async function quality(ctx, base, head, stages, mutation) {
+async function quality(ctx, base, head, stages, mutation) { // the caller runs refuseStopped before it uses the result
+  if (ctx.stopped) return { error: stoppedText(ctx.command) };
   const { plan } = ctx;
   if (stages.includes('branch') && !plan.cover) return { error: `plan.cover is missing: the test-quality check needs a cover command writing lcov to {out} (run plan again with it), or ${TQ_FLAGS.enabled}=false` };
   const env = { ...ctx.env, ...Object.fromEntries(ctx.probe.env.map(e => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)])) };
   const tq = await loadTestQuality(ctx.env, HERE);
-  return checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env });
+  return checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env, signal: ctx.halted.signal });
 }
 /** a gate reason for each test-quality problem: the skill missing or a usage error, and the findings (each one closes the gate) */
 const qualityReasons = tq => (tq.error ? [tq.error] : tq.findings?.length ? [`test-quality: ${tq.findings.length} finding(s): fix each one (testQuality.findings)`] : []);
@@ -615,7 +648,7 @@ async function coverage(ctx, g, snap, base) {
   const { plan } = ctx;
   if (!plan.cover) return null;
   const dir = await tree(ctx, snap, 'cov'), out = 'zt-coverage.lcov', min = plan.coverMin ?? 80;
-  const r = await lib.runIn(ctx.probe, dir, plan.cover.replaceAll('{files}', g.tests.map(lib.shq).join(' ')).replaceAll('{out}', out));
+  const r = await runProbe(ctx, dir, plan.cover.replaceAll('{files}', g.tests.map(lib.shq).join(' ')).replaceAll('{out}', out));
   const f = join(dir, out), st = lstatSync(f, { throwIfNoEntry: false });
   const cleanup = () => discard(dir);
   if (!st?.isFile()) return cleanup(), { error: `cover command wrote no ${out} (exit ${r.exit}, run ${r.run})`, min, noData: [], uncovered: {} };
@@ -632,9 +665,12 @@ async function final(ctx, quiet, again, reuse = false) {
   const hit = reuse && key ? readEntry(gatePath(ctx, cacheName('final')), key) : null;
   // the full mutation run starts beside the tests (ADR 0011 A6): never cached, its kills are reused from the gates on the same bytes
   const [{ together, existing }, mutation] = await Promise.all([hit ?? finalTests(ctx, snap, own), finalMutation(ctx, snap)]);
+  refuseStopped(ctx);
   // the time of each plan test file (retro P3) runs after the mutation run, so its load does not slow the timed runs; a cache hit takes the stored times
   const timed = await finalTimes(ctx, snap, [...own], hit);
-  if (key && !hit) storeGate(ctx, 'final', key, { together, existing, testTime: timed });
+  refuseStopped(ctx);
+  // testKeys and cmd: the next final run then checks an old survivor only against new or changed test files
+  if (mutation && !mutation.error) keepMutation(ctx, 'final', snap, mutation.mutants, mutation.testKeys ? { testKeys: mutation.testKeys, cmd: mutation.cmd } : {});
   const { regressions } = existing;
   const stray = strayFiles(ctx), patch = writeDiff(ctx, 'final.patch', ['diff', '-U15', plan.base, snap]), reasons = []; // the scope scan reads the whole working tree: never reused
   if (together.some(r => r.exit !== 0)) reasons.push(`group tests fail together: ${together.filter(r => r.exit !== 0).map(r => r.file).join(', ')}`);
@@ -647,6 +683,8 @@ async function final(ctx, quiet, again, reuse = false) {
   const tq = !ctx.tq.enabled ? { off: true } : !mutation || mutation.error ? { reason: 'kill not run: the final gate ran no mutation' } : await quality(ctx, plan.base, snap, ['kill'], mutationFile(ctx, 'final'));
   reasons.push(...qualityReasons(tq));
   const out = { kind: 'final', base: plan.base, snapshot: snap, ok: !reasons.length, reasons, together, existing, outOfScope: stray.files, strayScan: stray.error, ...(mut.gate ? { mutation: mut.gate } : {}), ...(tq.off ? {} : { testQuality: tq }), testTime: timed };
+  refuseStopped(ctx);
+  if (key && !hit) storeGate(ctx, 'final', key, { together, existing, testTime: timed });
   writeGate(ctx, 'final.json', out);
   if (!quiet && !again && !readGate(ctx, 'reviewed.json')) writeGate(ctx, 'reviewed.json', out); // the FIRST final run is the reviewer's view: its proofs are checked against that tree, not the post-fix one (--again: a re-run after fixes never is)
   if (!quiet) say(ctx, [`FINAL ok=${out.ok} snapshot ${short(snap)} patch ${patch}${reasons.length ? `\n  not ok: ${reasons.join('; ')}` : ''}`,
@@ -673,21 +711,35 @@ export async function finalTimes(ctx, snap, files, hit, tt = testTime) {
 }
 
 /** every changed line mutated once (A6, A10): PTDD_MUTATION_MAX caps the count, no time budget, the gates' kills reused, the judge's marks applied.
- *  null: off by the user's answer, or PTDD_MUTATION_SCORE_MIN=0 ("All flags off": final runs no mutation step, as on main) */
+ *  With PTDD_MUTATION_SELECT_MODE=coverage a mutant runs only the test files that ran its line, the survivors run once against the others, and an old survivor
+ *  runs only against new or changed test files (ADR 0042, 0046). null: off by the user's answer, or PTDD_MUTATION_SCORE_MIN=0 ("All flags off": final runs no mutation step, as on main) */
 async function finalMutation(ctx, snap) {
   const { plan } = ctx;
   if (plan.mutation?.off || ctx.mut.scoreMin === 0) return null;
   const tests = plan.groups.flatMap(g => g.tests), src = plan.groups.flatMap(g => g.src), scratch = mkdtempSync(join(plan.scratch, 'fm-'));
-  const reuse = [...plan.groups.map(g => mutationFile(ctx, `${g.id}.green`)), mutationFile(ctx, 'final')].filter(f => existsSync(f));
+  const reuse = [...plan.groups.map(g => mutationFile(ctx, `${g.id}.green`)), mutationFile(ctx, 'final')].filter(f => existsSync(f)), { select } = selectOf(ctx);
+  const how = select === 'coverage' ? { select, hangLimit: 'baseline', jobs: Math.ceil(JOBS_PER_CORE * availableParallelism()) } : {};
   try {
     const r = await runMutation({ repo: plan.repo, base: plan.base, head: snap, tests: [...tests, ...extraTests(ctx, snap, src)], cmd: plan.cmd, runner: ctx.probe.runner, scratch,
       max: ctx.mut.max ?? 'unlimited', budget: 'none', timeout: ctx.probe.timeout, ...(plan.killExits ? { killExits: plan.killExits } : {}), link: plan.link ?? [], ro: (plan.ro ?? []).map(p => abs(ctx, p)),
-      env: ctx.probe.env, slots: ctx.probe.slots ?? null, scoreMin: ctx.mut.scoreMin, reuse, equivalent: join(ctx.run, EQUIV_FILE), procEnv: ctx.env, procCwd: ctx.cwd, ...(ctx.probe.inproc ? { inproc: runDirect } : {}) });
-    keepMutation(ctx, 'final', snap, r.mutants);
+      env: ctx.probe.env, slots: ctx.probe.slots ?? null, scoreMin: ctx.mut.scoreMin, reuse, equivalent: join(ctx.run, EQUIV_FILE), procEnv: ctx.env, procCwd: ctx.cwd, signal: ctx.halted.signal, ...(ctx.probe.inproc ? { inproc: runDirect } : {}), ...how });
+    if (r.interrupted) halt(ctx);
     return r;
   } catch (e) { return { error: e.message.slice(0, 300) }; } finally { discard(scratch); }
 }
 const EQUIV_FILE = 'mutation-equivalent.json';
+const NAMED = 10;
+const firstOf = list => `${list.slice(0, NAMED).join(', ')}${list.length > NAMED ? ` and ${list.length - NAMED} more` : ''}`;
+/** what a final run that chose the tests by coverage did beside its verdicts (ADR 0046): the mutants that hung, the test files with no coverage, the last check */
+function selectNotes(r) {
+  const hung = r.mutants.filter(m => m.result === 'timeout').map(m => ({ id: m.id, file: m.file, line: m.line, by: m.by, limit: m.limit })), blind = r.noCoverage ?? [];
+  const kept = r.mutants.filter(m => m.result === 'survived' && m.reused).length;
+  return { gate: { hung, noCoverage: blind, ...(r.sweep ? { sweep: r.sweep } : {}) },
+    rows: [...(hung.length ? [`    ${hung.length} mutant(s) hung and count as caught: ${firstOf(hung.map(m => `${m.id} ${m.file}:${m.line} (${m.by})`))}`] : []),
+      ...(blind.length ? [`    ${blind.length} test file(s) gave no coverage and were picked by their imports: ${firstOf(blind)}`] : []),
+      ...(kept ? [`    ${kept} survivor(s) not run again: their test files did not change`] : []),
+      ...(r.sweep ? [`    ${r.sweep.survivors} survivor(s) checked against ${r.sweep.tests} test file(s) that were left out: ${r.sweep.found} found`] : [])] };
+}
 /** the final gate's mutation verdict: { reasons, rows (the report lines), gate (what final.json keeps) } */
 function mutationOf(ctx, r) {
   if (!r) return { reasons: [], rows: [ctx.plan.mutation?.off ? '  mutation: off (plan.mutation.off, by the user\'s answer)' : '  mutation: off at the final gate (PTDD_MUTATION_SCORE_MIN=0)'], gate: null };
@@ -696,10 +748,11 @@ function mutationOf(ctx, r) {
   const count = Object.entries(r.mutants.reduce((m, x) => ({ ...m, [x.result]: (m[x.result] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(', ');
   const marks = (() => { try { return JSON.parse(readFileSync(join(ctx.run, EQUIV_FILE), 'utf8')).marks ?? []; } catch { return []; } })();
   const equivalent = r.mutants.filter(m => m.result === 'equivalent').map(m => ({ id: m.id, file: m.file, line: m.line, reason: marks.find(k => k.id === m.id)?.reason ?? '' }));
-  const reused = r.mutants.filter(m => m.reused).length;
-  return { reasons, gate: { score: score.value, scoreMin: ctx.mut.scoreMin, counted: score.counted, total: r.mutants.length, available: r.available, reused, reason: r.reason, survivors, equivalent },
+  const reused = r.mutants.filter(m => m.reused && m.result !== 'survived').length, seen = selectOf(ctx).select === 'coverage' ? selectNotes(r) : { gate: {}, rows: [] };
+  return { reasons, gate: { score: score.value, scoreMin: ctx.mut.scoreMin, counted: score.counted, total: r.mutants.length, available: r.available, reused, reason: r.reason, survivors, equivalent, ...seen.gate },
     rows: [`  mutation (every changed line${ctx.mut.max ? `, at most ${ctx.mut.max}` : ''}): ${r.mutants.length ? `${r.mutants.length} mutant(s): ${count}; ${reused} kill(s) reused from the gates; score ${pct(score.value)}, min ${ctx.mut.scoreMin}%` : r.reason ?? 'no mutant'}`,
-      ...survivors.slice(0, 5).map(m => `    survivor ${m.id} ${m.file}:${m.line} ${m.op}: ${String(m.before).trim().slice(0, 50)} -> ${String(m.after).trim().slice(0, 50)} (run ${m.run})`),
+      ...seen.rows,
+      ...survivors.slice(0, 5).map(m => `    survivor ${m.id} ${m.file}:${m.line} ${m.op}: ${String(m.before).trim().slice(0, 50)} -> ${String(m.after).trim().slice(0, 50)} (${m.run ? `run ${m.run}` : m.reason ?? 'no run'})`),
       ...equivalent.map(m => `    equivalent ${m.id} ${m.file}:${m.line} (judge: ${clipTail(m.reason).slice(0, 160)})`)] };
 }
 
@@ -775,6 +828,7 @@ async function verify(ctx, retPath) {
   const finalLeft = !untrusted ? [] : untrusted.run ? [`run: final gate not ok: ${(fin.reasons ?? []).join('; ')}`]
     : untrusted.groups.map(id => `${id}: final gate not ok (its tests fail with the whole change: ${fin.together.filter(r => r.exit !== 0 && group(plan, id).tests.includes(r.file)).map(r => r.file).join(', ')})`);
   const res = { integration, dod: { covered: c.covered, total: c.total, gaps: c.gaps, phantom, ...(ctx.dodTag ? { badTags } : {}) }, final: readGate(ctx, 'final.json')?.ok, overridden, unfixed, notDone: Object.entries(ret.groups ?? {}).filter(([, v]) => v.state !== 'done').map(([k, v]) => `${k}: ${v.state}`).concat(integration && integration !== 'ok' ? [`integration: ${integration}`] : [], finalLeft), ...(fast ? { fast } : {}), ...(finalReused ? { finalReused } : {}), proofcheck: proof, snapshot: snap, report: join(ctx.run, 'dod-matrix.md') };
+  refuseStopped(ctx);
   writeGate(ctx, 'verify.json', res);
   emit(ctx, 1, `${JSON.stringify(res)}\n`);
 }
@@ -882,6 +936,7 @@ const OPTIONS = { plan: { type: 'string' }, run: { type: 'string' }, group: { ty
 async function command(cx, argv) {
   const { values: v } = parseArgs({ options: OPTIONS, args: argv.slice(1), strict: true });
   const cmd = argv[0];
+  cx.command = cmd;
   if (cmd === 'plan') await cmdPlan(cx, v);
   else if (['red', 'green', 'final', 'verify', 'snap', 'dod', 'resume', 'preflight', 'equivalent'].includes(cmd)) {
     const ctx = load(cx, v, ['red', 'green', 'final', 'verify', 'preflight'].includes(cmd)); // the commands that run tests read zero-trust-review's probe flags
@@ -902,8 +957,11 @@ async function command(cx, argv) {
  * -> { code, stdout, stderr, chunks }: the exit code the CLI gives, its output, and chunks ([1|2, text] in write order) so the CLI can replay stdout and stderr interleaved as before.
  */
 const realCwd = c => { try { return realpathSync(c); } catch { return c; } }; // a started process sees its cwd as a real path (macOS /var -> /private/var, rules/paths.md)
-export async function main(argv, { env = process.env, cwd } = {}) { // cwd: default process.cwd(), read lazily as the CLI always did (a deleted cwd fails only the commands that resolve a path)
-  const cx = { env: Object.fromEntries(Object.entries(env).filter(([, val]) => val !== undefined).map(([k, val]) => [k, String(val)])), cwd: cwd === undefined ? undefined : realCwd(resolve(cwd)), out: [], counter: 0 }; // env as a spawned process sees it
+export async function main(argv, { env = process.env, cwd, stop } = {}) { // cwd: default process.cwd(), read lazily as the CLI always did (a deleted cwd fails only the commands that resolve a path)
+  const cx = { env: Object.fromEntries(Object.entries(env).filter(([, val]) => val !== undefined).map(([k, val]) => [k, String(val)])), cwd: cwd === undefined ? undefined : realCwd(resolve(cwd)), out: [], counter: 0, children: new Set(), halted: new AbortController() }; // env as a spawned process sees it
+  // stop (AbortSignal, its reason a signal name): the CLI was told to end. The probes get the same signal.
+  stop?.addEventListener('abort', () => halt(cx, stop.reason), { once: true });
+  if (stop?.aborted) halt(cx, stop.reason);
   let code = 0;
   try { await command(cx, argv); } catch (e) { code = e instanceof ExitError ? e.code : 1; emit(cx, 2, `tdd: ${e.message}\n`); }
   const text = fd => cx.out.filter(([f]) => f === fd).map(([, t]) => t).join('');
@@ -913,7 +971,10 @@ export async function main(argv, { env = process.env, cwd } = {}) { // cwd: defa
 // the CLI: only when this file is the script node runs (an import, as the tests do, runs nothing)
 const isMain = () => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
-  const r = await main(process.argv.slice(2));
-  for (const [fd, t] of r.chunks) (fd === 1 ? process.stdout : process.stderr).write(t);
+  const stop = new AbortController(), text = `tdd: ${stoppedText(process.argv[2])}\n`;
+  // said at once: when a command does not die by itself, direct-run.mjs ends this process by the signal and nothing after this runs
+  for (const s of STOPS) process.once(s, () => { try { writeSync(2, text); } catch { /* stderr is closed: stop anyway */ } stop.abort(s); });
+  const r = await main(process.argv.slice(2), { stop: stop.signal });
+  for (const [fd, t] of r.chunks) if (t !== text || !stop.signal.aborted) (fd === 1 ? process.stdout : process.stderr).write(t);
   if (r.code) process.exit(r.code);
 }

@@ -4,7 +4,7 @@
 // cwd: linked
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { adrsFor, globRe, killTargets, main, parseArgs, reachesWith, sourceConstsOf, UsageError } from './cli.mjs';
@@ -290,6 +290,35 @@ describe('main in this process', () => {
     const out = await main([...base, '--stage', 'kill', '--test-cmd', 'node --test {file}', '--mutation', file], { cwd: r.dir });
     assert.deepEqual(out.out.findings.map(f => `${f.check} ${f.file}:${f.line}`), ['Kill test/a.test.mjs:14']);
     assert.deepEqual(out.out.notes, ['test/a.test.mjs:13 should give a number when called: an old test that checks the same as before; not checked by Kill']);
+  });
+
+  // Kill / edge
+  it('should end the command that runs and start no other one when its signal is aborted', { timeout: 60000 }, async () => {
+    const r = repo({ 'src/a.mjs': 'export const total = n => n + 1;\n' }), log = join(r.dir, '.git', 'runs');
+    r.branch('feat');
+    const file = join(r.dir, '.git', 'mutation.json'), text = 'export const total = n => n + 2;\n';
+    r.write({ 'src/a.mjs': text, 'test/a.test.mjs': `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { total } from '../src/a.mjs';\ntest('should add 2 when called', () => { assert.equal(total(1), 3); });\n` });
+    r.commit('edit');
+    const { mutants: { generateMutants } } = await loadMutation(fileURLToPath(new URL('../mutation', import.meta.url)));
+    writeFileSync(file, JSON.stringify({ mutants: generateMutants('src/a.mjs', text, [1]).map(({ id }) => ({ id, file: 'src/a.mjs', line: 1, result: 'killed', by: 'test/b.test.mjs' })) }));
+    const runs = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0);
+    const node = JSON.stringify(process.execPath), plain = `${node} --test {file}`, note = `echo x >> '${log}'`;
+    // [stage, its options, how many runs have started when the signal comes]; a run that must hold sleeps far longer than the test may take
+    const cases = [
+      ['branch', ['--cover-cmd', `${note}; sleep 300; : > {out}`], 1],
+      ['kill', ['--test-cmd', `${note}; sleep 300; ${plain}`, '--mutation', file], 1],
+      ['kill', ['--test-cmd', `${note}; grep -q 'n + 2' src/a.mjs || sleep 300; ${plain}`, '--mutation', file], 2],
+    ];
+    const env = { ...process.env };
+    for (const [stage, args, from] of cases) {
+      rmSync(log, { force: true });
+      const stop = new AbortController(), run = main([...base, '--stage', stage, ...args], { cwd: r.dir, env, signal: stop.signal });
+      while (runs() < from) await new Promise(done => setImmediate(done));
+      stop.abort();
+      const had = runs();
+      await run;
+      assert.equal(runs(), had, `${stage}: no other command started`);
+    }
   });
 
   // Lang / happy
