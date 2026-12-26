@@ -108,6 +108,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node skills/retro/ratchet.mjs check --ci
+      # evals: each practice case has a result that fails with no skill, for its text of today and the model of the exam (ADR 0045). No model runs. Last, so a red one hides no test.
+      - name: Check the exam cases with no skill
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
+        shell: bash
+        run: node tools/exam/exam.mjs bare-check
 
   # The same suite with node coming from asdf shims, the way a developer machine with a version manager has it.
   asdf:

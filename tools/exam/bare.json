@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "practice": {
+    "ai-code-delivery/before-ga": {
+      "hash": "947527bec5407837ff947ebdd3dc91a34bdc192b13a962e12c4542c23fb49608",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "ai-code-delivery/leaf-depth": {
+      "hash": "06ed9d291ec25542a75e72220b5a4b4c5daab9333903887f5119af95b20be0bb",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 1
+    },
+    "ai-code-delivery/missing-proof": {
+      "hash": "25be7e69bd521c085107ad1bba85859ac693487f99ea019cb4743022433f9dad",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "branch-summary/detached-head": {
+      "hash": "2d7d6d4ba20cd2bb8eb1be45175928979762117e228f327763a3001ded50bb15",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "branch-summary/huge-branch": {
+      "hash": "9e8da0331f262551b17a44be80bd326850668e0f0086d87ab1dde9bf9c72c6c9",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "branch-summary/unknown-why": {
+      "hash": "0a5214d00c0ec2a3dba7918dade2b6b568cebd654c2ad9d31e4266ab5e84e931",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "definition-of-done/question-block": {
+      "hash": "9cd97c9992d434be5d5c8d9e9798ab83274a04834a191e2a9dddd2ce4947d9d4",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "definition-of-done/required-sections": {
+      "hash": "adb417fec968f039eb3a00fa559b1c54b7be67c2725ac89c3b93ddb1c4cf0cf3",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "definition-of-done/time-target": {
+      "hash": "dab0af85ce724abb98eac9937d15bf75bcc1e90f7dd7d6994309453e6101763c",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "dev-workflow/board-answer": {
+      "hash": "01d8eab210b413fe55823ea21206fed7eac526df8ce33a2872d2a77a624bc7fa",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "dev-workflow/slow-test-file": {
+      "hash": "9101136f8229e5ae18fae2fb666363a096e00e6e2f1aab944283f0b42b3f0450",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "dev-workflow/speed-work": {
+      "hash": "bfde4fa83d042c3da65e6aab6eab5f3b308c0fea5f6035f6cee33f1f6a99f4f0",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "dev-workflow/what-can-skip": {
+      "hash": "06211a5d24e330c454b202c0c3050334f9c057021750770dad3427e81a561a42",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "improve/code-only": {
+      "hash": "277f5db240b4aae1d6ef347b3919fa4f33458173b2bf1d010041948558db0d9a",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "improve/cut-case": {
+      "hash": "8c69468c3569fac0cde51a37965498c8b7ba4285e0b87d2945b1bb5924c89e86",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "improve/round-failed": {
+      "hash": "af31555be1893115f9fd6bafdd258a945282e3bdeaaf8c257b3ac969f7544321",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "mutation/heap-cap": {
+      "hash": "2e74a019b9d5a5d680f6681c8044066213eb9793b4cd14af24bd0cc1980b30fe",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "mutation/score": {
+      "hash": "dd0c7439ccda0e80a849b67bf57ce086d6d4754bb4c3ecc8b9b9fb55e722c7b9",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "mutation/short-reason": {
+      "hash": "48e12293df706919489ad7840c9d9d5d3cc203cb18450700d51ba41b3626e2ce",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "paired-agent-tdd/agent-limit": {
+      "hash": "9bf7bca9cfb90baf347ba5cf001aec616c6079a014281b0a01c9bf0d0226bb65",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "paired-agent-tdd/large-input-untested": {
+      "hash": "432401bcb56d702a99281a1f268812965ace2767d5f606d32755f44a052c4740",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "paired-agent-tdd/record-the-run": {
+      "hash": "80afb8d2923ac62d693a966f5d388e662a1349204ba66932ff6134148064b4ed",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "paired-agent-tdd/wrong-test-note": {
+      "hash": "2dee727da75ed45735745c34daad9dd3d246b2bf7dc81033e3670e6c4a885c76",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "qa-sweep/mode-order": {
+      "hash": "7d6237c7b80f58485c2aa055002a52cb723bd553158b5cceae716d4ef2dad032",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "qa-sweep/run-a-test": {
+      "hash": "9ce4bd10f7d3b3e7c691e17280c284de38800bb83ca64f69563e4c958798d594",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "qa-sweep/user-stops": {
+      "hash": "382d632c68c70af827bc5b96b423209e752cd6772c64853b2e9080d11dff9254",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "retro/not-passed": {
+      "hash": "005172a1c1ded7087bfbbf0ccfc5b543b0fdff2d106425ee39675d9c6e07d6c5",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "retro/repeat-finding": {
+      "hash": "7bad110d88c69ad4b03077f261fbda1129639feb21a77cb6a32d4cf8e615d6ea",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "retro/where-it-goes": {
+      "hash": "fd78a5cf0c246230e1ff275a7ccd4635f6a29bc8a2c13f231500b99c1f89b4b4",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 1
+    },
+    "review-page/changed-answer": {
+      "hash": "205f889a342f740bcd4b58afa53363d1aa8dccc3d663e0be52d6069caa2df8ef",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "review-page/optional-line": {
+      "hash": "a61c126cb3c64ea2f294d22d2444cdb518f6fe6e4a2d36bc382b8b79554707a0",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "review-page/second-round": {
+      "hash": "a91d68564b4022372273e0687b69b6617c8c985baa8a998326f9ed19b7a8c1b0",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "test-quality/allow-tag": {
+      "hash": "c98f165fa6c0413e3124ec974f9a8ea4db29b8be7ec9c73b019bcc7b322d45bf",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "test-quality/name-the-check": {
+      "hash": "116b33006cf2376606e7ac8258b1a56be84f45977524e315f9a20f67f3bd9c58",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "test-quality/other-language": {
+      "hash": "68f18bae65af7c073a9cb76f43709ea394ba7702628310ceb37b0abd18e72a50",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "ticket-writer/four-sections": {
+      "hash": "14f801c9de16069aae841cd63a2a49fce81dd22672100fe7f2a20adcf084c2e5",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "ticket-writer/keep-original": {
+      "hash": "dc8782398b8d94a90ee0aa1e0eff7854378d2170108249cf68673d8a9ddd5afc",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "ticket-writer/unknown-today": {
+      "hash": "306141edb0d8dc8a83d88ae3cfbb4bebe40bc975c407d91193e1869b8550934b",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "verify/flag-runs": {
+      "hash": "9aea69072ce0dd6d5c0b1d774062f7bfa3e7ddaad10c27d46d96044e0144867f",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "verify/item-fails": {
+      "hash": "cf6ee09f4e6b03a59c6c4b610f3fb4eaf9f446f86d420a2f122ada07bc8a9f69",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "verify/weak-expect": {
+      "hash": "47a6435e8227726d84d8e52a264b862a79e5b849e618ecdfe407de9e2cce494b",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "wiki/close-note": {
+      "hash": "287eba12301f794b5e812067b4611627849fce7039489fdf302ce24bf81896a6",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "wiki/new-page": {
+      "hash": "4f92bb389762a69acdda716fe9a628ad03a8e60c7600c91951d66043a66f0306",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "wiki/still-right": {
+      "hash": "5a9e404582c388d97fc047b4640cfa6a1a3c5870d79bd28d4f94d715620de17b",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "work-summary-deck/impact": {
+      "hash": "78d55272b78db6a4abcc9e170ab36d0611108ccfec3079399bb595e74f4d76de",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "work-summary-deck/step-savings": {
+      "hash": "ff09929532c027d5cf5766fa002bec5bc215bb7d8e12a99f2a4e60833b42b0b5",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "work-summary-deck/team-deck": {
+      "hash": "28f882f865654a31fa92237039d837cd4c53dc97839a16f5e5d70b153b2871c4",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "zero-trust-review/not-reviewed": {
+      "hash": "6ae50b0bd3fd500315ba1e0110de731ad03cf1d713982ee9549433339abfe336",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "zero-trust-review/old-hazard": {
+      "hash": "a689006e0ad850dc31b83ba6e45c185e70e4da8e4457325a0b2b14f20903d28f",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    },
+    "zero-trust-review/pick-mode": {
+      "hash": "b6eb2b8fae9628897faf0a6a7ee5646ce3f99270fdb184ddd3aa3fc517653905",
+      "model": "claude-opus-5-6",
+      "runs": 3,
+      "passed": 0
+    }
+  },
+  "hidden": {
+    "ai-code-delivery": {
+      "hash": "5667fe70fb8e6e0743ff9b32a775cede189c1322ad53e57646dbed54b200e116",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "branch-summary": {
+      "hash": "53206e2fe9594da0d36c102d500ba9a26f3f489f77285b11af253bd19e2fdd20",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "definition-of-done": {
+      "hash": "1d14caf56fc262ac143e7963c09bac87d1ef9f87eb7ebfcdfa967e285d247db7",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "dev-workflow": {
+      "hash": "e16c9849cf6e3d17911a46a8aeb154aafd4c53048041daf78e4e185c8c6453af",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "improve": {
+      "hash": "95f596ab801b622832000ba18f56874f9c429aa9663a6fb394b85fcae56d250d",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "mutation": {
+      "hash": "2918759c61782e7c9f400d139860c4f740d70472bc5f0215d09297cf6335687b",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "paired-agent-tdd": {
+      "hash": "7410562b4bd8f360e58ca0798685749524fac74693f2bc9ec3889f6bb28f2ef2",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "qa-sweep": {
+      "hash": "a36ae92984b37e9943a27d2bcb4be9e1e3fd21cda3fd51360ceb0aaff9f6471c",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "retro": {
+      "hash": "a0f8e0a988ea71610444407c23db41ed920c9401583943016476384a2b62f8dc",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "review-page": {
+      "hash": "7ded5e671c4f70d3c50fb8d4ce81563bb647de33889a3c8ca7cf8ce1cc4cc725",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "test-quality": {
+      "hash": "5ac9ad689c8e1834c2d0ef1750a1ad21ee7879a4840966708232faff9bd644c5",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "ticket-writer": {
+      "hash": "b724af2539625c5cb2da0123943b97061a0f55ae227bfec70c2fcd92f82fdc09",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "verify": {
+      "hash": "0d36f8306340c27b48fa4710be082ff1dd3f319a20a425c59c034beebda02514",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "wiki": {
+      "hash": "45eba4bb486c42725b0d5d853c0f8ee74e9fab77762b87681c2c416291447ab1",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "work-summary-deck": {
+      "hash": "23243de6d7b4a4543a5ff9175a403d4c3a81de46e8ed0834b044bb9decc0f050",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    },
+    "zero-trust-review": {
+      "hash": "665706c9c05b84ac9ff866848bfc2da720f02223c59e07f11b797f5e968e3831",
+      "model": "claude-opus-5-6",
+      "cases": 2,
+      "weak": 0
+    }
+  }
+}
