@@ -3,8 +3,8 @@ type: topic
 title: Review pages and their language
 summary: How documents become HTML pages for the user, why a command exits 3, and the rules for questions and answers.
 covers: ["skills/review-page/SKILL.md", "skills/review-page/page.mjs"]
-checked: e0fc7718a
-hash: fff9d12db817
+checked: 2b7fd9649
+hash: eb86d636ce7a
 ---
 
 ## How it works now
@@ -15,6 +15,7 @@ hash: fff9d12db817
 - **Exit 3** = no page yet. Write the translated copy that `translate` names, then run the same command again ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
 - `REVIEW_PAGE_LANGUAGE` belongs to review-page, and each skill that writes a review page reads it. It is one of the few shared flags ([README.md](../../README.md)).
 - A question file needs a `brief:`, and each question needs source, doing, why, gain, 2 options or more with a pro and a con, and a recommended letter with a reason ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
+- An option is a short title, then Kigou lines for its details; the box and the reason take details too. No line has more than 25 words, else `check` and `page` stop ([ADR 47](../adr/0047-kigou-options.md)).
 - The user copies one line (`Q1 A, Q2 B: note`). `review-page.mjs answers` saves it word for word, and keeps a changed answer as `was:` ([ADR 33](../adr/0033-question-loop.md)).
 - On a page with new questions the answered ones are folded, and Copy takes only the open ones ([ADR 33 A13](../adr/0033-question-loop.md)).
 - A page uses no network, except one pinned mermaid file when it has a diagram ([ADR 25 A3](../adr/0025-review-html.md)).
@@ -26,15 +27,17 @@ hash: fff9d12db817
 - An English page with a warning when the copy was missing → the agent skipped the warning, and the user got English again. Now there is no English stand-in, only exit 3 ([ADR 26 A3](../adr/0026-page-language.md)).
 - The renderer in `lib/` → an npx install copies only skill folders, so 0 of 7 scripts made a page. It is a skill now ([ADR 31](../adr/0031-question-page.md)).
 - A page made by hand → it could not be read in dark mode. Use `writePage` or `renderPage` ([reply-style.md](../../rules/reply-style.md)).
+- One line per option with no limit → a packed bold block of up to 122 words that the user could not read; Kigou lines below an option were dropped without a word ([ADR 47](../adr/0047-kigou-options.md)).
 - Free HTML for the concept board, by a subagent → replaced by a fixed page from `board.json` ([ADR 25 A14](../adr/0025-review-html.md)).
 
 ## Traps
 
-- The copy must have the same ids, letters and recommended options, else the page is refused ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
+- The copy must have the same ids, letters, details and recommended options, else the page is refused ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
 - When the English file changes after the copy, the command asks for the copy again ([reply-style.md](../../rules/reply-style.md)).
 - The retro page needs a translated `report.json`, not `report.md` ([retro/SKILL.md](../../skills/retro/SKILL.md)).
 - A failed page is a `pageWarning`; the command itself still ends well. Look for it ([ADR 25 A7](../adr/0025-review-html.md)).
 - After an edit of `page.tw.css` run `build-css.mjs` and commit both files, else a test fails ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
+- `dark:` classes do not reach a `::before`: write `[data-theme=dark] li::before` out in `page.tw.css` ([ADR 47](../adr/0047-kigou-options.md)).
 - `<br>` and `<details>` show as text ([ADR 25 A9](../adr/0025-review-html.md)).
 - Markdown files on GitHub join Kigou lines. Use a normal list in an ADR or README ([ADR 37 A4](../adr/0037-kigou-style.md)).
 

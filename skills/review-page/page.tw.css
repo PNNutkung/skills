@@ -47,18 +47,34 @@
   .why dd { @apply m-0 text-slate-700 dark:text-slate-200; }
   @media (max-width: 36rem) { .why { grid-template-columns: 1fr; } .why dd { @apply mb-1; } }
   .reason { @apply mt-3 mb-0 rounded-lg bg-indigo-50 px-4 py-2 text-sm text-slate-800 dark:bg-indigo-950 dark:text-slate-100; }
+  .reason > b { @apply mb-0.5 block; } /* the reason starts on its own line */
   .opts { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
   .opt { @apply block cursor-pointer rounded-lg border border-slate-500 bg-white p-3 transition hover:border-slate-700 dark:border-slate-400 dark:bg-slate-950 dark:hover:border-slate-200; }
   .opt input { @apply absolute opacity-0; }
   .opt:has(input:checked) { @apply border-indigo-700 bg-indigo-50 ring-2 ring-indigo-700 dark:border-indigo-300 dark:bg-indigo-950 dark:ring-indigo-300; }
   .opt:has(input:focus-visible) { @apply ring-4 ring-indigo-700/70 ring-offset-2 dark:ring-indigo-300/70 dark:ring-offset-slate-950; }
   .ot { @apply mb-1.5 block font-semibold; }
+  .opts.one { grid-template-columns: 1fr; }
+  /* The details of an option, of the box and of the reason (ADR 0047): lighter than the title, one row a detail. */
+  .details { @apply mt-1 mb-0 font-normal; line-height: 1.55; }
+  .opt .details { @apply mb-2.5; font-size: .9375rem; }
+  .details .kigou p { @apply mx-0 my-1 grid; grid-template-columns: 1.35rem minmax(0, 1fr); }
+  .details .kigou .k1 { margin-left: 1.35rem; }
+  .details .kigou .k2 { margin-left: 2.7rem; }
+  .details .kigou .k3 { margin-left: 4.05rem; }
+  .details .kigou .k4 { margin-left: 5.4rem; }
+  .item > .prose { @apply mb-3; }
   .rec { @apply ml-1 rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100; }
   .opt ul { @apply m-0 list-none p-0 text-sm; }
-  li.pro::before, .sign.pro { @apply font-bold text-green-700 dark:text-green-400; }
-  li.con::before, .sign.con { @apply font-bold text-red-700 dark:text-red-400; }
+  li.pro::before, .sign.pro { @apply font-bold text-green-700; }
+  li.con::before, .sign.con { @apply font-bold text-red-700; }
+  /* written out: the dark variant holds a selector list in :where(), which a pseudo-element cannot match */
+  [data-theme=dark] li.pro::before, [data-theme=dark] .sign.pro { @apply text-green-400; }
+  [data-theme=dark] li.con::before, [data-theme=dark] .sign.con { @apply text-red-400; }
   li.pro::before { content: "+ "; }
   li.con::before { content: "\2212  "; }
+  .opt li { padding-left: 1.35rem; text-indent: -1.35rem; }
+  .opt li::before { display: inline-block; width: 1.35rem; text-indent: 0; }
   .note { @apply mt-3 block min-h-11 w-full rounded-lg border border-slate-500 bg-white p-2.5 text-base text-slate-900 placeholder:text-slate-600 dark:border-slate-400 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-300; }
   .bar { @apply fixed inset-x-0 bottom-0 flex flex-wrap items-center gap-3 border-t border-slate-300 bg-white px-4 py-3 sm:px-8 dark:border-slate-700 dark:bg-slate-950; }
   .bar output { @apply font-semibold; flex: 1 1 18rem; }

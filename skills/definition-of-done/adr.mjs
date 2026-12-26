@@ -26,6 +26,9 @@ const DECISION_RE = /^### (A\d+): (.*)$/;
 const OPTION_RE = /^- \(([A-Z])\) (.+)$/;
 const PRO_RE = /^ {2}- pro: (.+)$/;
 const CON_RE = /^ {2}- con: (.+)$/;
+// A detail of an option or of a line above the options (ADR 0047): a line that starts with a Kigou symbol, one level for each full-width space.
+const KIGOU_RE = /^([ \t\u3000]*)[■□◆◇→※①-⑳][ \t\u3000]*(\S.*)$/;
+const PART_RE = /^\s*(?:Q\d+:|\([A-Z]\))/; // a part of a question that is not well formed is no more text of the detail above it
 const ANSWER_RE = /^Answer: (.+)$/;
 const SPEC_IN_ANCHOR = /^(.*) \(([^()\s]+):(\d+)\)$/;
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -38,22 +41,36 @@ const valueText = v => (Array.isArray(v) ? v.map(norm).join(', ') : norm(v));
 // ---------------------------------------------------------------- questions.md
 /**
  * The questions the agent saved when it asked them: `Q<n>: text`, optional `source:` and `context:`, `(A) label` with `  + pro` and `  - con` lines,
- * `recommended:`, `time:`. -> Map n -> { n, text, context, options: [{key, label, pros, cons}], recommended }
+ * `recommended:`, `time:`. A Kigou line is a detail of the text above it, and a plain line goes on with the detail above it.
+ * -> Map n -> { n, text, context, options: [{key, label, details: [{level, text}], pros, cons}], recommended }
  */
 export function parseQuestions(text) {
   const out = new Map();
-  let q = null, opt = null;
+  let q = null, opt = null, add = null, inDetail; // add(text, level): puts a detail where it belongs; with no level, more of the last one
+  let above = []; // the levels in the file of the details that the last one is under, and its own
+  const addTo = key => (t, level) => { q[key] += level === undefined || /[:,]$/.test(q[key]) ? ` ${t}` : `${q[key] && '; '}${t}`; };
+  const addToOption = (t, level) => {
+    if (level === undefined) { opt.details.at(-1).text += ` ${t}`; return; }
+    above = above.filter(l => l < level);
+    opt.details.push({ level: above.length, text: t }); // a list item can be only one level deeper than the item above it
+    above.push(level);
+  };
   for (const raw of lines(text)) {
+    const joins = inDetail;
+    inDetail = false;
     const head = /^Q(\d+): (.*)$/.exec(raw);
-    if (head) { q = { n: Number(head[1]), text: norm(head[2]), context: '', options: [], recommended: '' }; out.set(q.n, q); opt = null; continue; }
+    if (head) { q = { n: Number(head[1]), text: norm(head[2]), context: '', options: [], recommended: '' }; out.set(q.n, q); opt = add = null; continue; }
     if (!q) continue;
     let m;
+    if ((m = KIGOU_RE.exec(raw))) { if (add) { add(norm(m[2]), m[1].split('\u3000').length); inDetail = true; } continue; }
     // where the question comes from (source:, ADR 0033) is part of its context in the ADR
-    if ((m = /^(source|context): (.*)$/.exec(raw))) q.context = [q.context, norm(m[1] === 'source' ? m[0] : m[2])].filter(Boolean).join('; ');
-    else if ((m = /^recommended: (.*)$/.exec(raw))) q.recommended = norm(m[1]);
-    else if ((m = /^\(([A-Z])\) (.+)$/.exec(raw))) { opt = { key: m[1], label: norm(m[2]), pros: [], cons: [] }; q.options.push(opt); }
-    else if (opt && (m = /^\s+\+ (.+)$/.exec(raw))) opt.pros.push(norm(m[1]));
-    else if (opt && (m = /^\s+- (.+)$/.exec(raw))) opt.cons.push(norm(m[1]));
+    if ((m = /^\s*(source|context):(.*)$/.exec(raw))) { q.context = [q.context, norm(m[1] === 'source' ? m[0] : m[2])].filter(Boolean).join('; '); add = addTo('context'); }
+    else if ((m = /^\s*recommended:(.*)$/.exec(raw))) { q.recommended = norm(m[1]); add = addTo('recommended'); }
+    else if ((m = /^\(([A-Z])\) (.+)$/.exec(raw))) { opt = { key: m[1], label: norm(m[2]), details: [], pros: [], cons: [] }; q.options.push(opt); add = addToOption; above = []; }
+    else if (opt && (m = /^\s+\+ (.+)$/.exec(raw))) { opt.pros.push(norm(m[1])); add = addToOption; }
+    else if (opt && (m = /^\s+- (.+)$/.exec(raw))) { opt.cons.push(norm(m[1])); add = addToOption; }
+    else if (/^\s*(?:doing|why|gain|time):/.test(raw)) add = null;
+    else if (joins && norm(raw) && !PART_RE.test(raw) && !(opt && /^\s*[+-](?:\s|$)/.test(raw))) { add(norm(raw)); inDetail = true; }
   }
   return out;
 }
@@ -152,7 +169,7 @@ export function renderAdr({ dod, answers, questions, ticket, number, date, statu
       `### A${n}: ${q.text}`, '',
       ...(q.context ? [`Context: ${q.context}`] : []),
       "Options considered (the agent's analysis when the question was asked):",
-      ...q.options.flatMap(o => [`- (${o.key}) ${o.label}`, ...o.pros.map(p => `  - pro: ${p}`), ...o.cons.map(c => `  - con: ${c}`)]),
+      ...q.options.flatMap(o => [`- (${o.key}) ${o.label}`, ...o.details.map(d => `${'  '.repeat(d.level + 1)}- detail: ${d.text}`), ...o.pros.map(p => `  - pro: ${p}`), ...o.cons.map(c => `  - con: ${c}`)]),
       ...(q.recommended ? [`Recommended: ${q.recommended}`] : []),
       `Answer: ${answer}${choice ? ` (${choice.label})` : ''}`,
       `Trade-off accepted: ${tradeOff}`, '',
@@ -373,7 +390,7 @@ export function checkAdrSources(text, { dod, answers, questions, ticket, show } 
       if (!q) { errors.push(`Q${n} is not in questions.md`); continue; }
       must.push([q.text, `Q${n}`], [answerOf(answers, n), `A${n}`]);
       if (q.recommended) must.push([q.recommended, `Q${n} recommendation`]);
-      for (const o of q.options) must.push([o.label, `Q${n} (${o.key})`], ...o.pros.map(x => [x, `Q${n} (${o.key}) pro`]), ...o.cons.map(x => [x, `Q${n} (${o.key}) con`]));
+      for (const o of q.options) must.push([o.label, `Q${n} (${o.key})`], ...o.details.map(d => [d.text, `Q${n} (${o.key}) detail`]), ...o.pros.map(x => [x, `Q${n} (${o.key}) pro`]), ...o.cons.map(x => [x, `Q${n} (${o.key}) con`]));
     }
     for (const [needle, where] of must) if (!has(text, needle)) errors.push(`dropped from the ADR: "${needle}" (${where}); keep it word for word`);
     return errors;
