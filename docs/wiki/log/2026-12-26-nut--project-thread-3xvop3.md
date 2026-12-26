@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-26T07:04Z"
-commit: fdd7268ae
-code: 0caef4c500ad
+written: "2026-12-26T07:33Z"
+commit: a35fe2d30
+code: 1025d211bd35
 state: open
 lessons: ""
 ---
@@ -19,6 +19,7 @@ Give the loop cut rounds and a monthly refresh of the exam cases (issue 175, ADR
 - `exam.mjs refresh` puts 1 new hidden case in and moves the oldest hidden one to the practice set. The days are in `tools/exam/refresh.json`.
 - The 3 practice cases that were loose or near weak ask for other facts now.
 
+- The first real refresh is done: 5 new hidden cases, 5 moved ones, 9 renewed rows with the score 1.0, 0 weak cases, 23.43 USD.
 - The review found 10 defects, all fixed: a "no" to a cut had no way on, the cap after a merged cut was too high, a link as the new case lost a case.
 
 ## Tried, and it failed
@@ -27,9 +28,9 @@ Give the loop cut rounds and a monthly refresh of the exam cases (issue 175, ADR
 
 ## Left, and the next step
 
-1. The mutation gate, then the first real refresh by the exam session (5 skills, at most 25 USD).
-2. `bare-check` is red until that session ran `exam.mjs bare` for the 3 changed cases.
-3. Then verify, retro and merge. After the merge, give the weekly task the text of `tools/improve/weekly.md`.
+1. The mutation gate, verify, retro and merge.
+2. After the merge, give the weekly task the text of `tools/improve/weekly.md`.
+3. The first real cut round is of `dev-workflow`; Nut gets the question about money first.
 
 ## Skills to use
 
