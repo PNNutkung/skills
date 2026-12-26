@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-iiu91q
-written: "2026-12-26T07:56Z"
-commit: 9fe5f34f7
-code: 20c58e81d83d
+written: "2026-12-26T08:22Z"
+commit: c19342944
+code: 3467ec7168ac
 state: open
 lessons: ""
 ---
@@ -17,7 +17,7 @@ lessons: ""
 - The user approved the plan (DoD, Interface, ticket). The merge needs a new question to the user (Q9).
 - The code and its tests: 139 new tests, all green in this container with bubblewrap and coverage.py.
 - The tests found 3 faults in the first code: a coverage folder swapped for a link was read, SIGTERM to `tdd.mjs green` ended without a message, and a stopped `final` rewrote its saved mutants.
-- Review round 1 (an agent that did not write the code): 11 findings, 10 fixed or documented, 1 low kept. Round 2 over the fixes runs.
+- Review by an agent that did not write the code: round 1 had 11 findings, round 2 had 5 (2 of them made by the first fixes). All fixed or documented, 1 low kept. Round 3 over the fixes runs.
 
 ## Tried, and it failed
 
@@ -28,7 +28,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Fix what review round 2 finds, write `review.json`, then `workflow.mjs next` (mutation gate).
+1. Fix what review round 3 finds, write `review.json`, then `workflow.mjs next` (mutation gate).
 2. `docs/verify/mutation-select-skills.md` with the 12 items. Speed: the last gate on PR 122 (c016007) in 30 minutes or less.
 3. Retro, close this note, ask the user before the merge.
 
