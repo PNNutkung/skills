@@ -173,6 +173,13 @@ describe('showing the details on the page', () => {
     assert.ok(rows > 0);
   });
 
+  // Box / happy
+  it('should start the reason on its own line below its label when a page has a recommended option', () => {
+    const html = page(question('Q1'));
+    assert.ok(html.includes('<p class="reason"><b>Why we recommend (A):</b> it is fast</p>'));
+    assert.match(html.split('</style>')[0], /\.reason ?> ?b\{[^}]*display:block/);
+  });
+
   // Rows / edge
   it('should color the + and - signs for the dark theme when a page has pros and cons', () => {
     const css = page(question('Q1')).split('</style>')[0];

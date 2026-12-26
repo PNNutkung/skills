@@ -47,6 +47,7 @@
   .why dd { @apply m-0 text-slate-700 dark:text-slate-200; }
   @media (max-width: 36rem) { .why { grid-template-columns: 1fr; } .why dd { @apply mb-1; } }
   .reason { @apply mt-3 mb-0 rounded-lg bg-indigo-50 px-4 py-2 text-sm text-slate-800 dark:bg-indigo-950 dark:text-slate-100; }
+  .reason > b { @apply mb-0.5 block; } /* the reason starts on its own line */
   .opts { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
   .opt { @apply block cursor-pointer rounded-lg border border-slate-500 bg-white p-3 transition hover:border-slate-700 dark:border-slate-400 dark:bg-slate-950 dark:hover:border-slate-200; }
   .opt input { @apply absolute opacity-0; }
