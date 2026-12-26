@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-h7uvdj
-written: "2026-12-26T02:42Z"
-commit: 053eff011
-code: 1b79adf5655c
+written: "2026-12-26T02:44Z"
+commit: b4eace7b1
+code: 6cfbf8ae300e
 state: open
 lessons: ""
 ---
@@ -14,6 +14,7 @@ lessons: ""
 ## Done
 - `parseQuestions` keeps the Kigou lines below an option, a line of the box and the reason; the page shows them as rows.
 - `check`, `page` and `dod.mjs questions` refuse a line over 25 words in an open question.
+- The reason starts on its own line below its label (the user asked for it on the sample page).
 - `dod.mjs adr` writes each detail as a `- detail:` line.
 
 ## Tried, and it failed
