@@ -3,8 +3,8 @@ type: topic
 title: paired-agent-tdd
 summary: When to use it, how a run goes, what its gates prove, the cost facts behind its speed flags, and how to continue after a failure.
 covers: ["skills/paired-agent-tdd/SKILL.md", "skills/paired-agent-tdd/tdd.mjs", "skills/paired-agent-tdd/workflow.js"]
-checked: c94651698
-hash: 4d5c0c74a0a3
+hash: dca77f9bba24
+checked: b65c9ebbf
 ---
 
 ## How it works now
@@ -34,7 +34,7 @@ hash: 4d5c0c74a0a3
 - GREEN never edits a test. Do not weaken a test to kill a mutant or to pass ([paired-agent-tdd/SKILL.md](../../skills/paired-agent-tdd/SKILL.md)).
 - `SKILL.md` has a size cap of its own in `skill-size.mjs`. Put details in `probes.md` or `plan-json.md` ([ADR 22](../adr/0022-skill-size-caps.md)).
 - The graph and the tier table in `SKILL.md` are generated: change `graph.mjs`, then run it with `--write` ([paired-agent-tdd/SKILL.md](../../skills/paired-agent-tdd/SKILL.md)).
-- A tag with text after its kind counts for nothing ([#115](https://github.com/PNNutkung/skills/issues/115)).
+- A tag with text after its kind counts for nothing ([#85](https://github.com/PNNutkung/skills/issues/85)).
 - `verify` reports a fix that only adds a guard as `unfixed` ([#23](https://github.com/PNNutkung/skills/issues/23)).
 - The file fence hook is off by default (`PTDD_GUARD_ENABLED`, [README.md](../../README.md)).
 - Change a model or effort only from the numbers in `runs.md` ([paired-agent-tdd/SKILL.md](../../skills/paired-agent-tdd/SKILL.md)).
@@ -42,4 +42,4 @@ hash: 4d5c0c74a0a3
 ## Open work
 
 - 3 test files go over the 20 s warn level on slow runners, up to 24.3 s ([#61](https://github.com/PNNutkung/skills/issues/61)).
-- Ignore tags inside template strings ([#80](https://github.com/PNNutkung/skills/issues/80)).
+- Ignore tags inside template strings ([#85](https://github.com/PNNutkung/skills/issues/85)).

@@ -1,5 +1,5 @@
 // Pure checks: answers.md, board.json, verify.md against the ADR's DoD items.
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { adrItems, checkBoard, checkVerify, parseAnswers, parseVerify } from './check.mjs';
 
@@ -105,4 +105,19 @@ test('should accept an image as evidence and require the env when a section show
   assert.deepEqual(ok.tickable, ['Skill']);
   const noEnv = checkVerify('## Skill\nrun: x\nresult: pass\nimage: a.png\n', ['Skill'], {});
   assert.ok(noEnv.errors.some(e => /Skill: no env/.test(e)));
+});
+
+describe('an item that the user accepted with its target missed', () => {
+  const section = result => `## Ci\nenv: ci\nresult: ${result}\n`;
+
+  it('should pass the item without a tick when the answer is saved', async () => {
+    const { acceptedLine } = await import(new URL('../../lib/outcome/outcome.mjs', import.meta.url).href); // the line that verify writes
+    const r = checkVerify(section(acceptedLine('A19', true)), ['Ci'], { A19: 'accept it' });
+    assert.deepEqual([r.ok, r.errors, r.tickable], [true, [], []]);
+  });
+
+  it('should refuse the item when the answer is not saved or other text follows the note', () => {
+    assert.deepEqual(checkVerify(section('accepted A19 (target missed)'), ['Ci'], {}).errors, ['Ci: answer A19 not in answers.md']);
+    for (const result of ['accepted A19 (target missed) later', 'accepted A19 (almost)']) assert.match(checkVerify(section(result), ['Ci'], { A19: 'x' }).errors[0], /^Ci: result accepted A19 \(/);
+  });
 });

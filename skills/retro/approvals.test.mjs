@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { answerErrors, appliedCheck, checkProposals, parseApprovals } from './approvals.mjs';
 
@@ -66,7 +66,7 @@ test('should refuse the options when they are not single capital letters set to 
 });
 
 test('should approve by letter only what the options say is apply when answer text is random (RLetter fuzz)', () => {
-  const words = ['P1', 'P3', 'A', 'B', 'C', 'D', 'a', ' ', ':', ',', 'ok', 'no', 'Ab', '\n', 'XP1', 'P1A'];
+  const words = ['P1', 'P3', 'A', 'B', 'C', 'D', 'a', ' ', ':', ',', 'ok', 'no', 'Ab', '\n', 'XP1', 'P1A', 'p1a'];
   let seed = 7;
   for (let i = 0; i < 400; i++) {
     const text = Array.from({ length: 8 }, () => words[(seed = (seed * 48271) % 2147483647) % words.length]).join('');
@@ -74,7 +74,8 @@ test('should approve by letter only what the options say is apply when answer te
       if (!yes) continue;
       const opts = withOptions.find(p => p.id === id)?.options ?? { A: 'apply', B: 'skip' };
       const letters = Object.keys(opts).filter(k => opts[k] === 'apply').join('');
-      assert.ok(new RegExp(`(?<![A-Za-z0-9])${id}\\s*[:=-]?\\s*(?:ok|[${letters}](?![A-Za-z]))`).test(text), text);
+      const spaced = new RegExp(`(?<![A-Za-z0-9])${id}\\s*[:=-]?\\s*(?:ok|[${letters}](?![A-Za-z]))`), joined = new RegExp(`(?<![A-Za-z0-9])${id}[${letters}](?![A-Za-z0-9])`, 'i');
+      assert.ok(spaced.test(text) || joined.test(text), text);
     }
   }
 });
@@ -91,4 +92,27 @@ test('should refuse a recommended letter or a label letter that the proposal doe
     { id: 'P6', finding: 'F1', files: ['a'], recommended: 'B' },
   ], f);
   assert.deepEqual(errors.map(e => e.split(':')[0]), ['P1', 'P2', 'P3', 'P4']);
+});
+
+describe('an option letter typed right after the proposal id', () => {
+  it('should read the option when there is no space between the id and the letter', () => {
+    assert.deepEqual(Object.fromEntries(parseApprovals('A1: P1 A, P2A, P3B\ntime: t\n', withOptions)), { P1: true, P2: true, P3: false });
+    assert.deepEqual(Object.fromEntries(parseApprovals('p2a p1b', withOptions)), { P2: true, P1: false });
+  });
+
+  it('should report the letter when the proposal does not offer it', () => {
+    assert.deepEqual(answerErrors('P1C, p2a', withOptions), ['P1: C is not an option (A, B)']);
+  });
+
+  it('should keep the earlier answer when later prose holds the id with a lower-case letter that is no option', () => {
+    for (const text of ['P1 A. Fix all the P1s first', 'P1 ok (needed for p1p sync)']) {
+      assert.deepEqual(Object.fromEntries(parseApprovals(text, withOptions)), { P1: true }, text);
+      assert.deepEqual(answerErrors(text, withOptions), [], text);
+    }
+  });
+
+  it('should read no option when the letter starts a word, is followed by a digit or belongs to a longer id', () => {
+    assert.equal(parseApprovals('P1Apply P1A2 XP1A P1bx', withOptions).size, 0);
+    assert.deepEqual(Object.fromEntries(parseApprovals('P12A')), { P12: true });
+  });
 });

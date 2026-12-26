@@ -138,7 +138,9 @@ const EQUIV_FILE = 'mutation-equivalent.json', MUTATION_FILE = 'mutation.json';
 const JS_EXT = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx']);
 const isJs = f => JS_EXT.has(extname(f).toLowerCase());
 // a file under a test folder that is never a test itself (fixtures, helpers), as paired-agent-tdd treats it
-const NOT_A_TEST = /(^|\/)(__init__|conftest|setup|helpers?|fixtures?|mocks?|utils?|common)(\.[^/]*)?$|\/(fixtures?|mocks?|__snapshots__)\//i;
+const NOT_A_TEST = /(^|\/)(__init__|conftest|setup|helpers?|fixtures?|mocks?|utils?|common)(\.(?!([^/]*\.)?(test|spec)\.\w+$)[^/]*)?$|\/(fixtures?|mocks?|__snapshots__)\//i;
+const TEST_NAME = /[_.-](test|spec)\.\w+$|(^|\/)test_[^/]*\.py$/i, IN_FIXTURES = 'it is in a folder for fixtures, mocks or snapshots';
+const SURVIVOR_ADVICE = 'a surviving mutant asks for a test first. Change the code only when a test shows that its behaviour stays the same';
 // a test can only exercise a source of its own language family
 const sameFamily = (test, src) => (isJs(test) && isJs(src)) || extname(test).toLowerCase() === extname(src).toLowerCase();
 const gitText = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
@@ -232,6 +234,9 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
     writeJson(run, MUTATION_FILE, { available: 0, mutants: [], score: null, pass: true, reason: 'no changed source files', base, tests: { run: [], notUsable: [] } });
     return { errors: [], written: true };
   }
+  // a changed file that is named like a test and still does not count: the user must see it, or its missing kills look like gaps
+  const skippedTests = changed.filter(c => c.status !== 'D' && TEST_NAME.test(c.path) && NOT_A_TEST.test(c.path)).map(c => ({ file: c.path, reason: IN_FIXTURES }));
+  const skipped = skippedTests.length ? { skippedTests } : {}, skippedNotes = skippedTests.map(s => `mutation: ${s.file} is not counted as a test file: ${s.reason}`);
   const isTest = f => proc.TEST.test(f) && !proc.DOC.test(f) && !NOT_A_TEST.test(f);
   // the A21 test set: the changed tests plus every existing test whose import graph reaches a changed source (select.mjs)
   const changedTests = changed.filter(c => c.status !== 'D' && isTest(c.path)).map(c => c.path);
@@ -251,8 +256,8 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
     const touched = touchedLines(root, base, 'HEAD', sources); // a moved file counts only its edits (ADR 0031 A18)
     const count = [...touched.keys()].reduce((n, p) => n + generateMutants(p, gitText(root, ['show', `HEAD:${p}`]), touched.get(p)).length, 0);
     r = { available: count, mutants: [], score: null, pass: !count, reason: count ? 'no test file reaches the changed sources' : 'no mutable changed lines', tests: { run: [], notUsable: [] } };
-    writeJson(run, MUTATION_FILE, { ...r, base });
-    return { written: true, errors: count ? [`mutation check: ${count} mutant(s) on ${sources.join(', ')} and no test file reaches them: add tests`] : [] };
+    writeJson(run, MUTATION_FILE, { ...r, base, ...skipped });
+    return { written: true, notes: skippedNotes, errors: count ? [`mutation check: ${count} mutant(s) on ${sources.join(', ')} and no test file reaches them: add tests`] : [] };
   }
   // The result this tool wrote last time, only while it is byte for byte as it left (state.mutationSha): a file an agent wrote has no such hash and is ignored.
   // The engine then skips a mutant that result killed, when the mutated file and the killing test are the same bytes (ADR 0011).
@@ -273,13 +278,14 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
   // no mutant (NoMutants is a ptdd green rule only) or every mutant marked equivalent: nothing left to score
   const scoreOk = !r.mutants.length || !counted || (r.score.value !== null && r.score.value >= scoreMin);
   const pass = !survivors.length && scoreOk;
-  writeJson(run, MUTATION_FILE, { ...r, pass, base, scoreMin, equivalentFile: equivalent });
+  writeJson(run, MUTATION_FILE, { ...r, pass, base, scoreMin, equivalentFile: equivalent, ...skipped });
   const errors = survivors.map(m => `surviving mutant ${m.id} ${m.file}:${m.line} ${m.op}: ${String(m.before).slice(0, 80)} -> ${String(m.after).slice(0, 80)}: add a test that kills it, or have a judge mark it equivalent in ${join(run, EQUIV_FILE)}`);
   if (!scoreOk) {
     const notKilled = Object.entries(r.mutants.filter(m => ['skipped', 'inconclusive', 'unverifiable'].includes(m.result)).reduce((o, m) => ({ ...o, [m.result]: (o[m.result] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(', ');
     errors.push(`mutation score ${r.score.value === null ? 'none' : `${Math.round(r.score.value * 10) / 10}%`} is under WORKFLOW_MUTATION_SCORE_MIN=${scoreMin}${notKilled ? ` (${notKilled})` : ''}${r.reason ? `: ${r.reason}` : ''}`);
   }
-  return { errors, notes: mutationNotes(r, sources, earlier), written: true, mutationSha: fileSha(earlier) };
+  const said = [...skippedNotes, ...(survivors.length ? [SURVIVOR_ADVICE] : [])];
+  return { errors, notes: [...said, ...mutationNotes(r, sources, earlier)], written: true, mutationSha: fileSha(earlier) };
 }
 
 // ---------------------------------------------------------------- the per-file time cap out of tdd and review (retro P3)
@@ -303,6 +309,7 @@ export async function testTimeGate({ env, root, state, tt = testTime }) {
 // ---------------------------------------------------------------- the test-quality check out of tdd and review (ADR 0028)
 const TQ_FILE = 'test-quality.json';
 const COVER_EXAMPLE = 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}';
+const TQ_WAITS = 'test-quality: not run yet: it starts when the time errors above are fixed';
 const TQ_OFF = `test-quality: off (${FLAG.testQuality}=false)`;
 
 const testQualityDir = env => resolve(env.TEST_QUALITY_DIR || join(HERE, '..', 'test-quality'));
@@ -348,8 +355,9 @@ export async function quickChecks({ env, root, run, state, flags, tt = testTime 
     return { errors: [], notes, tq: on ? { errors: [], report: kept.report, tq: await testQualitySkill(env), base: kept.report.base } : null };
   }
   const timed = await testTimeGate({ env, root, state, tt }); // the CI per-file cap before the push (retro P3)
+  if (timed.errors.length) return { errors: [...timed.errors, ...(on ? [TQ_WAITS] : [])], notes: timed.notes, tq: null }; // the slow checks wait for a time error
   const tq = on ? await testQualityBefore({ env, root, state, branchMin: flags.branchMin }) : null;
-  const r = { errors: [...timed.errors, ...(tq?.errors ?? [])], notes: [...timed.notes, ...(on ? [] : [TQ_OFF])], tq, usage: tq?.usage };
+  const r = { errors: tq?.errors ?? [], notes: [...timed.notes, ...(on ? [] : [TQ_OFF])], tq, usage: tq?.usage };
   // a file changed while the checks ran: the result belongs to no commit
   if (r.errors.length || !now || keyNow()?.key !== now.key) return r;
   writeJson(run, QUICK_FILE, { ...now, at: new Date().toISOString(), notes: r.notes, report: tq?.report ?? null });
