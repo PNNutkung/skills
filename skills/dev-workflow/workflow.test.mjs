@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { main } from './workflow.mjs';
 import { SIBLING_DOD, cacheBase, loadOptional, openRuns, readState, runDir, writeState } from './io.mjs';
 
+const { adrHashes } = await loadOptional('../definition-of-done/plan.mjs');
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FACTS = join(HERE, '..', 'gather-facts', 'facts.mjs');
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'ignore' });
@@ -60,12 +61,16 @@ test('should walk every step to done when each gate gets its evidence (Order, Ga
     assert.equal((await call(['next', '--dod', dodFile])).out.step, 'board');
 
     writeFileSync(join(run, 'board.json'), JSON.stringify(BOARD));
+    // the board question is a question of the DoD, and the plan is approved on one page (ADR 0044)
+    writeFileSync(join(f.base, 'questions.md'), 'Q2: Which one?\n(A) a\n(B) b\nrecommended: A, small\n');
     assert.match((await call(['next'])).out.errors.join(), /user's choice/);
     writeFileSync(join(f.base, 'answers.md'), 'A2: A\ntime: t\n\nA3: accept Gate, needs prod\ntime: t\n');
     assert.equal((await call(['next'])).out.step, 'lock', 'the choice is read from the answers.md next to the DoD JSON');
 
     mkdirSync(join(f.repo, 'docs', 'adr'), { recursive: true });
     writeFileSync(join(f.repo, 'docs', 'adr', '0001-demo.md'), ADR('demo'));
+    assert.match((await call(['next'])).out.errors.join(), /^no approved plan: run dod\.mjs plan/);
+    writeFileSync(join(f.base, 'plan.json'), JSON.stringify({ ...adrHashes(ADR('demo')), merge: 'C' }));
     assert.equal((await call(['next'])).out.step, 'tdd');
     assert.match((await call(['next'])).out.errors.join(), /pull request/);
     assert.match((await call(['next', '--pr', 'https://github.com/o/r/pull/9'])).out.errors.join(), /cannot read the body/, 'gh is down and no --pr-body (WorkflowPr)');

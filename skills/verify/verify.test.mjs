@@ -547,9 +547,10 @@ describe('Compat', () => {
     putPlan(s.run, { items: [{ id: 'AC1', env: 'cloud', run: 'echo compat line', expect: 'compat line' }, goodPlan().items[1]] });
     const r = await s.cli(['run']);
     assert.equal(r.code, 0, JSON.stringify(r.out));
-    const body = 'env: cloud (local shell)\nrun: echo compat line\nresult: pass\nexpect: exit 0; text "compat line"\n```\ncompat line\n```\n';
+    const md = readFileSync(verifyFile(s.repo), 'utf8'), commit = /^commit: [0-9a-f]{40}.*$/m.exec(md)[0]; // new with ADR 0044
+    const body = `env: cloud (local shell)\nrun: echo compat line\nresult: pass\n${commit}\n` + 'expect: exit 0; text "compat line"\n```\ncompat line\n```\n';
     const want = `## AC1\n${markerLine(body)}\n${body}\n`;
-    assert.ok(readFileSync(verifyFile(s.repo), 'utf8').includes(want));
+    assert.ok(md.includes(want));
   });
 
   test('should refuse a DoD item with a wall-time target and no perf entry, naming the item, when the perf check is on by default', async () => {

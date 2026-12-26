@@ -3,8 +3,8 @@ type: topic
 title: Mutation and test-quality gates
 summary: What each gate checks, when it runs, how the score works, and what to do with a mutant that survives.
 covers: ["skills/mutation/SKILL.md", "skills/test-quality/SKILL.md", "skills/dev-workflow/gates.md"]
-hash: f2ffe8a894b0
-checked: 623d17511
+checked: e39e8c9bc
+hash: 63dc3995c866
 ---
 
 ## How it works now

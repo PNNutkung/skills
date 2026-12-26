@@ -199,17 +199,20 @@ function plan(ctx, perf) {
 
 const realOr = p => { try { return realpathSync(p); } catch { return resolve(p); } };
 const NO_SNAPSHOT = 'no snapshot of the work tree from open: close and open the run again';
-/** Product files changed since open (docs/verify, the run folder and skipped paths aside), or [NO_SNAPSHOT]. */
-function productChanges(ctx, skip = () => false) {
-  const before = ctx.state.snapshot;
-  if (!before?.files) return [NO_SNAPSHOT];
-  // verify's own files (the run folder, the session marker) when VERIFY_CACHE_DIR puts them in the repo; outside it (../..) they match no repo path
+/** Is a repo path one of verify's own files: the run folder or the session marker, when VERIFY_CACHE_DIR puts them in the repo; outside it (../..) they match no repo path. */
+function ownFiles(ctx) {
   // realpath both sides: git gives the real repo path, the cache dir may come through a symlink (macOS /var -> /private/var)
   const repo = realOr(ctx.state.repo);
   const runRel = relative(repo, realOr(ctx.run));
   const markerRel = ctx.marker ? relative(repo, join(realOr(dirname(ctx.marker)), basename(ctx.marker))) : null;
-  const own = p => p === runRel || p.startsWith(`${runRel}/`) || p === markerRel;
-  return changedSince(before, snapshot(ctx.state.repo), p => own(p) || skip(p));
+  return p => p === runRel || p.startsWith(`${runRel}/`) || p === markerRel;
+}
+/** Product files changed since open (docs/verify, the run folder and skipped paths aside), or [NO_SNAPSHOT]. */
+function productChanges(ctx, skip) {
+  const before = ctx.state.snapshot;
+  if (!before?.files) return [NO_SNAPSHOT];
+  const own = ownFiles(ctx);
+  return changedSince(before, snapshot(ctx.state.repo), p => own(p) || skip?.(p));
 }
 function productErrors(ctx, skip) {
   const changed = productChanges(ctx, skip);
@@ -308,10 +311,10 @@ async function runLocal(e, { env, timeoutSec }, repo, titles, ran) {
   return { pass: why.length === 0, why, output: parts.join('\n') };
 }
 
-function section(e, { env, run, pass, why, output, result, extra, imageSha }) {
+function section(e, { env, run, pass, why, output, result, extra, imageSha, commit }) {
   const failed = !pass && !result;
   // why: only on a failed item; renderSection puts it inside the hashed body
-  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), expect: e.expectLine, image: e.image, want: imageSha ? e.want : undefined, imageSha, why: failed ? why.join('; ') : undefined, extra, output }); // extra: the perf and number lines; no other result has any
+  return renderSection({ id: e.id, env, run, result: result ?? (pass ? RESULT.pass : RESULT.fail), commit, expect: e.expectLine, image: e.image, want: imageSha ? e.want : undefined, imageSha, why: failed ? why.join('; ') : undefined, extra, output }); // extra: the perf and number lines; no other result has any
 }
 
 function writeSections(ctx, c, sections) {
@@ -322,6 +325,14 @@ function writeSections(ctx, c, sections) {
   const results = Object.fromEntries(splitSections(md).filter(p => p.id).map(p => [p.id, /^result:\s*(.*)$/m.exec(p.text)?.[1].trim()]));
   writeText(f, placeOutcomes(md, outs.length ? outcomesSection(outs, results) : null));
   return f;
+}
+
+/** The commit a run is about (ADR 0044): `<sha>`, or `<sha> with uncommitted changes`; undefined in a repo with no commit. own: the paths verify and its images write. */
+function commitNow(repo, own) {
+  let sha;
+  try { sha = git(repo, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).trim(); } catch { return undefined; }
+  const paths = git(repo, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']).split('\0').filter(Boolean).map(l => l.slice(3));
+  return paths.every(own) ? sha : `${sha} with uncommitted changes`;
 }
 
 const isPerf = e => e.kind === KIND.run && e.perf !== undefined;
@@ -365,6 +376,8 @@ async function run(v, ctx, deps) {
     entries = entries.filter(e => want.includes(e.id));
   }
   const repo = ctx.state.repo;
+  const images = new Set(r.entries.filter(e => e.image).map(e => normalize(e.image))), mine = ownFiles(ctx);
+  const commit = commitNow(repo, p => p.startsWith('docs/verify/') || images.has(p) || mine(p)); // before the commands: what they start with
   const tags = presetTags(r.entries, repo, deps.perf.tags);
   let sha = null;
   const imageCheck = (e, r2) => {
@@ -407,7 +420,6 @@ async function run(v, ctx, deps) {
   }
   const done = results.filter(Boolean);
   // the backstop for a guard bypass: a run that changed product code proves nothing about the code it started with
-  const images = new Set(r.entries.filter(e => e.image).map(e => normalize(e.image)));
   const changed = done.length ? productChanges(ctx, p => images.has(p)) : [];
   if (changed.length) {
     const why = changed[0] === NO_SNAPSHOT ? NO_SNAPSHOT : `changed product files: ${changed.join(', ')}`;
@@ -422,7 +434,7 @@ async function run(v, ctx, deps) {
       if (x.pass) x.result = WAITING;
     }
   }
-  const f = done.length ? writeSections(ctx, c, done.map(x => section(x.e, x))) : verifyPath(repo, ctx.state.slug);
+  const f = done.length ? writeSections(ctx, c, done.map(x => section(x.e, { ...x, commit }))) : verifyPath(repo, ctx.state.slug);
   const failed = done.filter(x => !x.pass).map(x => ({ id: x.e.id, why: x.why }));
   const needsSeen = done.filter(x => x.result === WAITING).map(x => ({ id: x.e.id, image: x.e.image, want: x.e.want, next: `node "${VERIFY_MJS}" seen --id ${x.e.id} --text "<what the image shows>"` }));
   const errors = duplicateErrors(readOr(f, ''), f);

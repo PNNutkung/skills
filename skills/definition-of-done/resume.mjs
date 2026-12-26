@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { IDLE_MS, RUN_META, markerDir, runBase } from './session.mjs';
 
 export { RUN_META };
-export const NOT_COPIED = ['.ticket-ok']; // the user's approval stays with the user: approve again in the new run
+export const NOT_COPIED = ['.ticket-ok', 'plan.json']; // the user's approval stays with the user: approve again in the new run
 const RUN_NAME_RE = /^([a-z0-9][a-z0-9-]{0,63})-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z-\d+$/;
 
 /** A resume problem the caller can fix (missing path, run in use, flag off): dod.mjs exits 2. */

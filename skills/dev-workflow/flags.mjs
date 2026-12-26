@@ -40,6 +40,7 @@ export const FLAG = {
   boardHtml: 'WORKFLOW_BOARD_HTML_ENABLED',
   testQuality: 'WORKFLOW_TEST_QUALITY_CHECK_ENABLED', branchMin: 'WORKFLOW_BRANCH_COVERAGE_MIN',
   wiki: 'WORKFLOW_WIKI_CHECK_ENABLED',
+  onePage: 'WORKFLOW_ONE_PAGE_ROUNDS_ENABLED', earlyMerge: 'WORKFLOW_EARLY_MERGE_ENABLED',
 };
 
 /** Every dev-workflow flag at once (throws FlagError on a bad value). */
@@ -50,5 +51,6 @@ export function readFlags(env = process.env) {
     boardHtml: enabled(env, FLAG.boardHtml, true),
     testQuality: enabled(env, FLAG.testQuality, true), branchMin: percent(env, FLAG.branchMin, 100),
     wiki: enabled(env, FLAG.wiki, true),
+    onePage: enabled(env, FLAG.onePage, true), earlyMerge: enabled(env, FLAG.earlyMerge, true),
   };
 }

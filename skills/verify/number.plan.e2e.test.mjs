@@ -60,9 +60,10 @@ describe('a plan with no number', () => {
     s.plan([plain]);
     const r = await s.cli(['run']);
     assert.equal(r.code, 0, JSON.stringify(r.out));
-    const head = s.sec('Kpi').split('\n').slice(2, 6);
-    assert.deepEqual(head, ['env: cloud (local shell)', `run: ${plain.run}`, 'result: pass', 'expect: exit 0; text "total: 646,418"']);
-    assert.equal(s.sec('Kpi').split('\n')[6], '```');
+    const [env, run, result, commit, ...rest] = s.sec('Kpi').split('\n').slice(2);
+    assert.match(commit, /^commit: [0-9a-f]{40}/); // new with ADR 0044
+    assert.deepEqual([env, run, result, rest[0]], ['env: cloud (local shell)', `run: ${plain.run}`, 'result: pass', 'expect: exit 0; text "total: 646,418"']);
+    assert.equal(rest[1], '```');
   });
 
   // Compat / fail

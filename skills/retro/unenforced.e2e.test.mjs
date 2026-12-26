@@ -138,7 +138,7 @@ test('should append the F1 hit to rule-hits.json and keep the log columns when l
   assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
   const log = readFileSync(join(s.repo, 'docs', 'retro', 'log.md'), 'utf8');
   assert.ok(log.split('\n').includes(LOG_HEADER), log);
-  assert.match(log, /\| feat \| 0 \| 0 \| 2 \| 1 \| 0 \| 0 \|/);
+  assert.match(log, /\| feat \| 0 \| 0 \| 2 \| 1 \| open 1 \| 0 \|/);
   assert.ok(readFileSync(join(s.repo, 'docs', 'retro', 'rule-hits.json'), 'utf8').endsWith('}\n]\n'));
 });
 

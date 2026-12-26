@@ -3,7 +3,7 @@
 //   collect       [--repo .] [--pr <n> | --base <ref> | --since 7d] [--session <id>...] [--lang th|en]   facts -> <run>/collect.json
 //   check         --run <run>        verify each finding's evidence (passed, not-passed, no-evidence), check proposals, write report.md, report.json (the texts to translate) and report.html
 //   applied-check --run <run>        every file changed since collect is named by an approved proposal (answers.md: "P1 ok" or "P1 A")
-//   log           --run <run>        append one line to docs/retro/log.md
+//   log           --run <run>        append one line to docs/retro/log.md, or replace the line this run wrote (approved: `open <n>` while n proposals have no answer)
 // Exit: 0 ok, 1 the check did not pass (a bad proposal, an unapproved change, a letter answer no proposal offers), 2 usage error or a flag that is not valid.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ import { collect } from './collect.mjs';
 import { verifyAll } from './evidence.mjs';
 import { FlagError, readFlags } from './flags.mjs';
 import { readBaseline, topLevel } from './ratchet-io.mjs';
-import { LOG_FILE, appendLog, copyErrors, renderReport, reportLabels, reportTexts, withTexts } from './report.mjs';
+import { LOG_FILE, appendLog, copyErrors, logLine, renderReport, reportLabels, reportTexts, withTexts } from './report.mjs';
 import { HITS_FILE, RulesFileError, addHits, isUnenforced, levelErrors, markRepeats, readEnforcers, readHits } from './rules.mjs';
 
 const COMMANDS = ['collect', 'check', 'applied-check', 'log'];
@@ -143,6 +143,7 @@ function appliedCheckCmd(opts) {
   return { code: ok ? 0 : 1, out: { ok, errors, unapproved: r.unapproved, approved: [...approvals].filter(([, y]) => y).map(([id]) => id) } };
 }
 
+const LOGGED = 'logged.json';
 function logCmd(opts) {
   const { run, collected } = runFolder(opts);
   const verified = readJson(join(run, 'verified.json'), 'verified.json (run check first)');
@@ -150,13 +151,16 @@ function logCmd(opts) {
   const approvals = parseApprovals(readText(join(run, 'answers.md')) ?? '', proposals);
   const before = new Set(collected.ratchet?.rules ?? []);
   const now = Object.keys(readBaseline(collected.repo).baseline?.rules ?? {});
-  const row = { date: new Date().toISOString().slice(0, 10), work: collected.work?.label ?? '', sessions: collected.totals?.sessions ?? 0, tokens: collected.totals?.tokens ?? 0,
-    findings: verified.length, passed: verified.filter(f => f.verify === 'passed').length, approved: [...approvals.values()].filter(Boolean).length, ratchetRules: now.filter(r => !before.has(r)).length };
+  const wrote = readText(join(run, LOGGED)), old = wrote && JSON.parse(wrote); // the row an earlier `log` of this run wrote
+  const open = proposals.filter(p => !approvals.has(p.id)).length; // sent after the merge, or not answered yet (ADR 0044 A6)
+  const row = { date: old?.date ?? new Date().toISOString().slice(0, 10), work: collected.work?.label ?? '', sessions: collected.totals?.sessions ?? 0, tokens: collected.totals?.tokens ?? 0,
+    findings: verified.length, passed: verified.filter(f => f.verify === 'passed').length, approved: open ? `open ${open}` : [...approvals.values()].filter(Boolean).length, ratchetRules: now.filter(r => !before.has(r)).length };
   const oldHits = readHits(collected.repo); // before any write: a bad hits file stops log with nothing written
   const hits = addHits(oldHits, verified, { date: row.date, branch: row.work });
   const file = join(collected.repo, LOG_FILE);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, appendLog(readText(file), row));
+  writeFileSync(file, appendLog(readText(file), row, old && logLine(old)));
+  writeFileSync(join(run, LOGGED), `${JSON.stringify(row)}\n`, { mode: 0o600 });
   if (hits.length !== oldHits.length) writeFileSync(join(collected.repo, HITS_FILE), `${JSON.stringify(hits, null, 1)}\n`);
   return { code: 0, out: { ok: true, log: LOG_FILE, row, hits: hits.length - oldHits.length } };
 }

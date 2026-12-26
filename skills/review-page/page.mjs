@@ -248,8 +248,14 @@ const ICON = {
 export const labels = lang => LABELS[lang] ?? LABELS.en;
 const LABELS = {
   // Material writing: sentence case, short common words, a verb on each button, no text cut off
-  en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomReset: 'Actual size', zoomFit: 'Fit to width', recommended: 'Recommended', note: 'Note (optional)', copy: 'Copy answers', copied: 'Copied', select: 'Select the answers and copy them', empty: 'This document has no content.', answers: 'Your answers', dark: 'Dark theme', doing: 'What we will do', why: 'Why decide now', gain: 'What you get', reason: 'Why we recommend', source: 'Where this comes from', brief: 'What this work is', questions: 'Questions', round: 'Round', isNew: 'New', answered: 'Answered', inWords: 'answered in words', was: 'before', allDone: 'All questions are answered.', approve: 'Approve as it is', change: 'Ask for a change (write it in the note)', exact: 'The exact text to post, with the changes marked', added: 'added', dropped: 'removed', board: 'Concept board', choose: 'Which option do you choose?', agree: 'Do you approve this text?' },
-  th: { zoomIn: 'ขยาย', zoomOut: 'ย่อ', zoomReset: 'ขนาดจริง', zoomFit: 'พอดีความกว้าง', recommended: 'แนะนำ', note: 'หมายเหตุ (ไม่บังคับ)', copy: 'คัดลอกคำตอบ', copied: 'คัดลอกแล้ว', select: 'เลือกคำตอบแล้วคัดลอกเอง', empty: 'เอกสารนี้ไม่มีเนื้อหา', answers: 'คำตอบของคุณ', dark: 'ธีมมืด', doing: 'จะทำอะไร', why: 'ทำไมต้องตัดสินใจตอนนี้', gain: 'ทำแล้วได้อะไร', reason: 'เหตุผลที่แนะนำ', source: 'ที่มา', brief: 'งานนี้คืออะไร', questions: 'คำถาม', round: 'รอบที่', isNew: 'ใหม่', answered: 'ตอบแล้ว', inWords: 'ตอบเป็นข้อความ', was: 'เดิม', allDone: 'ตอบครบทุกข้อแล้ว', approve: 'อนุมัติตามนี้', change: 'ขอแก้ (เขียนในหมายเหตุ)', exact: 'ข้อความจริงที่จะโพสต์ และจุดที่เปลี่ยน', added: 'เพิ่ม', dropped: 'ลบ', board: 'เลือกแบบ', choose: 'คุณเลือกแบบไหน?', agree: 'คุณอนุมัติข้อความนี้ไหม?' },
+  en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomReset: 'Actual size', zoomFit: 'Fit to width', recommended: 'Recommended', note: 'Note (optional)', copy: 'Copy answers', copied: 'Copied', select: 'Select the answers and copy them', empty: 'This document has no content.', answers: 'Your answers', dark: 'Dark theme', doing: 'What we will do', why: 'Why decide now', gain: 'What you get', reason: 'Why we recommend', source: 'Where this comes from', brief: 'What this work is', questions: 'Questions', round: 'Round', isNew: 'New', answered: 'Answered', inWords: 'answered in words', was: 'before', allDone: 'All questions are answered.', approve: 'Approve as it is', change: 'Ask for a change (write it in the note)', exact: 'The exact text to post, with the changes marked', added: 'added', dropped: 'removed', board: 'Concept board', choose: 'Which option do you choose?', agree: 'Do you approve this text?',
+    mergeTitle: 'May this pull request merge without asking you again? (this one only)', mergeAll: 'Merge when every check is green', mergeAllPro: 'every CI job has a result', mergeAllCon: 'a job that got no machine brings the question back to you',
+    mergeSome: 'The same, but a job that got no machine after 2 reruns does not stop it', mergeSomePro: 'no wait for a machine that does not come', mergeSomeCon: 'the code can merge with no result of that job',
+    mergeAsk: 'Ask me before the merge', mergeAskPro: 'you see the final result first', mergeAskCon: 'the finished work waits for you' },
+  th: { zoomIn: 'ขยาย', zoomOut: 'ย่อ', zoomReset: 'ขนาดจริง', zoomFit: 'พอดีความกว้าง', recommended: 'แนะนำ', note: 'หมายเหตุ (ไม่บังคับ)', copy: 'คัดลอกคำตอบ', copied: 'คัดลอกแล้ว', select: 'เลือกคำตอบแล้วคัดลอกเอง', empty: 'เอกสารนี้ไม่มีเนื้อหา', answers: 'คำตอบของคุณ', dark: 'ธีมมืด', doing: 'จะทำอะไร', why: 'ทำไมต้องตัดสินใจตอนนี้', gain: 'ทำแล้วได้อะไร', reason: 'เหตุผลที่แนะนำ', source: 'ที่มา', brief: 'งานนี้คืออะไร', questions: 'คำถาม', round: 'รอบที่', isNew: 'ใหม่', answered: 'ตอบแล้ว', inWords: 'ตอบเป็นข้อความ', was: 'เดิม', allDone: 'ตอบครบทุกข้อแล้ว', approve: 'อนุมัติตามนี้', change: 'ขอแก้ (เขียนในหมายเหตุ)', exact: 'ข้อความจริงที่จะโพสต์ และจุดที่เปลี่ยน', added: 'เพิ่ม', dropped: 'ลบ', board: 'เลือกแบบ', choose: 'คุณเลือกแบบไหน?', agree: 'คุณอนุมัติข้อความนี้ไหม?',
+    mergeTitle: 'ให้ merge (รวมโค้ด) PR นี้โดยไม่ถามคุณอีกไหม? (เฉพาะ PR นี้)', mergeAll: 'merge เมื่อ check (การตรวจ) เขียวครบทุกตัว', mergeAllPro: 'มีผลของ CI ครบทุก job (งานตรวจ)', mergeAllCon: 'job ที่ไม่ได้เครื่องรัน จะทำให้ต้องกลับมาถามคุณ',
+    mergeSome: 'เหมือน A แต่ job ที่ไม่ได้เครื่องหลังรันซ้ำ 2 ครั้ง ไม่ทำให้หยุด', mergeSomePro: 'ไม่ต้องรอเครื่องที่ไม่มา', mergeSomeCon: 'โค้ดอาจ merge โดยไม่มีผลของ job นั้น',
+    mergeAsk: 'ถามฉันก่อน merge', mergeAskPro: 'คุณเห็นผลสุดท้ายก่อน', mergeAskCon: 'งานที่เสร็จแล้วต้องรอคุณ' },
 };
 
 // The page's only inline script, constant text so its CSP hash is stable. It wires the answer picker when the page
@@ -320,6 +326,8 @@ const whyHtml = (it, L) => {
   return (rows.length ? `<dl class="why">${rows.map(k => `<dt>${L[k]}</dt><dd>${inline(it[k])}</dd>`).join('')}</dl>` : '')
     + (it.context ? `<p class="ctx">${inline(it.context)}</p>` : '');
 };
+/** What a reader needs just before the options, such as the diagram of a design choice (ADR 0044 A1). */
+const aboveHtml = it => (it.above ? `<div class="prose prose-slate dark:prose-invert max-w-none">${renderMarkdown(it.above)}</div>` : '');
 const prosCons = o => `<ul>${(o.pros ?? []).map(p => `<li class="pro">${inline(p)}</li>`).join('')}${(o.cons ?? []).map(c => `<li class="con">${inline(c)}</li>`).join('')}</ul>`;
 
 /** An answered question: folded, with the answer in its summary line and no input, so Copy never takes it (A13). */
@@ -328,13 +336,13 @@ function doneHtml(it, L) {
   return `<details class="item done" data-done="${esc(it.id)}"><summary><span class="id">${esc(it.id)}</span> ${inline(it.title)} <span class="status ok">${L.answered}: ${pick ? esc(pick) : L.inWords}</span></summary>`
     + (note ? `<p class="said">${inline(note)}</p>` : '')
     + was.map(w => `<p class="ctx">${L.was}: ${inline(w.text)}</p>`).join('')
-    + whyHtml(it, L)
+    + whyHtml(it, L) + aboveHtml(it)
     + `<div class="opts">${it.options.map(o => `<div class="opt${o.letter === pick ? ' picked' : ''}"><span class="ot"><b>${esc(o.letter)}</b> ${inline(o.text)}</span>${prosCons(o)}</div>`).join('')}</div></details>`;
 }
 
 function openHtml(it, L, isNew) {
   return `<section class="item" data-item="${esc(it.id)}"${it.code ? ` data-code="${esc(it.code)}"` : ''}><h2><span class="id">${esc(it.id)}</span> ${inline(it.title)}${isNew ? ` <span class="new">${L.isNew}</span>` : ''}</h2>`
-    + whyHtml(it, L)
+    + whyHtml(it, L) + aboveHtml(it)
     + `<div class="opts">${it.options.map(o => `<label class="opt"><input type="radio" name="${esc(it.id)}" value="${esc(o.letter)}"${o.letter === it.recommended ? ' checked' : ''}>`
       + `<span class="ot"><b>${esc(o.letter)}</b> ${inline(o.text)}${o.letter === it.recommended ? ` <span class="rec">${L.recommended}</span>` : ''}</span>${prosCons(o)}</label>`).join('')}</div>`
     + (it.recommended && it.reason ? `<p class="reason"><b>${L.reason} (${esc(it.recommended)}):</b> ${inline(it.reason)}</p>` : '')
@@ -354,6 +362,12 @@ export function approvalItem(id, code, lang) {
   return { id, title: L.agree, code, options: [{ letter: 'A', text: L.approve }, { letter: 'B', text: L.change }], recommended: '' };
 }
 
+/** The merge choice of one pull request, tied to the plan it goes with (ADR 0044 A4). Nothing is recommended: no choice means "ask me". */
+export function mergeItem(code, lang) {
+  const L = labels(lang), option = (letter, key) => ({ letter, text: L[key], pros: [L[`${key}Pro`]], cons: [L[`${key}Con`]] });
+  return { id: 'Merge', title: L.mergeTitle, code, options: [option('A', 'mergeAll'), option('B', 'mergeSome'), option('C', 'mergeAsk')], recommended: '' };
+}
+
 /** lineDiff's result as a block with the added and the removed lines marked. */
 function changesHtml(changes, L) {
   const line = ({ kind, text }) => (kind === 'same' ? esc(text) : kind === 'new' ? `<ins title="${L.added}">+ ${esc(text)}</ins>` : `<del title="${L.dropped}">\u2212 ${esc(text)}</del>`);
@@ -364,14 +378,14 @@ function changesHtml(changes, L) {
 const STYLE = readFileSync(new URL('./page.css', import.meta.url), 'utf8').trim();
 
 /**
- * A whole HTML document (pure). picker = { items: [{ id, title, source?, context?, options: [{ letter, text, pros, cons }], recommended,
+ * A whole HTML document (pure). picker = { items: [{ id, title, source?, context?, above?, options: [{ letter, text, pros, cons }], recommended,
  * code?, answered?: { pick, note, was } }], brief?, round? }; changes: lineDiff's result, shown between the text and the picker.
  */
 export function renderPage({ title, markdown = '', lang = 'en', picker, changes } = {}) {
   const L = labels(lang);
   const items = picker?.items ?? [];
   const body = renderMarkdown(markdown), brief = picker?.brief ? renderMarkdown(picker.brief) : '';
-  const mermaid = (body + brief).includes('<pre class="mermaid">');
+  const mermaid = [body, brief, ...items.map(aboveHtml)].some(h => h.includes('<pre class="mermaid">'));
   const scripts = [mermaid ? CDN : '', `'sha256-${SCRIPT_HASH}'`].filter(Boolean); // the theme button needs the script on every page
   const csp = `default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; script-src ${scripts.join(' ')}`;
   // the Markdown gets Tailwind typography (page.tw.css); the picker keeps its own classes outside the article
@@ -443,6 +457,21 @@ export function gitTree(dir) {
 }
 
 /**
+ * The text to show for mdPath: { src, md, warning? }. ADR 0026 (amended): with a language asked for (lang), it is the copy in that language, or
+ * { translate, pageWarning } names the copy to write (missing, or older than its source): never an English stand-in.
+ */
+export function copyFor(mdPath, { lang, sourceLang = 'en', dir = dirname(mdPath) } = {}) {
+  const ext = /\.json$/i.test(mdPath) ? '.json' : '.md', name = basename(mdPath, extname(mdPath));
+  const src = lang === sourceLang ? mdPath : pickSource(mdPath, { lang, copyDir: dir }), md = readFileSync(src, 'utf8');
+  const wanted = lang && lang !== sourceLang ? join(dir, `${name}.${lang}${ext}`) : null;
+  if (src === mdPath) return wanted ? { translate: wanted, pageWarning: `no page yet: write ${wanted} in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again` } : { src, md };
+  const english = readFileSync(mdPath, 'utf8');
+  if (!staleCopy(dir, src, english, md)) return { src, md };
+  if (wanted) return { translate: wanted, pageWarning: `${basename(src)} is older than ${basename(mdPath)}: write it again in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again` };
+  return { src: mdPath, md: english, warning: `${basename(src)} is older than ${basename(mdPath)}: showing ${basename(mdPath)}; translate it again, then run the command again` };
+}
+
+/**
  * Writes <outDir or the Markdown's folder>/<base>.html -> { page }, { pageWarning }, or both when a stale language copy
  * was skipped (never throws).
  * picker: an object as renderPage takes, or 'questions' to build it from the rendered file (then only the picker is shown).
@@ -459,19 +488,9 @@ export function writePage(mdPath, { outDir, title, picker, lang, sourceLang = 'e
     if (repo) return { pageWarning: `${dir} is inside a git working tree (${repo}): pass an outDir outside the repo` };
     const ext = /\.json$/i.test(mdPath) ? '.json' : '.md', name = basename(mdPath, extname(mdPath));
     const page = join(dir, `${pageName ?? name}.html`);
-    let src = lang === sourceLang ? mdPath : pickSource(mdPath, { lang, copyDir: dir }), md = readFileSync(src, 'utf8'), warning;
-    // ADR 0026 (amended): with a language asked for, the page is in that language or there is none; never an English stand-in.
-    const wanted = lang && lang !== sourceLang ? join(dir, `${name}.${lang}${ext}`) : null;
-    const ask = why => { rmSync(page, { force: true }); return { translate: wanted, pageWarning: why }; };
-    if (wanted && src === mdPath) return ask(`no page yet: write ${wanted} in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again`);
-    if (src !== mdPath) {
-      const english = readFileSync(mdPath, 'utf8');
-      if (staleCopy(dir, src, english, md)) {
-        if (wanted) return ask(`${basename(src)} is older than ${basename(mdPath)}: write it again in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again`);
-        warning = `${basename(src)} is older than ${basename(mdPath)}: showing ${basename(mdPath)}; translate it again, then run the command again`;
-        src = mdPath; md = english;
-      }
-    }
+    const copy = copyFor(mdPath, { lang, sourceLang, dir });
+    if (copy.translate) { rmSync(page, { force: true }); return copy; }
+    const { src, md, warning } = copy;
     const pageLang = src === mdPath ? sourceLang : basename(src).slice(name.length + 1, -ext.length);
     const made = compose?.(md, { lang: pageLang, source: readFileSync(mdPath, 'utf8') });
     if (made?.errors) { rmSync(page, { force: true }); return { errors: made.errors }; }
