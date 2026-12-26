@@ -25,7 +25,7 @@ describe('improve.mjs candidate in a cut round', () => {
   it('should take a commit when its text has the largest size that is allowed', () => {
     const fx = openCut(), text = get(fx.repo, ALPHA), { bytesMax } = passed(fx.improve('next')).turn;
     put(fx.repo, ALPHA, text.slice(0, bytesMax));
-    passed(fx.improveAt(LATER, 'candidate', '--commit', fx.commit('exact'), ...CASE));
+    assert.equal(passed(fx.improveAt(LATER, 'candidate', '--commit', fx.commit('exact'), ...CASE)).candidates, 1);
   });
 
   // CutMin / fail
