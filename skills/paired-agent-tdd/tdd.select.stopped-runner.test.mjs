@@ -10,19 +10,19 @@ import { stoppedFinal, stoppedGreen, stoppedPlan, stoppedRed, stoppedVerify } fr
 
 describe('a signal to the runner process while a test runs', () => {
   // Stopped / fail
-  it('should keep the preflight result and print no Workflow args when the runner of plan is stopped', async t => assertStopped(...await stoppedPlan(t, 'runner')));
+  it('should keep the preflight result and print no Workflow args when the runner of plan is stopped', async t => { assertStopped(...await stoppedPlan(t, 'runner')); });
 
   // Stopped / fail
-  it('should keep the RED gate of before when the runner of red is stopped', async t => assertStopped(...await stoppedRed(t, 'runner')));
+  it('should keep the RED gate of before when the runner of red is stopped', async t => { assertStopped(...await stoppedRed(t, 'runner')); });
 
   // Stopped / fail
-  it('should keep the GREEN gate, its cache and the head-run file of before when a runner of green is stopped', async t => assertStopped(...await stoppedGreen(t, 'runner')));
+  it('should keep the GREEN gate, its cache and the head-run file of before when a runner of green is stopped', async t => { assertStopped(...await stoppedGreen(t, 'runner')); });
 
   // Stopped / fail
-  it('should keep the final gate and its cache of before when a runner of final is stopped', async t => assertStopped(...await stoppedFinal(t, 'runner')));
+  it('should keep the final gate and its cache of before when a runner of final is stopped', async t => { assertStopped(...await stoppedFinal(t, 'runner')); });
 
   // Stopped / fail
-  it('should keep the verify result of before when a runner of verify is stopped', async t => assertStopped(...await stoppedVerify(t, 'runner')));
+  it('should keep the verify result of before when a runner of verify is stopped', async t => { assertStopped(...await stoppedVerify(t, 'runner')); });
 
   // Stopped / edge
   it('should start no further test file when one runner is stopped and others wait for their turn', async t => {
