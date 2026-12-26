@@ -3,7 +3,7 @@ type: topic
 title: Tests that are not flaky
 summary: Why tests failed at random here (time, order, shared files, runner images) and how to write and hunt them.
 covers: ["rules/flaky-tests.md", ".github/workflows/flake-hunt.yml"]
-checked: f9dae7ce4
+checked: e0fd97b0c
 hash: 0ab3fbf6797d
 ---
 
@@ -19,6 +19,7 @@ hash: 0ab3fbf6797d
 
 ## Tried, and it failed
 
+- To move an old lock aside and put it back when it was new → for a moment no lock was there, and a third session lost an answer (`answers.test.mjs`, red on macOS). Now one session at a time removes an old lock ([answers.mjs](../../skills/review-page/answers.mjs)).
 - `mkdir` as a lock in a shell test → the Rust `mkdir` of the ubuntu-26.04 image let 2 processes create one name (issue 59, [ADR 18](../adr/0018-flaky-59-50.md)).
 - A sleep of 0.15 s against 0.05 s on macOS → 24 of 200 runs failed. Each process start adds 0.03 to 0.20 s, so the gap was inside the noise (issue 65). The product was right and the test was wrong ([ADR 21](../adr/0021-verify-perf-flake-65.md)).
 - Two probes that read and wrote one `head.json` → the result depended on which was first (issue 50). Now the gate copies it to `head.prev.json` first ([ADR 18](../adr/0018-flaky-59-50.md)).

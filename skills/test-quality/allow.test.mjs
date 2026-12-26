@@ -140,3 +140,32 @@ describe('a near-miss allow tag', () => {
     assert.deepEqual(badTags({ file: 'a.test.js', parsed: q, valid, changed: new Set([2]) }).map(x => [x.check, x.line]), [['AllowTag', 2]]);
   });
 });
+
+// Issue 171: the kill check reads a Kill tag only right above its test, and it runs after the whole mutation gate
+describe('a Kill tag with no test under it', () => {
+  const valid = new Set(['A6']);
+  const bad = (lang, changed, ...lines) => badTags({ file: 'a.test.js', parsed: parseTests(src(...lines), lang), valid, changed });
+
+  // Allow / fail
+  it('should report AllowTag when a Kill tag stands above a loop, a blank line or a describe', () => {
+    const f = bad('js', null, '// allow: Kill A6', "for (const x of ['a', 'b']) {", '  it(`should ${x} when y`, () => { assert.equal(f(x), 1); });', '}', '',
+      '// allow: Kill A6', '', "it('should a when b', () => { assert.equal(f(), 1); });", '// allow: Kill A6', "describe('d', () => {", "  it('should c when d', () => { assert.equal(f(), 1); });", '});');
+    assert.deepEqual(f.map(x => [x.check, x.line]), [['AllowTag', 1], ['AllowTag', 6], ['AllowTag', 9]]);
+    assert.equal(f[0].message, 'allow tag for Kill A6 has no test right under it, so it is ignored');
+    assert.match(f[0].fix, /right above its test \(inside a loop, not above the loop; in Python above the first decorator\)/);
+  });
+
+  // Allow / happy
+  it('should report nothing when the Kill tag is in the comment block right above its test', () => {
+    assert.deepEqual(bad('js', null, "for (const x of ['a', 'b']) {", '  // allow: Kill A6', '  // AC1 / happy', '  it(`should ${x} when y`, () => { assert.equal(f(x), 1); });', '}'), []);
+    assert.deepEqual(bad('py', null, '# allow: Kill A6', '@pytest.mark.slow', 'def test_should_a_when_b():', '    assert f() == 1'), []);
+  });
+
+  // Allow / edge
+  it('should not report a misplaced Kill tag when its id is unknown, its check is another one or its line did not change', () => {
+    const loop = ["for (const x of ['a']) {", '  it(`should ${x} when y`, () => { assert.equal(f(x), 1); });', '}'];
+    assert.deepEqual(bad('js', null, '// allow: Kill A9', ...loop).map(x => x.check), ['AllowId']);
+    assert.deepEqual(bad('js', null, '// allow: Order A6', ...loop), []);
+    assert.deepEqual(bad('js', new Set([2]), '// allow: Kill A6', ...loop), []);
+  });
+});
