@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-ukwcqq
-written: "2026-12-25T23:31Z"
-commit: d887aa919
+written: "2026-12-26T00:06Z"
+commit: dbdcd5bc2
 code: cd5530fe0065
-state: open
-lessons: ""
+state: closed
+lessons: ["dev-workflow.md", "dod-and-adr.md", "verify.md"]
 ---
 
 ## Goal
@@ -27,8 +27,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. The mutation gate passed. Verify (16 items) and retro are left.
-2. Then the merge on the conditions of A3 to A5 and A14 in the ADR.
+1. The mutation gate passed, verify has 16 of 16 items, the retro is in the log. The merge follows on the conditions of A3 to A5 and A14 in the ADR.
+2. The 3 retro proposals wait for the user's answers. Run `retro.mjs log` again after them: it updates the same line.
 
 ## Skills to use
 
