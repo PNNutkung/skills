@@ -67,7 +67,7 @@ describe('the page of a cut round', () => {
 
   // CutPage / edge
   it('should fit the size limit of the wiki when the rules, the reason and the list of code problems are the largest', () => {
-    const code = Array.from({ length: 10 }, (_, i) => signal({ finding: `C${i}`, problem: `code-${i}-${'x'.repeat(30)}`, skill: 'none', fix: 'code' })), fx = overCap({ signals: [...TWICE, ...code] });
+    const code = Array.from({ length: 15 }, (_, i) => signal({ finding: `C${i}`, problem: `code-${i}-`.padEnd(40, 'x'), skill: 'none', fix: 'code', proof: `${URL}/pull/${'9'.repeat(40)}` })), fx = overCap({ signals: [...TWICE, ...code] });
     passed(fx.improve('start'));
     put(fx.repo, '.git/u.txt', `${'r'.repeat(160)}\n`.repeat(10));
     assert.match(refused(fx.improveAt(LATER, 'report', '--stopped', '\u0001'.repeat(400), '--untested', '.git/u.txt')), /bytes, the limit is 6144/);
