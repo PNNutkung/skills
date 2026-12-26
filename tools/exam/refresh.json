@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "definition-of-done": "2026-12-26",
+    "dev-workflow": "2026-12-26",
+    "paired-agent-tdd": "2026-12-26",
+    "test-quality": "2026-12-26",
+    "verify": "2026-12-26"
+  }
+}

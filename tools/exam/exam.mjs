@@ -2,22 +2,26 @@
 // The exam of the skills in this repo (ADR 0035): runs practice and hidden cases on one commit with `claude plugin eval`, keeps the raw
 // output, and compares the scores with the baseline. A repo tool: the plugin does not ship it. Hidden cases show only as totals per skill.
 // `bare` runs the cases with no skill at all: one that still passes measures nothing (ADR 0045).
-// Usage: node tools/exam/exam.mjs open|close|check|run|save|baseline|compare|table-check|bare|bare-check   (flags: README.md in this folder)
+// `refresh` puts one new case into the hidden set and moves the oldest hidden one to the practice set (ADR 0048).
+// Usage: node tools/exam/exam.mjs open|close|check|run|save|baseline|compare|table-check|bare|bare-check|refresh   (flags: README.md in this folder)
 // Prints one JSON line. Exit 0 ok, 1 the check or the exam did not pass, 2 usage or settings error, 3 the result is not complete.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BARE_VERSION, EMPTY_PLUGIN, asksForSkill, hiddenLine, isEmpty, isWeak, judge, keepTrue, shown } from './bare.mjs';
-import { checkCases, listCases } from './cases.mjs';
+import { checkCases, listCases, readCase } from './cases.mjs';
 import { UsageError, currentBranch, git, gitTry, lines } from './git.mjs';
 import { matches } from './lock.mjs';
 import { PROPOSER, PROPOSER_FOLDER, TEXT_FOLDERS, repoPath, skillsIn } from './places.mjs';
+import { byAge, parseDays, surplus, writeDays } from './refresh.mjs';
 import { acquire } from './runlock.mjs';
 import { SettingsError, loadSettings } from './settings.mjs';
 import { buildTable, compareTables, hashSkill, isUnstable, otherSetup } from './table.mjs';
+import { parsePage } from '../../skills/wiki/format.mjs';
+import { findPrivate } from '../../skills/wiki/private.mjs';
 
 const OK = 0, FAILED = 1, USAGE = 2, INCOMPLETE = 3;
 const PLUGIN_PARTS = ['.claude-plugin', 'skills', 'rules', 'hooks', 'lib'];
@@ -470,6 +474,83 @@ function bareCheck({ root, settings }) {
   return [isGood ? OK : FAILED, { weak, missing, reason: isGood ? null : 'each practice case needs a result that fails with no skill: rewrite the weak ones, then run exam.mjs bare' }];
 }
 
+// ---- the monthly refresh (ADR 0048)
+
+const NAME_RE = /^\w[\w.-]*$/;
+
+/** Why the cases of this skill in a repo cannot change now, or null. */
+function busyReason(dir, path, what) {
+  const shallow = gitTry(dir, ['rev-parse', '--is-shallow-repository']), changes = gitTry(dir, ['status', '--porcelain', '--ignored', '--', path]);
+  if (!changes.ok) return `${what} is not in a git repo`;
+  if (shallow.out.trim() !== 'false') return `${what} is in a shallow clone, which does not show the age of a case: run git fetch --unshallow there`;
+  return changes.out.trim() ? `${what} has other changes: commit them first` : null;
+}
+
+/** The UTC day of the commit that added a case, or null. */
+function dayAdded(dir, path) {
+  const seconds = Number(gitTry(dir, ['log', '-1', '--no-renames', '--diff-filter=A', '--format=%ct', '--', `${path}/prompt.md`]).out); // 0 or NaN: git never saw it
+  return seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : null;
+}
+
+/** Would git not see a file of this case at its new place? */
+const isIgnored = (repo, dir, to) => gitTry(repo, ['check-ignore', '--', ...filesOf(dir).map(f => `${to}/${f.slice(dir.length + 1)}`)]).ok;
+
+/** The practice cases of a skill for which a round passed: they show that an old mistake does not come back. */
+function solvedCases(root, skill) {
+  const dir = join(root, 'docs', 'wiki', 'experiments');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter(f => f.endsWith('.md')).map(f => parsePage(readFileSync(join(dir, f), 'utf8')).data).filter(p => p.verdict === 'pass' && p.skill === skill).map(p => p.case);
+}
+
+/** The errors of the format of the new case alone, from a copy with the folders of the hidden repo. */
+function newCaseErrors({ source, skill, name, settings, skills }) {
+  const tmp = mkdtempSync(join(tmpdir(), 'skills-exam-'));
+  try {
+    cpSync(source, join(tmp, 'cases', skill, name), { recursive: true });
+    return checkCases({ root: tmp, settings: { ...settings, practiceMin: 0, hiddenCount: 0 }, skills, known: null, hidden: tmp }).errors;
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+/** Reads and checks all, and changes nothing -> { reason } or the plan. No reason names a hidden case. */
+function planRefresh({ root, settings, flags }) {
+  const hidden = resolve(flags.cwd, flags.hidden), source = resolve(flags.cwd, flags.new), name = basename(source), { skill } = flags, skills = skillNames(root, null);
+  if (!skills.includes(skill)) return { reason: 'there is no such skill' };
+  if (hiddenProblem(hidden)) return { reason: hiddenProblem(hidden) };
+  if (!existsSync(join(source, 'prompt.md')) || lstatSync(source).isSymbolicLink() || !NAME_RE.test(name)) return { reason: 'the new folder is not a case: it needs a real folder with a prompt.md and a name of letters, digits, - and _' };
+  const busy = busyReason(root, `evals/${skill}`, `evals/${skill}/`) ?? busyReason(hidden, `cases/${skill}`, `the hidden folder of ${skill}`);
+  if (busy) return { reason: busy };
+  const all = loadCases(root, hidden, skills), errors = newCaseErrors({ source, skill, name, settings, skills });
+  if (errors.length) return { reason: errors.join('; ') };
+  if (all.some(c => c.skill === skill && c.name === name)) return { reason: `${skill} already has a case with the name of the new one` };
+  if (all.some(c => readCase(c).prompt === readCase({ dir: source }).prompt)) return { reason: 'another case already has the prompt of the new one' };
+  const mine = all.filter(c => c.skill === skill).map(c => ({ ...c, age: c.hidden ? dayAdded(hidden, `cases/${skill}/${c.name}`) : dayAdded(root, `evals/${skill}/${c.name}`) }));
+  if (mine.some(c => !c.age)) return { reason: `git does not know when a case of ${skill} was added` };
+  const practice = mine.filter(c => !c.hidden), [oldest = null] = byAge(mine.filter(c => c.hidden));
+  if (oldest && practice.some(c => c.name === oldest.name)) return { reason: `the oldest hidden case of ${skill} has the name of a practice case: rename it in the hidden folder and commit it` };
+  if (oldest && filesOf(oldest.dir).some(f => findPrivate(readFileSync(f, 'utf8')).length)) return { reason: `the oldest hidden case of ${skill} holds private text, and it would become public: write it again and commit it` };
+  const into = oldest && `evals/${skill}/${oldest.name}`;
+  if (oldest && (existsSync(join(root, into)) || isIgnored(root, oldest.dir, into))) return { reason: `the oldest hidden case of ${skill} cannot go to evals/${skill}/: a file has its name, or git ignores it there` };
+  if (isIgnored(hidden, source, `cases/${skill}/${name}`)) return { reason: 'git ignores the new case in the hidden folder' };
+  if (existsSync(join(hidden, 'cases', skill, name))) return { reason: 'a file in the hidden folder has the name of the new case' };
+  const stay = [...solvedCases(root, skill), oldest?.name], gone = surplus(oldest ? [...practice, oldest] : practice, stay);
+  return { copies: [[source, join(hidden, 'cases', skill, name)], ...(oldest ? [[oldest.dir, join(root, into)]] : [])], oldest, gone, practice: practice.length + Number(Boolean(oldest)) - gone.length, hidden: mine.length - practice.length + Number(!oldest) };
+}
+
+function refresh(ctx) {
+  const { root, flags } = ctx, { skill } = flags, file = join(root, 'tools', 'exam', 'refresh.json');
+  let days = null;
+  try { days = parseDays(existsSync(file) ? readFileSync(file, 'utf8') : null); } catch (e) { return [FAILED, { reason: e.message }]; }
+  const { reason, copies, oldest, gone, practice, hidden } = planRefresh(ctx);
+  if (reason) return [FAILED, { reason }];
+  try { for (const [from, to] of copies) cpSync(from, to, { recursive: true }); } catch (e) { // copies first: a stop in the middle loses no case
+    for (const [, to] of copies) rmSync(to, { recursive: true, force: true });
+    throw e;
+  }
+  for (const c of [oldest, ...gone].filter(Boolean)) rmSync(c.dir, { recursive: true });
+  writeJson(file, writeDays({ ...days, [skill]: new Date().toISOString().slice(0, 10) }));
+  return [OK, { skill, moved: oldest?.name ?? null, removed: gone.map(c => c.name), practice, hidden }];
+}
+
 // ---- command line
 
 const COMMANDS = {
@@ -483,6 +564,7 @@ const COMMANDS = {
   'table-check': { run: tableCheck, must: ['file'] },
   bare: { run: bare, must: ['hidden'], may: ['skill', 'cost-max'] },
   'bare-check': { run: bareCheck },
+  refresh: { run: refresh, must: ['hidden', 'skill', 'new'] },
 };
 
 function parseFlags(name, args) {

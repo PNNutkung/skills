@@ -27,7 +27,7 @@ describe('one whole round', () => {
     assert.equal(start(fx, 'signals.mjs', 'check', '--base', 'origin/main').code, 0);
     fx.onMain({ [SIGNALS]: get(fx.repo, SIGNALS), [LOG]: get(fx.repo, LOG) });
     git(fx.repo, 'checkout', '-q', '-B', 'loop/slow-ci', 'origin/main');
-    const began = start(fx, 'improve.mjs', 'start');
+    const began = start(fx, 'improve.mjs', 'start', '--skip', 'refresh'); // the clock is the real one, so a refresh is due
     assert.equal(began.code, 0, began.stderr);
     fx.session('s', { input_tokens: 7 }, { at: new Date().toISOString() });
     const commit = fx.edit('Two.\n');
@@ -47,7 +47,7 @@ describe('3 bad signals', () => {
 
   // Refuse3 / fail
   it('should exit with 1 and open no round when start gets only bad signals', () => {
-    const fx = bad([ONCE, ...CODE, ...TWICE]), { code, out, stderr } = start(fx, 'improve.mjs', 'start');
+    const fx = bad([ONCE, ...CODE, ...TWICE]), { code, out, stderr } = start(fx, 'improve.mjs', 'start', '--skip', 'refresh'); // the clock is the real one, so a refresh is due
     assert.deepEqual([code, out.ok, fx.hasRound()], [1, false, false]);
     assert.match(stderr, /no problem counts/);
   });
