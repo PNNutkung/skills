@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { availableParallelism, tmpdir } from 'node:os';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from './tdd.mjs';
 import { CALC } from './fixtures/mutation.mjs';
@@ -12,6 +12,24 @@ import { DIRECT_RUNNER, F_TEST, assertStopped, gatesOf, holdTest, pins, ready, s
 
 const lines = file => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).length : 0);
 const JOBS = Math.ceil(1.5 * availableParallelism()); // as the final gate starts mutant runs
+
+const KILL_ON = { PTDD_TEST_QUALITY_CHECK_ENABLED: 'true', PTDD_GATE_REUSE_ENABLED: 'true' };
+/** ready for final, with a test that holds when it is armed and runs in the folder of the kill stage */
+async function killHolds(t) {
+  const fx = splitFx(t, [F_TEST], { env: KILL_ON, plan: { cover: ': > {out}' } });
+  await fx.planOk();
+  put(fx.repo, { [F_TEST]: `import { test } from 'node:test';
+import assert from 'node:assert/strict'; import { existsSync, writeFileSync } from 'node:fs'; import * as m from '../src/calc.mjs';
+if (process.cwd().includes('tq-kill-') && existsSync(process.env.HOLD_DIR + '/armed')) { writeFileSync(process.env.HOLD_DIR + '/started', '0 ' + process.pid); await new Promise(() => { setInterval(() => {}, 1000); }); }
+// AC1 / happy
+test('should give 2 when f runs', () => { assert.equal(m.f(), 2); });
+` });
+  const red = await fx.go('red', ['--group', 'a']);
+  if (!red.out.startsWith('RED a ok=true')) throw new Error(red.out + red.err);
+  put(fx.repo, { [CALC]: 'export function f() {\n  return 2;\n}\n' });
+  return fx;
+}
+const gatesAndMutants = fx => { const { 'final.mutation.json': mutants, ...rest } = gatesOf(fx); return [rest, mutants]; };
 
 describe('the work that is left when tdd.mjs is stopped', () => {
   // Stopped / fail
@@ -86,23 +104,22 @@ test('should give 2 when f runs', () => { assert.equal(m.f(), 2); });
 
   // Stopped / fail
   it('should keep the final gate and its cache of before when the kill stage is stopped', { timeout: 60000 }, async t => {
-    const ON = { PTDD_TEST_QUALITY_CHECK_ENABLED: 'true', PTDD_GATE_REUSE_ENABLED: 'true' }, src = 'export function f() {\n  return 2;\n}\n';
-    const fx = splitFx(t, [F_TEST], { env: ON, plan: { cover: ': > {out}' } });
-    await fx.planOk();
-    // the kill stage is the only one that asks for a report file; its first run holds
-    const text = `import { test } from 'node:test';
-import assert from 'node:assert/strict'; import { existsSync, writeFileSync } from 'node:fs'; import * as m from '../src/calc.mjs';
-if (process.cwd().includes('tq-kill-') && existsSync(process.env.HOLD_DIR + '/armed')) { writeFileSync(process.env.HOLD_DIR + '/started', '0 ' + process.pid); await new Promise(() => { setInterval(() => {}, 1000); }); }
-// AC1 / happy
-test('should give 2 when f runs', () => { assert.equal(m.f(), 2); });
-`;
-    put(fx.repo, { [F_TEST]: text });
-    assert.match((await fx.go('red', ['--group', 'a'])).out, /^RED a ok=true/);
-    put(fx.repo, { [CALC]: src });
-    const gates = () => { const { 'final.mutation.json': mutants, ...rest } = gatesOf(fx); return [rest, mutants]; };
-    const [before] = gates(), r = await stopDuring(t, fx, 'tool, own runner', 'final', [], ON), [after, mutants] = gates();
+    const fx = await killHolds(t), [before] = gatesAndMutants(fx);
+    const r = await stopDuring(t, fx, 'tool, own runner', 'final', [], KILL_ON), [after, mutants] = gatesAndMutants(fx);
     assertStopped(r, 'final', before, after);
     assert.equal(JSON.parse(mutants).mutants.every(m => m.result === 'killed'), true, 'the mutation run had ended, so its mutants are kept');
+  });
+
+  // Stopped / fail
+  it('should write no final gate when the kill stage is stopped and the process itself goes on', { timeout: 60000 }, async t => {
+    const fx = await killHolds(t), [before] = gatesAndMutants(fx), hold = join(fx.dir, 'hold'), stop = new AbortController();
+    mkdirSync(hold);
+    writeFileSync(join(hold, 'armed'), '');
+    const run = main(argvOf({ ...fx, runner: DIRECT_RUNNER }, 'final', []), { env: envOf(fx, { ...KILL_ON, HOLD_DIR: hold }), stop: stop.signal });
+    while (!existsSync(join(hold, 'started'))) await new Promise(done => setImmediate(done));
+    stop.abort('SIGTERM');
+    const r = await run;
+    assertStopped({ code: r.code, out: r.stdout, err: r.stderr }, 'final', before, gatesAndMutants(fx)[0]);
   });
 
   // Stopped / edge
