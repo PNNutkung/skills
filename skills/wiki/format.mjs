@@ -99,9 +99,14 @@ const GLOB = { '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]', '{': '(
 
 /** `*` in one folder, `**` at any depth, `?`, `{a,b}`; a glob that names a folder covers the files in it. */
 export function globMatch(glob, path) {
+  if (!globs.has(glob)) globs.set(glob, readGlob(glob));
+  return globs.get(glob).test(path);
+}
+const globs = new Map(); // a push check asks for the same globs with each file of the repo
+function readGlob(glob) {
   let depth = 0, deepest = 0;
   const balanced = [...glob].every(c => { depth += c === '{' ? 1 : c === '}' ? -1 : 0; deepest = Math.max(deepest, depth); return depth >= 0; }) && depth === 0;
   const braces = balanced && deepest > 0; // else a brace and a comma are plain text
   const source = glob.replace(/\/$/, '').replace(/\*\*\/|\*\*|\*|\?|[{},]|[.+^$()|[\]\\]/g, t => (/^[{},]$/.test(t) && !braces ? `\\${t}` : GLOB[t] ?? `\\${t}`));
-  return new RegExp(`^(?:${source})(?:/.*)?$`).test(path);
+  return new RegExp(`^(?:${source})(?:/.*)?$`);
 }

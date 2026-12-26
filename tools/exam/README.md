@@ -2,7 +2,7 @@
 
 Scores each skill on small cases, so a skill change can be compared with the text before it. Design: [ADR 0035](../../docs/adr/0035-rsi-loop.md). A tool of this repo: the plugin does not ship it.
 
-**Two sets.** Practice cases are in `evals/<skill>/<case>/` (3 a skill). Hidden cases are in the private repo `PNNutkung/skills-exam`, in `cases/<skill>/<case>/` (2 a skill). A session that changes skills never opens that repo: it sees only a total per skill.
+**Two sets.** Practice cases are in `evals/<skill>/<case>/` (3 to 5 a skill). Hidden cases are in the private repo `PNNutkung/skills-exam`, in `cases/<skill>/<case>/` (2 a skill). A session that changes skills never opens that repo: it sees only a total per skill.
 
 ## Write a case
 
@@ -57,6 +57,28 @@ node tools/exam/exam.mjs bare-check                                             
 - `bare.json` holds the results of the practice cases, and only 2 counts per skill for the hidden ones. The results of each hidden case go into `bare.json` of the private repo, committed there: push it after. That file also remembers each weak text, so an undone or renamed one stays weak.
 - Two stops: `baseline` writes no score for a skill with a weak or unchecked case, or with a case that changed after the run, and `bare-check` makes CI red for such a practice case.
 - Exit 0 ok, 1 a case is weak or not whole, 2 usage error, 3 not complete: run the same command again.
+
+## Refresh the cases (one time a month)
+
+A loop that always takes the same exam learns the exam. So 5 skills get one new hidden case each month. Design: [ADR 0048](../../docs/adr/0048-rsi-cut-refresh.md).
+
+Before you pay: `claude --version` must have the same minor version as `claudeVersion` of `baseline.json`. If not, `baseline` asks for a run of all skills.
+
+1. `improve.mjs next` names the skills, their problems and their rules with no case.
+2. Write one new hidden case for each skill, in a folder outside `cases/` of the private repo. Nut approves each case on a private page.
+3. Both clones need their whole history (`git fetch --unshallow`), because the age of a case is the day of its commit. For each skill run:
+
+   ```bash
+   node tools/exam/exam.mjs refresh --hidden ../skills-exam --skill <name> --new <folder of the new case>
+   ```
+
+   - It puts the new case into the hidden set. It moves the oldest hidden case of the skill to `evals/<name>/`: that one is public from now on.
+   - Over 5 practice cases, the oldest one goes. A case that a passed round solved never goes, so a skill can have more.
+   - `refresh.json` gets the day. It holds no case name.
+   - When a check fails, it changes nothing and says why. A hidden case shows only as "hidden case of <name>".
+4. Commit and push both repos. Give `run` a commit that is on GitHub: the new row names it. Then `node tools/exam/exam.mjs bare --hidden ../skills-exam`, and `run`, `save` and `baseline` for each of these skills: new cases make the old row wrong.
+
+Exit 0 ok, 1 refused, 2 usage error.
 
 ## Run a loop round (the gate)
 

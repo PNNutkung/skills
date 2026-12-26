@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // PreToolUse(Bash) hook (ADR 0038 A15, A23): in a repo with a wiki, denies `git push`, `gh pr create` and `glab mr create` while the branch has product code
-// that is newer than its work note (docs/wiki/log/), so the next agent can continue from the note. On by default: WIKI_PUSH_GUARD_ENABLED=false turns it
-// off; another value denies these commands with the fix. It allows a push with only docs, of the default branch, of tags, and a delete of a branch.
+// that is newer than its work note (docs/wiki/log/), so the next agent can continue from the note, or while the branch made a wiki page old or broke
+// one (the errors of `wiki.mjs check` in the commit, before CI finds them). On by default: WIKI_PUSH_GUARD_ENABLED=false turns it
+// off; another value denies these commands with the fix. A push with only docs needs no note.
+// It allows a push of the default branch, of tags, and a delete of a branch.
 // Not in scope: a push inside a script, another tool than Claude Code. Fail open: it always exits 0 and denies only through the JSON decision.
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FLAG, enabled } from '../skills/wiki/flags.mjs';
 import { readLine } from '../skills/wiki/pushes.mjs';
+import { branchErrors } from '../skills/wiki/pagecheck.mjs';
 import { hasRef, pushProblem, wikiOfLine } from '../skills/wiki/repo.mjs';
 import { unwrap } from './wait-guard.mjs';
 import { parse } from './zt-guard.mjs';
@@ -20,6 +23,8 @@ const REASONS = {
   uncommitted: 'the work note is not in a commit, so the push would leave it behind.',
 };
 const denial = why => (why === 'uncommitted' ? `${REASONS[why]} Commit docs/wiki/, then push again.` : `${REASONS[why]} node ${WIKI} note --body <file>, commit docs/wiki/, then push again.`);
+const SHOWN = 5;
+const pageDenial = errors => `the commit holds ${errors.length} wiki ${errors.length === 1 ? 'error' : 'errors'} that CI would find: ${errors.slice(0, SHOWN).map(e => `${e.file}:${e.line}: ${e.message}`).join('; ')}${errors.length > SHOWN ? '; ...' : ''}. The tool is ${WIKI}. Then commit docs/wiki/ and push again.`;
 
 /** The reason to deny the command, or null. dir: the folder of the session. */
 export function judge(command, dir, env) {
@@ -33,8 +38,8 @@ export function judge(command, dir, env) {
   try { if (!enabled(env, FLAG.push, true)) return null; } catch (e) { return `${e.message} (shell or settings.json env)`; }
   if (targets.some(t => t.moved)) return `this line changes the branch or adds a commit before it pushes, so the work note cannot be checked yet. Run that part first, then the push alone. ${OFF}`;
   for (const t of new Map(targets.map(x => [`${x.root}\n${x.rev}`, x])).values()) {
-    const problem = pushProblem(t.root, t.rev);
-    if (problem) return `${problem.name}: ${denial(problem.why)} ${OFF}`;
+    const problem = pushProblem(t.root, t.rev, branchErrors);
+    if (problem) return `${problem.name}: ${problem.errors ? pageDenial(problem.errors) : denial(problem.why)} ${OFF}`;
   }
   return null;
 }

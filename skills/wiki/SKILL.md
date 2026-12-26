@@ -120,7 +120,7 @@ No private text: email addresses, keys, a path of a home folder or of project fi
 
 | Hook | Flag (default `true`) | What it does |
 |---|---|---|
-| [`wiki-push-guard`](../../hooks/wiki-push-guard.mjs) | `WIKI_PUSH_GUARD_ENABLED` | denies `git push`, `gh pr create` and `glab mr create` while the branch has code that is newer than its note |
+| [`wiki-push-guard`](../../hooks/wiki-push-guard.mjs) | `WIKI_PUSH_GUARD_ENABLED` | denies `git push`, `gh pr create` and `glab mr create` while the branch has code that is newer than its note, or its commit holds an error of `check` that the branch made (private text aside) |
 | [`wiki-private-guard`](../../hooks/wiki-private-guard.mjs) | `WIKI_PRIVATE_GUARD_ENABLED` | denies `git commit` and `git push` while the wiki holds private text |
 | [`wiki-hint`](../../hooks/wiki-hint.mjs) | `WIKI_SESSION_HINT_ENABLED` | names the index, and the note of the branch, at session start |
 
