@@ -2,10 +2,12 @@
 // paired-agent-tdd's direct runner in this process, or a sh stub where the test reads the runner calls.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createRunDir } from './runctx.mjs';
 import { headRunDoc, runIdentity } from './probelib.mjs';
 import { ADD, DIRECT_RUNNER, IDLE, LOOSE, MODE, NODE_CMD, PIN, ROUNDS, SUB, WEAK, WEAK_BODY, argvOf, covRepo, envWith, importing, loose, mutate, pin, runsOf, stubRunner, unrelated, verdictsOf, waitFor, weak } from './fixtures/select.mjs';
 
@@ -185,6 +187,19 @@ test('should stop after one round when the flag allows only one', async t => {
   assert.equal(runsOf(fx, 'idle'), 1);
 });
 
+// AllGiven / edge
+test('should give each survivor a run in the ledger that a review can cite when no test ran the line', async t => {
+  const fx = covRepo(t, { [IDLE]: unrelated('idle') }), run = createRunDir(`cite-${randomUUID()}`);
+  t.after(() => rmSync(run, { recursive: true, force: true }));
+  const r = await mutate(fx, [ADD, SUB], [IDLE], { flags: { ZT_RUN_DIR: run } });
+  const ledger = new Map(readFileSync(join(run, 'exec.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).map(e => [e.id, e]));
+  assert.deepEqual(r.out.mutants.map(m => m.result), ['survived', 'survived']);
+  for (const m of r.out.mutants) {
+    assert.ok(ledger.get(m.run).out.includes(m.quote), m.quote);
+    assert.ok(r.out.summary.includes(`(run ${m.run})`), r.out.summary);
+  }
+});
+
 // ---------------------------------------------------------------- a signal
 /** the command writes the pid of its runner ($PPID) into a file, then runs the test */
 const pidCmd = file => `echo $PPID > ${file}.part; mv ${file}.part ${file}; ${NODE_CMD}`;
@@ -219,9 +234,9 @@ test('should decide nothing when a signal ends the runner in the first run', asy
 });
 
 // Stopped / edge
-test('should end with an error and print no verdict of the stopped run when the tool itself gets the signal', async t => {
+for (const [name, runner] of [['in this process', undefined], ['in a process of its own', ['--runner', DIRECT_RUNNER]]]) test(`should print the result as interrupted when the tool itself gets the signal and the runner is ${name}`, async t => {
   const fx = covRepo(t, { [PIN]: importing('pin', hangsWithMutant) });
-  const p = spawn(process.execPath, [join(import.meta.dirname, 'mutate.mjs'), ...argvOf(fx, [ADD, SUB], [PIN], ['--jobs', '1'])], { env: envWith(), stdio: ['ignore', 'pipe', 'inherit'] });
+  const p = spawn(process.execPath, [join(import.meta.dirname, 'mutate.mjs'), ...argvOf(fx, [ADD, SUB], [PIN], ['--jobs', '1'], runner)], { env: envWith(), stdio: ['ignore', 'pipe', 'inherit'] });
   let stdout = '';
   p.stdout.setEncoding('utf8').on('data', d => { stdout += d; });
   const ended = new Promise(done => p.on('close', (code, signal) => done({ code, signal })));
@@ -229,5 +244,8 @@ test('should end with an error and print no verdict of the stopped run when the 
   p.kill('SIGTERM');
   const end = await ended;
   assert.notEqual(end.code, 0, JSON.stringify(end));
-  assert.ok(stdout === '' || JSON.parse(stdout).interrupted === true, stdout);
+  const out = JSON.parse(stdout);
+  assert.equal(out.interrupted, true);
+  assert.deepEqual(out.mutants.map(m => m.result), ['skipped', 'skipped']);
+  assert.equal(runsOf(fx, 'pin'), 1, 'the second mutant never ran');
 });

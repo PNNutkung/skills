@@ -122,7 +122,8 @@ export function restore(repo, copy, srcChanges) {
 // Runs `command` (a shell line) in `dir` through the sandbox runner. -> { exit, sec, tail, run } where run = the id of the runner's ledger entry (ZT-RUN <id>)
 // o.slots (a limiter) caps how many commands run at once. o.signal (an AbortSignal) stops the command: SIGTERM makes the runner kill the command's process group;
 // a stopped or never-started command comes back with aborted: true and decides nothing. So does one whose runner somebody else stopped: both runners end by the
-// signal that stopped them, which tested code cannot do for them (a command that ends itself by a signal is only a failed command).
+// signal that stopped them, which tested code cannot do for them (a command that ends itself by a signal is only a failed command). A runner of your own
+// must do the same: one that gives its process to the command (sh `exec`) makes a test that ends itself by a signal look like a stop.
 // o.rw: folders beside `dir` that the runner may let the command write.
 // o.procEnv / o.procCwd: the runner process's own environment and cwd (an in-process caller's injected ones; unset: this process's).
 // o.inproc (ADR 0008 A18): a function with the shape of paired-agent-tdd's direct-run.mjs runDirect(); the caller says the runner runs in this process, so it is

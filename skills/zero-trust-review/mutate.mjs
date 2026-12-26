@@ -13,6 +13,7 @@
 //   --runner-inprocess: --runner is paired-agent-tdd's direct-run.mjs: run it in this process, no node start per command and no --check
 //   --files: mutate these files (or line ranges; a bare path = every line) at --head instead of the lines a diff touched; --base is then optional and --tests required
 //   --kill-exits: only these non-zero exits count as a kill (pytest: 1 = a test failed; 2 = collection error from a mutant that does not even import = inconclusive)
+//   --runner PATH: a runner of your own must stay the parent of the command: `exec` would make a test that ends itself by a signal look like a stop
 //   --baseline-from FILE: the HEAD run testprobe.mjs --head-out wrote; used instead of an own baseline run only when it is from this exact tree, command and environment
 // Flags: ZT_MUTATION_SELECT_MODE (coverage (default) or all), ZT_MUTATION_ROUNDS_MAX (default 4); ZT_MUTATION_BASELINE_REUSE_ENABLED (default true) allows --baseline-from; ZT_MUTATION_BUDGET_STRICT_ENABLED (default true) also stops the mutants still
 // running when --budget runs out (reported skipped, never killed or survived); ZT_TEST_PROCESS_MAX caps how many test commands run at once (default unlimited).
@@ -56,7 +57,7 @@ function summarize(out) {
   const lines = [`mutation: ${score.total} of ${out.available} mutants on changed lines: ${parts.join(', ')}`];
   const survivors = mutants.filter(m => m.result === 'survived');
   const cut = x => (x.length > LINE_CUT ? `${x.slice(0, LINE_CUT - 1)}…` : x);
-  for (const m of survivors.slice(0, MAX_SURVIVORS_SHOWN)) lines.push(`survived ${m.id} ${m.file}:${m.line} ${m.op}: ${cut(m.before)} -> ${cut(m.after)} (run ${m.run})`);
+  for (const m of survivors.slice(0, MAX_SURVIVORS_SHOWN)) lines.push(`survived ${m.id} ${m.file}:${m.line} ${m.op}: ${cut(m.before)} -> ${cut(m.after)} (${m.run ? `run ${m.run}` : m.reason ?? 'no run'})`);
   if (survivors.length > MAX_SURVIVORS_SHOWN) lines.push(`+${survivors.length - MAX_SURVIVORS_SHOWN} more survivors`);
   return lines.join('\n');
 }
@@ -67,31 +68,32 @@ const tally = mutants => {
   return score;
 };
 
-async function run(argv, env, cwd, write) {
+async function run(argv, env, cwd, write, stop) {
   const o = parse(argv, env, cwd);
   const inproc = o.inprocess ? await inprocRunner(o.runner) : undefined;
   const backend = backendOf(o.runner, env, { inprocess: o.inprocess });
   const r = await runMutation({ repo: o.repo, head: o.head, base: o.base, files: o.files, tests: o.tests, cmd: o.cmd, runner: o.runner, scratch: o.scratch, max: o.max, budget: o.budget,
     jobs: o.jobs, timeout: o.timeout, killExits: o.killExits, link: o.link, ro: o.extraRo, env: o.env, baselineFrom: o.baselineFrom, budgetStrict: o.strict, slots: o.slots,
-    select: o.select, rounds: o.rounds, ...(o.select === 'coverage' && { sweepOver: 'given', hangLimit: 'baseline' }), procEnv: o.procEnv, ...(inproc && { inproc }) });
+    select: o.select, rounds: o.rounds, ...(o.select === 'coverage' && { sweepOver: 'given', hangLimit: 'baseline' }), procEnv: o.procEnv, signal: stop, ...(inproc && { inproc }) });
+  const interrupted = r.interrupted || stop?.aborted === true;
   // the keys this tool always printed: the engine's score and pass are the gate's, not this probe's (its score is the tally)
   const out = { backend, available: r.available, mutants: r.mutants, ...(r.reason ? { reason: r.reason } : { tests: r.tests }), ...(r.baseline && { baseline: r.baseline }) };
   if (o.select === 'coverage') {
     for (const k of ['coverage', 'noCoverage', 'sweep', 'rounds']) if (r[k] !== undefined) out[k] = r[k];
     if (o.baselineFrom) out.baseline = { reused: false, reason: NO_COVERAGE_THERE };
   }
-  if (r.interrupted) out.interrupted = true;
+  if (interrupted) out.interrupted = true;
   out.score = tally(out.mutants);
   write(`${JSON.stringify({ ...out, summary: summarize(out) })}\n`);
-  return r.interrupted ? 1 : 0;
+  return interrupted ? 1 : 0;
 }
 
 /** The whole tool, in-process: no process.exit, no write to the real stdout/stderr, no change to process.env or the cwd once it returns. */
 const realCwd = c => { try { return realpathSync(c); } catch { return c; } }; // a started process sees its cwd as a real path (macOS /var -> /private/var, rules/paths.md)
-export async function main(argv, { env = process.env, cwd = process.cwd() } = {}) {
+export async function main(argv, { env = process.env, cwd = process.cwd(), stop } = {}) { // stop (AbortSignal): the tool was told to end
   let stdout = '';
   try {
-    const code = await run(argv, env, realCwd(cwd), s => { stdout += s; });
+    const code = await run(argv, env, realCwd(cwd), s => { stdout += s; }, stop);
     return { code, stdout, stderr: code ? 'mutate: stopped by a signal: run it again\n' : '' };
   } catch (e) {
     return { code: 2, stdout, stderr: `mutate: ${e.message}\n` };
@@ -100,7 +102,9 @@ export async function main(argv, { env = process.env, cwd = process.cwd() } = {}
 
 const isMain = () => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };
 if (isMain()) {
-  main(process.argv.slice(2)).then(r => {
+  const stop = new AbortController();
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => stop.abort()); // the runs end first, then the result says that it was interrupted
+  main(process.argv.slice(2), { stop: stop.signal }).then(r => {
     process.stdout.write(r.stdout);
     if (r.code) { process.stderr.write(r.stderr); process.exit(r.code); }
   });

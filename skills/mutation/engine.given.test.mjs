@@ -1,7 +1,7 @@
 // ADR 0046: sweepOver 'given' of runMutation: the sweep covers every usable test file that was given, also one that no import links to the mutated file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ADD, SUB, WEAK_BODY, covOpts, covRepo, importing, logged, mutantRuns } from './fixtures/coverage.mjs';
+import { ADD, SUB, WEAK_BODY, covOpts, covRepo, importing, logged, mutantRuns, unrelated } from './fixtures/coverage.mjs';
 import { fakeClock, manyOpts, manyRepo, tableRunner } from './fixtures/rounds.mjs';
 import { runMutation } from './engine.mjs';
 
@@ -49,4 +49,41 @@ test('should count each usable given test file in the reason when the time ends 
   const runner = tableRunner(fx, fakeClock(t), { ran: file => file === linked[0], cost: c => (c.kind === 'sweep' ? 50 : 1) });
   const r = await runMutation(manyOpts(fx, runner, [...linked, ...extra], { sweepOver: 'given', budget: 10 }));
   assert.deepEqual(r.mutants.map(m => [m.result, m.reason, m.tried]), [['skipped', 'survived 1 of 4 test files, then the time ended', linked]]);
+});
+
+// AllGiven / edge
+test('should give a survivor whose line no test ran a run of its own, with the fastest test file', async t => {
+  const fx = covRepo(t, { 'test/slow.test.mjs': unrelated('slow') + 'await new Promise(done => setTimeout(done, 700));\n', 'test/quick.test.mjs': unrelated('quick') });
+  const r = await runMutation(covOpts(fx, SUB, ['test/slow.test.mjs', 'test/quick.test.mjs'], { sweepOver: 'given' })), [m] = r.mutants;
+  assert.deepEqual([m.result, m.exit, m.reason], ['survived', 0, 'no test file ran this line']);
+  assert.equal(m.quote, `ZT-MUTANT ${m.id} ${m.file}:${SUB} ${m.op} exit=0`);
+  assert.deepEqual(m.tried, ['test/quick.test.mjs', 'test/slow.test.mjs']);
+  assert.deepEqual(mutantRuns(fx.log).map(x => x.test), ['quick', 'slow'], 'the first run is the proof, the last check runs only the other one');
+});
+
+const ONLY_COVERED = importing('covered', 'if (!process.env.NODE_V8_COVERAGE) process.exit(1);\nadd(1, 1);'); // passes only while its coverage is recorded: it proves nothing
+
+// AllGiven / edge
+test('should take the proof of a survivor from another test when the one that ran the line fails without a mutant', async t => {
+  const fx = covRepo(t, { [BAD]: ONLY_COVERED, [WEAK]: unrelated('other') });
+  const r = await runMutation(covOpts(fx, ADD, [BAD, WEAK], { sweepOver: 'given' })), [m] = r.mutants;
+  assert.deepEqual([m.result, m.exit, m.tried], ['survived', 0, [WEAK]]);
+  assert.match(m.quote, / exit=0$/);
+  assert.deepEqual(r.tests, { run: [WEAK], notUsable: [BAD] });
+});
+
+// AllGiven / fail
+test('should say that the tests prove nothing when no other test can give the proof', async t => {
+  const fx = covRepo(t, { [BAD]: ONLY_COVERED });
+  const { mutants: [m] } = await runMutation(covOpts(fx, ADD, [BAD], { sweepOver: 'given' }));
+  assert.deepEqual([m.result, m.run, m.reason], ['survived', undefined, 'the test files that ran this line fail without a mutant too']);
+});
+
+// NotDecided / fail
+test('should call a mutant inconclusive when a test of the last check ends with an exit that is no kill', async t => {
+  const fx = covRepo(t, { [WEAK]: weak, [LOOSE]: loose("if (cli('add', 2, 1) !== 3) process.exit(2);") });
+  const r = await runMutation(covOpts(fx, [ADD, SUB], [WEAK, LOOSE], { sweepOver: 'given', killExits: [1] })), [add, sub] = r.mutants;
+  assert.deepEqual([add.result, add.by, add.exit, 'tried' in add], ['inconclusive', LOOSE, 2, false]);
+  assert.match(add.quote, / exit=2$/);
+  assert.equal(sub.result, 'survived', 'the other mutant passed each test');
 });

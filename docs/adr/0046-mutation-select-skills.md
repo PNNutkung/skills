@@ -314,10 +314,13 @@ Trade-offs we accepted:
 - A2: each user gets the new rule with the update
 - A3: one more folder that untrusted code can write to
 - A5: a little slower when there are survivors
+- A5: the last check plants all survivors at once. Two edits that cancel each other out can both stay survivors, where `all` would catch them, as in ADR 0042. It costs a finding to look at, it never hides a bug
+- A5: a survivor whose line no test ran gets one run of its own in `mutate.mjs`, so a review can cite it; that is one more test run for each such survivor
 - A6: a little more code and tests in paired-agent-tdd
 - A8: the old rule does not run in full on PR #122
 - A9: the pull request waits until you answer
 - A10: in the worst case a group gate waits 3 minutes longer, and a review 30 minutes longer
+- A10: the GREEN gate of a large group can pass the 180 s of silence that rule R1 of `tiering.md` names; `PTDD_MUTATION_ROUNDS_MAX=1` goes back to one round
 - A11: each skill repeats a few lines of settings
 
 ## Definition of done

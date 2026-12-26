@@ -67,7 +67,7 @@ if (dir) {
   const doc = JSON.stringify({ result: [{ url: pathToFileURL(join(fx.scratch, 'src/calc.mjs')).href, functions: [{ ranges: [{ startOffset: 0, endOffset: text.length, count: 1 }] }] }] });
   writeFileSync(outside, doc);
   const r = await run(fx, ADD, [IDLE]);
-  assert.deepEqual(r.out.sweep, { tests: 1, survivors: 1, found: 0 }, 'the test did not count as one that ran the line');
+  assert.deepEqual(r.out.mutants.map(m => [m.result, m.reason]), [['survived', 'no test file ran this line']], 'the document outside did not count');
   assert.deepEqual([r.out.coverage.line, r.out.coverage.partial], [1, 0]);
   assert.equal(readFileSync(outside, 'utf8'), doc);
   assert.equal(existsSync(join(fx.scratch, 'evil')), false);
@@ -104,7 +104,7 @@ test('should record the lines of a Python test when the sandbox can read a cover
   const r = await python(t, stubLib(PY_STUB));
   assert.deepEqual([r.out.coverage, r.out.noCoverage], [{ line: 1, file: 0, none: 0, nocov: 0, partial: 0 }, undefined]);
   assert.deepEqual(byLine(r), { 2: 'killed', 6: 'survived' });
-  assert.deepEqual([r.out.sweep.survivors, r.out.sweep.found], [r.out.mutants.filter(m => m.line === 6).length, 0], 'the test did not run line 6 in the first pass');
+  assert.deepEqual(r.out.mutants.map(m => [m.line, m.reason === 'no test file ran this line']).filter(([line]) => line === 6).every(([, none]) => none), true);
 });
 
 // allow: Skip A8

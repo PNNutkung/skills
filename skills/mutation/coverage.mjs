@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 export const PYHOOK = join(dirname(fileURLToPath(import.meta.url)), 'pyhook');
 const BY_LINE = new Set(['.js', '.mjs', '.cjs']);
 const BY_FILE = new Set(['.ts', '.tsx', '.jsx', '.mts', '.cts']); // a tool translates these: V8 sees other positions than the source has
+// Tested code can write what it likes into the folder: past these sizes a record is not read (a real document of a test here is below 1 MB)
+export const DOC_BYTES_MAX = 32 * 2 ** 20, FOLDER_BYTES_MAX = 256 * 2 ** 20;
 const WORST = ['partial', 'nocov', 'none', 'ok'];
 const ext = file => extname(file).toLowerCase();
 
@@ -77,18 +79,21 @@ const worst = states => WORST.find(s => states.includes(s));
 
 /** What one test run wrote into `dir`: { files: Map(path -> record), state, js, py }. js, py: 'ok', 'none' (no document at all), 'partial' (some of it is lost),
  *  py also 'nocov' (no coverage.py); state: the worst of both. A language with no document while the other has one did not run: 'ok'. */
-export function readCoverage(dir, tree) {
+export function readCoverage(dir, tree, { docMax = DOC_BYTES_MAX, folderMax = FOLDER_BYTES_MAX } = {}) {
   try { tree = realpathSync(tree); } catch { /* gone: no path is inside it */ }
   const files = new Map(), js = ['ok'], py = ['ok'];
-  let names = [], docs = 0;
+  let names = [], docs = 0, bytes = 0;
   try { if (lstatSync(dir).isDirectory()) names = readdirSync(dir).sort(); } catch { /* the run could not write there */ } // a link in its place is not the folder we made
   for (const name of names) {
     const node = /^coverage-.*\.json$/.test(name), python = /^py-.*\.json$/.test(name);
     const file = join(dir, name);
     if (!node && !python) continue;
     try {
-      if (!lstatSync(file).isFile()) continue; // never follow a link that tested code made
+      const st = lstatSync(file);
+      if (!st.isFile()) continue; // never follow a link that tested code made
       docs++;
+      bytes += st.size;
+      if (st.size > docMax || bytes > folderMax) throw new Error('too large to read');
       const doc = JSON.parse(readFileSync(file, 'utf8'));
       if (node) addNode(files, doc, tree);
       else {

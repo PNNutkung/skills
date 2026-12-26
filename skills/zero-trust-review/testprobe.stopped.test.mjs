@@ -84,14 +84,11 @@ test('should call it a failed test and save the head run when the test program e
 });
 
 // Stopped / edge
-test('should end with an error and save no head run when the tool itself gets the signal', async t => {
-  const fx = repo(t, `if grep -q new src/value.txt; then\n${HANG}fi\nexit 1\n`), run = probe(t, fx, { runner: ['--runner', DIRECT_RUNNER, '--runner-inprocess'] });
+for (const own of [[], ['--runner-inprocess']]) test(`should say stopped and save no head run when the tool itself gets the signal${own.length ? ' and the runner is in its process' : ''}`, async t => {
+  const fx = repo(t, `if grep -q new src/value.txt; then\n${HANG}fi\nexit 1\n`), run = probe(t, fx, { runner: ['--runner', DIRECT_RUNNER, ...own] });
   await pidOf(fx);
   run.p.kill('SIGTERM');
-  const end = await run.ended;
-  assert.notEqual(end.code, 0, JSON.stringify(end));
-  assert.ok(end.stdout === '' || JSON.parse(end.stdout).stopped === true, end.stdout);
-  assert.equal(existsSync(fx.headOut), false);
+  checkStopped(fx, await run.ended);
 });
 
 // the sandbox refuses NODE_OPTIONS, so the blank run cannot stub the tool

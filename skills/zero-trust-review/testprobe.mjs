@@ -58,7 +58,9 @@ function summarize(tests) {
 }
 
 async function main() {
-  const o = parse();
+  const o = parse(), stop = new AbortController();
+  o.signal = stop.signal;
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => stop.abort()); // the runs end first, then the result says that they were stopped
   const changed = changes(o.repo, o.base, o.head), sources = changed.filter(c => isSource(c.path) || o.src.has(c.path));
   const files = o.tests ?? changed.filter(c => c.status !== 'D' && TEST.test(c.path) && !DOC.test(c.path)).map(c => c.path);
   if (o.inprocess) o.inproc = await inprocRunner(o.runner);

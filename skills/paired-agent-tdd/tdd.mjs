@@ -75,7 +75,7 @@ const mimp = f => import(pathToFileURL(join(MUT_DIR, f)).href);
 const [{ runMutation }, { scoreOf }, { addMarks }, { testsFor }] = await Promise.all(['engine.mjs', 'score.mjs', 'equivalent.mjs', 'select.mjs'].map(mimp));
 
 const COMMIT_ENV = { GIT_AUTHOR_NAME: 'pat', GIT_AUTHOR_EMAIL: 'pat@localhost', GIT_COMMITTER_NAME: 'pat', GIT_COMMITTER_EMAIL: 'pat@localhost' };
-const MUTATION = { max: 12, budget: 60 }; // per group, inside the navigator's own turn: small enough to stay well under the harness's ~180 s silence limit
+const MUTATION = { max: 12, budget: 60 }; // per group, inside the navigator's own turn: a round; up to PTDD_MUTATION_ROUNDS_MAX rounds, so a large group can pass the ~180 s of tiering.md R1
 const JOBS_PER_CORE = 1.5; // measured on 4 cores (ADR 0042): 6 runs at once end 21 % sooner than 4, 8 give nothing more
 const SUMMARY_MAX = 2400, TAIL_SHOWN = 300, TAIL_KEPT = 1200;
 const FLAKE_RUNS = 2; // the GREEN probe's flake sample, and what a reused GREEN gate runs again
@@ -205,7 +205,7 @@ function load(cx, o, testing = false) {
   mkdirSync(join(run, 'diff'), { recursive: true, mode: 0o700 });
   // ZT_TEST_PROCESS_MAX caps the whole gate: this process's own test commands share one limiter, and `green` splits the cap with the probes it starts (processShares)
   const slots = zt?.testProcessMax ? { slots: lib.limiter(zt.testProcessMax) } : {};
-  return Object.assign(cx, { run, plan, linked, zt, mut, tq, dodTag: tagOn, jobs: plan.jobs ?? 4, probe: { runner, env, ro, timeout: plan.timeout ?? 120, tail: TAIL_KEPT, ...slots, ...inproc, procEnv: cx.env, procCwd: cx.cwd } });
+  return Object.assign(cx, { run, plan, linked, zt, mut, tq, dodTag: tagOn, jobs: plan.jobs ?? 4, probe: { runner, env, ro, timeout: plan.timeout ?? 120, tail: TAIL_KEPT, signal: cx.halted.signal, ...slots, ...inproc, procEnv: cx.env, procCwd: cx.cwd } });
 }
 const gatePath = (ctx, name) => join(ctx.run, 'gates', name);
 const writeGate = (ctx, name, obj) => writeSafe(ctx.run, gatePath(ctx, name), `${JSON.stringify(obj)}\n`);
@@ -227,15 +227,21 @@ async function tree(ctx, rev, tag) {
   return dir;
 }
 const discard = d => { try { rmSync(d, { recursive: true, force: true }); } catch { /* untrusted code may have locked it: scratch is disposable */ } };
-// A test run that a signal stopped says nothing about the code (ADR 0046): ctx.stopped is set, no further run starts, and the command ends at its next refuseStopped,
-// before it writes a gate, a head run or a cache entry. The runs that were already going end first, so no test outlives the command.
+// A test run that a signal stopped says nothing about the code (ADR 0046): halt() marks the command, stops the runs and probes that are going (halted is the signal of
+// each run) and no further run starts. The command ends at its next refuseStopped, before it writes a gate, a head run or a cache entry, and no test outlives it.
 const STOPS = new Set(['SIGINT', 'SIGTERM', 'SIGHUP']);
 const stoppedText = cmd => `stopped by a signal: run ${cmd} again`;
+function halt(ctx, sig = 'SIGTERM') {
+  if (ctx.stopped) return;
+  ctx.stopped = true;
+  ctx.halted.abort();
+  for (const p of ctx.children) p.kill(sig);
+}
 const refuseStopped = ctx => { if (ctx.stopped) fail(1, stoppedText(ctx.command)); };
 async function runProbe(ctx, dir, command) {
   if (ctx.stopped) return { exit: null, sec: 0, tail: '', aborted: true };
   const r = await lib.runIn(ctx.probe, dir, command);
-  if (r.aborted) ctx.stopped = true;
+  if (r.aborted) halt(ctx);
   return r;
 }
 const runFile = (ctx, dir, file) => runProbe(ctx, dir, ctx.plan.cmd.replaceAll('{file}', () => lib.shq(file)));
@@ -248,20 +254,21 @@ function strayFiles(ctx) {
 
 // testprobe.mjs and mutate.mjs run as their own processes: proven units, one JSON line each
 function child(ctx, script, base, head, tests, tag, extra = [], max = null) { // max: the share of ZT_TEST_PROCESS_MAX this probe gets (null: what the environment says)
+  if (ctx.stopped) return { error: stoppedText(ctx.command) };
   const { plan } = ctx, scratch = mkdtempSync(join(plan.scratch, `${tag}-`));
   const argv = [join(ZT, script), '--repo', plan.repo, '--base', base, '--head', head, '--scratch', scratch, '--cmd', plan.cmd, '--tests', tests.join(','), '--runner', ctx.probe.runner,
     '--jobs', String(ctx.jobs), '--timeout', String(ctx.probe.timeout), ...(plan.link ?? []).flatMap(n => ['--link', n]), ...(plan.ro ?? []).flatMap(p => ['--ro', p]), ...ctx.probe.env.flatMap(e => ['--env', e]), ...(ctx.probe.inproc && PROBES_INPROC ? ['--runner-inprocess'] : []), ...extra];
   return new Promise(done => {
     const p = spawn(process.execPath, argv, { cwd: ctx.cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...ctx.env, ...MUTATION_ENV, ...(max === null ? {} : { ZT_TEST_PROCESS_MAX: String(max) }) } });
     let out = '', err = '';
-    ctx.children?.add(p);
+    ctx.children.add(p);
     p.stdout.on('data', d => (out += d));
     p.stderr.on('data', d => (err += d));
     p.on('close', (code, sig) => {
-      ctx.children?.delete(p);
+      ctx.children.delete(p);
       discard(scratch);
-      if (STOPS.has(sig)) ctx.stopped = true; // the probe itself was stopped, or it says that one of its runs was
-      try { const doc = JSON.parse(out.trim().split('\n').pop()); if (doc.stopped || doc.interrupted) ctx.stopped = true; done(doc); } catch { done({ error: `${script} exited ${code}: ${err.trim().split('\n')[0] ?? ''}`.slice(0, 300) }); }
+      if (STOPS.has(sig)) halt(ctx); // the probe itself was stopped, or it says that one of its runs was
+      try { const doc = JSON.parse(out.trim().split('\n').pop()); if (doc.stopped || doc.interrupted) halt(ctx); done(doc); } catch { done({ error: `${script} exited ${code}: ${err.trim().split('\n')[0] ?? ''}`.slice(0, 300) }); }
     });
   });
 }
@@ -450,7 +457,7 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
     stray.files.length ? `  note: files outside the plan exist in the shared tree: ${stray.files.slice(0, 5).join(', ')} (judge from the patch whether this group made them; \`final\` blocks on them)` : '',
     `  tests since RED: ${frozen ? (frozen.changed.length ? `CHANGED ${frozen.changed.join(', ')} (${frozen.removed} line(s) removed)${retest ? ' [--retest: sanctioned]' : ''}` : 'unchanged') : 'unknown'}`,
     `  ${mutants.summary ?? `mutation: ${mutants.reason ?? mutants.error ?? 'not run'}`}${mutants.mutants?.length ? ` (score ${pct(judged.score.value)}, min ${ctx.mut.scoreMin}%; tests ${mutTests.length})` : ''}`,
-    ...survivors.slice(0, 3).map(s => `  survivor ${s.id} ${s.file}:${s.line} ${s.op}: ${s.before.slice(0, 50)} -> ${s.after.slice(0, 50)} (run ${s.run}; quote "${s.quote}")`),
+    ...survivors.slice(0, 3).map(s => `  survivor ${s.id} ${s.file}:${s.line} ${s.op}: ${s.before.slice(0, 50)} -> ${s.after.slice(0, 50)} (${s.run ? `run ${s.run}; quote "${s.quote}"` : s.reason ?? 'no run'})`),
     cover ? `  coverage: ${cover.error ?? `${cover.pct ?? 'n/a'}% of ${cover.total} changed line(s), min ${cover.min}%${cover.noData.length ? `, no data for ${cover.noData.join(', ')}` : ''}${Object.keys(cover.uncovered).length ? `; uncovered ${spread(Object.entries(cover.uncovered))}` : ''}`}` : '  coverage: not configured',
     ...qualityRows(tq)]);
 }
@@ -459,11 +466,13 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
 const TQ_SHOWN = 8;
 /** the check on the commit `head` against `base`, in a throwaway repo under the scratch folder (quality.mjs). The plan's env and links are the commands'. */
 async function quality(ctx, base, head, stages, mutation) {
+  if (ctx.stopped) return { error: stoppedText(ctx.command) };
   const { plan } = ctx;
   if (stages.includes('branch') && !plan.cover) return { error: `plan.cover is missing: the test-quality check needs a cover command writing lcov to {out} (run plan again with it), or ${TQ_FLAGS.enabled}=false` };
   const env = { ...ctx.env, ...Object.fromEntries(ctx.probe.env.map(e => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)])) };
   const tq = await loadTestQuality(ctx.env, HERE);
-  return checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env });
+  // its commands have no stop signal: a stopped gate does not wait for them
+  return Promise.race([new Promise(done => { ctx.halted.signal.addEventListener('abort', () => done({ error: stoppedText(ctx.command) }), { once: true }); }), checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env })]);
 }
 /** a gate reason for each test-quality problem: the skill missing or a usage error, and the findings (each one closes the gate) */
 const qualityReasons = tq => (tq.error ? [tq.error] : tq.findings?.length ? [`test-quality: ${tq.findings.length} finding(s): fix each one (testQuality.findings)`] : []);
@@ -713,8 +722,8 @@ async function finalMutation(ctx, snap) {
   try {
     const r = await runMutation({ repo: plan.repo, base: plan.base, head: snap, tests: [...tests, ...extraTests(ctx, snap, src)], cmd: plan.cmd, runner: ctx.probe.runner, scratch,
       max: ctx.mut.max ?? 'unlimited', budget: 'none', timeout: ctx.probe.timeout, ...(plan.killExits ? { killExits: plan.killExits } : {}), link: plan.link ?? [], ro: (plan.ro ?? []).map(p => abs(ctx, p)),
-      env: ctx.probe.env, slots: ctx.probe.slots ?? null, scoreMin: ctx.mut.scoreMin, reuse, equivalent: join(ctx.run, EQUIV_FILE), procEnv: ctx.env, procCwd: ctx.cwd, ...(ctx.probe.inproc ? { inproc: runDirect } : {}), ...how });
-    if (r.interrupted) ctx.stopped = true;
+      env: ctx.probe.env, slots: ctx.probe.slots ?? null, scoreMin: ctx.mut.scoreMin, reuse, equivalent: join(ctx.run, EQUIV_FILE), procEnv: ctx.env, procCwd: ctx.cwd, signal: ctx.halted.signal, ...(ctx.probe.inproc ? { inproc: runDirect } : {}), ...how });
+    if (r.interrupted) halt(ctx);
     return r;
   } catch (e) { return { error: e.message.slice(0, 300) }; } finally { discard(scratch); }
 }
@@ -743,7 +752,7 @@ function mutationOf(ctx, r) {
   return { reasons, gate: { score: score.value, scoreMin: ctx.mut.scoreMin, counted: score.counted, total: r.mutants.length, available: r.available, reused, reason: r.reason, survivors, equivalent, ...seen.gate },
     rows: [`  mutation (every changed line${ctx.mut.max ? `, at most ${ctx.mut.max}` : ''}): ${r.mutants.length ? `${r.mutants.length} mutant(s): ${count}; ${reused} kill(s) reused from the gates; score ${pct(score.value)}, min ${ctx.mut.scoreMin}%` : r.reason ?? 'no mutant'}`,
       ...seen.rows,
-      ...survivors.slice(0, 5).map(m => `    survivor ${m.id} ${m.file}:${m.line} ${m.op}: ${String(m.before).trim().slice(0, 50)} -> ${String(m.after).trim().slice(0, 50)} (run ${m.run})`),
+      ...survivors.slice(0, 5).map(m => `    survivor ${m.id} ${m.file}:${m.line} ${m.op}: ${String(m.before).trim().slice(0, 50)} -> ${String(m.after).trim().slice(0, 50)} (${m.run ? `run ${m.run}` : m.reason ?? 'no run'})`),
       ...equivalent.map(m => `    equivalent ${m.id} ${m.file}:${m.line} (judge: ${clipTail(m.reason).slice(0, 160)})`)] };
 }
 
@@ -949,9 +958,10 @@ async function command(cx, argv) {
  */
 const realCwd = c => { try { return realpathSync(c); } catch { return c; } }; // a started process sees its cwd as a real path (macOS /var -> /private/var, rules/paths.md)
 export async function main(argv, { env = process.env, cwd, stop } = {}) { // cwd: default process.cwd(), read lazily as the CLI always did (a deleted cwd fails only the commands that resolve a path)
-  const cx = { env: Object.fromEntries(Object.entries(env).filter(([, val]) => val !== undefined).map(([k, val]) => [k, String(val)])), cwd: cwd === undefined ? undefined : realCwd(resolve(cwd)), out: [], counter: 0, children: new Set() }; // env as a spawned process sees it
-  // stop (AbortSignal, its reason a signal name): the CLI was told to end. The probes get the same signal; the commands in this process end by direct-run.mjs's own trap.
-  stop?.addEventListener('abort', () => { cx.stopped = true; for (const p of cx.children) p.kill(stop.reason); }, { once: true });
+  const cx = { env: Object.fromEntries(Object.entries(env).filter(([, val]) => val !== undefined).map(([k, val]) => [k, String(val)])), cwd: cwd === undefined ? undefined : realCwd(resolve(cwd)), out: [], counter: 0, children: new Set(), halted: new AbortController() }; // env as a spawned process sees it
+  // stop (AbortSignal, its reason a signal name): the CLI was told to end. The probes get the same signal.
+  stop?.addEventListener('abort', () => halt(cx, stop.reason), { once: true });
+  if (stop?.aborted) halt(cx, stop.reason);
   let code = 0;
   try { await command(cx, argv); } catch (e) { code = e instanceof ExitError ? e.code : 1; emit(cx, 2, `tdd: ${e.message}\n`); }
   const text = fd => cx.out.filter(([f]) => f === fd).map(([, t]) => t).join('');
@@ -963,7 +973,7 @@ const isMain = () => { try { return realpathSync(process.argv[1]) === realpathSy
 if (isMain()) {
   const stop = new AbortController(), text = `tdd: ${stoppedText(process.argv[2])}\n`;
   // said at once: when a command does not die by itself, direct-run.mjs ends this process by the signal and nothing after this runs
-  for (const s of STOPS) process.once(s, () => { if (!stop.signal.aborted) writeSync(2, text); stop.abort(s); });
+  for (const s of STOPS) process.once(s, () => { if (!stop.signal.aborted) { try { writeSync(2, text); } catch { /* stderr is closed: stop anyway */ } } stop.abort(s); });
   const r = await main(process.argv.slice(2), { stop: stop.signal });
   for (const [fd, t] of r.chunks) if (t !== text || !stop.signal.aborted) (fd === 1 ? process.stdout : process.stderr).write(t);
   if (r.code) process.exit(r.code);

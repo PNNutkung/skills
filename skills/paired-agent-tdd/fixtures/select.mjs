@@ -76,14 +76,14 @@ const pidRunner = fx => writeRunner(join(fx.dir, 'pid-runner'), `#!/bin/sh\nRUNN
 
 /**
  * Runs one command through the real CLI and stops it while a test runs: to 'tool' sends SIGTERM to tdd.mjs (the commands run in its process), to 'runner' sends it to
- * the process of the runner (PTDD_INPROCESS_RUNNER_ENABLED=false). -> { code, signal, out, err }
+ * the process of the runner (PTDD_INPROCESS_RUNNER_ENABLED=false); 'tool, own runner' sends it to tdd.mjs while the runner is such a process. env: more of its environment. -> { code, signal, out, err }
  */
-export async function stopDuring(t, fx, to, cmd, args = []) {
+export async function stopDuring(t, fx, to, cmd, args = [], env = {}) {
   const hold = join(fx.dir, 'hold');
   mkdirSync(hold);
   writeFileSync(join(hold, 'armed'), '');
-  const own = to === 'runner', argv = argvOf({ ...fx, runner: own ? pidRunner(fx) : DIRECT_RUNNER }, cmd, args);
-  const p = spawn(process.execPath, [TDD, ...argv], { stdio: ['ignore', 'pipe', 'pipe'], env: envOf(fx, { HOLD_DIR: hold, PTDD_INPROCESS_RUNNER_ENABLED: String(!own) }) });
+  const own = to !== 'tool', argv = argvOf({ ...fx, runner: own ? pidRunner(fx) : DIRECT_RUNNER }, cmd, args);
+  const p = spawn(process.execPath, [TDD, ...argv], { stdio: ['ignore', 'pipe', 'pipe'], env: envOf(fx, { HOLD_DIR: hold, PTDD_INPROCESS_RUNNER_ENABLED: String(!own), ...env }) });
   let out = '', err = '', over = false;
   p.stdout.on('data', d => { out += d; });
   p.stderr.on('data', d => { err += d; });
@@ -95,7 +95,7 @@ export async function stopDuring(t, fx, to, cmd, args = []) {
   });
   const seen = await waitFor({ file: started, timeout: 60, every: 0.02, delay: ms => { assert.equal(over, false, `${cmd} ended before a test started: ${out}${err}`); return pause(ms); } });
   assert.equal(seen.ok, true, seen.why);
-  if (own) process.kill(Number(readFileSync(started, 'utf8').split(' ')[0]), 'SIGTERM'); else p.kill('SIGTERM');
+  if (to === 'runner') process.kill(Number(readFileSync(started, 'utf8').split(' ')[0]), 'SIGTERM'); else p.kill('SIGTERM');
   return ended;
 }
 /** the stop is said on stderr, is no success, and changed no gate file, head-run file or cache */

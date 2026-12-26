@@ -330,11 +330,16 @@ export async function runMutation(opts = {}) {
     const usableRecords = cover && new Map(usable.map(t => [t, records.get(t)]));
     const strict = cover && Object.fromEntries(Object.keys(blobs).map(f => [f, testsImporting(f, usable, at, cache)]));
     const perFile = !cover && Object.fromEntries(Object.keys(blobs).map(f => [f, { run: order(linked[f]), left: [] }]));
-    const picks = new Map(); // file:line -> { run, left }: the mutants of a line share it
+    const picks = new Map(); // file:line -> { run, left, unreached }: the mutants of a line share it
+    const cites = cover && o.sweepOver === 'given'; // a review files a survivor by a run of that one mutant: also one whose line no test ran gets one, with the fastest test file
+    const NOT_REACHED = 'no test file ran this line';
     const pick = m => {
       if (!cover) return perFile[m.file];
       const k = JSON.stringify([m.file, m.line]);
-      if (!picks.has(k)) { const r = testsReaching({ ...m, text: texts.get(m.file) }, usableRecords, linked[m.file], { strict: strict[m.file] }), left = o.sweepOver === 'given' ? usable.filter(t => !r.run.includes(t)) : r.left; picks.set(k, { run: order(r.run), left }); }
+      if (!picks.has(k)) {
+        const r = testsReaching({ ...m, text: texts.get(m.file) }, usableRecords, linked[m.file], { strict: strict[m.file] }), unreached = !r.run.length, run = cites && unreached ? order(usable).slice(0, 1) : order(r.run);
+        picks.set(k, { run, unreached, left: cites ? usable.filter(t => !run.includes(t)) : r.left });
+      }
       return picks.get(k);
     };
     const testKeys = keyed ? testKeysOf(o.repo, o.head, usable, cover ? usableRecords : null, o.cmd) : {};
@@ -384,8 +389,9 @@ export async function runMutation(opts = {}) {
       }));
       return plain.get(t);
     };
-    // -> the verdict; passed (on a survivor): the test files that ran against it and count
-    const decide = async (tree, mutant, list) => {
+    const failsPlain = new Set(); // test files that passesPlain refused
+    // -> the verdict; passed (on a survivor): the test files that ran against it and count. spare: when none of them counts, any other usable test file runs, for the proof
+    const decide = async (tree, mutant, list, spare = false) => {
       const r = await tryMutant(run, tree, mutant, list);
       if (r.result === 'survived') return { ...r, passed: list };
       if (r.result === 'skipped') { watch({ aborted: true }); return r; }
@@ -393,9 +399,11 @@ export async function runMutation(opts = {}) {
       const good = await passesPlain(r.by);
       if (good) return r;
       if (good === null) return { result: 'skipped' };
-      const rest = list.filter(t => t !== r.by); // as a test file that fails on HEAD: it is not usable
+      failsPlain.add(r.by);
+      let rest = list.filter(t => t !== r.by); // as a test file that fails on HEAD: it is not usable
+      if (!rest.length && spare) rest = order(usable).filter(t => !failsPlain.has(t)).slice(0, 1);
       const next = !rest.length ? { result: 'survived', reason: 'the test files that ran this line fail without a mutant too', passed: [] }
-        : r.dirty ? await onFresh(fresh => decide(fresh, mutant, rest)) : await decide(tree, mutant, rest);
+        : r.dirty ? await onFresh(fresh => decide(fresh, mutant, rest, spare)) : await decide(tree, mutant, rest, spare);
       return { ...next, dirty: r.dirty || next.dirty };
     };
     const results = new Array(picked.length);
@@ -409,6 +417,7 @@ export async function runMutation(opts = {}) {
       results[i] = { ...again(strip(m), old.was, 'survived'), tried: [...old.tried].sort() };
       report(i);
     });
+    const odd = new Map(); // mutant -> its run in the sweep that was neither a pass nor a kill
     let next = 0;
     try {
       await Promise.all(workers.map(async w => {
@@ -418,15 +427,16 @@ export async function runMutation(opts = {}) {
           const mutant = strip(picked[i]);
           if (over()) { results[i] = { ...mutant, result: 'skipped' }; report(i); continue; }
           const known = lived.get(mutant.id)?.tried ?? new Set(), list = pick(mutant).run.filter(t => !known.has(t));
-          const { dirty, passed, ...v } = await decide(w.tree, picked[i], killerFirst(list, killers.get(mutant.file))).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
+          const { dirty, passed, ...v } = await decide(w.tree, picked[i], killerFirst(list, killers.get(mutant.file)), cites).catch(e => ({ result: 'inconclusive', reason: e.message, dirty: true }));
           if (v.result === 'killed' && v.by) killers.set(mutant.file, v.by);
+          if (v.result === 'survived' && pick(mutant).unreached) v.reason = NOT_REACHED;
           results[i] = { ...mutant, ...v, ...(keyed && v.result === 'survived' && { tried: [...new Set([...known, ...passed])].sort() }) };
           report(i);
           if (dirty) { discard(w.tree); w.tree = stop.signal.aborted ? null : await newTree(o, scratch, linkedDirs, sources); }
         }
       }));
       if (cover) {
-        const swept = await sweepSurvivors({ marks, picked, results, pick, stopped: over, newTree: () => newTree(o, scratch, linkedDirs, sources),
+        const swept = await sweepSurvivors({ unclear: (m, { dirty, result, ...v }) => odd.set(m, v), marks, picked, results, pick, stopped: over, newTree: () => newTree(o, scratch, linkedDirs, sources),
           jobs: Math.min(o.jobs, tests.length), sec: t => base[tests.indexOf(t)].sec, runTest, single: (dir, m, t) => decide(dir, m, [t]), onSwept: o.onSwept,
           again: i => o.onProgress?.({ done, total: picked.length, mutant: results[i], sweep: true }) });
         if (swept) extra.sweep = swept;
@@ -438,12 +448,14 @@ export async function runMutation(opts = {}) {
     }
     const good = [];
     for (const t of usable) if (await plain.get(t) !== false) good.push(t);
-    if (cover && (timeUp || stop.signal.aborted)) { // the time ended in the sweep: a survivor with test files that did not run against it is not decided
+    if (cover) { // a survivor with test files that did not pass against it is not decided: the time ended in the sweep, or one ended in a way that is no kill (killExits)
       const marked = applyMarks(results, marks);
       picked.forEach((m, i) => {
         if (marked[i].result !== 'survived') return;
         const { run: ran, left } = pick(m), tried = new Set(results[i].tried), due = [...ran, ...left].filter(t => good.includes(t)), n = due.filter(t => tried.has(t)).length;
-        if (n < due.length) results[i] = { ...results[i], result: 'skipped', reason: `survived ${n} of ${due.length} test files, then the time ended` };
+        if (n === due.length) return;
+        const { tried: _, reason: __, ...rest } = results[i];
+        results[i] = odd.has(m) ? { ...rest, ...odd.get(m), result: 'inconclusive' } : { ...results[i], result: 'skipped', reason: `survived ${n} of ${due.length} test files, then the time ended` };
       });
     }
     if (o.rounds > 1) extra.rounds = { used, max: o.rounds };
