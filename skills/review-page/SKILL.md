@@ -32,13 +32,18 @@ node "$RP/review-page.mjs" answers questions.md --line 'Q1 A, Q2 B: note'  # sav
      + nothing is lost
      - a long request can time out
    (B) cap at 10,000 and warn
+     ◆ **Limit**: the first 10,000 rows, newest first
+     ◆ **Warning**: a line above the table
+     　→ it says how many rows are left out
      + fast and predictable
      - big reports get a partial file
    recommended: B, a long request would time out
    ```
 
-   `context:` is optional. The same as `questions.json`: `{"brief": "", "questions": [{"id": "Q1", "title": "", "source": "", "context": "", "doing": "", "why": "", "gain": "", "options": [{"letter": "A", "text": "", "pros": [""], "cons": [""]}], "recommended": "B", "reason": ""}]}`; an unknown key is an error.
-2. Run `page`. Exit 3 means it waits for the copy in the reader's language: write the file `translate` names (same ids, letters and recommended option), then run it again. Send the user the page, as an Artifact when the host has one, else the file.
+   Keep each line at 25 words or less ([ADR 0047](../../docs/adr/0047-kigou-options.md)): a short option title, then one Kigou line for each detail (`◆` a point, one full-width space and `→` for its result). A detail also goes below `source:`, `context:`, `doing:`, `why:`, `gain:` and `recommended:`. `check` and `page` name each longer line of an open question; `REPLY_STYLE_KIGOU_ENABLED=false` turns the limit off. The copy needs the same number of details.
+
+   `context:` is optional. The same as `questions.json`: `{"brief": "", "questions": [{"id": "Q1", "title": "", "source": "", "context": "", "doing": "", "why": "", "gain": "", "options": [{"letter": "A", "text": "", "pros": [""], "cons": [""]}], "recommended": "B", "reason": ""}]}`; an unknown key is an error, and a detail is a new line in the text (`"cap at 10,000\n◆ newest first"`).
+2. Run `page`. Exit 3 means it waits for the copy in the reader's language: write the file `translate` names (same ids, letters, details and recommended option), then run it again. Send the user the page, as an Artifact when the host has one, else the file.
 3. The user copies one line and sends it. Save it word for word with `answers` (`--line - <<'EOF'` when it holds a quote). An unknown question or letter, or one question twice, saves nothing; `saved` in the output means they are in the file. `confirm` lists answers in words: tell the user how you read them. A changed answer keeps the old one as `was:`.
 4. For a new round add questions to the same file and run `page` again: answered questions are folded, new ones are marked, and Copy takes only the new ones.
 

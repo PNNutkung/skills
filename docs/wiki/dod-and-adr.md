@@ -3,8 +3,8 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: e0fc7718a
-hash: 3be228be00de
+checked: 2b7fd9649
+hash: e9d67a1b9ce1
 ---
 
 ## How it works now
@@ -22,6 +22,7 @@ hash: 3be228be00de
 - `questions --board` puts the design choice on the question page, and `plan` puts the DoD, the Interface and the ticket on one page with one approval ([ADR 44](../adr/0044-fewer-waits.md)).
 - Only the user approves the plan, or the ticket text and the Interface alone. The agent saves the user's exact line with `approval --line`; a hash ties it to that text ([ADR 33 A23](../adr/0033-question-loop.md)).
 - A run expires after 8 h with no use. `open --resume` copies the files to a new run, but not the approvals ([ADR 20](../adr/0020-dod-resume.md)).
+- `dod.mjs questions` also refuses a line over 25 words in an open question. The Kigou lines below an option become `- detail:` lines in the ADR ([ADR 47](../adr/0047-kigou-options.md)).
 - `dod-guard` is **off** by default (`DOD_GUARD_ENABLED=false`, [README.md](../../README.md)).
 
 ## Tried, and it failed
@@ -40,6 +41,7 @@ hash: 3be228be00de
 - For each state that the change reads, ask: what if it is empty, and what if 2 sessions use it at once? Review found both late in PR 70 ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - A comparison item says which direction fails ("nothing missed"), not only "the same". A better result once failed such an item ([ADR 42](../adr/0042-mutation-speed.md)).
 - For each match that gives a pass, ask what must never match (a skipped test, a longer id, [definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- `docs.test.mjs` reads phrases of SKILL.md. Run it after each cut of the file, else only CI sees a lost phrase ([docs.test.mjs](../../skills/definition-of-done/docs.test.mjs)).
 
 ## Open work
 

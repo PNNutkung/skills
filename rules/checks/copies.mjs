@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 export const COPIES = [
   ['skills/paired-agent-tdd/tags.mjs', 'skills/verify/tags.mjs'],
   ['skills/paired-agent-tdd/testlines.mjs', 'skills/verify/testlines.mjs'],
+  ['skills/review-page/words.mjs', 'skills/ticket-writer/words.mjs'],
 ];
 
 const bytes = f => { try { return readFileSync(f); } catch { return null; } };
