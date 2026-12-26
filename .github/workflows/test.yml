@@ -91,7 +91,7 @@ jobs:
       # The timings, for refreshing rules/checks/test-times.json (run-tests.mjs --write-times) and for tracking test time over time (#36).
       - name: Upload test timings
         if: always() && matrix.os == 'ubuntu-latest' && matrix.node == 24
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: test-time${{ matrix.shard && format('-{0}-of-{1}', matrix.shard, matrix.shards) || '' }}
           path: test-time.jsonl
@@ -108,6 +108,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node skills/retro/ratchet.mjs check --ci
+      # evals: each practice case has a result that fails with no skill, for its text of today and the model of the exam (ADR 0045). No model runs. Last, so a red one hides no test.
+      - name: Check the exam cases with no skill
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
+        shell: bash
+        run: node tools/exam/exam.mjs bare-check
 
   # The same suite with node coming from asdf shims, the way a developer machine with a version manager has it.
   asdf:
@@ -147,7 +152,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
-      - uses: Vampire/setup-wsl@v5
+      - uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-24.04
           additional-packages: git python3 python3-pip curl xz-utils bubblewrap
