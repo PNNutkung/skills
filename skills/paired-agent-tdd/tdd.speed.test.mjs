@@ -77,6 +77,7 @@ test('pvreuse: verify takes final.json from the cache when the snapshot is uncha
   assert.equal(existsSync(join(off.run, 'gates', 'final.cache.json')), false);
 });
 
+const IMPORTS_ENV = { ...ON_ENV, PTDD_MUTATION_SELECT_MODE: 'imports' }; // only a run without coverage can start from the head run of the test probe (ADR 0046)
 test('preuse: with gate reuse on, the mutation probe takes its baseline from the test probe\'s head run of the same tree (no extra wait: it reads the file the last run left); off, neither option is passed', async t => {
   const calc = { plan: { dod: [{ id: 'AC1', text: 'f gives 2', source: 'assumed', kinds: ['happy'] }], groups: [{ id: 'a', tests: ['tests/test_calc.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] } };
   const run = async env => {
@@ -86,14 +87,14 @@ test('preuse: with gate reuse on, the mutation probe takes its baseline from the
     put(fx.repo, { 'src/calc.mjs': 'export const f = () => 1 + 1;\n' });
     return fx;
   };
-  const on = await run(ON_ENV);
-  assert.match((await on.tdd('green', ['--group', 'a'])).out, /^GREEN a ok=true/);
+  const on = await run(IMPORTS_ENV);
+  assert.match((await on.tdd('green', ['--group', 'a'], IMPORTS_ENV)).out, /^GREEN a ok=true/);
   assert.deepEqual(on.gate('a.green.json').mutation.baseline, { reused: false, reason: 'no head run file' }, 'the first run has no head run to read yet');
   assert.ok(existsSync(join(on.run, 'gates', 'a.green.head.json')), 'the test probe left its head run for the next run');
-  assert.match((await on.tdd('green', ['--group', 'a'])).out, /^GREEN a ok=true/);
+  assert.match((await on.tdd('green', ['--group', 'a'], IMPORTS_ENV)).out, /^GREEN a ok=true/);
   assert.deepEqual(on.gate('a.green.json').mutation.baseline, { reused: true }, 'the same tree again: no baseline run');
   put(on.repo, { 'src/calc.mjs': 'export const f = () => 2 * 1;\n' });
-  await on.tdd('green', ['--group', 'a']);
+  await on.tdd('green', ['--group', 'a'], IMPORTS_ENV);
   assert.equal(on.gate('a.green.json').mutation.baseline.reused, false, 'another tree runs its own baseline');
   const off = await run(SPEED_OFF_ENV);
   await off.tdd('green', ['--group', 'a']); await off.tdd('green', ['--group', 'a']);
@@ -102,11 +103,11 @@ test('preuse: with gate reuse on, the mutation probe takes its baseline from the
 
 test('should run its own baseline on the first green run and reuse the last run on the second when the test probe writes its head file before the mutation probe reads', async t => {
   const calc = { plan: { dod: [{ id: 'AC1', text: 'f gives 2', source: 'assumed', kinds: ['happy'] }], groups: [{ id: 'a', tests: ['tests/test_calc.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] } };
-  const { fx } = await plannedWith(t, ON_ENV, calc);
+  const { fx } = await plannedWith(t, IMPORTS_ENV, calc);
   put(fx.repo, { 'tests/test_calc.sh': `# test_ac1_happy\n${process.execPath} -e "import('./src/calc.mjs').then(m => process.exit(m.f() === 2 ? 0 : 1))"\n` });
   await fx.tdd('red', ['--group', 'a']);
   put(fx.repo, { 'src/calc.mjs': 'export const f = () => 1 + 1;\n' });
-  const env = { ...ON_ENV, ZT_DIR: orderedZt(fx) }; // ZT_DIR is read when tdd.mjs loads: a fresh process
+  const env = { ...IMPORTS_ENV, ZT_DIR: orderedZt(fx) }; // ZT_DIR is read when tdd.mjs loads: a fresh process
   const first = await fx.cli('green', ['--group', 'a'], env);
   assert.match(first.out, /^GREEN a ok=true/, first.out + first.err);
   assert.deepEqual(fx.gate('a.green.json').mutation.baseline, { reused: false, reason: 'no head run file' }, 'the first run reads no head run, even though this run already wrote one');
@@ -116,7 +117,7 @@ test('should run its own baseline on the first green run and reuse the last run 
 
 test('should reuse the head run the test probe just wrote on the first green run when ZT_TEST_PROCESS_MAX makes the probes run one after the other', async t => {
   const calc = { plan: { dod: [{ id: 'AC1', text: 'f gives 2', source: 'assumed', kinds: ['happy'] }], groups: [{ id: 'a', tests: ['tests/test_calc.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] } };
-  const env = { ...ON_ENV, ZT_TEST_PROCESS_MAX: '1' };
+  const env = { ...IMPORTS_ENV, ZT_TEST_PROCESS_MAX: '1' };
   const { fx } = await plannedWith(t, env, calc);
   put(fx.repo, { 'tests/test_calc.sh': `# test_ac1_happy\n${process.execPath} -e "import('./src/calc.mjs').then(m => process.exit(m.f() === 2 ? 0 : 1))"\n` });
   await fx.tdd('red', ['--group', 'a'], env);

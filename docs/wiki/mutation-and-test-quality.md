@@ -16,7 +16,9 @@ hash: 6bdd20bbadc9
 - The gate first runs the changed tests and each test file whose imports reach a changed source, once, with coverage. A mutant then runs only against the test files that ran its line. At the end all survivors are checked at once against the files left out ([ADR 42](../adr/0042-mutation-speed.md)).
 - A stopped gate goes on: each verdict is saved. A survivor runs again only against test files that changed ([ADR 42 A5](../adr/0042-mutation-speed.md), [gates.md](../../skills/dev-workflow/gates.md)).
 - Coverage misses a test that copies the source to another folder and runs it there. The check of all survivors at the end finds these: 9 on one real commit ([ADR 42](../adr/0042-mutation-speed.md)).
-- paired-agent-tdd and zero-trust-review still pick tests by imports ([ADR 42 A7](../adr/0042-mutation-speed.md)).
+- paired-agent-tdd and `mutate.mjs` (reviews, qa-sweep) pick tests the same way. In `mutate.mjs` the last check covers every given test file, not only the linked ones ([ADR 46](../adr/0046-mutation-select-skills.md)).
+- Their time budget starts again up to 4 times (`PTDD_MUTATION_ROUNDS_MAX`, `ZT_MUTATION_ROUNDS_MAX`). A survivor that was not checked against all its files is `skipped` ([ADR 46 A10](../adr/0046-mutation-select-skills.md)).
+- A test run that a signal stopped is `stopped`, never a result: no gate file or cache is written ([ADR 46 A6](../adr/0046-mutation-select-skills.md)).
 - In paired-agent-tdd, GREEN samples 12 mutants a group, and the final gate runs every changed line ([ADR 11 A6](../adr/0011-mutation-gate.md)).
 - **Test quality** has static checks (tautology, no assert, new skip and others), branch coverage of the changed lines (100 %), a blank run, and a kill check ([test-design.md](../../rules/test-design.md)).
 - Blank = the test must fail when each source that it imports throws. Kill = an added test must kill a mutant that it reaches ([test-design.md](../../rules/test-design.md)).
@@ -41,6 +43,7 @@ hash: 6bdd20bbadc9
 - Kill can blame a good test of a function that has no mutant. The likely cause (not proven yet): a mutant on a line that runs when the file loads counts as reached by each test ([#138](https://github.com/PNNutkung/skills/issues/138)).
 - A test with a computed `import()` in its import graph is linked to every source file. With `WORKFLOW_MUTATION_SELECT_MODE=imports` the gate then runs too many tests and can take hours ([#123](https://github.com/PNNutkung/skills/issues/123)).
 - An old survivor stays on the list when only a `.md` file that its test reads changed. The note of `next` names the file to delete for a full run ([ADR 42](../adr/0042-mutation-speed.md)).
+- The sandbox refuses a mount below `~/.claude`, where the skills live. So the engine copies the Python hook to its scratch folder ([ADR 46](../adr/0046-mutation-select-skills.md)).
 - Vitest shows no source file in the coverage, so its tests are picked by their written-out imports ([ADR 42](../adr/0042-mutation-speed.md)).
 - Files with a name such as `fixture.test.mjs` are skipped by the gate ([#91](https://github.com/PNNutkung/skills/issues/91)).
 - A commit of source code after the gate is not mutated again ([#77](https://github.com/PNNutkung/skills/issues/77)).

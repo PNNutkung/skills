@@ -9,6 +9,7 @@
 //     [--runner-inprocess]   (--runner is paired-agent-tdd's direct-run.mjs: run it in this process, no node start per command and no --check)
 // ZT_TEST_PROCESS_MAX caps how many test commands run at once (default unlimited).
 // Prints one JSON object and exits 0 (results are data); usage errors exit 2.
+// A test run that a signal stopped says nothing about the code (ADR 0046): verdict `stopped`, stopped: true, no --head-out file, exit 1.
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { NO_SANDBOX, TEST, TIMEOUT, DOC, backendOf, changes, clear, editableRoots, extract, headRunDoc, inprocRunner, intOption, isSource, parseProbeArgs, pool, restore, runIdentity, runIn, shq,
@@ -35,10 +36,11 @@ function judge(h, b, noSource) {
 
 async function probeOne(o, dirs, file) {
   const [head, base, ...flakes] = await Promise.all([run(o, dirs.head, file), run(o, dirs.base, file), ...Array.from({ length: o.flake }, () => run(o, dirs.head, file))]);
-  const [verdict, reason] = judge(head.exit, base.exit, o.noSource), exits = flakes.map(r => r.exit);
+  const stopped = [head, base, ...flakes].some(r => r.aborted);
+  const [verdict, reason] = stopped ? ['stopped', 'a signal stopped the test run'] : judge(head.exit, base.exit, o.noSource), exits = flakes.map(r => r.exit);
   const slim = ({ exit, sec }) => ({ exit, sec });
   return { file, head: slim(head), base: slim(base), verdict, ...(reason && { reason }), ...(verdict === 'fails-on-head' && { tail: head.tail }),
-    flake: { runs: o.flake, exits, nondeterministic: new Set([head.exit, ...exits]).size > 1 } };
+    flake: { runs: o.flake, exits, nondeterministic: !stopped && new Set([head.exit, ...exits]).size > 1 } };
 }
 
 function summarize(tests) {
@@ -74,8 +76,10 @@ async function main() {
     tests = await pool(files, o.jobs, f => probeOne(o, dirs, f));
   }
   if (tests.some(t => t.head.exit === NO_SANDBOX || t.base.exit === NO_SANDBOX)) backend = 'none';
-  if (o.headOut) writeHeadRun(o.headOut, headRunDoc(runIdentity(o), tests.map(t => ({ file: t.file, ...t.head }))));
-  process.stdout.write(JSON.stringify({ backend, tests, summary: summarize(tests) }) + '\n');
+  const stopped = tests.some(t => t.verdict === 'stopped');
+  if (o.headOut && !stopped) writeHeadRun(o.headOut, headRunDoc(runIdentity(o), tests.map(t => ({ file: t.file, ...t.head }))));
+  process.stdout.write(JSON.stringify({ backend, ...(stopped && { stopped }), tests, summary: summarize(tests) }) + '\n');
+  if (stopped) { console.error('testprobe: stopped by a signal: run it again'); process.exitCode = 1; }
 }
 
 main().catch(e => { console.error(`testprobe: ${e.message}`); process.exit(2); });

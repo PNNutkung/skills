@@ -7,7 +7,8 @@ import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PYHOOK = join(dirname(fileURLToPath(import.meta.url)), 'pyhook');
+/** The folder of the Python hook. A sandbox may refuse to mount a folder of an installed skill, so the engine gives a copy of it. */
+export const PYHOOK = join(dirname(fileURLToPath(import.meta.url)), 'pyhook');
 const BY_LINE = new Set(['.js', '.mjs', '.cjs']);
 const BY_FILE = new Set(['.ts', '.tsx', '.jsx', '.mts', '.cts']); // a tool translates these: V8 sees other positions than the source has
 const WORST = ['partial', 'nocov', 'none', 'ok'];
@@ -16,10 +17,10 @@ const ext = file => extname(file).toLowerCase();
 /** 'js', 'py', or null for a language that writes no coverage here */
 export const familyOf = file => (BY_LINE.has(ext(file)) || BY_FILE.has(ext(file)) ? 'js' : ext(file) === '.py' ? 'py' : null);
 
-/** The environment entries ('K=V') that make a test run in `tree` write its coverage into `dir`. env: the entries the run gets anyway. */
-export function coverageRun(dir, tree, env = []) {
+/** The environment entries ('K=V') that make a test run in `tree` write its coverage into `dir`. env: the entries the run gets anyway; hook: where the Python hook is. */
+export function coverageRun(dir, tree, env = [], hook = PYHOOK) {
   const path = env.findLast(e => e.startsWith('PYTHONPATH='))?.slice('PYTHONPATH='.length);
-  return [`NODE_V8_COVERAGE=${dir}`, `MUTATION_COVER_DIR=${dir}`, `MUTATION_COVER_ROOT=${tree}`, `PYTHONPATH=${PYHOOK}:${path ?? tree}`];
+  return [`NODE_V8_COVERAGE=${dir}`, `MUTATION_COVER_DIR=${dir}`, `MUTATION_COVER_ROOT=${tree}`, `PYTHONPATH=${hook}:${path ?? tree}`];
 }
 
 const offset = n => Number.isInteger(n) && n >= 0;
@@ -80,7 +81,7 @@ export function readCoverage(dir, tree) {
   try { tree = realpathSync(tree); } catch { /* gone: no path is inside it */ }
   const files = new Map(), js = ['ok'], py = ['ok'];
   let names = [], docs = 0;
-  try { names = readdirSync(dir).sort(); } catch { /* the run could not write there */ }
+  try { if (lstatSync(dir).isDirectory()) names = readdirSync(dir).sort(); } catch { /* the run could not write there */ } // a link in its place is not the folder we made
   for (const name of names) {
     const node = /^coverage-.*\.json$/.test(name), python = /^py-.*\.json$/.test(name);
     const file = join(dir, name);
