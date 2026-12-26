@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-h7uvdj
-written: "2026-12-26T02:44Z"
-commit: b4eace7b1
-code: 6cfbf8ae300e
+written: "2026-12-26T07:02Z"
+commit: e00b2c936
+code: f1928776f509
 state: open
 lessons: ""
 ---
@@ -23,8 +23,9 @@ lessons: ""
 - The code-span rule of `renderMarkdown` in `splitText`: one stray backtick in a title hid all rows and the limit.
 
 ## Left, and the next step
-- Review: 2 rounds, 9 findings, all fixed.
-- Mutation gate, verify (the Phone item needs the user), retro, merge.
+- Review: 3 rounds, 9 findings, all fixed. The user read the sample on a phone: OK.
+- Main with #168 and #169 is merged in; the mutation gate runs again after 7 survivors got tests or simpler lines.
+- Mutation gate, verify, retro, merge.
 
 ## Skills to use
 - dev-workflow, verify, retro
