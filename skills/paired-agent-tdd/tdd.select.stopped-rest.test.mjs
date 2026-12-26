@@ -119,7 +119,9 @@ test('should give 2 when f runs', () => { assert.equal(m.f(), 2); });
     while (!existsSync(join(hold, 'started'))) await new Promise(done => setImmediate(done));
     stop.abort('SIGTERM');
     const r = await run;
-    assertStopped({ code: r.code, out: r.stdout, err: r.stderr }, 'final', before, gatesAndMutants(fx)[0]);
+    assert.equal(r.code, 1, r.stdout);
+    assert.match(r.stderr, /stopped by a signal: run final again/);
+    assert.deepEqual(gatesAndMutants(fx)[0], before);
   });
 
   // Stopped / edge

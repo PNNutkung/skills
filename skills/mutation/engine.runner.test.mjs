@@ -197,6 +197,25 @@ test('should start no test outside the sandbox when the signal came before that'
 });
 
 // Stopped / edge
+test('should still say interrupted when the test outside the sandbox is gone by the time it is killed', { timeout: 60000 }, async t => {
+  const fx = abcRepo(t), up = join(fx.dir, 'up'), stop = new AbortController(), real = process.kill, killed = [];
+  const run = runMutation(calcOpts(fx, { inproc: async () => ({ exit: 1 }), jobs: 1, signal: stop.signal, cmd: `: > '${up}'; exec sleep 300; : {file}` }));
+  while (!existsSync(up)) await pause(20);
+  t.mock.method(process, 'kill', (pid, sig) => { killed.push(sig); real.call(process, pid, sig); throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' }); });
+  stop.abort();
+  assert.equal((await run).interrupted, true);
+  assert.deepEqual(killed, ['SIGKILL']);
+});
+
+// Stopped / edge
+test('should keep the plain reason when no shell can start outside the sandbox', async t => {
+  const fx = abcRepo(t), path = process.env.PATH;
+  t.after(() => { process.env.PATH = path; });
+  const r = await runMutation(calcOpts(fx, { inproc: async () => { process.env.PATH = join(fx.dir, 'empty'); return { exit: 1 }; }, jobs: 1 }));
+  assert.equal(r.reason, 'unverifiable: no changed test file passes on HEAD');
+});
+
+// Stopped / edge
 test('should keep the plain reason when the test does not end outside the sandbox', async t => {
   for (const signal of [undefined, new AbortController().signal]) {
     const r = await runMutation(calcOpts(abcRepo(t), { inproc: async () => ({ exit: 1 }), jobs: 1, timeout: 1, signal, cmd: 'exec sleep 300; : {file}' }));
