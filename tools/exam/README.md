@@ -14,7 +14,7 @@ A case is a folder in the `claude plugin eval` format:
 
 `allowed_tools: [Skill]` is on purpose. With `Read` or `Grep` the agent finds the answer in the scripts of the skill, and the exam no longer measures the text (first trials: 12 of 14 damaged skills still passed with these tools, 2 of 10 without them).
 
-Do not name the rule in the prompt, and do not ask for a fact that a reader can guess. Test a fact that only the skill text gives. Check a new case with `claude plugin eval --ablation with-without`: a case that also passes without the skill says little about the text. A hidden case uses another situation than the practice cases of its skill.
+Do not name the rule in the prompt, and do not ask for a fact that a reader can guess. Test a fact that only the skill text gives. Check each new or changed case with `exam.mjs bare` (below). A hidden case uses another situation than the practice cases of its skill.
 
 ## Run an exam (the exam session)
 
@@ -41,6 +41,22 @@ node tools/exam/exam.mjs close
 - The proposer of the loop is `.claude/skills/improve/SKILL.md` ([ADR 0039](../../docs/adr/0039-rsi-gate-files.md)). The exam loads it as the skill `improve`, with cases in `evals/improve/`. The plugin does not ship it, and its front matter needs `metadata: internal: true`, or `npx skills add` shows it. No skill of `skills/` may have this name.
 - At the first usage limit of the account `run` starts no other skill. It exits with 3 and `usageLimit: true`: run the same command again after the reset.
 - Never copy a case name, a prompt or a raw output of a hidden case into this repo, a pull request or a chat.
+
+## Check the cases with no skill
+
+A case that also passes with no skill measures nothing. Design: [ADR 0045](../../docs/adr/0045-rsi-case-check.md).
+
+```bash
+node tools/exam/exam.mjs bare --hidden ../skills-exam [--skill <name>] [--cost-max <usd>]   # needs the model
+node tools/exam/exam.mjs bare-check                                                          # needs no model and no hidden case; CI runs it
+```
+
+- `bare` runs each case with an empty plugin, 3 runs each, and leaves out the graders that only ask if the skill was used. A case with no other grader is refused before any call.
+- A case is **weak** when more than half of its runs pass. Rewrite it: a weak case never runs a second time with the same text, so luck cannot make it good.
+- A result is true while the text of the case and the model are the same. Then `bare` skips the case and costs nothing.
+- `bare.json` holds the results of the practice cases, and only 2 counts per skill for the hidden ones. The results of each hidden case go into `bare.json` of the private repo, committed there: push it after. That file also remembers each weak text, so an undone or renamed one stays weak.
+- Two stops: `baseline` writes no score for a skill with a weak or unchecked case, or with a case that changed after the run, and `bare-check` makes CI red for such a practice case.
+- Exit 0 ok, 1 a case is weak or not whole, 2 usage error, 3 not complete: run the same command again.
 
 ## Run a loop round (the gate)
 

@@ -82,5 +82,7 @@
   "tools/exam/change.test.mjs::should be stale when main changed the text, another file of the skill or its rule, or deleted the skill": "tools/exam/change.test.mjs::should be stale when main changed the text or its rule, or deleted the skill",
   "tools/exam/table.test.mjs::should be the same value when a skill of skills/ has the same files": "tools/exam/table.test.mjs::should be the same value when the text of the skill and its rule are the same",
   "tools/exam/table.test.mjs::should change when a byte, a path or a file of the skill or a rule changes": "tools/exam/table.test.mjs::should change when a byte of SKILL.md or of a linked rule changes, or that rule goes away",
-  "tools/exam/table.test.mjs::should stay the same when only tests, fixtures, evals.json or other folders change": "tools/exam/table.test.mjs::should stay the same when only files that the exam does not show change"
+  "tools/exam/table.test.mjs::should stay the same when only tests, fixtures, evals.json or other folders change": "tools/exam/table.test.mjs::should stay the same when only files that the exam does not show change",
+  "tools/improve/files.test.mjs::should be off and have no trigger in the repo when the workflows are read": "tools/improve/files.test.mjs::should be on and have no trigger in the repo when the workflows are read",
+  "tools/improve/files.test.mjs::should say when it goes on and that it stays silent when nothing counts": "tools/improve/files.test.mjs::should stay silent when nothing counts and ask before it pays for an exam"
 }

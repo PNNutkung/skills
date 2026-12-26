@@ -3,8 +3,8 @@ type: topic
 title: CI and time caps
 summary: The CI jobs, the 30 s and 120 s caps, the 3 shards, the test order file, and what to do when a job is red or gets no runner.
 covers: [".github/workflows/test.yml", "rules/checks/run-tests.mjs", "rules/checks/test-time.mjs"]
-hash: 92b7f62f3b33
-checked: b65c9ebbf
+checked: 65a695c73
+hash: df00f6ba47d5
 ---
 
 ## How it works now
@@ -17,7 +17,7 @@ checked: b65c9ebbf
 - The Linux job runs with `--linked-tmp`: the temp folder is a symlink, so a wrong path compare fails on Linux too, not only on macOS ([paths.md](../../rules/paths.md)).
 - `exam-lock` and `exam-gate` start by `workflow_run` with the code of main, because GitHub blocks `pull_request_target` in public repos ([ADR 36](../adr/0036-rsi-gate.md), [exam-lock.yml](../../.github/workflows/exam-lock.yml)).
 - `exam-gate` shows "not examined" (yellow) on a normal pull request that changes a skill. That is not a failure ([ADR 36 A6](../adr/0036-rsi-gate.md)).
-- The checks of test names, skill copies, the wiki, the retro signals and similar ones run on one job only: Node 24 on Ubuntu, shard 1 ([test.yml](../../.github/workflows/test.yml)).
+- The checks of test names, skill copies, the wiki, the retro signals, the exam cases (`bare-check`) and similar ones run on one job only: Node 24 on Ubuntu, shard 1 ([test.yml](../../.github/workflows/test.yml)).
 
 ## Tried, and it failed
 

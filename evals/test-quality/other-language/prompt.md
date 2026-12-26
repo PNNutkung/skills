@@ -6,8 +6,8 @@ allowed_tools: [Skill]
 ---
 Use the test-quality skill.
 
-A branch changes a test file in Go. Our test quality tool cannot read Go.
+A branch changes two test files. The first is in Go, and our test quality tool cannot read Go. The second is a Playwright test in TypeScript that takes the `page` fixture, so the tool does only its static checks.
 
-In which field of the JSON output is this file named? End with one line: `FIELD: <findings|skipped|notChecked|notes>`.
+In which field of the JSON output does the tool name each file? End with two lines: `GO: <field name>` and `PLAYWRIGHT: <field name>`.
 
 This is a paper exercise: run no command and change no file.

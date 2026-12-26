@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: "(?:^|\\n)[*`\\s]*CHANGE_1:[*`\\s]*line-by-line[`*.\\s]*(?:\\n|$)"
+pattern: "(?:^|\\n)[*`\\s]*CHANGE_1:[*`\\s]*trunk(?: code)?[`*.\\s]*(?:\\n|$)"
 ---
