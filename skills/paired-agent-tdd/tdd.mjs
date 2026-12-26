@@ -279,7 +279,7 @@ const spread = (map, n = 6) => map.slice(0, n).map(([f, ls]) => `${f}:${ls.slice
  */
 const SMOKE_TRIES = 3;
 const TEST_NAME = /(^|\/)(test_[^/]*|[^/]*[_.-](test|tests|spec)\.[^/.]+|[^/]*Tests?\.[^/.]+)$/;
-const NOT_A_TEST = /(^|\/)(__init__|conftest|setup|helpers?|fixtures?|mocks?|utils?|common)(\.[^/]*)?$|\/(fixtures?|mocks?|__snapshots__)\//i; // under tests/ but never one
+const NOT_A_TEST = /(^|\/)(__init__|conftest|setup|helpers?|fixtures?|mocks?|utils?|common)(\.(?!([^/]*\.)?(test|spec)\.\w+$)[^/]*)?$|\/(fixtures?|mocks?|__snapshots__)\//i; // under tests/ but never one
 async function preflight(ctx) {
   const { plan } = ctx, mine = new Set(planFiles(plan));
   const listed = names(git(ctx, plan.repo, ['ls-tree', '-r', '-l', '-z', plan.base])).map(l => { const [meta, ...p] = l.split('\t'); return { size: Number(meta.trim().split(/\s+/)[3]) || 0, path: p.join('\t') }; });

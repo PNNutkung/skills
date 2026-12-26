@@ -3,8 +3,8 @@ type: topic
 title: Mutation and test-quality gates
 summary: What each gate checks, when it runs, how the score works, and what to do with a mutant that survives.
 covers: ["skills/mutation/SKILL.md", "skills/test-quality/SKILL.md", "skills/dev-workflow/gates.md"]
-checked: caf74608f
-hash: 6bdd20bbadc9
+checked: e0fc7718a
+hash: 63dc3995c866
 ---
 
 ## How it works now
@@ -45,8 +45,8 @@ hash: 6bdd20bbadc9
 - An old survivor stays on the list when only a `.md` file that its test reads changed. The note of `next` names the file to delete for a full run ([ADR 42](../adr/0042-mutation-speed.md)).
 - The sandbox refuses a mount below `~/.claude`, where the skills live. So the engine copies the Python hook to its scratch folder ([ADR 46](../adr/0046-mutation-select-skills.md)).
 - Vitest shows no source file in the coverage, so its tests are picked by their written-out imports ([ADR 42](../adr/0042-mutation-speed.md)).
-- Files with a name such as `fixture.test.mjs` are skipped by the gate ([#91](https://github.com/PNNutkung/skills/issues/91)).
-- A commit of source code after the gate is not mutated again ([#77](https://github.com/PNNutkung/skills/issues/77)).
+- The gate skips test files in `fixtures`, `mocks` and `__snapshots__` folders ([code](../../skills/dev-workflow/workflow.mjs)).
+- A commit of source code after the gate is not mutated again ([#104](https://github.com/PNNutkung/skills/issues/104)).
 - With no branch records in the lcov file the check fails (NoData). Fix the cover command ([test-design.md](../../rules/test-design.md)).
 
 ## Open work

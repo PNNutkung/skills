@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SCRIPT as PAGE_SCRIPT, answerLine, labels, pageFor, parseQuestions, pickSource, renderMarkdown, renderPage, writePage } from './page.mjs';
+import { SCRIPT as PAGE_SCRIPT, answerLine, inline, labels, pageFor, parseQuestions, pickSource, renderMarkdown, renderPage, writePage } from './page.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'review-page-'));
 const SCRIPT = /<script>([\s\S]*?)<\/script>/g;
@@ -563,5 +563,32 @@ describe('approval page parts', () => {
   it('should use the English words when the language has none', () => {
     assert.equal(labels('xx'), labels('en'));
     assert.notEqual(labels('th'), labels('en'));
+  });
+});
+
+describe('bold text around a code span', () => {
+  it('should make the whole text bold when it holds a code span', () => {
+    assert.equal(inline('**`mkdir` as a lock** works'), '<strong><code>mkdir</code> as a lock</strong> works');
+    assert.equal(inline('a **b `c`** and `d`'), 'a <strong>b <code>c</code></strong> and <code>d</code>');
+  });
+
+  it('should keep the text of a code span as it is when it holds Markdown marks or HTML', () => {
+    assert.equal(inline('`**a** <b>` **x**'), '<code>**a** &lt;b&gt;</code> <strong>x</strong>');
+  });
+
+  it('should make nothing bold when the double stars belong to two globs', () => {
+    assert.equal(inline('globs docs/** (`a`) and skills/**'), 'globs docs/** (<code>a</code>) and skills/**');
+  });
+
+  it('should keep the URL of a link whole when it holds a code span with stars', () => {
+    assert.equal(inline('[a](https://x/`**`) and **b**'), '<a href="https://x/`**`" rel="noopener noreferrer">a</a> and <strong>b</strong>');
+  });
+
+  it('should drop a NUL character when the text holds one', () => {
+    assert.equal(inline('a \0 0\0 b \x000\0 `c`'), 'a  0 b 0 <code>c</code>');
+  });
+
+  it('should make nothing italic when single stars stand on both sides of a code span', () => {
+    assert.equal(inline('src/*.mjs, `x` and test/*.js'), 'src/*.mjs, <code>x</code> and test/*.js');
   });
 });
