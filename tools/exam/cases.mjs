@@ -45,7 +45,7 @@ function problems(c, { prompt, maxTurns, graders }, settings, skills) {
 export function checkCases({ root, settings, skills, known, hidden, only = null }) {
   const errors = [], warnings = [], seen = new Set();
   const sides = [{ dir: join(root, 'evals'), min: settings.practiceMin, kind: 'practice', label: c => `${c.skill}/${c.name}` }];
-  if (hidden) sides.push({ dir: join(hidden, 'cases'), min: settings.hiddenCount, kind: 'hidden', label: c => `hidden case of ${c.skill}` });
+  if (hidden) sides.push({ dir: join(hidden, 'cases'), min: settings.hiddenCount, kind: 'hidden', label: c => (skills.includes(c.skill) ? `hidden case of ${c.skill}` : 'hidden case of an unknown skill') });
   for (const { dir, min, kind, label } of sides) {
     const cases = listCases(dir).filter(c => !only || only.includes(c.skill));
     for (const c of cases) {

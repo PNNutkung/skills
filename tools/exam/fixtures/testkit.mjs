@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { hashCases, loadCases } from '../exam.mjs';
+
 export const EXAM = join(dirname(fileURLToPath(import.meta.url)), '..', 'exam.mjs');
 export const TEMP = [], CHILDREN = new Set();
 after(() => {
@@ -53,7 +55,7 @@ const dirs = ['practice', 'hidden'].flatMap(k => {
   return fs.existsSync(base) ? fs.readdirSync(base).sort().map(n => 'evals/' + k + '/' + n) : [];
 });
 if (!dirs.length) die('no eval cases');
-fs.appendFileSync(log, JSON.stringify({ dirs, flags: o, pid: process.pid, rules: fs.existsSync(path.join(plugin, 'rules', 'r.md')) }) + '\\n');
+fs.appendFileSync(log, JSON.stringify({ dirs, skills: fs.existsSync(path.join(plugin, 'skills')), graders: Object.fromEntries(dirs.map(d => [d, fs.readdirSync(path.join(plugin, d, 'graders')).sort()])), flags: o, pid: process.pid, rules: fs.existsSync(path.join(plugin, 'rules', 'r.md')) }) + '\\n');
 if (control.crash) process.exit(control.crash);
 const runs = Number(o['--runs']), cases = [];
 let costUsd = 0, partial = false;
@@ -64,7 +66,8 @@ for (const dir of dirs) {
   console.error('graded ' + dir + ' ' + text);
   if ((control.skip || []).includes(dir)) { partial = true; continue; }
   const skill = path.basename(dir).split('.')[0];
-  const known = fs.readFileSync(path.join(plugin, 'skills', skill, 'SKILL.md'), 'utf8').includes(/Token: (\\S+)/.exec(text)[1]);
+  const file = path.join(plugin, 'skills', skill, 'SKILL.md'); // the empty plugin has none: then only control.flaky gives a pass
+  const known = fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(/Token: (\\S+)/.exec(text)[1]);
   const flaky = !before.includes(dir) && control.flaky && control.flaky[dir];
   const error = (control.error && control.error[dir]) || null;
   const list = Array.from({ length: runs }, (_, i) => {
@@ -100,6 +103,14 @@ export const commitAll = (dir, message) => { git(dir, 'add', '-A'); git(dir, 'co
 export const tempDir = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'exam-e2e-'))); TEMP.push(d); return d; };
 const partsOf = base => ({ repo: join(base, 'repo'), hidden: join(base, 'skills-exam'), fake: join(base, 'fake'), cache: join(base, 'cache') });
 
+/** tools/exam/bare.json as after a check in which no case passed with no skill (ADR 0045). */
+export function goodResults(repo, hidden) {
+  const { model, runsPerCase: runs } = SETTINGS, cases = loadCases(repo, hidden, ['alpha', 'beta']);
+  const all = cases.filter(c => !c.hidden).map(c => [`${c.skill}/${c.name}`, { hash: hashCases([c]), model, runs, passed: 0 }]);
+  const line = skill => ({ hash: hashCases(cases.filter(c => c.hidden && c.skill === skill)), model, cases: 1, weak: 0 });
+  return { version: 1, practice: Object.fromEntries(all), hidden: { alpha: line('alpha'), beta: line('beta') } };
+}
+
 /** The files and repos of a fixture, made one time for each process and then copied: a copy starts no git process. */
 let world = null;
 function makeWorld() {
@@ -120,6 +131,7 @@ function makeWorld() {
     { id: 'cut-gone', skill: 'alpha', file: 'skills/alpha/SKILL.md', cut: 'text that is not there' },
     { id: 'cut-twice', skill: 'alpha', file: 'skills/alpha/SKILL.md', cut: 'Say alpha-' },
   ]);
+  put(join(repo, 'tools', 'exam', 'bare.json'), goodResults(repo, hidden));
   const sha = commitAll(repo, 'start');
   git(repo, 'update-ref', 'refs/remotes/origin/main', sha);
   git(repo, 'checkout', '-q', '-b', 'exam/work');
