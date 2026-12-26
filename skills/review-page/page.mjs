@@ -41,17 +41,18 @@ const isSep = line => line.includes('-') && cells(line).every(c => SEP_CELL.test
 const startsBlock = (line, next) => FENCE.test(line) || HEADING_START.test(line) || RULE.test(line) || ITEM.test(line) || QUOTE.test(line)
   || (line.includes('|') && next !== undefined && isSep(next));
 
-/** Inline Markdown of one text run: code spans, then (on escaped text) links, bold and emphasis. */
+/** Inline Markdown of one text run: links, bold and emphasis on escaped text. A code span is held aside first, so bold text can hold one and its own text stays as it is. */
 export function inline(text) {
-  return String(text).split(/(`[^`]+`)/).map((part, i) => {
-    if (i % 2) return `<code>${esc(part.slice(1, -1))}</code>`;
-    return esc(part)
-      .replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (_, label, url) => (/^https?:\/\//i.test(url)
-        ? `<a href="${url}" rel="noopener noreferrer">${label}</a>`
-        : `${label} (${url})`))
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>');
-  }).join('');
+  const codes = [];
+  const held = esc(String(text).replace(/\0/g, '').replace(/`[^`]+`/g, c => `\0${codes.push(c) - 1}\0`));
+  return held
+    .replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (_, label, url) => (/^https?:\/\//i.test(url)
+      ? `<a href="${url}" rel="noopener noreferrer">${label}</a>`
+      : `${label} (${url})`))
+    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<strong>$1</strong>') // a space inside the stars: two globs, not bold
+    .replace(/\*([^*\s][^*\0]*)\*/g, '<em>$1</em>') // not across a code span: the stars of two globs are no emphasis
+    .replace(/href="[^"]*"/g, h => h.replace(/\0(\d+)\0/g, (_, n) => esc(codes[n]))) // a URL holds text, never a tag
+    .replace(/\0(\d+)\0/g, (_, n) => `<code>${esc(codes[n].slice(1, -1))}</code>`);
 }
 
 const slug = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
@@ -105,15 +106,6 @@ function table(rows) {
   return `<div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`; // scrolls only when the screen is too narrow
 }
 
-/** inline() for a Kigou row, where a bold key word often holds a code span: inline() alone would show its ** there. */
-function rowInline(text) {
-  const codes = [];
-  const held = text.replace(/\0/g, '').replace(/`[^`]+`/g, c => `\0${codes.push(c) - 1}\0`);
-  return inline(held)
-    .replace(/href="[^"]*"/g, h => h.replace(/\0(\d+)\0/g, (_, n) => esc(codes[n]))) // a URL holds text, never a tag
-    .replace(/\0(\d+)\0/g, (_, n) => inline(codes[n]));
-}
-
 /** The first Kigou line, or -1. A symbol inside a code span that wraps over lines starts no row. */
 function firstRow(lines) {
   const lastTick = lines.findLastIndex(l => l.includes('`'));
@@ -135,7 +127,7 @@ function rowsOf(lines) {
   }
   return rows;
 }
-const rowsHtml = rows => `<div class="kigou">${rows.map(r => `<p class="k${r.level}"><span>${r.sign}</span><span>${rowInline(r.text)}</span></p>`).join('')}</div>`;
+const rowsHtml = rows => `<div class="kigou">${rows.map(r => `<p class="k${r.level}"><span>${r.sign}</span><span>${inline(r.text)}</span></p>`).join('')}</div>`;
 
 /** Paragraph lines -> HTML: the plain lines before the first Kigou line as one <p>, then one row for each Kigou line. */
 function kigouRows(lines, at) {

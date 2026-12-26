@@ -77,7 +77,13 @@ export function parseQuestions(text) {
 
 const answerIds = answers => [...String(answers ?? '').matchAll(/^A(\d+): /gm)].map(m => Number(m[1])).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b);
 const answerOf = (answers, n) => norm(answerText(answers, `A${n}`));
-const picked = (q, answer) => q.options.find(o => o.key === answer) ?? null;
+// the option that the answer's first word names, as boardChoice of dev-workflow reads it: "C (a long note)" picks C
+// "A and B" or "A, B" picks no single option: to record only the first would hide the trade-off of the other
+const ALSO_RE = /^[A-Z]\s*(?:[,+&/]|and\b|or\b|และ|กับ|หรือ)\s*([A-Z])(?![A-Za-z])/;
+const picked = (q, answer) => {
+  const has = key => q.options.find(o => o.key === key);
+  return has(ALSO_RE.exec(answer)?.[1]) ? null : has(answer.split(/[\s,.:;)(]+/)[0]) ?? null;
+};
 
 function questionProblems(q, n) {
   if (!q) return [`Q${n} is not in questions.md: save each question with its options, pros and cons when you ask it`];

@@ -43,5 +43,4 @@ hash: 6fcd754a0f27
 
 ## Open work
 
-- `**` shows when bold text holds a code span ([#131](https://github.com/PNNutkung/skills/issues/131)).
 - One shared reader for `answers.md` ([#120](https://github.com/PNNutkung/skills/issues/120)).

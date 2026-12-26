@@ -1,4 +1,4 @@
-import { describe, test } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { markedSections, markerLine } from './marker.mjs';
 import { CAP, OUTCOMES_ID, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcomes, renderSection, sectionFields, withSeen, withoutSeen } from './section.mjs';
@@ -278,5 +278,22 @@ describe('image section rebuild boundaries (ADR 0027)', () => {
     assert.equal(s, renderSection({ ...args, result: 'pass', seen: SEEN }));
     const lines = s.split('\n');
     assert.deepEqual(lines.slice(lines.indexOf(`image-sha256: ${SHA}`), lines.indexOf(`image-sha256: ${SHA}`) + 3), [`image-sha256: ${SHA}`, `seen: ${SEEN}`, 'perf: no measurable difference']);
+  });
+});
+
+describe('trailing whitespace in the output of a section', () => {
+  it('should leave no space at the end of a line when the cut ends the first half in a space', () => {
+    const s = renderSection({ ...base, output: `${'a'.repeat(CAP / 2 - 1)} ${'b'.repeat(CAP)}` });
+    assert.match(s, /\[cut: the output was/);
+    assert.doesNotMatch(s, /[ \t]$/m);
+    assert.equal(markedSections(s).get('AC1').intact, true);
+  });
+
+  it('should keep the section intact when a hook strips trailing whitespace from the file', () => {
+    const s = renderSection({ ...base, output: 'ok 18 - \n\t\n  indented\t \r\nlast' });
+    const stripped = s.replace(/[ \t]+(?=\r?$)/gm, '');
+    assert.equal(stripped, s);
+    assert.equal(markedSections(stripped).get('AC1').intact, true);
+    assert.ok(s.includes('\n  indented\r\nlast\n'), 'only the end of a line changes');
   });
 });
