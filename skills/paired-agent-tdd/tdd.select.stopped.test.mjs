@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { stoppedFinal, stoppedGreen, stoppedPlan, stoppedRed, stoppedVerify, redThenStop } from './fixtures/select-stop.mjs';
 import { put } from './fixtures/test-fixture.mjs';
-import { F_TEST, IMPORTS, assertStopped, cannedZt, engineSpy, gatesOf, holdTest, pins, ready, splitFx, stopDuring } from './fixtures/select.mjs';
+import { DIRECT_RUNNER, F_TEST, IMPORTS, assertStopped, cannedZt, engineSpy, gatesOf, holdTest, pins, ready, splitFx, stopDuring } from './fixtures/select.mjs';
 
 /** [the result, the command, the gate files before, the gate files after] of a stopped command: it said so, and the files are the same */
 function isStopped([r, cmd, before, after]) {
@@ -51,6 +51,7 @@ describe('a signal to tdd.mjs while a test runs', () => {
     const fx = splitFx(t, ['tests/test_self.sh'], { plan: { cmd: 'sh {file}' } });
     await fx.planOk();
     put(fx.repo, { 'tests/test_self.sh': '# test_ac1_happy\nkill -TERM $$\n' });
+    fx.runner = DIRECT_RUNNER; // the stub gives its process to the test (exec), and where sh is bash (macOS) the signal would end the runner itself
     const r = await fx.go('red', ['--group', 'a']);
     assert.equal(r.status, 0, r.err);
     assert.doesNotMatch(r.err, /stopped by a signal/);

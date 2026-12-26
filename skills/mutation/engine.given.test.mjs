@@ -52,13 +52,14 @@ test('should count each usable given test file in the reason when the time ends 
 });
 
 // AllGiven / edge
-test('should give a survivor whose line no test ran a run of its own, with the fastest test file', async t => {
-  const fx = covRepo(t, { 'test/slow.test.mjs': unrelated('slow') + 'await new Promise(done => setTimeout(done, 700));\n', 'test/quick.test.mjs': unrelated('quick') });
-  const r = await runMutation(covOpts(fx, SUB, ['test/slow.test.mjs', 'test/quick.test.mjs'], { sweepOver: 'given' })), [m] = r.mutants;
+test('should run a survivor once with the fastest test file when no test ran its line', async t => {
+  const [slow, quick] = ['test/a-slow.test.mjs', 'test/b-quick.test.mjs'], fx = manyRepo(t, { lines: 1, linked: [slow, quick] });
+  const runner = tableRunner(fx, fakeClock(t), { ran: () => false, first: c => (c.test === slow ? 9 : 1) });
+  const r = await runMutation(manyOpts(fx, runner, [slow, quick], { sweepOver: 'given' })), [m] = r.mutants;
   assert.deepEqual([m.result, m.exit, m.reason], ['survived', 0, 'no test file ran this line']);
-  assert.equal(m.quote, `ZT-MUTANT ${m.id} ${m.file}:${SUB} ${m.op} exit=0`);
-  assert.deepEqual(m.tried, ['test/quick.test.mjs', 'test/slow.test.mjs']);
-  assert.deepEqual(mutantRuns(fx.log).map(x => x.test), ['quick', 'slow'], 'the first run is the proof, the last check runs only the other one');
+  assert.match(m.quote, new RegExp(`^ZT-MUTANT ${m.id} .*exit=0$`));
+  assert.deepEqual(m.tried.toSorted(), [slow, quick]);
+  assert.deepEqual(runner.calls.filter(c => c.ids.length).map(c => [c.kind, c.test]), [['mutant', quick], ['sweep', slow]], 'the first run is the proof, the last check runs only the other one');
 });
 
 const ONLY_COVERED = importing('covered', 'if (!process.env.NODE_V8_COVERAGE) process.exit(1);\nadd(1, 1);'); // passes only while its coverage is recorded: it proves nothing

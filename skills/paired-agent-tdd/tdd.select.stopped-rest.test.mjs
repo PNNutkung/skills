@@ -20,8 +20,7 @@ describe('the work that is left when tdd.mjs is stopped', () => {
     const fx = await ready(splitFx(t, [F_TEST]), { [F_TEST]: pins('f', many * (many + 1) / 2) }, src), log = join(fx.dir, 'mutants.log');
     // each mutant run says that it started and then holds, so only a worker that goes on after the signal can add a line
     put(fx.repo, { [F_TEST]: `// test_ac1_happy
-import * as m from '../src/calc.mjs';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'; import * as m from '../src/calc.mjs';
 if (readFileSync('${CALC}', 'utf8') !== ${JSON.stringify(src)}) {
   appendFileSync(${JSON.stringify(log)}, 'x\\n');
   writeFileSync(\`\${process.env.HOLD_DIR}/started\`, \`\${process.env.RUNNER_PID} \${process.pid}\`);
