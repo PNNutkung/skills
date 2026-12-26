@@ -58,6 +58,32 @@ if (readFileSync('${CALC}', 'utf8') !== ${JSON.stringify(src)}) {
     assert.deepEqual(gatesOf(fx), before);
   });
 
+  // Stopped / fail
+  it('should end the test-quality run too when the runner of a test is stopped', async t => {
+    const fx = splitFx(t, [F_TEST], { env: { PTDD_TEST_QUALITY_CHECK_ENABLED: 'true' }, plan: { cover: ': > {out}' } }), blank = join(fx.dir, 'hold', 'blank');
+    await fx.planOk();
+    // the run with the stubbed source holds; when armed, the first other run holds too and says so once both are up
+    put(fx.repo, { [F_TEST]: `import { test } from 'node:test';
+import assert from 'node:assert/strict'; import { existsSync, writeFileSync } from 'node:fs';
+const hold = process.env.HOLD_DIR;
+if (process.env.TQ_STUB_ROOT) { writeFileSync(${JSON.stringify(blank)}, ''); await new Promise(() => { setInterval(() => {}, 1000); }); }
+if (hold && existsSync(hold + '/armed')) {
+  let first = true;
+  try { writeFileSync(hold + '/claim', '', { flag: 'wx' }); } catch { first = false; }
+  if (first) { while (!existsSync(${JSON.stringify(blank)})) await new Promise(r => setImmediate(r)); writeFileSync(hold + '/started', process.env.RUNNER_PID + ' ' + process.pid); await new Promise(() => { setInterval(() => {}, 1000); }); }
+}
+const m = await import('../src/calc.mjs');
+// AC1 / happy
+test('should give 2 when f runs', () => { assert.equal(m.f(), 2); });
+` });
+    assert.match((await fx.go('red', ['--group', 'a'])).out, /^RED a ok=true/);
+    put(fx.repo, { [CALC]: 'export function f() {\n  return 2;\n}\n' });
+    const before = gatesOf(fx), r = await stopDuring(t, fx, 'runner', 'green', ['--group', 'a'], { PTDD_TEST_QUALITY_CHECK_ENABLED: 'true' });
+    assertStopped(r, 'green', before, gatesOf(fx));
+    assert.equal(existsSync(blank), true, 'the test-quality run was going');
+    assert.deepEqual(readdirSync(JSON.parse(readFileSync(join(fx.run, 'plan.json'), 'utf8')).scratch), [], 'it ended before tdd.mjs did');
+  });
+
   // Stopped / edge
   it('should start no test-quality command when the signal came before the first one', async t => {
     const dir = mkdtempSync(join(tmpdir(), 'stopped-')), log = join(dir, 'cover.log');

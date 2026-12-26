@@ -123,13 +123,13 @@ async function pool(items, n, fn) {
   return out;
 }
 
-async function branchStage({ repo, o, sel, allow, env }) {
+async function branchStage({ repo, o, sel, allow, env, signal }) {
   if (!sel.sources.size) return { pct: 100, findings: [] };
   const tmp = tempDir('tq-cover-');
   try {
     const out = join(tmp, 'lcov.info');
     const cmd = o.coverCmd.replaceAll('{out}', () => shq(out)).replaceAll('{files}', () => sel.tests.map(t => shq(t.file)).join(' '));
-    await runShell(cmd, { cwd: repo, env, timeout: 600 });
+    await runShell(cmd, { cwd: repo, env, timeout: 600, signal });
     const lcov = existsSync(out) ? readFileSync(out, 'utf8') : '';
     const texts = [...sel.sources.keys()].map(file => ({ file, text: readFileSync(join(repo, file), 'utf8'), lang: langOf(file) }));
     const ignores = texts.flatMap(({ file, text, lang }) => ignoreComments(text, lang).map(ig => ({ ...ig, file })));
@@ -159,7 +159,7 @@ export function killTargets(files, allow) {
   return { added, notes };
 }
 
-async function killStage({ repo, o, files, env, mutationDir, allow }) {
+async function killStage({ repo, o, files, env, mutationDir, allow, signal }) {
   const mutation = await loadMutation(mutationDir);
   let result;
   try { result = JSON.parse(readFileSync(o.mutation, 'utf8')); } catch (e) { throw new UsageError(`--mutation ${o.mutation}: ${e.message}`); }
@@ -167,15 +167,16 @@ async function killStage({ repo, o, files, env, mutationDir, allow }) {
   const { added, notes: leftOut } = killTargets(files.map(f => ({ ...f, before: old.has(f.file) ? parseTests(old.get(f.file), f.lang) : null })), allow);
   const cache = new Map();
   const reaches = reachesWith(mutation.select, repo, cache);
-  const { runFile, runOne, close } = makeRunner({ repo, testCmd: o.testCmd, mutation, env });
+  const { runFile, runOne, close } = makeRunner({ repo, testCmd: o.testCmd, mutation, env, signal });
   try {
     const k = await killCheck({ added, mutation: result, runFile, runOne, reaches });
     return { ...k, notes: [...leftOut, ...k.notes] };
   } finally { await close(); }
 }
 
-/** The CLI as a function: -> {code, out (the JSON object), lines (stderr lines)}. deps: cwd, env (MUTATION_DIR: the mutation skill folder). */
-export async function main(argv, { cwd = process.cwd(), env = process.env } = {}) {
+/** The CLI as a function: -> {code, out (the JSON object), lines (stderr lines)}. deps: cwd, env (MUTATION_DIR: the mutation skill folder), signal (an AbortSignal: it ends the
+ * command that runs and starts no other one; the result then says nothing about the tests). */
+export async function main(argv, { cwd = process.cwd(), env = process.env, signal } = {}) {
   try {
     cwd = realpathSync(cwd);
     const o = parseArgs(argv);
@@ -202,20 +203,20 @@ export async function main(argv, { cwd = process.cwd(), env = process.env } = {}
     }
     let branch = { pct: null, min: o.branchMin };
     if (o.stages.has('branch')) {
-      const b = await branchStage({ repo, o, sel, allow, env: runEnv });
+      const b = await branchStage({ repo, o, sel, allow, env: runEnv, signal });
       branch = { pct: b.pct, min: o.branchMin };
       findings.push(...b.findings);
     }
     const runnable = files.filter(f => !(isE2e(f.parsed) && skipped.push({ file: f.file, reason: SKIP_REASON.e2e }))); // listed with any stage: e2e files never take the dynamic ones
     if (o.stages.has('blank')) {
-      const runs = await pool(runnable, availableParallelism(), f => blankRun({ repo, file: f.file, lang: f.lang, testCmd: o.testCmd, changed: f.lines, env: runEnv, allow }));
+      const runs = await pool(runnable, availableParallelism(), f => blankRun({ repo, file: f.file, lang: f.lang, testCmd: o.testCmd, changed: f.lines, env: runEnv, allow, signal }));
       runs.forEach((r, i) => {
         if (r.skipped) skipped.push({ file: runnable[i].file, reason: `blank: ${r.reason}` });
         else { findings.push(...r.findings); if (r.note) notes.push(`${runnable[i].file}: ${r.note}`); }
       });
     }
     if (o.stages.has('kill')) {
-      const k = await killStage({ repo, o, files: runnable, env: runEnv, mutationDir: env.MUTATION_DIR || join(HERE, '..', 'mutation'), allow });
+      const k = await killStage({ repo, o, files: runnable, env: runEnv, mutationDir: env.MUTATION_DIR || join(HERE, '..', 'mutation'), allow, signal });
       findings.push(...k.findings);
       notes.push(...k.notes);
     }

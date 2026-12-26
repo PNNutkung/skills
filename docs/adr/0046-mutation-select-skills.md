@@ -316,7 +316,10 @@ Trade-offs we accepted:
 - A5: a little slower when there are survivors
 - A5: the last check plants all survivors at once. Two edits that cancel each other out can both stay survivors, where `all` would catch them, as in ADR 0042. It costs a finding to look at, it never hides a bug
 - A5: a survivor whose line no test ran gets one run of its own in `mutate.mjs`, so a review can cite it; that is one more test run for each such survivor
-- A6: a little more code and tests in paired-agent-tdd
+- A5: a test file that fails without the coverage variables proves nothing. When every given file does, the survivor still has no run, and its reason says so
+- A5: a run of the last check that is neither a pass nor a kill (for example an exit that is not in `--kill-exits`) makes its survivor `inconclusive`, or `unverifiable` when the sandbox was missing. This holds in dev-workflow too
+- A3: coverage of more than 32 MB in one document, or 256 MB for one test file, is not read: the record counts as `partial`. Hostile tests can still make the read take some seconds for each file, and a signal waits for it
+- A6: a little more code and tests in paired-agent-tdd; the commands of `test-quality` take a stop signal too
 - A8: the old rule does not run in full on PR #122
 - A9: the pull request waits until you answer
 - A10: in the worst case a group gate waits 3 minutes longer, and a review 30 minutes longer

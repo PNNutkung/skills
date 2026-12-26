@@ -88,3 +88,10 @@ test('should call a mutant inconclusive when a test of the last check ends with 
   assert.match(add.quote, / exit=2$/);
   assert.equal(sub.result, 'survived', 'the other mutant passed each test');
 });
+
+// NotDecided / fail
+test('should keep the verdict unverifiable and name no time when a test of the last check finds no sandbox', async t => {
+  const fx = covRepo(t, { [WEAK]: weak, [LOOSE]: loose("if (cli('add', 2, 1) !== 3) process.exit(86);") });
+  const { mutants: [m] } = await runMutation(covOpts(fx, ADD, [WEAK, LOOSE], { sweepOver: 'given' }));
+  assert.deepEqual([m.result, m.reason, 'tried' in m], ['unverifiable', 'no sandbox', false]);
+});

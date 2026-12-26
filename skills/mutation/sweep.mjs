@@ -46,7 +46,7 @@ export async function sweep(entries, { jobs, sec, newTree, discard, runTest, sin
     const v = await withTree(null, tree => single(tree, m, test));
     if (v.result === 'survived') { if (v.passed.includes(test)) tried(m, test); }
     else if (['killed', 'timeout'].includes(v.result) && !dead.has(m)) { dead.add(m); found(m, v); }
-    else if (v.result === 'inconclusive') unclear?.(m, v);
+    else if (['inconclusive', 'unverifiable'].includes(v.result)) unclear?.(m, v);
   };
   const narrow = async (list, test) => {
     const live = list.filter(m => !dead.has(m));

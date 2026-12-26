@@ -471,8 +471,8 @@ async function quality(ctx, base, head, stages, mutation) {
   if (stages.includes('branch') && !plan.cover) return { error: `plan.cover is missing: the test-quality check needs a cover command writing lcov to {out} (run plan again with it), or ${TQ_FLAGS.enabled}=false` };
   const env = { ...ctx.env, ...Object.fromEntries(ctx.probe.env.map(e => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)])) };
   const tq = await loadTestQuality(ctx.env, HERE);
-  // its commands have no stop signal: a stopped gate does not wait for them
-  return Promise.race([new Promise(done => { ctx.halted.signal.addEventListener('abort', () => done({ error: stoppedText(ctx.command) }), { once: true }); }), checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env })]);
+  const r = await checkQuality({ tq, repo: plan.repo, base, head, scratch: plan.scratch, cmd: plan.cmd, cover: plan.cover, stages, branchMin: ctx.tq.branchMin, mutation, links: (plan.link ?? []).map((n, i) => [n, ctx.linked[i]]), env, signal: ctx.halted.signal });
+  return ctx.stopped ? { error: stoppedText(ctx.command) } : r;
 }
 /** a gate reason for each test-quality problem: the skill missing or a usage error, and the findings (each one closes the gate) */
 const qualityReasons = tq => (tq.error ? [tq.error] : tq.findings?.length ? [`test-quality: ${tq.findings.length} finding(s): fix each one (testQuality.findings)`] : []);

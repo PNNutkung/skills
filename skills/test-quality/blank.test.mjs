@@ -123,6 +123,19 @@ describe('a shell run', () => {
   });
 
   // Blank / edge
+  it('should kill the group at once and start nothing more when its signal is aborted', async () => {
+    const dir = tempDir('tq-stop-'), stop = new AbortController(), at = { cwd: dir, env: process.env, timeout: 300, signal: stop.signal };
+    try {
+      const run = runShell(': > up; sleep 300 & sleep 300; wait', at);
+      while (!existsSync(join(dir, 'up'))) await new Promise(r => setImmediate(r));
+      stop.abort();
+      assert.deepEqual(await run, { exit: null });
+      assert.deepEqual(await runShell(': > again', at), { exit: null });
+      assert.equal(existsSync(join(dir, 'again')), false);
+    } finally { dropTemp(dir); }
+  });
+
+  // Blank / edge
   it('should end quietly when the group is gone by the time the hard kill comes', { timeout: 5000 }, async () => {
     const errors = [];
     const onError = e => errors.push(e);
