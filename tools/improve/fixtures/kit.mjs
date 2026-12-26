@@ -21,7 +21,7 @@ export const put = (root, file, data) => { mkdirSync(dirname(join(root, file)), 
 export const get = (root, file) => readFileSync(join(root, file), 'utf8');
 
 export const URL = 'https://github.com/PNNutkung/skills';
-export const SIGNALS = 'docs/retro/signals.jsonl', LOG = 'docs/retro/log.md', ALPHA = 'skills/alpha/SKILL.md';
+export const SIGNALS = 'docs/retro/signals.jsonl', LOG = 'docs/retro/log.md', REFRESH = 'tools/exam/refresh.json', ALPHA = 'skills/alpha/SKILL.md';
 export const NOW = new Date('2026-03-04T12:00:00Z');
 const LOG_HEAD = '# Retro log\n\n| date | work | sessions | tokens | findings | passed | approved | ratchetRules |\n|---|---|---|---|---|---|---|---|\n';
 export const row = (date, work, findings) => `| ${date} | ${work} | 1 | 500 | ${findings} | 1 | 1 | 0 |\n`;
@@ -55,6 +55,7 @@ function makeWorld() {
   git(repo, 'add', '-A');
   git(repo, 'commit', '-qm', 'base');
   put(repo, 'tools/exam/baseline.json', table('b', { 'slow-ci': 0, fine: 1 }, { hash: hashAt(repo, 'HEAD', 'alpha') }));
+  put(repo, REFRESH, { version: 1, skills: { alpha: '2026-03-01', beta: '2026-03-01' } }); // done for the month of NOW
   put(repo, LOG, LOG_HEAD + row('2026-01-01', 'nut/zero', 4));
   assert.equal(wiki(['init'], { cwd: repo }).code, 0);
   git(repo, 'add', '-A');
@@ -133,6 +134,18 @@ export function examined() {
   const fx = opened({ signals: [...TWICE, ...CODE] }), commit = fx.edit('Two.\n');
   passed(fx.improveAt(LATER, 'candidate', '--commit', commit));
   return { fx, commit, report: (data, ...more) => fx.improveAt(LATER, 'report', '--result', fx.result(data), ...more) };
+}
+/** Main is over the text cap, and its skill alpha has 10 rules of 20 bytes and a baseline row of that text; signals: as in fixture() */
+export const RULES = Array.from({ length: 10 }, (_, i) => `Rule ${i} is a sentence.\n`);
+const HEAD = '---\nname: alpha\n---\n';
+export function overCap(options) {
+  const fx = fixture({ signals: TWICE, ...options });
+  fx.onMain({ [ALPHA]: HEAD + RULES.join('') });
+  fx.onMain({ 'tools/exam/baseline.json': table('b', { 'slow-ci': 1, fine: 1 }, { hash: hashAt(fx.repo, 'origin/main', 'alpha') }), 'tools/exam/settings.json': { ...SETTINGS, textCapBytes: 100 } });
+  git(fx.repo, 'reset', '-q', '--hard', 'origin/main');
+  /** Commits the skill alpha with only its first rules -> the commit */
+  fx.keep = n => { put(fx.repo, ALPHA, HEAD + RULES.slice(0, n).join('')); return fx.commit('cut'); };
+  return fx;
 }
 export const takeBack = fx => { git(fx.repo, 'checkout', '-q', '-B', 'report/x', 'origin/main'); };
 /** The page of a round -> { data, body } */

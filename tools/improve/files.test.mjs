@@ -61,7 +61,32 @@ describe('the weekly task', () => {
   // Timer / edge
   it('should stay silent when nothing counts and ask before it pays for an exam', () => {
     assert.match(WEEKLY, /Before any paid exam, ask Nut with one decision card, in Thai: .* budget in USD .* wait\./m);
-    assert.match(WEEKLY, /gives no `pick`, end with no message\./);
+    assert.match(WEEKLY, /`turn` is `null`: end with no message\./);
+  });
+
+  // allow: Blank Docs
+  // Docs / happy
+  it('should have a step for each kind of turn when the weekly text is read', () => {
+    for (const kind of ['refresh', 'cut', 'problem']) assert.ok(WEEKLY.includes(`\`${kind}\`: `), kind);
+    assert.match(WEEKLY, /`next --skip refresh`/);
+  });
+
+  // allow: Blank Docs
+  // Docs / fail
+  it('should put the question about money before the exam work when the steps are read in order', () => {
+    const asks = WEEKLY.indexOf('Before any paid exam, ask Nut'), works = WEEKLY.indexOf('Only after Nut approves, ask the exam session');
+    assert.ok(asks > 0 && works > asks, `${asks}, ${works}`);
+    assert.match(WEEKLY, /never read hidden cases/);
+  });
+
+  // allow: Blank Docs
+  // Docs / edge
+  it('should name only flags and commands that exist when the exam README tells how to refresh', () => {
+    const text = read('tools', 'exam', 'README.md').split('## Refresh the cases')[1].split('\n## ')[0], exam = read('tools', 'exam', 'exam.mjs');
+    const commands = [...text.matchAll(/exam\.mjs ([\w-]+)/g)].map(m => m[1]);
+    assert.ok(commands.includes('refresh') && commands.includes('bare'), commands.join());
+    for (const name of commands) assert.match(exam, new RegExp(`^  '?${name}'?: \\{ run`, 'm'), name);
+    for (const flag of ['--hidden', '--skill', '--new']) assert.ok(text.includes(flag), flag);
   });
 });
 

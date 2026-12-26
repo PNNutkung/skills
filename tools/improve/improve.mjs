@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 // A round of the proposer (ADR 0040): one problem, one SKILL.md, at most 3 candidates, one page in the wiki. It never calls a model and never merges.
-//   next                                      { pick, needsCode, waiting }: reads only origin/main, so a round cannot make its own proof
-//   start                                     opens the round for that pick; main must have a practice case that the skill fails
-//   candidate --commit SHA                    before each exam: the tokens, the number of candidates and the limits of the gate
+//   next [--skip refresh]                     { pick, needsCode, waiting, turn }: reads only origin/main, so a round cannot make its own proof
+//                                             turn (ADR 0048): a refresh of the exam cases, a cut of one skill, or the problem of pick
+//   start [--skip refresh]                    opens the round for that turn; for a problem, main must have a practice case that the skill fails
+//   candidate --commit SHA [--cut-case S/C]   before each exam: the tokens, the number of candidates, the limits of the gate, and in a cut round its size and case
 //   report --result FILE [--pr N]             the page of the round; FILE is what gate.mjs printed, or the result that it posted
 //   report --stopped "<reason>" [--cost USD]  the page of a round that ends with no exam result; with no open round, of the problem that next picks,
-//                                             so a problem that no case can show does not stay the first one for ever
+//                                             so a problem that no case can show does not stay the first one for ever. When next names a cut: the page of that cut
+//     --untested FILE                         for a cut round: the rules that no case tests, one a line
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { MAIN, capNow, fetchMain, findCommit, hashAt, isCaseNewer, practiceNames, readChange } from '../exam/change.mjs';
+import { MAIN, capNow, fetchMain, findCommit, hashAt, isCaseNewer, practiceNames, readChange, textBytes } from '../exam/change.mjs';
 import { UsageError, git, lines } from '../exam/git.mjs';
-import { folderOf, isWikiFile } from '../exam/places.mjs';
+import { PROPOSER_FOLDER, folderOf, isWikiFile, skillAt } from '../exam/places.mjs';
+import { parseDays } from '../exam/refresh.mjs';
 import { Refused } from '../exam/rounds.mjs';
 import { parseSettings } from '../exam/settings.mjs';
 import { judge, limitReasons, pickResult, renderComment } from '../exam/verdict.mjs';
@@ -22,9 +25,10 @@ import { choose } from './choose.mjs';
 import { answer, onMain, runWhenMain, wholeNumber } from './cli.mjs';
 import { REPO_URL, SIGNALS, parseSignals } from './format.mjs';
 import { tokensSince } from './tokens.mjs';
+import { CUT, cutMax, readUntested, turnOf, untestedOf, untestedSection } from './turn.mjs';
 
 export const TOKENS_MAX = 10_000_000;
-const PAGES = 'docs/wiki/experiments', SETTINGS = 'tools/exam/settings.json', BASELINE = 'tools/exam/baseline.json';
+const PAGES = 'docs/wiki/experiments', SETTINGS = 'tools/exam/settings.json', BASELINE = 'tools/exam/baseline.json', REFRESH = 'tools/exam/refresh.json';
 const NOT_MEASURED = 'not measured';
 const SEEN_MAX = 5, CODE_MAX = 10, REASON_MAX = 400; // the page has a size limit
 const ID_ROOM = 200; // bytes: the wiki adds the id
@@ -35,7 +39,7 @@ const roundFile = root => resolve(root, git(root, 'rev-parse', '--git-common-dir
 
 const isText = v => typeof v === 'string' && v !== '';
 const isRound = r => Boolean(r) && [r.problem, r.skill, r.startedAt].every(isText) && !Number.isNaN(Date.parse(r.startedAt)) && [r.seen, r.candidates].every(Array.isArray)
-  && r.seen.every(s => isText(s?.text) && isText(s.proof)) && r.candidates.every(isText);
+  && r.seen.every(s => isText(s?.text) && isText(s.proof)) && r.candidates.every(isText) && (r.turn === undefined || (r.turn === CUT && isText(r.text)));
 
 function openRound(root) {
   const file = roundFile(root);
@@ -58,32 +62,66 @@ function needRound(root) {
 /** The front matter of the pages; one that cannot be read stops the command, because its problem would look like a new one. */
 function pagesOnMain(root) {
   return lines(git(root, 'ls-tree', '-z', '--name-only', MAIN, '--', `${PAGES}/`)).filter(p => p.endsWith('.md')).map(path => {
-    const { data } = parsePage(onMain(root, path));
+    const { data, body } = parsePage(onMain(root, path));
     if (!isText(data.case) || Number.isNaN(Date.parse(data.date))) throw new Refused(`${path} on main has no case or no date in its front matter: repair it first`);
-    return data;
+    return { ...data, path, untested: untestedOf(body) };
   });
 }
 
-function chosen(root) {
+/** Each skill of main: the bytes of its SKILL.md and the number of its practice cases. */
+function skillsOnMain(root) {
+  const files = lines(git(root, 'ls-tree', '-r', '-l', '-z', MAIN, '--', 'skills', PROPOSER_FOLDER, 'evals')).map(l => /^\S+ blob \S+ +(\d+)\t([\s\S]+)$/.exec(l)).filter(Boolean);
+  const casesOf = name => files.filter(([, , path]) => path.startsWith(`evals/${name}/`) && path.split('/').length === 4 && path.endsWith('/prompt.md')).length;
+  return files.map(([, bytes, path]) => ({ name: skillAt(path), bytes: Number(bytes) })).filter(s => s.name).map(s => ({ ...s, cases: casesOf(s.name) }));
+}
+
+function daysOnMain(root) {
+  try { return parseDays(onMain(root, REFRESH)); } catch { throw new Refused(`${REFRESH} on main is broken: repair it first`); }
+}
+
+const skillFile = skill => `${folderOf(skill)}/SKILL.md`;
+/** The git id of a SKILL.md: a cut is about this file only, so an edit of a linked rule does not count as a new text. */
+const textId = (root, commit, skill) => git(root, 'rev-parse', `${commit}:${skillFile(skill)}`).trim();
+
+/** Main of today: what choose() says of the problems, and turn(): the kind of turn that comes next. */
+function readMain(root, { now, flags }) {
+  if (![undefined, 'refresh'].includes(flags.skip)) throw new UsageError('--skip takes only the value refresh');
   fetchMain(root);
   const { signals, errors } = parseSignals(onMain(root, SIGNALS) ?? '');
   if (errors.length) throw new Refused(...errors.map(e => `${SIGNALS}:${e.line} on main: ${e.why}`));
-  return choose({ signals, pages: pagesOnMain(root) });
+  const pages = pagesOnMain(root), choice = choose({ signals, pages });
+  const turn = () => turnOf({ pick: choice.pick, pages, signals, now, days: daysOnMain(root), skills: skillsOnMain(root), hashOf: name => textId(root, MAIN, name),
+    roomBytes: capOf(root, settingsOf(root)) - textBytes(root, MAIN), skipRefresh: flags.skip !== undefined });
+  return { choice, turn };
 }
 
 const settingsOf = root => parseSettings(onMain(root, SETTINGS) ?? '', SETTINGS);
-/** The cap without the merged cuts: they are only on GitHub, and the gate looks at them before it pays for an exam. */
-const capOf = (root, settings) => capNow(root, settings, []);
+/** The cap of the gate: each merged loop change that made the text smaller lowers it. The gate finds them on GitHub; here the page of a passed round names the commit. */
+function capOf(root, settings) {
+  const merged = pagesOnMain(root).filter(p => p.verdict === 'pass').map(p => git(root, 'log', '-1', '--first-parent', '-m', '--no-renames', '--diff-filter=A', '--format=%H', MAIN, '--', p.path).trim());
+  return capNow(root, settings, merged);
+}
 
 // ---- commands
 
-function next({ root }) {
-  const round = openRound(root);
-  return { ...chosen(root), ...(round && { round }) };
+function next({ root, now, flags }) {
+  const round = openRound(root), { choice, turn } = readMain(root, { now, flags });
+  return { ...choice, turn: turn(), ...(round && { round }) };
 }
 
 function baselineOf(root) {
   try { return JSON.parse(onMain(root, BASELINE)) ?? {}; } catch { throw new UsageError(`${BASELINE} on main is not JSON`); }
+}
+
+const isOldRow = (root, skill, row) => row.hash !== hashAt(root, MAIN, skill);
+const oldRow = skill => `the baseline has the score of an older text of ${skill}: an exam session renews its row first`;
+
+/** Why the scores of main cannot show what a cut changes, or null. */
+function cutReason(root, skill) {
+  const row = baselineOf(root).skills?.[skill];
+  if (!row) return `the baseline has no row of ${skill}: an exam session writes it first`;
+  if (isOldRow(root, skill, row)) return oldRow(skill);
+  return isCaseNewer(root, skill) ? `the cases of ${skill} changed after its baseline row: an exam session renews the row first` : null;
 }
 
 /** Why main has no proof that the skill fails the problem, or null. */
@@ -91,23 +129,36 @@ function caseReason(root, { skill, problem }) {
   const path = `evals/${skill}/${problem}`, todo = `an exam session writes the practice case ${path}/ and renews the baseline row of ${skill}, in a pull request that Nut merges`;
   if (!practiceNames(root, skill).includes(problem)) return `main has no practice case ${path}/: ${todo}`;
   const row = baselineOf(root).skills?.[skill], score = row?.practice?.cases?.[problem];
-  if (row && row.hash !== hashAt(root, MAIN, skill)) return `the baseline has the score of an older text of ${skill}: an exam session renews its row first`;
+  if (row && isOldRow(root, skill, row)) return oldRow(skill);
   if (!(score >= 0) || !Number.isFinite(score) || isCaseNewer(root, skill)) return `the baseline does not know the case ${path}/ of today: ${todo}`;
   return score < 1 ? null : `${skill} passes ${path}/ on main: either ${todo}, with a case that shows the problem, or report --stopped puts the problem aside`;
 }
 
 const newRound = ({ problem, skill, seen }, now) => ({ problem, skill, seen, startedAt: now.toISOString(), candidates: [] });
+/** The round of a cut turn; text: what main has now, so a cut of the same text does not come again. */
+const cutRound = (root, { why, skill }, now) => ({ ...newRound({ problem: `cut-${skill}`, skill, seen: [{ text: why, proof: `${REPO_URL}/commit/${git(root, 'rev-parse', MAIN).trim()}` }] }, now), turn: CUT, text: textId(root, MAIN, skill) });
 
-function start({ root, now }) {
+function startCut(root, turn, now) {
+  const { skill, bytesMax } = turn;
+  const reason = cutReason(root, skill);
+  if (reason) throw new Refused(reason);
+  const edit = skillFile(skill), round = cutRound(root, turn, now);
+  saveRound(root, round);
+  return { round, edit, bytesMax, cases: practiceNames(root, skill).map(name => `${skill}/${name}`) };
+}
+
+function start({ root, now, flags }) {
   const open = openRound(root);
   if (open) throw new Refused(`the round for ${open.problem} is open: go on with candidate, or end it with report`);
-  const { pick } = chosen(root);
-  if (!pick) throw new Refused('no problem counts: there is nothing to do');
+  const { choice: { pick }, turn: readTurn } = readMain(root, { now, flags }), turn = readTurn();
+  if (!turn) throw new Refused('no problem counts: there is nothing to do');
+  if (turn.kind === 'refresh') throw new Refused('a refresh is due: the exam session does it (tools/improve/weekly.md); when Nut says no to it, give --skip refresh');
+  if (turn.kind === CUT) return startCut(root, turn, now);
   const reason = caseReason(root, pick);
   if (reason) throw new Refused(reason);
   const round = newRound(pick, now), { problem, skill } = round;
   saveRound(root, round);
-  return { round, edit: `${folderOf(skill)}/SKILL.md`, case: `evals/${skill}/${problem}` };
+  return { round, edit: skillFile(skill), case: `evals/${skill}/${problem}` };
 }
 
 const tokensOf = (root, round, { env, now }) => tokensSince({ root, env, from: round.startedAt, now });
@@ -117,16 +168,31 @@ function tokenReason(tokens) {
   return tokens > TOKENS_MAX ? `${tokens} tokens, the limit is ${TOKENS_MAX}: end the round with report --stopped` : null;
 }
 
+const sizeAt = (root, commit, skill) => Number(git(root, 'cat-file', '-s', `${commit}:${skillFile(skill)}`));
+
+/** What a commit of a cut round lacks: its size, and a case that tests the cut text. */
+function cutReasons(root, { skill }, commit, { cutCase, isCutCaseOnMain }) {
+  const bytes = sizeAt(root, commit, skill), max = cutMax(sizeAt(root, MAIN, skill));
+  return [
+    bytes > max ? `${skillFile(skill)} would have ${bytes} bytes, a cut of ${skill} leaves at most ${max}` : null,
+    !cutCase ? 'a cut must name the practice case that tests the cut text: give --cut-case <skill>/<case>'
+      : !cutCase.startsWith(`${skill}/`) ? `${cutCase} is not a practice case of ${skill}`
+        : !isCutCaseOnMain ? `${cutCase} is not a practice case on main` : null,
+  ];
+}
+
 function candidate({ root, env, now, flags }) {
-  const round = needRound(root);
+  const round = needRound(root), cutCase = flags['cut-case'] ?? null;
+  if (cutCase && round.turn !== CUT) throw new UsageError('--cut-case is only for a cut round: the exam session gives it to gate.mjs');
   fetchMain(root);
-  const commit = findCommit(root, flags.commit), settings = settingsOf(root), change = readChange(root, commit), tokens = tokensOf(root, round, { env, now });
+  const commit = findCommit(root, flags.commit), settings = settingsOf(root), change = readChange(root, commit, { cutCase }), tokens = tokensOf(root, round, { env, now });
   const candidates = [...new Set([...round.candidates, commit])];
   const reasons = [
     tokenReason(tokens),
     ...limitReasons({ ...change, candidates: candidates.length }, settings.loop, capOf(root, settings)), // the gate knows the cost
     change.skill && change.skill !== round.skill ? `the round is for ${round.skill}, this commit changes ${change.skill}` : null,
     change.stale,
+    ...(round.turn === CUT && change.skill === round.skill ? cutReasons(root, round, commit, change) : []),
   ].filter(Boolean);
   if (reasons.length) throw new Refused(...reasons);
   saveRound(root, { ...round, candidates });
@@ -208,19 +274,20 @@ const tableOf = (head, rows) => [head, head.map(() => '---'), ...rows].map(r => 
 
 const shorten = text => { const chars = [...text]; return chars.length > REASON_MAX ? `${chars.slice(0, REASON_MAX).join('')}...` : text; };
 
-function pageOf({ n, round, result, pr, tokens, needsCode, now }) {
+function pageOf({ n, round, result, pr, tokens, needsCode, now, untested, text }) {
   const { verdict, kind, reasons, commit, practice, hidden, costUsd } = result, more = needsCode.length - CODE_MAX;
-  const data = { type: 'experiment', date: now.toISOString().slice(0, 10), skill: round.skill, kind, case: round.problem, commit, pr, verdict, reasons: shorten(reasons.join('; ')) || 'none', practice, hidden, costUsd };
+  const data = { type: 'experiment', date: now.toISOString().slice(0, 10), at: now.toISOString(), ...(round.turn === CUT && { turn: CUT, text }), skill: round.skill, kind, case: round.problem, commit, pr, verdict, reasons: shorten(reasons.join('; ')) || 'none', practice, hidden, costUsd };
   const results = { try: `round ${n} for ${round.problem}`, verdict, change: kind, candidates: round.candidates.length, practice, 'hidden (total)': hidden, 'exam cost': `$${costUsd}`, 'tokens of the proposer': tokens ?? 'unknown' };
   const code = [...needsCode.slice(0, CODE_MAX).map(p => [p.problem, p.skill, p.times, `[proof](${p.proof})`]), ...(more > 0 ? [[`${more} more`, '', '', '`improve.mjs next` lists them']] : [])];
   const page = seen => writePage(data, [
     `## Problem\n\n${round.seen.slice(-seen).map(s => `- ${s.text} ([proof](${s.proof}))`).join('\n')}`,
     `## Change\n\n${commit === 'none' ? 'None.' : `The commit that counts: [${commit.slice(0, 12)}](${REPO_URL}/commit/${commit})`}`,
     `## Result\n\n${tableOf(['what', 'value'], Object.entries(results))}`,
+    ...(round.turn === CUT ? [untestedSection(untested, n)] : []),
     `## Needs code\n\n${code.length ? tableOf(['problem', 'skill', 'pull requests', 'newest proof'], code) : 'None.'}`,
   ].join('\n\n'));
   let seen = SEEN_MAX;
-  while (Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM) seen--; // one text always fits: every other part has a limit
+  while (Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM && seen) seen--; // one text fits with normal words; at 0 all are back, and the wiki refuses the page
   return page(seen);
 }
 
@@ -250,10 +317,26 @@ function writeExperiment(root, name, text) {
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
+function untestedIn(file) {
+  let text = null;
+  try { text = readFileSync(file, 'utf8'); } catch { throw new UsageError('--untested: the file cannot be read'); }
+  if (findPrivate(text).length) throw new Refused('the rules with no case hold private text: write them again');
+  return readUntested(text);
+}
+
+/** The round that report --stopped ends when none is open: the turn that next names, so the same turn does not come back each week. */
+function asideOf(root, turn, pick, now) {
+  if (turn?.kind === 'refresh') throw new Refused('a refresh is due and has no page: when Nut says no to it, give --skip refresh');
+  return turn?.kind === CUT ? cutRound(root, turn, now) : pick && newRound(pick, now);
+}
+
 function report({ root, cwd, env, now, flags }) {
   if ((flags.result === undefined) === (flags.stopped === undefined)) throw new UsageError('report: give --result FILE or --stopped "<reason>"');
-  const { pick, needsCode } = chosen(root), aside = flags.stopped !== undefined && pick ? newRound(pick, now) : null;
-  const round = openRound(root) ?? aside ?? needRound(root);
+  const { choice: { pick, needsCode }, turn } = readMain(root, { now, flags }), open = openRound(root);
+  const aside = open || flags.stopped === undefined ? null : asideOf(root, turn(), pick, now);
+  const round = open ?? aside ?? needRound(root), isCut = round.turn === CUT;
+  if (flags.untested !== undefined && !isCut) throw new UsageError('--untested is only for a cut round');
+  const untested = flags.untested === undefined ? [] : untestedIn(resolve(cwd, flags.untested));
   const pr = flags.pr === undefined ? 'none' : `${REPO_URL}/pull/${wholeNumber(flags.pr, 'pr')}`;
   const result = flags.stopped === undefined ? examined(root, round, resolve(cwd, flags.result)) : stopped(round, flags);
   if (findPrivate(result.reasons.join('\n')).length) throw new Refused('the reasons hold private text: write them again'); // before the page makes them short
@@ -261,16 +344,17 @@ function report({ root, cwd, env, now, flags }) {
   const others = result.verdict === 'pass' ? [] : otherFiles(root);
   if (others.length) throw new Refused(`the round did not pass, and this branch or folder still changes ${others.join(', ')}: its pull request has only the page`);
   const n = freeNumber(root, round.problem);
-  const file = writeExperiment(root, `${round.problem}-${n}`, pageOf({ n, round, result, pr, tokens: tokensOf(root, round, { env, now }), needsCode, now }));
+  const text = result.verdict === 'pass' ? textId(root, result.commit, round.skill) : round.text;
+  const file = writeExperiment(root, `${round.problem}-${n}`, pageOf({ n, round, result, pr, untested, text, tokens: tokensOf(root, round, { env, now }), needsCode, now }));
   rmSync(roundFile(root), { force: true });
   return { file, verdict: result.verdict, reasons: result.reasons, needsCode };
 }
 
 const COMMANDS = {
-  next: { run: next },
-  start: { run: start },
-  candidate: { run: candidate, needs: ['commit'] },
-  report: { run: report, takes: ['result', 'stopped', 'cost', 'pr'] },
+  next: { run: next, takes: ['skip'] },
+  start: { run: start, takes: ['skip'] },
+  candidate: { run: candidate, needs: ['commit'], takes: ['cut-case'] },
+  report: { run: report, takes: ['result', 'stopped', 'cost', 'pr', 'untested', 'skip'] },
 };
 export const main = (argv, options) => answer(argv, COMMANDS, options);
 runWhenMain(import.meta.url, COMMANDS);
