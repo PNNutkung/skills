@@ -59,7 +59,7 @@ Map the request as a design tree. The **frontier** is every question whose prere
 - For each item that gives credit or a pass from a match (a name, a tag, a line of output), ask what must never match: a skipped or todo result, an old entry that reuses the id, a longer name that starts with it.
 - `kinds` default to happy, fail, edge; narrow them only with the user's reason (`kindsReason`).
 - An item with a wall-time target (`<= 80 s`, `under 2 min`, `ไม่เกิน 60 วิ`) needs `timeFloor: {cpuSeconds, cores}` from one measured run (the shell's `time`: user+sys), and its largest target must be at least cpuSeconds / cores; `timeFloor: {none: "<why>"}` for a limit that is not a speed target, such as a timeout. `check` refuses it otherwise (`DOD_TIME_FLOOR_CHECK_ENABLED=false` turns this off; [rules/performance.md](../../rules/performance.md)).
-- Save each question when you ask it, whole, to `<run>/questions.md`: your analysis at that moment, read back into the ADR later and never rewritten. Every option needs a pro and a con. A line has 25 words or less: a short title, then a Kigou line per detail:
+- Save each question when you ask it, whole, to `<run>/questions.md`: your analysis at that moment, read back into the ADR later and never rewritten. Every option needs at least one pro and one con. A line has 25 words or less: a short title, then a Kigou line per detail:
   ```
   Q4: Over 10,000 rows?
   source: ticket line 3 does not say; no cap today (src/reports/export.ts:40)
