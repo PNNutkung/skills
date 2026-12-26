@@ -10,6 +10,7 @@ const FIX = 'name a DoD item id or an answer id (A<n>) of the ADR whose touches 
 // retro P5: a comment that starts like a tag of a known check but is not the bare form (a reason after the id, no id) would be ignored with no word
 const NEAR = /^\s*\*?\s*allow:\s*([A-Za-z][\w-]*)(?![\w-])(.*)$/;
 const NEAR_FIX = 'put the reason on its own comment line and keep the tag bare: `allow: <check> <id>`';
+const PLACE_FIX = 'put the tag in a line comment right above its test (inside a loop, not above the loop; in Python above the first decorator), or remove it';
 
 /** The DoD item ids (the first word of each `- [ ]` item or the first column of a table row in `## Definition of done`) and the answer ids
  * (`### A<n>:` headings) of the given ADR texts. */
@@ -79,14 +80,16 @@ export function allowedAt(parsed, line, check, valid) {
   return tagsAt(parsed, line).some(t => t.check.toLowerCase() === want && valid.has(t.id));
 }
 
-/** AllowId findings for tags on changed lines (changed: a Set of line numbers, or null for every line) whose check or id is not valid; AllowTag for a near miss. */
+/** AllowId findings for tags on changed lines (changed: a Set of line numbers, or null for every line) whose check or id is not valid; AllowTag for a near
+ * miss and for a Kill tag that no test has in reach (the kill check reads it only there, and runs hours later, after the mutation gate). */
 export function badTags({ file, parsed, valid, changed }) {
-  const out = [];
+  const out = [], ofTests = new Set((parsed.tests ?? []).flatMap(x => tagsAt(parsed, x.start).map(t => t.line)));
   for (const t of allowTags(parsed)) {
     if (changed && !changed.has(t.line)) continue;
     if (t.near) out.push({ check: 'AllowTag', file, line: t.line, message: `allow tag for ${t.check} is not in the bare form "allow: ${t.check} <id>" (it has "${t.id.slice(0, 60)}"), so it is ignored`, fix: NEAR_FIX });
     else if (!t.known) out.push({ check: 'AllowId', file, line: t.line, message: `allow tag names an unknown check "${t.check}" (known: ${CHECKS.join(', ')})`, fix: FIX });
     else if (!valid || !valid.has(t.id)) out.push({ check: 'AllowId', file, line: t.line, message: `allow tag id ${t.id} is not a DoD item id or an answer id of the ADR`, fix: FIX });
+    else if (t.check === 'Kill' && !ofTests.has(t.line)) out.push({ check: 'AllowTag', file, line: t.line, message: `allow tag for Kill ${t.id} has no test right under it, so it is ignored`, fix: PLACE_FIX });
   }
   return out;
 }

@@ -84,5 +84,7 @@
   "tools/exam/table.test.mjs::should change when a byte, a path or a file of the skill or a rule changes": "tools/exam/table.test.mjs::should change when a byte of SKILL.md or of a linked rule changes, or that rule goes away",
   "tools/exam/table.test.mjs::should stay the same when only tests, fixtures, evals.json or other folders change": "tools/exam/table.test.mjs::should stay the same when only files that the exam does not show change",
   "tools/improve/files.test.mjs::should be off and have no trigger in the repo when the workflows are read": "tools/improve/files.test.mjs::should be on and have no trigger in the repo when the workflows are read",
-  "tools/improve/files.test.mjs::should say when it goes on and that it stays silent when nothing counts": "tools/improve/files.test.mjs::should stay silent when nothing counts and ask before it pays for an exam"
+  "tools/improve/files.test.mjs::should say when it goes on and that it stays silent when nothing counts": "tools/improve/files.test.mjs::should stay silent when nothing counts and ask before it pays for an exam",
+  "skills/review-page/answers.test.mjs::should put the lock back when another session made it new in between": "skills/review-page/answers.test.mjs::should leave a new lock where it is when another session made it while this one looked",
+  "skills/review-page/answers.test.mjs::should leave the third lock alone when it cannot put the second one back": "skills/review-page/answers.test.mjs::should let only one session remove an old lock when two of them see it"
 }

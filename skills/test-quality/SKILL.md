@@ -61,7 +61,7 @@ Stubs: Node gets `NODE_OPTIONS=--import=<stub-loader.mjs>` with `TQ_STUB_ROOT=<r
 
 ## Opting out
 
-A pattern a DoD item asks for (a sorted table, a fixed API version) takes `// allow: <check> <id>` (`# allow: ...` in Python) in the comment block above the test or the line. The id must be a DoD item id or an answer id of the ADR: the `--adr` files, else every `docs/adr/*.md` whose front-matter `touches` globs match a changed file. Any other id is a finding (AllowId). Keep the tag bare: a tag of a known check with more after the id (`allow: NoData A30 (reason)`) or no id is ignored and is a finding (AllowTag); put the reason on its own comment line. The rules behind each check: [rules/test-design.md](../../rules/test-design.md).
+A pattern a DoD item asks for (a sorted table, a fixed API version) takes `// allow: <check> <id>` (`# allow: ...` in Python) in the comment block above the test or the line. The id must be a DoD item id or an answer id of the ADR: the `--adr` files, else every `docs/adr/*.md` whose front-matter `touches` globs match a changed file. Any other id is a finding (AllowId). Keep the tag bare: a tag of a known check with more after the id (`allow: NoData A30 (reason)`) or no id is ignored and is a finding (AllowTag); put the reason on its own comment line. So is a `Kill` tag with no test right under it, for example above a loop. The rules behind each check: [rules/test-design.md](../../rules/test-design.md).
 
 ## Callers
 

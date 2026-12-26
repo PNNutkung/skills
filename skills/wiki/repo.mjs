@@ -53,8 +53,8 @@ export function defaultBranch(root) {
 }
 
 // ---------------------------------------------------------------- lists of files
-/** The files of a commit; none for null. */
-export const filesOf = (root, commit) => (commit ? nul(git(root, ['ls-tree', '-r', '-z', '--full-tree', commit])).map(l => { const [meta, path] = l.split('\t'); return { path, sha: meta.split(' ')[2] }; }) : []);
+/** The files of a commit, with their git mode; none for null. */
+export const filesOf = (root, commit) => (commit ? nul(git(root, ['ls-tree', '-r', '-z', '--full-tree', commit])).map(l => { const [meta, path] = l.split('\t'); const [mode, , sha] = meta.split(' '); return { path, sha, mode }; }) : []);
 
 const FILE_MAX = 50_000_000; // bytes; to read more takes longer than a hook may run
 /** The files on disk that git sees: tracked, and new ones that are not ignored. A changed file over FILE_MAX counts as not changed, a new one as not there. */
@@ -144,11 +144,7 @@ function tipsOf(root, rev) {
 }
 
 /** null: this branch can be pushed. Else 'missing' (no note), 'uncommitted' (the note is on disk only) or 'old' (product code is newer). */
-function branchProblem(root, { name, tip }) {
-  if (!name || name === defaultBranch(root)) return null;
-  const fork = forkPoint(root, tip);
-  if (!fork) return null; // nothing to compare with: do not stand in the way
-  const base = filesOf(root, fork), files = filesOf(root, tip);
+function branchProblem(root, { name, tip, base, files }) {
   if (!changes(base, files).some(f => isProduct(f.path))) return null;
   const pushed = pickNote(files, base, name, file => git(root, ['show', `${tip}:${file}`])), code = codeHash(base, files);
   if (pushed?.data.code === code) return null;
@@ -159,11 +155,21 @@ function branchProblem(root, { name, tip }) {
   return [code, disk].includes(onDisk.data.code) ? 'uncommitted' : 'old';
 }
 
-/** Why a push of rev must wait: { name, why }, or null. rev null: what is checked out; ALL: every branch. */
-export function pushProblem(root, rev = null) {
-  for (const tip of tipsOf(root, rev)) {
-    const why = branchProblem(root, tip);
-    if (why) return { name: tip.name, why };
+/** Why a push of rev must wait: { name, why }, or null. rev null: what is checked out; ALL: every branch. pages(root, { tip, base, files }): the errors of the wiki pages in tip (branchErrors). */
+export function pushProblem(root, rev = null, pages = () => []) {
+  const own = defaultBranch(root), from = defaultRef(root), lists = new Map(); // many branches start at the same commit
+  const listOf = fork => { if (!lists.has(fork)) lists.set(fork, filesOf(root, fork)); return lists.get(fork); };
+  const tips = [];
+  for (const { name, tip } of tipsOf(root, rev)) {
+    const fork = name && name !== own && forkPoint(root, tip, from);
+    if (!fork) continue; // nothing to compare with: do not stand in the way
+    const branch = { name, tip, base: listOf(fork), files: filesOf(root, tip) }, why = branchProblem(root, branch);
+    if (why) return { name, why };
+    tips.push(branch);
+  }
+  for (const tip of tips) { // after all notes: with many branches the hook can run out of time here, and the notes count more
+    const errors = pages(root, tip);
+    if (errors.length) return { name: tip.name, why: 'pages', errors };
   }
   return null;
 }
@@ -186,6 +192,8 @@ export function unpushedWiki(root, rev = null) {
   return found.map(({ file, sha, commit: c }) => ({ file, text: texts.get(sha), commit: c }));
 }
 
+/** sha -> text of the files of a list */
+export const textsOf = (root, files) => blobs(root, [...new Set(files.filter(f => f.sha).map(f => f.sha))]);
 /** sha -> text for many blobs, with one git process */
 function blobs(root, shas) {
   const out = gitBytes(root, ['cat-file', '--batch=%(objectsize)'], `${shas.join('\n')}\n`), texts = new Map();
