@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-h7uvdj
-written: "2026-12-26T07:02Z"
-commit: e00b2c936
+written: "2026-12-26T07:45Z"
+commit: 2b7fd9649
 code: f1928776f509
-state: open
-lessons: ""
+state: closed
+lessons: ["dod-and-adr.md", "review-pages.md"]
 ---
 
 ## Goal
@@ -23,9 +23,8 @@ lessons: ""
 - The code-span rule of `renderMarkdown` in `splitText`: one stray backtick in a title hid all rows and the limit.
 
 ## Left, and the next step
-- Review: 3 rounds, 9 findings, all fixed. The user read the sample on a phone: OK.
-- Main with #168 and #169 is merged in; the mutation gate runs again after 7 survivors got tests or simpler lines.
-- Mutation gate, verify, retro, merge.
+- Review (4 rounds, 9 findings, all fixed), mutation gate, verify (12 of 12) and retro are done.
+- After the merge: the user answers the 2 retro proposals (comment on #118, issue for a contrast check of all review pages).
 
 ## Skills to use
 - dev-workflow, verify, retro

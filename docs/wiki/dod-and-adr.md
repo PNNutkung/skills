@@ -3,7 +3,7 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: e00b2c936
+checked: 2b7fd9649
 hash: e9d67a1b9ce1
 ---
 
@@ -41,6 +41,7 @@ hash: e9d67a1b9ce1
 - For each state that the change reads, ask: what if it is empty, and what if 2 sessions use it at once? Review found both late in PR 70 ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - A comparison item says which direction fails ("nothing missed"), not only "the same". A better result once failed such an item ([ADR 42](../adr/0042-mutation-speed.md)).
 - For each match that gives a pass, ask what must never match (a skipped test, a longer id, [definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- `docs.test.mjs` reads phrases of SKILL.md. Run it after each cut of the file, else only CI sees a lost phrase ([docs.test.mjs](../../skills/definition-of-done/docs.test.mjs)).
 
 ## Open work
 
