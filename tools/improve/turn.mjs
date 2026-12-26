@@ -60,7 +60,7 @@ function cutReason({ roomBytes, pages }) {
 function cutTurn(state) {
   const why = cutReason(state);
   if (!why) return null;
-  const wasTried = name => { const mine = state.pages.filter(p => isCut(p) && p.skill === name); return mine.length > 0 && mine.some(p => p.text === state.hashOf(name)); };
+  const wasTried = name => state.pages.some(p => isCut(p) && p.skill === name && p.text === state.hashOf(name));
   const found = [...state.skills].sort((a, b) => b.bytes - a.bytes || compare(a.name, b.name)).find(s => !wasTried(s.name));
   return found ? { kind: CUT, why, skill: found.name, bytes: found.bytes, bytesMax: cutMax(found.bytes) } : null;
 }

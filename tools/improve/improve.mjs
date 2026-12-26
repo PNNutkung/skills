@@ -287,7 +287,7 @@ function pageOf({ n, round, result, pr, tokens, needsCode, now, untested, text }
     `## Needs code\n\n${code.length ? tableOf(['problem', 'skill', 'pull requests', 'newest proof'], code) : 'None.'}`,
   ].join('\n\n'));
   let seen = SEEN_MAX;
-  while (Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM && seen > 1) seen--; // one text always fits: every other part has a limit
+  while (Buffer.byteLength(page(seen)) > LIMITS.page - ID_ROOM) seen--; // one text always fits: every other part has a limit
   return page(seen);
 }
 

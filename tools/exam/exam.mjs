@@ -481,7 +481,7 @@ const NAME_RE = /^\w[\w.-]*$/;
 /** Why the cases of this skill in a repo cannot change now, or null. */
 function busyReason(dir, path, what) {
   const shallow = gitTry(dir, ['rev-parse', '--is-shallow-repository']), changes = gitTry(dir, ['status', '--porcelain', '--ignored', '--', path]);
-  if (!shallow.ok || !changes.ok) return `${what} is not in a git repo`;
+  if (!changes.ok) return `${what} is not in a git repo`;
   if (shallow.out.trim() !== 'false') return `${what} is in a shallow clone, which does not show the age of a case: run git fetch --unshallow there`;
   return changes.out.trim() ? `${what} has other changes: commit them first` : null;
 }

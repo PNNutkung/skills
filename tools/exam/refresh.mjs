@@ -19,7 +19,7 @@ export const writeDays = days => ({ version: 1, skills: Object.fromEntries(Objec
 
 /** left: how many refreshes this month (YYYY-MM) still needs; open: the skills that had none in it. */
 export function openSkills(names, days, month) {
-  const open = names.filter(n => (days[n] ?? '') < month), done = names.length - open.length;
+  const open = names.filter(n => (days[n] ?? '').slice(0, 'YYYY-MM'.length) < month), done = names.length - open.length;
   return { left: Math.max(0, Math.min(SKILLS_MONTH, names.length) - done), open };
 }
 

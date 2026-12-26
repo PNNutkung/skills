@@ -25,7 +25,7 @@ function world() {
       const [root, folder] = side === 'practice' ? [fx.repo, 'evals'] : [fx.hidden, 'cases'];
       putCase(join(root, folder), skill, name, `t-${name}`, extra);
       git(root, 'add', '-A');
-      execFileSync('git', ['commit', '-qm', name], { cwd: root, env: { ...ENV, GIT_COMMITTER_DATE: `${day}T12:00:00Z` } });
+      execFileSync('git', ['commit', '-qm', name], { cwd: root, env: { ...ENV, GIT_COMMITTER_DATE: day.includes('T') ? day : `${day}T12:00:00Z` } });
     },
     status: () => [git(fx.repo, 'status', '--porcelain'), git(fx.hidden, 'status', '--porcelain')],
   };
@@ -67,8 +67,8 @@ describe('exam.mjs refresh', () => {
   // RefreshMove / edge
   it('should move the case of the oldest commit when there are more, and move none when there is none', async () => {
     const fx = world();
-    fx.add('hidden', 'velvet-z', '2020-01-02');
-    fx.add('hidden', 'velvet-y', '2020-01-02');
+    fx.add('hidden', 'velvet-z', '2020-01-02T00:00:01Z');
+    fx.add('hidden', 'velvet-y', '2020-01-02T23:59:59Z'); // the same day in UTC, so the name decides
     fx.add('hidden', 'velvet-a', '2020-01-03');
     put(join(fx.hidden, 'cases', 'alpha', 'velvet-y', 'prompt.md'), 'a newer text\n');
     commitAll(fx.hidden, 'an edit does not make a case younger');

@@ -76,7 +76,7 @@ Before you pay: `claude --version` must have the same minor version as `claudeVe
    - Over 5 practice cases, the oldest one goes. A case that a passed round solved never goes, so a skill can have more.
    - `refresh.json` gets the day. It holds no case name.
    - When a check fails, it changes nothing and says why. A hidden case shows only as "hidden case of <name>".
-4. Commit and push both repos. Then `node tools/exam/exam.mjs bare --hidden ../skills-exam`, and `run`, `save` and `baseline` for each of these skills: new cases make the old row wrong.
+4. Commit and push both repos. Give `run` a commit that is on GitHub: the new row names it. Then `node tools/exam/exam.mjs bare --hidden ../skills-exam`, and `run`, `save` and `baseline` for each of these skills: new cases make the old row wrong.
 
 Exit 0 ok, 1 refused, 2 usage error.
 

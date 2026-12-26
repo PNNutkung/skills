@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { hashAt } from '../exam/change.mjs';
 import { ALPHA, LATER, REFRESH, RULES, TWICE, URL, fixture, get, git, opened, overCap, passed, put, readPage, refused, signal, table, takeBack } from './fixtures/kit.mjs';
+import { LIMITS } from '../../skills/wiki/format.mjs';
 import { main as wiki } from '../../skills/wiki/wiki.mjs';
 
 const CASE = ['--cut-case', 'alpha/fine'];
@@ -62,6 +63,15 @@ describe('the page of a cut round', () => {
     assert.equal(passed(fx.improve('next')).turn.kind, 'problem'); // only the SKILL.md counts
     fx.onMain({ [ALPHA]: `${get(fx.repo, ALPHA)}More.\n` });
     assert.equal(passed(fx.improve('next')).turn.kind, 'cut');
+  });
+
+  // CutPage / edge
+  it('should fit the size limit of the wiki when the rules, the reason and the list of code problems are the largest', () => {
+    const code = Array.from({ length: 10 }, (_, i) => signal({ finding: `C${i}`, problem: `code-${i}-${'x'.repeat(30)}`, skill: 'none', fix: 'code' })), fx = overCap({ signals: [...TWICE, ...code] });
+    passed(fx.improve('start'));
+    put(fx.repo, '.git/u.txt', `${'r'.repeat(160)}\n`.repeat(10));
+    passed(fx.improveAt(LATER, 'report', '--stopped', '\u{1F600}'.repeat(400), '--untested', '.git/u.txt'));
+    assert.ok(Buffer.byteLength(get(fx.repo, 'docs/wiki/experiments/cut-alpha-1.md')) <= LIMITS.page);
   });
 
   // CutPick / edge
