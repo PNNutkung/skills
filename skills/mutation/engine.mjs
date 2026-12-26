@@ -408,7 +408,7 @@ export async function runMutation(opts = {}) {
     };
     const failsPlain = new Set(); // test files that passesPlain refused
     // -> the verdict; passed (on a survivor): the test files that ran against it and count. spare: when none of them counts, any other usable test file runs, for the proof
-    const decide = async (tree, mutant, list, spare = false) => {
+    const decide = async (tree, mutant, list, spare) => {
       const r = await tryMutant(run, tree, mutant, list);
       if (r.result === 'survived') return { ...r, passed: list };
       if (r.result === 'skipped') { watch({ aborted: true }); return r; }

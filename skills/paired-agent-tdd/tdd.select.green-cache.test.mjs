@@ -33,6 +33,14 @@ describe('the gate cache of green', () => {
     assert.doesNotMatch((await green(fx, ['--reuse'], { [ROUNDS]: '2' })).out, REUSED);
   });
 
+  // OldRule / edge
+  it('should reuse the stored result when the mode is imports and only the rounds change', async t => {
+    const fx = await start(t);
+    await green(fx, ['--reuse'], IMPORTS);
+    const r = await green(fx, ['--reuse'], { ...IMPORTS, [ROUNDS]: '2' });
+    assert.match(r.out, REUSED, 'imports has one round, whatever the flag says');
+  });
+
   // Flags / edge
   it('should reuse the stored result when only the select and rounds flags of zero-trust-review change', async t => {
     const fx = await start(t), r = await green(fx, ['--reuse'], { ZT_MUTATION_SELECT_MODE: 'all', ZT_MUTATION_ROUNDS_MAX: '9' });

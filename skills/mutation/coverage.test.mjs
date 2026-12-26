@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { MUTATION_DIR } from './fixtures/repo.mjs';
 import { CALC3, SRC, realTemp } from './fixtures/coverage.mjs';
-import { DOC_BYTES_MAX, byLine, coverageRun, reached, readCoverage, testsReaching } from './coverage.mjs';
+import { byLine, coverageRun, reached, readCoverage, testsReaching } from './coverage.mjs';
 
 const HOOK = join(MUTATION_DIR, 'pyhook');
 /** a tree and an empty folder for the documents of one test run */
@@ -142,7 +142,7 @@ test('should say partial and read less when documents are over the size limits',
 // BoxRecord / edge
 test('should skip a document of tested code when it is larger than the default limit', t => {
   const { tree, dir } = folders(t);
-  writeFileSync(join(dir, 'coverage-1-1-0.json'), '{"result":[]}'.padEnd(DOC_BYTES_MAX + 1));
+  writeFileSync(join(dir, 'coverage-1-1-0.json'), '{"result":[]}'.padEnd(32 * 2 ** 20 + 1));
   assert.equal(readCoverage(dir, tree).state, 'partial');
 });
 

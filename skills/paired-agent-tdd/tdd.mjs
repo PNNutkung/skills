@@ -240,7 +240,6 @@ function halt(ctx, sig = 'SIGTERM') {
 }
 const refuseStopped = ctx => { if (ctx.stopped) fail(1, stoppedText(ctx.command)); };
 async function runProbe(ctx, dir, command) {
-  if (ctx.stopped) return { exit: null, sec: 0, tail: '', aborted: true };
   const r = await lib.runIn(ctx.probe, dir, command);
   if (r.aborted) halt(ctx);
   return r;

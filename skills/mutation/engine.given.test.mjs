@@ -62,6 +62,15 @@ test('should run a survivor once with the fastest test file when no test ran its
   assert.deepEqual(runner.calls.filter(c => c.ids.length).map(c => [c.kind, c.test]), [['mutant', quick], ['sweep', slow]], 'the first run is the proof, the last check runs only the other one');
 });
 
+// AllGiven / edge
+test('should go on with the next test that ran the line when the first one fails without a mutant', async t => {
+  const [bad, good, quick] = ['test/a-bad.test.mjs', 'test/b-good.test.mjs', 'test/c-quick.test.mjs'], fx = manyRepo(t, { lines: 1, linked: [bad, good, quick] });
+  const runner = tableRunner(fx, fakeClock(t), { ran: file => file !== quick, broken: file => file === bad, kills: file => file === good, first: c => ({ [bad]: 1, [good]: 9, [quick]: 0 })[c.test] });
+  const r = await runMutation(manyOpts(fx, runner, [bad, good, quick], { sweepOver: 'given' }));
+  assert.deepEqual(r.mutants.map(m => [m.result, m.by]), [['killed', good]]);
+  assert.deepEqual(runner.calls.filter(c => c.ids.length).map(c => [c.kind, c.test]), [['mutant', bad], ['mutant', good]], 'a test that never ran the line takes no turn');
+});
+
 const ONLY_COVERED = importing('covered', 'if (!process.env.MUTATION_COVER_DIR) process.exit(1);\nadd(1, 1);'); // passes only while its coverage is recorded: it proves nothing
 
 // AllGiven / edge

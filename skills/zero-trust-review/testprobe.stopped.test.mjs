@@ -57,7 +57,8 @@ const checkStopped = (fx, end) => {
 test('should say stopped and save no head run when a signal ends the runner of a test that is fine', async t => {
   const fx = repo(t, `if grep -q new src/value.txt; then\n${HANG}fi\nexit 1\n`), run = probe(t, fx);
   process.kill(await pidOf(fx), 'SIGTERM');
-  const { out, verdicts } = checkStopped(fx, await run.ended);
+  const end = await run.ended, { out, verdicts } = checkStopped(fx, end);
+  assert.equal(end.code, 1);
   assert.equal(verdicts[OK], 'exercises-change', 'the other test file keeps its verdict');
   assert.match(out.summary, /1 stopped/);
 });

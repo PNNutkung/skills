@@ -6,12 +6,13 @@ import { put } from './fixtures/test-fixture.mjs';
 import { CALC } from './fixtures/mutation.mjs';
 import { F_TEST, G_LINE, G_TEST, IMPORTS, SPLIT, TEXT_TEST, callsOnly, jsonGate, mutantRuns, pairsOf, pins, splitFx } from './fixtures/select.mjs';
 
+const H_TEST = 'tests/h.test.mjs';
 const WEAK = { [F_TEST]: pins('f', 2), [G_TEST]: callsOnly('g') };
 /** plan, then the tests and the source: the final gate needs no gate before it */
-async function built(t, files, opts) {
+async function built(t, files, opts, src = SPLIT) {
   const fx = splitFx(t, Object.keys(files), opts);
   await fx.planOk();
-  put(fx.repo, { ...files, [CALC]: SPLIT });
+  put(fx.repo, { ...files, [CALC]: src });
   return fx;
 }
 async function finalOf(fx, args = []) { const r = await fx.go('final', args); assert.equal(r.status, 0, r.err); return r; }
@@ -37,6 +38,15 @@ describe('a second final run', () => {
     const { r, runs } = await again(fx);
     assert.match(r.out, /^FINAL ok=false/m, r.out);
     assert.deepEqual(runs, []);
+  });
+
+  // LastGate / edge
+  it('should count the kept kills and the kept survivors apart when nothing changed', async t => {
+    const fx = await built(t, { [F_TEST]: pins('f', 2), [G_TEST]: callsOnly('g'), [H_TEST]: pins('h', 4) }, {}, `${SPLIT}export function h() {\n  return 4;\n}\n`);
+    await finalOf(fx);
+    const { r } = await again(fx);
+    assert.match(r.out, /; 4 kill\(s\) reused from the gates;/, r.out);
+    assert.match(r.out, /^ +2 survivor\(s\) not run again/m, r.out);
   });
 
   // LastGate / edge

@@ -55,10 +55,11 @@ function writeCover(env, source, ranLine) {
 
 /**
  * The fake runner. ran(test, i): the test runs code line i in the first run; kills(test, mutant): the test fails with this mutant planted; cost(call): its seconds on the
- * clock; stops(call): the runner says that a signal ended it. A call is { test, ids: [mutant ids planted], kind: 'first' | 'plain' | 'mutant' | 'sweep', ended }.
+ * clock; stops(call): the runner says that a signal ended it; broken(test): the test
+ * passes only in the first run. A call is { test, ids: [mutant ids planted], kind: 'first' | 'plain' | 'mutant' | 'sweep', ended }.
  * The first run costs nothing unless first(call) gives its seconds: its time is not part of the budget.
  */
-export function tableRunner(fx, clock, { ran = () => true, kills = () => false, cost = () => 1, first = () => 0, stops = () => false } = {}) {
+export function tableRunner(fx, clock, { ran = () => true, kills = () => false, cost = () => 1, first = () => 0, stops = () => false, broken = () => false } = {}) {
   const calls = [], byId = new Map(fx.mutants.map(m => [m.id, m])), head = fx.source.split('\n');
   const inproc = async ({ cwd, cmd, env, signal, onData }) => {
     const test = /([\w./-]+\.test\.mjs)/.exec(cmd[2])[1], id = /ZT-MUTANT (X-[0-9a-f]+)/.exec(cmd[2])?.[1], cover = entry(env, 'MUTATION_COVER_DIR');
@@ -70,7 +71,7 @@ export function tableRunner(fx, clock, { ran = () => true, kills = () => false, 
     if (kind === 'first') writeCover(env, fx.source, line => line % 2 === 0 && ran(test, nth(line)));
     if (!await clock.advance(kind === 'first' ? first(call) : cost(call), signal)) return { exit: 143 };
     call.ended = true;
-    const exit = planted.some(m => kills(test, m)) ? 1 : 0;
+    const exit = planted.some(m => kills(test, m)) || (broken(test) && kind !== 'first') ? 1 : 0;
     onData(`ZT-RUN fake-${calls.length} exit=${exit}\n${id ? `ZT-MUTANT ${id} fake exit=${exit}\n` : ''}`);
     return { exit };
   };

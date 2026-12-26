@@ -127,14 +127,14 @@ test('should have one round when all is chosen and more rounds are asked for', a
 const BUDGET = 100_000; // no other timer of a run is near it
 function heldBudget(t) {
   const now = performance.now.bind(performance), real = globalThis.setTimeout;
-  let ahead = 0, held = null;
+  let ahead = 0, held = null, ended = 0;
   t.mock.method(performance, 'now', () => now() + ahead);
   t.mock.method(globalThis, 'setTimeout', (fn, ms, ...rest) => {
     if (!(ms > BUDGET * 500 && ms <= BUDGET * 1000)) return real(fn, ms, ...rest);
     held = fn;
     return { unref() {} };
   });
-  return { expire() { const fn = held; held = null; if (!fn) return; ahead += BUDGET * 1000 + 1000; fn(); } };
+  return { ended: () => ended, expire() { const fn = held; held = null; if (!fn) return; ended++; ahead += BUDGET * 1000 + 1000; fn(); } };
 }
 /** a test file that the last check starts and that never ends with a mutant in the source */
 const HANGS = unrelated('idle') + "if (!srcText.includes('const r = a + b;')) await new Promise(r => setInterval(r, 10_000));\n";
@@ -145,7 +145,7 @@ async function hangingSweep(t, more) {
   const pending = mutate(fx, ADD, [WEAK, IDLE], { ...more, args: ['--budget', String(BUDGET), ...(more?.args ?? [])] }).finally(() => { done = true; });
   await waitFor(() => done || runsOf(fx, 'idle'), 'the last check');
   while (!done) { budget.expire(); await delay(20); }
-  return { r: await pending, fx };
+  return { r: await pending, fx, ended: budget.ended() };
 }
 
 // NotDecided / fail
@@ -187,6 +187,12 @@ test('should stop after one round when the flag allows only one', async t => {
   assert.equal(runsOf(fx, 'idle'), 1);
 });
 
+// OldRule / edge
+test('should stop at the end of the first budget when all is chosen and more rounds are asked for', async t => {
+  const { r, ended } = await hangingSweep(t, { args: ['--select', 'all', '--rounds', '3'] });
+  assert.deepEqual([ended, r.out.mutants.map(m => m.result)], [1, ['skipped']]);
+});
+
 // AllGiven / edge
 test('should give each survivor a run in the ledger that a review can cite when no test ran the line', async t => {
   const fx = covRepo(t, { [IDLE]: unrelated('idle') }), run = createRunDir(`cite-${randomUUID()}`);
@@ -219,7 +225,7 @@ const hangsWithMutant = `${WEAK_BODY}\nif (add(2, 1) !== 3) ${HANG}`;
 test('should say interrupted and exit with an error when a signal ends the runner of a mutant', async t => {
   for (const args of [[], ['--select', 'all']]) {
     const r = await stopRunner(t, hangsWithMutant, inMutant, args);
-    assert.notEqual(r.code, 0, args.join(' '));
+    assert.equal(r.code, 1, args.join(' '));
     assert.equal(r.out.interrupted, true);
     assert.deepEqual(r.out.mutants.map(m => m.result), ['skipped', 'skipped']);
   }
@@ -228,7 +234,7 @@ test('should say interrupted and exit with an error when a signal ends the runne
 // Stopped / fail
 test('should decide nothing when a signal ends the runner in the first run', async t => {
   const r = await stopRunner(t, HANG, fx => existsSync(fx.log));
-  assert.notEqual(r.code, 0);
+  assert.equal(r.code, 1);
   assert.equal(r.out.interrupted, true);
   assert.deepEqual([r.out.score.killed, r.out.score.timeout, r.out.score.survived, r.out.score.skipped], [0, 0, 0, 2]);
 });
@@ -243,7 +249,7 @@ for (const [name, runner] of [['in this process', undefined], ['in a process of 
   await waitFor(() => inMutant(fx), 'the mutant');
   p.kill('SIGTERM');
   const end = await ended;
-  assert.notEqual(end.code, 0, JSON.stringify(end));
+  assert.equal(end.code, 1, JSON.stringify(end));
   const out = JSON.parse(stdout);
   assert.equal(out.interrupted, true);
   assert.deepEqual(out.mutants.map(m => m.result), ['skipped', 'skipped']);

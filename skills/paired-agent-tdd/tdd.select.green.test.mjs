@@ -19,10 +19,10 @@ describe('the test files that a mutant meets at green', () => {
   // PickAll / fail
   it('should stay shut and name the survivor when no test file kills a mutant', async t => {
     const fx = await ready(splitFx(t, [F_TEST, G_TEST]), { ...BOTH, [G_TEST]: callsOnly('g') });
-    await green(fx);
-    const gate = jsonGate(fx, 'a.green.json');
+    const r = await green(fx), gate = jsonGate(fx, 'a.green.json');
     assert.equal(gate.ok, false);
     assert.deepEqual([...new Set(gate.mutation.survivors.map(s => s.line))], [G_LINE]);
+    for (const s of gate.mutation.survivors.slice(0, 3)) assert.ok(r.out.includes(`survivor ${s.id} ${CALC}:${G_LINE}`), r.out);
   });
 
   // PickAll / edge
