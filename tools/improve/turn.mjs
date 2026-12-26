@@ -5,7 +5,8 @@ import { NO_PROBLEM } from './format.mjs';
 
 export const CUT = 'cut';
 const ROUNDS_BETWEEN = 2, PROBLEMS_MAX = 8;
-const RULES_MAX = 10, RULE_BYTES = 160; // the page of a round has a size limit
+export const RULES_MAX = 10;
+const RULE_BYTES = 160; // the page of a round has a size limit
 const UNTESTED = '## Rules with no case';
 
 const compare = (a, b) => Number(a > b) - Number(a < b);

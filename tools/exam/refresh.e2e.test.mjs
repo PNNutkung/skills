@@ -139,6 +139,16 @@ describe('exam.mjs refresh', () => {
     assert.match(await refusal(fx), /refresh\.json is broken/);
   });
 
+  // Broken / fail
+  it('should refuse when a folder is no git repo or git never saw the prompt of a case', async () => {
+    const fx = world(), loose = tempDir();
+    putCase(join(loose, 'cases'), 'alpha', 'velvet-loose', 'x');
+    assert.match(await refusal(fx, { hidden: loose }), /the hidden folder of alpha is not in a git repo/);
+    put(join(fx.repo, 'evals', 'alpha', 'half', 'graders', 'g.md'), 'ok');
+    commitAll(fx.repo, 'a case with no prompt');
+    assert.match(await refusal(fx), /git does not know when a case of alpha was added/);
+  });
+
   // Secret / happy
   // CiFree / edge
   it('should name no case that is still hidden when it prints the result and changes this repo', async () => {

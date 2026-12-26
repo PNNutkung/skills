@@ -488,7 +488,7 @@ function busyReason(dir, path, what) {
 
 /** The UTC day of the commit that added a case, or null. */
 function dayAdded(dir, path) {
-  const r = gitTry(dir, ['log', '-1', '--no-renames', '--diff-filter=A', '--format=%ct', '--', `${path}/prompt.md`]), seconds = Number(r.ok ? r.out.trim() : 0);
+  const seconds = Number(gitTry(dir, ['log', '-1', '--no-renames', '--diff-filter=A', '--format=%ct', '--', `${path}/prompt.md`]).out); // 0 or NaN: git never saw it
   return seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : null;
 }
 

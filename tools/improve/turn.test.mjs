@@ -2,7 +2,7 @@
 // Run: node --test tools/improve/turn.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { cutMax, readUntested, turnOf, untestedOf, untestedSection } from './turn.mjs';
+import { CUT, RULES_MAX, cutMax, readUntested, turnOf, untestedOf, untestedSection } from './turn.mjs';
 
 const NOW = new Date('2026-03-04T12:00:00Z');
 const PICK = { problem: 'slow-ci', skill: 'alpha' };
@@ -32,8 +32,8 @@ describe('the turn of a cut', () => {
   it('should use the time of day when rounds of one day are compared', () => {
     const day = '2026-03-01', at = h => ({ date: day, at: `${day}T0${h}:00:00.000Z` });
     assert.equal(turn({ pages: [cut(at(3)), page(at(1)), page(at(2))] }).kind, 'problem');
-    assert.equal(turn({ pages: [cut(at(1)), page(at(3)), page(at(2))] }).kind, 'cut');
-    assert.equal(turn({ pages: [cut({ ...at(9), verdict: 'stopped' }), page(at(3)), page(at(2))] }).kind, 'cut'); // a stopped cut is no cut
+    assert.equal(turn({ pages: [cut(at(1)), page(at(3)), page(at(2))] }).kind, CUT);
+    assert.equal(turn({ pages: [cut({ ...at(9), verdict: 'stopped' }), page(at(3)), page(at(2))] }).kind, CUT); // a stopped cut is no cut
     assert.equal(turn({ pages: [cut(at(1)), page({ date: day }), page(at(2))] }).kind, 'problem'); // an old page has no time: it was first
   });
 
@@ -127,7 +127,7 @@ describe('the rules with no case', () => {
     assert.throws(() => readUntested(' \n-\n'), /no rule/);
     assert.throws(() => readUntested('a rule\n'.repeat(11)), /11 rules, the limit is 10/);
     assert.throws(() => readUntested('x'.repeat(161)), /rule 1 has 161 bytes, the limit is 160/);
-    assert.deepEqual(readUntested(`${'x'.repeat(160)}\n`.repeat(10)).length, 10);
+    assert.equal(readUntested(`${'x'.repeat(160)}\n`.repeat(RULES_MAX)).length, RULES_MAX);
   });
 });
 
