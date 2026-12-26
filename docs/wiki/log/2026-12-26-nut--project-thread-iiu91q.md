@@ -1,0 +1,34 @@
+---
+type: note
+branch: nut/project-thread-iiu91q
+written: "2026-12-26T07:16Z"
+commit: f96ed999e
+code: 49368f35d80e
+state: open
+lessons: ""
+---
+
+## Goal
+
+- Choose mutation tests by coverage in paired-agent-tdd and zero-trust-review ([ADR 0046](../../adr/0046-mutation-select-skills.md), [issue 160](https://github.com/PNNutkung/skills/issues/160)).
+
+## Done
+
+- The user approved the plan (DoD, Interface, ticket). The merge needs a new question to the user (Q9).
+- The code and its tests: 139 new tests, all green in this container with bubblewrap and coverage.py.
+- The tests found 3 faults in the first code: a coverage folder swapped for a link was read, SIGTERM to `tdd.mjs green` ended without a message, and a stopped `final` rewrote its saved mutants.
+
+## Tried, and it failed
+
+- Give the Python hook to the sandbox from the skill folder → refused below `~/.claude`; the engine copies it to scratch.
+- End a stopped runner with exit 128 → the caller cannot tell it from a failed command; it now ends by the signal itself.
+
+## Left, and the next step
+
+1. Review by an agent that did not write the code, then `workflow.mjs next` (mutation gate).
+2. `docs/verify/mutation-select-skills.md` with the 12 items. Speed: the last gate on PR 122 (c016007) in 30 minutes or less.
+3. Retro, close this note, ask the user before the merge.
+
+## Skills to use
+
+- dev-workflow (run `mutation-select-skills`), zero-trust-review, mutation, verify, retro, wiki
