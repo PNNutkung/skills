@@ -43,3 +43,7 @@ A `run`, `remote` or `perf` entry may add `number` (ADR 0032); `plan` refuses it
 - The section of each item says `shared: one run for AC1, AC2`, and the JSON has `shared: [{run, ids}]`.
 - Nothing is kept between two `run` commands: each one starts the command again.
 - `VERIFY_SHARED_RUN_ENABLED=false` gives one run for each item.
+
+## Commit line
+
+Each section that `run` writes names the code it ran on: `commit: <sha>`, or `commit: <sha> with uncommitted changes` when a file outside `docs/verify/` is not in a commit. dev-workflow's `merge-check` reads it: an item counts for the merge only when that commit has the same product code as HEAD, and a line with uncommitted changes never counts (ADR 0044). A section with no such line (an older file, one written by hand, or an item of another machine that `record` wrote) stays valid for the verify step, but `merge-check` asks the user about it.

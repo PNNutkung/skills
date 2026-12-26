@@ -3,13 +3,13 @@ type: topic
 title: Review pages and their language
 summary: How documents become HTML pages for the user, why a command exits 3, and the rules for questions and answers.
 covers: ["skills/review-page/SKILL.md", "skills/review-page/page.mjs"]
-checked: 3bdb69360
-hash: 156e6292cabd
+checked: caf74608f
+hash: 1a40bf8f5865
 ---
 
 ## How it works now
 
-- Each document that the user reviews gets an HTML page: questions, DoD, ticket, Interface, board, verify, retro, QA and review reports ([ADR 25](../adr/0025-review-html.md)).
+- Each document that the user reviews gets an HTML page: questions, plan (DoD, Interface and ticket), board, verify, retro, QA and review reports ([ADR 25](../adr/0025-review-html.md)).
 - The Markdown stays the source for agents. The page is a copy in the run folder and never goes into git ([ADR 25 A2](../adr/0025-review-html.md)).
 - The page language is `REVIEW_PAGE_LANGUAGE` (default `th`), whatever language the chat uses. Other documents are in English ([ADR 26](../adr/0026-page-language.md)).
 - **Exit 3** = no page yet. Write the translated copy that `translate` names, then run the same command again ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).

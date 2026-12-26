@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseLine, readAnswers, saveAnswers } from './answers.mjs';
 import { gitTree, labels, pageLanguage, writePage } from './page.mjs';
-import { checkAnswerable, checkQuestions, readQuestions, sameShape } from './questions.mjs';
+import { boardErrors, checkAnswerable, checkQuestions, readQuestions, sameShape } from './questions.mjs';
 
 const USAGE = 'usage: review-page.mjs check FILE | page FILE [--answers FILE] [--out DIR] | answers FILE --line TEXT [--answers FILE] [--out DIR]';
 const COMMANDS = ['check', 'page', 'answers'];
@@ -33,8 +33,11 @@ function roundOf(answered, open) {
   return Math.max(1, first.size + (open.length ? 1 : 0));
 }
 
-/** The question page of file, with the saved answers in it. -> { page, round, answered, open }, { translate, pageWarning } or { errors } */
-export function questionPage(file, { answersFile = join(dirname(file), 'answers.md'), outDir, lang } = {}) {
+/** The errors of a board question that differs from board.json; for `dod.mjs questions --board`. */
+export const checkBoardQuestion = (text, board) => boardErrors(readQuestions(text, 'md').questions, board, { last: true });
+
+/** The question page of file, with the saved answers in it. above: Markdown shown in the last question, before its options (a design choice). -> { page, round, answered, open }, { translate, pageWarning } or { errors } */
+export function questionPage(file, { answersFile = join(dirname(file), 'answers.md'), outDir, lang, above } = {}) {
   const format = formatOf(file);
   const doc = readQuestions(readFileSync(file, 'utf8'), format);
   const saved = readAnswers(existsSync(answersFile) ? readFileSync(answersFile, 'utf8') : '', doc.questions);
@@ -45,7 +48,7 @@ export function questionPage(file, { answersFile = join(dirname(file), 'answers.
     const copy = readQuestions(text, format);
     const errors = copy.errors.length ? copy.errors : sameShape(doc, copy);
     if (errors.length) return { errors };
-    return { title: labels(pageLang).questions, picker: { brief: copy.brief, round, items: copy.questions.map(q => ({ ...q, answered: saved.get(q.id) })) } };
+    return { title: labels(pageLang).questions, picker: { brief: copy.brief, round, items: copy.questions.map((q, i) => ({ ...q, answered: saved.get(q.id), ...(above && i === copy.questions.length - 1 ? { above } : {}) })) } };
   } });
   return r.page ? { ...r, round, answered, open } : r;
 }

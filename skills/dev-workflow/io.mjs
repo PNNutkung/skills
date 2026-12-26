@@ -2,7 +2,7 @@
 // Importing this file never exits or throws: the hook imports it, and a PreToolUse hook that exits 2 blocks the user's tool call.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,9 @@ try { tw = await import('../ticket-writer/why.mjs'); } catch { tw = null; }
 // gather-facts too (ADR 0041): with it, the facts of a run are the facts of its branch; without it, RUN/facts.md as before
 export const loadOptional = async spec => { try { return await import(spec); } catch { return null; } };
 export const FACTS_MJS = join(dirname(fileURLToPath(import.meta.url)), '..', 'gather-facts', 'facts.mjs');
+// definition-of-done and review-page own the plan and the question file (ADR 0044); without them the old gates hold
+const dodPlan = await loadOptional('../definition-of-done/plan.mjs');
+const questionRules = await loadOptional('../review-page/questions.mjs');
 export const factsStore = await loadOptional('../gather-facts/store.mjs');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -61,21 +64,71 @@ export function readState(run) {
 }
 export function writeState(run, state) {
   mkdirSync(run, { recursive: true, mode: 0o700 });
-  writeFileSync(join(run, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  const file = join(run, STATE_FILE), tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  renameSync(tmp, file); // whole or not at all: a state that cannot be read is a run that nothing guards
 }
 
-/** Every run of this repo: [{ run, state }]. */
-export function runsOf(env, root) {
+/** The run folders of this repo. */
+function runFolders(env, root) {
   const dir = join(cacheBase(env), repoKey(root));
-  let names = [];
-  try { names = readdirSync(dir); } catch { return []; }
-  return names.map(n => ({ run: join(dir, n), state: readState(join(dir, n)) })).filter(r => r.state);
+  try { return readdirSync(dir).map(n => join(dir, n)); } catch { return []; }
 }
+/** Every run of this repo: [{ run, state }]. */
+export const runsOf = (env, root) => runFolders(env, root).map(run => ({ run, state: readState(run) })).filter(r => r.state);
+/** The run folders of this repo whose state is there and cannot be read: nothing says what they guard. */
+export const brokenRuns = (env, root) => runFolders(env, root).filter(run => existsSync(join(run, STATE_FILE)) && !readState(run));
 
 /** Runs open on this repo's current branch (not closed, not done). The hook guards only these (A19). */
 export function openRuns(env, root) {
   const branch = currentBranch(root);
   return runsOf(env, root).filter(({ state }) => !state.closed && state.step !== 'done' && state.branch === branch);
+}
+
+/** The finished runs of this repo's current branch that need `merge-check` before the merge (ADR 0044); a closed run and one of an older version need none. */
+export function doneRuns(env, root) {
+  const branch = currentBranch(root);
+  return runsOf(env, root).filter(({ state }) => !state.closed && state.step === 'done' && state.earlyMerge && state.branch === branch);
+}
+
+const PLAN_FILE = 'plan.json';
+const dodPlanFile = state => (state.dod ? join(dirname(resolve(state.dod)), PLAN_FILE) : null);
+/** Copies the plan of the DoD run, which is in /tmp, into this run. */
+export function keepPlan(state, run) {
+  const from = dodPlanFile(state), to = join(run, PLAN_FILE);
+  if (!from || !existsSync(from) || resolve(from) === resolve(to)) return;
+  writeFileSync(to, readFileSync(from), { mode: 0o600 });
+}
+/**
+ * The plan the user approved (dod.mjs approval), next to the DoD, else the copy of the run: a later approval counts, and so does one taken back.
+ * -> { plan } or { why[, takenBack: the time] }
+ */
+export function approvedPlan(state, run) {
+  const file = [dodPlanFile(state), join(run, PLAN_FILE)].find(f => f && existsSync(f));
+  if (!file) return { why: 'no approved plan' };
+  let plan;
+  try { plan = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return { why: `cannot read ${file}: ${e.message}` }; }
+  if (!plan || typeof plan !== 'object') return { why: `${file} holds no plan` };
+  return plan.takenBack ? { why: `the user took the approval of the plan back (${plan.time})`, takenBack: plan.time } : { plan };
+}
+
+/** The ids of the DoD items in the section that the approval covers. */
+export const planItems = (adrText, plans = dodPlan) => (plans ? adrItems(`## Definition of done\n\n${plans.dodOf(adrText)}`) : []);
+
+/** Why the approved plan does not cover this ADR: [reason]; [] when the DoD section and the Interface have the approved hash. */
+export function planDiffers(plan, adrText, plans = dodPlan) {
+  if (!plans) return ['cannot compare the plan with the ADR: the definition-of-done skill is not installed next to dev-workflow'];
+  const now = plans.adrHashes(adrText);
+  return [['dod', 'the Definition of done'], ['interface', 'the Interface']].filter(([k]) => plan[k] !== now[k]).map(([, what]) => `${what} of the ADR changed after the user approved the plan`);
+}
+
+/** The gate out of lock of a run with one plan page (ADR 0044 A2): { errors }; none for an older run, or with the flag off. */
+function planEvidence(state, run, adr, flags) {
+  if (!state.onePage || !flags.onePage || !dodPlan || !adr) return { errors: [] };
+  const how = `run dod.mjs plan --dod ${state.dod ?? '<file>'}${flags.earlyMerge ? ' --merge' : ''}, send the user its page, then dod.mjs approval --line '<the line they send>'`;
+  const { plan, why } = approvedPlan(state, run);
+  const errors = why ? [why] : planDiffers(plan, adr.text);
+  return { errors: errors.map(e => `${e}: ${how}`) };
 }
 
 /** The ADR that definition-of-done wrote for this slug (frontmatter `dod: <slug>`), or null. */
@@ -91,6 +144,9 @@ export function findAdr(root, slug) {
   }
   return null;
 }
+
+/** The user's answers: the DoD run's answers.md (next to the DoD JSON) holds the board choice and skips, so the ADR keeps them; the run's own file may add more. */
+export const savedAnswers = (state, run) => ({ ...(state.dod ? parseAnswers(readOr(join(dirname(resolve(state.dod)), 'answers.md'))) : {}), ...parseAnswers(readOr(join(run, 'answers.md'))) });
 
 export const verifyPath = (root, slug) => join(root, 'docs', 'verify', `${slug}.md`);
 export const retroLog = root => join(root, 'docs', 'retro', 'log.md');
@@ -195,21 +251,25 @@ function factsEvidence(state, run, root, env, facts) {
 
 /** Everything the gates read, for one run. */
 export function evidence(state, run, root, { env = process.env, dodMjs, gh, wikiMjs, facts = factsStore } = {}) {
-  // the DoD run's answers.md (next to the DoD JSON) holds the board choice and skips, so the ADR keeps them; the run's own file may add more
-  const answers = { ...(state.dod ? parseAnswers(readOr(join(dirname(resolve(state.dod)), 'answers.md'))) : {}), ...parseAnswers(readOr(join(run, 'answers.md'))) };
+  const answers = savedAnswers(state, run);
   let board = { ok: false, errors: ['board.json is missing: the subagent writes it with the concept board'], choice: null };
   const boardText = readOr(join(run, 'board.json'), null);
   if (boardText !== null) {
     try { const b = JSON.parse(boardText); board = { ...checkBoard(b), choice: boardChoice(b, answers) }; } catch (e) { board = { ok: false, errors: [`board.json: ${e.message}`], choice: null }; }
   }
+  const flags = readFlags(env);
+  if (state.onePage && flags.onePage && questionRules && state.dod && board.ok) {
+    const asked = questionRules.readQuestions(readOr(join(dirname(resolve(state.dod)), 'questions.md')), 'md').questions;
+    board.differs = questionRules.boardErrors(asked, JSON.parse(boardText));
+  }
   const adr = findAdr(root, state.slug);
   const verifyText = readOr(verifyPath(root, state.slug), null);
   const verify = verifyText === null ? { ok: false, errors: [`${verifyPath(root, state.slug)} is missing`], tickable: [] }
     : !adr ? { ok: false, errors: ['no ADR to verify against'], tickable: [] }
-      : checkVerify(verifyText, adrItems(adr.text), answers, { booked: readFlags(env).verifyEnv ? bookedEnvs(adr.text) : null });
+      : checkVerify(verifyText, adrItems(adr.text), answers, { booked: flags.verifyEnv ? bookedEnvs(adr.text) : null });
   const branch = state.branch;
   const pr = state.pr ?? (gh === false ? null : prFromGh(root, branch, gh ? { run: gh } : {}));
-  const prOn = readFlags(env).prWhy;
+  const prOn = flags.prWhy;
   const prBody = !prOn || !pr ? null : state.prBodyFile ? readOr(state.prBodyFile, null) : gh === false ? null : prBodyFromGh(root, pr, gh ? { run: gh } : {});
   const gathered = factsEvidence(state, run, root, env, facts);
   const retro = Boolean(branch) && readOr(retroLog(root)).split('\n').some(l => l.split('|').map(c => c.trim())[2] === branch);
@@ -220,12 +280,13 @@ export function evidence(state, run, root, { env = process.env, dodMjs, gh, wiki
     dod: dodEvidence(state.dod, { env, dodMjs, cwd: root }),
     board,
     adr: Boolean(adr),
+    plan: planEvidence(state, run, adr, flags),
     pr,
     prWhy: prWhyEvidence(prOn, pr, prBody),
     review: reviewEvidence(state, run, root, answers),
     verify,
     retro,
-    wiki: state.step === 'retro' && readFlags(env).wiki ? wikiEvidence(root, { env, wikiMjs }) : { errors: [], notes: [] },
+    wiki: state.step === 'retro' && flags.wiki ? wikiEvidence(root, { env, wikiMjs }) : { errors: [], notes: [] },
     answers,
   };
 }

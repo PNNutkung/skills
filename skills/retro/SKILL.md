@@ -86,7 +86,7 @@ Then `node "$SK/retro.mjs" applied-check --run <run>`: every file changed since 
 
 ## 6. Log and commit
 
-`node "$SK/retro.mjs" log --run <run>` appends one line to `docs/retro/log.md` (date, work, sessions, tokens, findings, passed, approved, new ratchet rules). Commit the approved changes and the log. The report stays in `<run>`.
+`node "$SK/retro.mjs" log --run <run>` appends one line to `docs/retro/log.md` (date, work, sessions, tokens, findings, passed, approved, new ratchet rules). A proposal with no answer yet shows as `open <n>` in the column approved, so a merge need not wait for it: after the answers run `log` again, it updates the same line. Commit the approved changes and the log. The report stays in `<run>`.
 
 ## The ratchet
 

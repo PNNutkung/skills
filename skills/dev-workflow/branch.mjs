@@ -7,7 +7,7 @@ const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encodin
 const NAMES = ['--name-only', '--no-renames', '--ignore-submodules=none', '-z'];
 const names = text => text.split('\0').filter(Boolean);
 /** the files that differ between two commits; a moved file gives both paths */
-const between = (root, a, b) => names(git(root, ['diff-tree', '-r', ...NAMES, a, b]));
+export const between = (root, a, b) => names(git(root, ['diff-tree', '-r', ...NAMES, a, b]));
 
 /** the default branch to take the merge base against: origin/HEAD, else origin/main, main or master; null when none exists */
 export function baseRef(root) {
@@ -46,12 +46,18 @@ function redoMerge(root, [ours, theirs]) {
 }
 
 /** The files changed by hand in a merge commit: each file git could not merge (also when one side was kept whole), and each edit on top of git's merge. */
-function mergeFiles(root, sha, parents) {
+export function mergeFiles(root, sha, parents) {
   if (parents.length > 2) return between(root, parents[0], sha); // git cannot redo a merge of 3 or more: name all it brought in
   try {
     const { tree, conflicts } = redoMerge(root, parents);
     return [...new Set([...conflicts, ...between(root, tree, sha)])].sort();
   } catch { return mergeFilesBySides(root, sha, parents); }
+}
+
+/** The merge commits that these tips hold and base does not: [{ sha, parents, at }]; at: its commit time in ms. */
+export function mergesOf(root, tips, base) {
+  const lines = git(root, ['log', '--no-show-signature', '--merges', '--format=%H %cI %P', ...tips, `^${base}`]).split('\n').filter(Boolean);
+  return lines.map(line => { const [sha, at, ...parents] = line.split(' '); return { sha, parents, at: Date.parse(at) }; });
 }
 
 /** The commits on HEAD that are not on base, oldest first: [{ sha, parents, files }]. */
