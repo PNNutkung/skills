@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-h7uvdj
-written: "2026-12-26T02:32Z"
-commit: 2ecdfb4cb
-code: 51fc27db752a
+written: "2026-12-26T02:42Z"
+commit: 053eff011
+code: 1b79adf5655c
 state: open
 lessons: ""
 ---
@@ -22,7 +22,7 @@ lessons: ""
 - The code-span rule of `renderMarkdown` in `splitText`: one stray backtick in a title hid all rows and the limit.
 
 ## Left, and the next step
-- Review round 1 is done: 7 findings, all fixed.
+- Review: 2 rounds, 9 findings, all fixed.
 - Mutation gate, verify (the Phone item needs the user), retro, merge.
 
 ## Skills to use
