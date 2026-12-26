@@ -114,27 +114,39 @@ function rowInline(text) {
     .replace(/\0(\d+)\0/g, (_, n) => inline(codes[n]));
 }
 
-/** The first Kigou line, or -1. A symbol inside a code span that wraps over lines starts no row. */
-function firstRow(lines) {
+/** The first Kigou line at or after from, or -1. A symbol inside a code span that wraps over lines starts no row. */
+function firstRow(lines, from = 0) {
   const lastTick = lines.findLastIndex(l => l.includes('`'));
   let open = false; // an odd count of backticks so far
   return lines.findIndex((l, i) => {
-    const row = KIGOU.test(l) && !(open && i <= lastTick);
+    const row = i >= from && KIGOU.test(l) && !(open && i <= lastTick);
     if (l.split('`').length % 2 === 0) open = !open;
     return row;
   });
 }
 
-/** Paragraph lines -> HTML: the plain lines before the first Kigou line as one <p>, then one row for each Kigou line. */
-function kigouRows(lines, at) {
+/** Lines of which the first is a Kigou line -> [{ level, sign, text }]; a plain line belongs to the row above it. */
+function rowsOf(lines) {
   const rows = [];
-  for (const line of lines.slice(at)) {
+  for (const line of lines) {
     const m = KIGOU.exec(line);
     if (m) rows.push({ level: Math.min(m[1].split('\u3000').length - 1, KIGOU_LEVEL_MAX), sign: m[2], text: m[3].trim() });
     else rows[rows.length - 1].text += ` ${line.trim()}`;
   }
+  return rows;
+}
+const rowsHtml = rows => `<div class="kigou">${rows.map(r => `<p class="k${r.level}"><span>${r.sign}</span><span>${rowInline(r.text)}</span></p>`).join('')}</div>`;
+
+/** Paragraph lines -> HTML: the plain lines before the first Kigou line as one <p>, then one row for each Kigou line. */
+function kigouRows(lines, at) {
   const plain = at ? `<p>${inline(lines.slice(0, at).map(l => l.trim()).join(' '))}</p>\n` : '';
-  return `${plain}<div class="kigou">${rows.map(r => `<p class="k${r.level}"><span>${r.sign}</span><span>${rowInline(r.text)}</span></p>`).join('')}</div>`;
+  return plain + rowsHtml(rowsOf(lines.slice(at)));
+}
+
+/** A text of a question -> { lead, rows: [{ level, sign, text }] } (pure): the Kigou lines below its first line are its details (ADR 0047). */
+export function splitText(text) {
+  const lines = text.split(/\r?\n/), at = firstRow(lines, 1);
+  return at < 0 ? { lead: text, rows: [] } : { lead: lines.slice(0, at).join('\n'), rows: rowsOf(lines.slice(at)) };
 }
 
 /** Markdown -> HTML (pure). A subset: headings, paragraphs, emphasis, code, lists, task boxes, tables, quotes, rules, links. */
@@ -205,29 +217,47 @@ export function renderMarkdown(md) {
   return out.join('\n');
 }
 
-/** A question file in Markdown -> [{ id, title, source, context, doing, why, gain, options: [{ letter, text, pros, cons }], recommended, reason }] (pure). */
+/**
+ * A question file in Markdown -> [{ id, title, source, context, doing, why, gain, options: [{ letter, text, pros, cons }], recommended, reason }] (pure).
+ * A Kigou line below an option, a line of the box or the reason is a detail of it, and stays in that text on a line of its own (ADR 0047).
+ */
 export function parseQuestions(md) {
   const out = [];
   let q = null, opt = null;
+  let of = null, inDetail = false; // [object, key] of the text that a detail belongs to; the line above is a detail
   for (const raw of String(md).replace(/\r\n?/g, '\n').split('\n')) {
-    const line = raw.trim();
+    const line = raw.trim(), joins = inDetail;
     let m;
+    inDetail = false;
     if ((m = /^(Q\d+):[ \t]*(.*)$/.exec(line))) {
       q = { id: m[1], title: m[2], source: '', context: '', doing: '', why: '', gain: '', recommended: '', reason: '', options: [] };
-      opt = null;
+      opt = of = null;
       out.push(q);
     } else if (!q) {
       continue;
+    } else if ((m = KIGOU.exec(raw))) {
+      if (!of) continue;
+      of[0][of[1]] += `\n${m[1].replace(/[ \t]/g, '')}${m[2]} ${m[3].trim()}`;
+      inDetail = true;
     } else if ((m = /^\(([A-Z])\)[ \t]*(.*)$/.exec(line))) {
       opt = { letter: m[1], text: m[2], pros: [], cons: [] };
       q.options.push(opt);
+      of = [opt, 'text'];
     } else if (opt && (m = /^([+-])[ \t]+(.*)$/.exec(line))) {
+      of = [opt, 'text'];
       opt[m[1] === '+' ? 'pros' : 'cons'].push(m[2]);
     } else if ((m = /^(source|context|doing|why|gain):[ \t]*(.*)$/.exec(line))) {
       q[m[1]] = m[2];
+      of = [q, m[1]];
     } else if ((m = /^recommended:[ \t]*([A-Z])\b[,:;]?[ \t]*(.*)$/.exec(line))) {
       q.recommended = m[1];
       q.reason = m[2];
+      of = [q, 'reason'];
+    } else if (line.startsWith('time:')) {
+      of = null;
+    } else if (joins && line) {
+      of[0][of[1]] += ` ${line}`;
+      inDetail = true;
     }
   }
   return out;
@@ -330,14 +360,26 @@ if (theme) theme.addEventListener('click', () => {
 }`;
 const SCRIPT_HASH = createHash('sha256').update(SCRIPT, 'utf8').digest('base64');
 
+/** A text of a question -> [HTML of its lead, HTML of its details or '']. */
+const textHtml = text => {
+  const { lead, rows } = splitText(text);
+  return [inline(lead), rows.length ? `<div class="details">${rowsHtml(rows)}</div>` : ''];
+};
+/** A paragraph with a text in it; a <p> cannot hold the details, so it is a <div> when there are some. */
+const block = (cls, before, text) => {
+  const [lead, details] = textHtml(text), tag = details ? 'div' : 'p';
+  return `<${tag} class="${cls}">${before}${lead}${details}</${tag}>`;
+};
 const whyHtml = (it, L) => {
   const rows = ['source', 'doing', 'why', 'gain'].filter(k => it[k]);
-  return (rows.length ? `<dl class="why">${rows.map(k => `<dt>${L[k]}</dt><dd>${inline(it[k])}</dd>`).join('')}</dl>` : '')
-    + (it.context ? `<p class="ctx">${inline(it.context)}</p>` : '');
+  return (rows.length ? `<dl class="why">${rows.map(k => `<dt>${L[k]}</dt><dd>${textHtml(it[k]).join('')}</dd>`).join('')}</dl>` : '')
+    + (it.context ? block('ctx', '', it.context) : '');
 };
 /** What a reader needs just before the options, such as the diagram of a design choice (ADR 0044 A1). */
 const aboveHtml = it => (it.above ? `<div class="prose prose-slate dark:prose-invert max-w-none">${renderMarkdown(it.above)}</div>` : '');
 const prosCons = o => `<ul>${(o.pros ?? []).map(p => `<li class="pro">${inline(p)}</li>`).join('')}${(o.cons ?? []).map(c => `<li class="con">${inline(c)}</li>`).join('')}</ul>`;
+/** The options, one below the other when one has details: a narrow column would break each detail into many lines. */
+const optsHtml = (it, option) => `<div class="opts${it.options.some(o => splitText(o.text).rows.length) ? ' one' : ''}">${it.options.map(o => option(o, ...textHtml(o.text))).join('')}</div>`;
 
 /** An answered question: folded, with the answer in its summary line and no input, so Copy never takes it (A13). */
 function doneHtml(it, L) {
@@ -346,15 +388,15 @@ function doneHtml(it, L) {
     + (note ? `<p class="said">${inline(note)}</p>` : '')
     + was.map(w => `<p class="ctx">${L.was}: ${inline(w.text)}</p>`).join('')
     + whyHtml(it, L) + aboveHtml(it)
-    + `<div class="opts">${it.options.map(o => `<div class="opt${o.letter === pick ? ' picked' : ''}"><span class="ot"><b>${esc(o.letter)}</b> ${inline(o.text)}</span>${prosCons(o)}</div>`).join('')}</div></details>`;
+    + `${optsHtml(it, (o, lead, details) => `<div class="opt${o.letter === pick ? ' picked' : ''}"><span class="ot"><b>${esc(o.letter)}</b> ${lead}</span>${details}${prosCons(o)}</div>`)}</details>`;
 }
 
 function openHtml(it, L, isNew) {
   return `<section class="item" data-item="${esc(it.id)}"${it.code ? ` data-code="${esc(it.code)}"` : ''}><h2><span class="id">${esc(it.id)}</span> ${inline(it.title)}${isNew ? ` <span class="new">${L.isNew}</span>` : ''}</h2>`
     + whyHtml(it, L) + aboveHtml(it)
-    + `<div class="opts">${it.options.map(o => `<label class="opt"><input type="radio" name="${esc(it.id)}" value="${esc(o.letter)}"${o.letter === it.recommended ? ' checked' : ''}>`
-      + `<span class="ot"><b>${esc(o.letter)}</b> ${inline(o.text)}${o.letter === it.recommended ? ` <span class="rec">${L.recommended}</span>` : ''}</span>${prosCons(o)}</label>`).join('')}</div>`
-    + (it.recommended && it.reason ? `<p class="reason"><b>${L.reason} (${esc(it.recommended)}):</b> ${inline(it.reason)}</p>` : '')
+    + optsHtml(it, (o, lead, details) => `<label class="opt"><input type="radio" name="${esc(it.id)}" value="${esc(o.letter)}"${o.letter === it.recommended ? ' checked' : ''}>`
+      + `<span class="ot"><b>${esc(o.letter)}</b> ${lead}${o.letter === it.recommended ? ` <span class="rec">${L.recommended}</span>` : ''}</span>${details}${prosCons(o)}</label>`)
+    + (it.recommended && it.reason ? block('reason', `<b>${L.reason} (${esc(it.recommended)}):</b> `, it.reason) : '')
     + `<input class="note" data-note="${esc(it.id)}" placeholder="${L.note}" aria-label="${L.note} ${esc(it.id)}"></section>`;
 }
 

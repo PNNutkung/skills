@@ -35,6 +35,7 @@ describe('verify keeps byte copies of the paired-agent-tdd tag modules', () => {
     assert.deepEqual(COPIES, [
       ['skills/paired-agent-tdd/tags.mjs', 'skills/verify/tags.mjs'],
       ['skills/paired-agent-tdd/testlines.mjs', 'skills/verify/testlines.mjs'],
+      ['skills/review-page/words.mjs', 'skills/ticket-writer/words.mjs'],
     ]);
   });
 

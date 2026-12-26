@@ -22,6 +22,7 @@ hash: 3be228be00de
 - `questions --board` puts the design choice on the question page, and `plan` puts the DoD, the Interface and the ticket on one page with one approval ([ADR 44](../adr/0044-fewer-waits.md)).
 - Only the user approves the plan, or the ticket text and the Interface alone. The agent saves the user's exact line with `approval --line`; a hash ties it to that text ([ADR 33 A23](../adr/0033-question-loop.md)).
 - A run expires after 8 h with no use. `open --resume` copies the files to a new run, but not the approvals ([ADR 20](../adr/0020-dod-resume.md)).
+- `dod.mjs questions` also refuses a line over 25 words in an open question. The Kigou lines below an option become `- detail:` lines in the ADR ([ADR 47](../adr/0047-kigou-options.md)).
 - `dod-guard` is **off** by default (`DOD_GUARD_ENABLED=false`, [README.md](../../README.md)).
 
 ## Tried, and it failed

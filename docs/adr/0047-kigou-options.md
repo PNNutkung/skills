@@ -42,9 +42,13 @@ Quoted verbatim from the ticket and the specs this decision rests on:
 Context: source: my count of 41 old question files. The Kigou rule is there since 2026-12-24, but nothing checks an option, and Q8 of issue #160 came after it
 Options considered (the agent's analysis when the question was asked):
 - (A) Stop: no page until the title is short
+  - detail: The check names the option and its number of words.
+  - detail: The agent moves the details to Kigou lines, then runs the command again.
+  - detail: 25 words is the limit of a sentence in our style rule.
   - pro: a packed option never reaches you
   - con: the agent writes the file 1 more time when it forgets
 - (B) Warn: the page still comes
+  - detail: The same count, but only as a warning, as tickets do today (ADR 0037).
   - pro: a page is never late
   - con: the agent can skip the warning, and you get the same page as in the screenshot
 Recommended: A, an English page with a warning was skipped before, and only a stop fixed it (ADR 0026)
@@ -56,9 +60,15 @@ Trade-off accepted: the agent writes the file 1 more time when it forgets
 Context: source: you wrote "option". A question also has the box above the options (where it comes from, what, why, gain)
 Options considered (the agent's analysis when the question was asked):
 - (A) The option only
+  - detail: The **title**: 25 words or less.
+  - detail: The **details**: Kigou lines, each 25 words or less.
+  - detail: Each **+ and - line**: 25 words or less.
+  - detail: This holds for each page with questions, also when the option is folded after your answer.
   - pro: small, and it is the part in your screenshot
   - con: a long text in the box above the options stays as it is
 - (B) The option and the box above it
+  - detail: All of A.
+  - detail: The 4 texts of the box and the reason also take Kigou lines and the limit.
   - pro: the whole question has one layout
   - con: more to write for each question, and a bigger change
 Recommended: A, only 6 of 3,452 old + and - lines are over the limit, and the box is short in your screenshot
@@ -70,9 +80,23 @@ Trade-off accepted: more to write for each question, and a bigger change
 Context: source: my count of 41 old question files, and your screenshot
 Options considered (the agent's analysis when the question was asked):
 - (A) These targets
+  - detail: **Target**
+    - detail: 0 options over 25 words in new question files. Today: 253 of 1,662.
+  - detail: **Proof**
+    - detail: Q8 of issue #160 in the new layout, on your phone. You say if it is easy to read.
+    - detail: A real browser in the cloud: light, dark, phone and computer width.
+    - detail: CI on Ubuntu and macOS.
+  - detail: **Tests**
+    - detail: unit, random input, integration and e2e.
+  - detail: **Left out**
+    - detail: old pages, tickets and the retro page. No paid exam of the skills.
+  - detail: **If we do nothing**
+    - detail: about 1 of 7 options stays hard to read each time you decide.
   - pro: a number and your own check
   - con: no measure of the time that you save
 - (B) A, and the paid exam of the skills
+  - detail: All of A.
+  - detail: One full exam of all skills before the merge.
   - pro: shows that no other skill gets worse
   - con: about $26, and no exam case tests a question page
 Recommended: A, the exam cannot see this change
@@ -84,9 +108,13 @@ Trade-off accepted: no measure of the time that you save
 Context: source: the project rule: always think of old versions and a flag. The flag REPLY_STYLE_KIGOU_ENABLED is there for the Kigou layout
 Options considered (the agent's analysis when the question was asked):
 - (A) Use the flag that is there
+  - detail: `REPLY_STYLE_KIGOU_ENABLED=false` turns the new check off.
+  - detail: The default stays `true`.
+  - detail: An old question file with short options gives the same page as today.
   - pro: no new name to learn
   - con: you cannot turn off only this check
 - (B) A new flag for this check only
+  - detail: For example `REVIEW_PAGE_OPTION_CHECK_ENABLED`, default `true`.
   - pro: each check has its own switch
   - con: one more flag for a small thing
 Recommended: A, both are the same choice: Kigou or not
@@ -98,9 +126,13 @@ Trade-off accepted: you cannot turn off only this check
 Context: source: our workflow uses paired agents (one writes tests, one writes code) and needs your word for the short way
 Options considered (the agent's analysis when the question was asked):
 - (A) This session writes both, tests first
+  - detail: Each test fails before the code is there.
+  - detail: A **different agent** reviews the code.
+  - detail: The mutation gate (it puts bugs in the code to test the tests) still runs.
   - pro: faster, with the same gates at the end
   - con: the same agent writes the tests and the code
 - (B) Paired agents
+  - detail: One agent writes the tests, another writes the code.
   - pro: the tests come from another head
   - con: more time and tokens for about 4 files
 Recommended: A, the change is small, and the review and the mutation gate stay

@@ -52,15 +52,14 @@ Map the request as a design tree. The **frontier** is every question whose prere
 ➡️ (B) a long request would time out (src/reports/export.ts:40)
 ```
 
-- Each question says what you saw and where, so the user can say yes or correct it.
-- Brainstorm requirements only (an undo? a limit?). Design variants come as the board question, last on the page (`questions --board`, [reference](./reference.md#board-question)).
+- Each question says what you saw and where, so the user can say yes or correct it. Brainstorm requirements only (an undo? a limit?). Design variants come as the board question, last on the page (`questions --board`, [reference](./reference.md#board-question)).
 - Every DoD covers five **required sections**: feature flag and its default, backward compatibility, non-goals, the environment to verify in, and the test tiers. One that does not apply still needs the user's "not relevant".
 - Every DoD also says **why** (the problem today, with evidence), the **expected outcome** (per outcome: metric, today, target, and the DoD items that prove it; or `notMeasurable` with the user's accepted answer) and the **cost of inaction** ("no clear cost" only with an accepted answer). Ask for the target and the cost; never guess them ([ticket-writer](../ticket-writer/SKILL.md), ADR 0012).
 - For each state the change reads (a folder, a file, a lock, a marker), ask two edge questions: what if it is empty, and what if two sessions use it at once.
 - For each item that gives credit or a pass from a match (a name, a tag, a line of output), ask what must never match: a skipped or todo result, an old entry that reuses the id, a longer name that starts with it.
 - `kinds` default to happy, fail, edge; narrow them only with the user's reason (`kindsReason`).
 - An item with a wall-time target (`<= 80 s`, `under 2 min`, `ไม่เกิน 60 วิ`) needs `timeFloor: {cpuSeconds, cores}` from one measured run (the shell's `time`: user+sys), and its largest target must be at least cpuSeconds / cores; `timeFloor: {none: "<why>"}` for a limit that is not a speed target, such as a timeout. `check` refuses it otherwise (`DOD_TIME_FLOOR_CHECK_ENABLED=false` turns this off; [rules/performance.md](../../rules/performance.md)).
-- Save each question when you ask it, whole, to `<run>/questions.md`: your analysis at that moment, read back into the ADR later and never rewritten Every option needs at least one pro and one con:
+- Save each question when you ask it, whole, to `<run>/questions.md`: your analysis at that moment, read back into the ADR later and never rewritten. Every option needs a pro and a con. A line has 25 words or less: a short title, then a Kigou line per detail:
   ```
   Q4: Over 10,000 rows?
   source: ticket line 3 does not say; no cap today (src/reports/export.ts:40)
@@ -71,12 +70,13 @@ Map the request as a design tree. The **frontier** is every question whose prere
     + nothing is lost
     - a long request can time out
   (B) cap at 10,000 and warn
+    ◆ the newest rows first
     + fast and predictable
     - big reports get a partial file
   recommended: B, a long request would time out
   time: <ISO time>
   ```
-  Above `Q1:` put `brief:`: what the work is, why, and the ticket link; the user has not read the ticket. Then run `node "$SK/dod.mjs" questions` (needs the [review-page](../review-page/SKILL.md) skill): it lists what a question misses (`adr` and `check` check only the options). Fix it before you send the round. It writes `<run>/questions.html`: answered questions folded, new ones open, a picker that copies the answer line. Send the user that page, as an Artifact when the host has one. `page` in any output names a page to send (ADR 0025); `DOD_REVIEW_HTML_ENABLED=false` writes none.
+  Above `Q1:` put `brief:`: what the work is, why, and the ticket link. Then run `node "$SK/dod.mjs" questions` (needs the [review-page](../review-page/SKILL.md) skill): it lists what a question misses (`adr` and `check` check only the options). Fix it before you send the round. It writes `<run>/questions.html`: answered questions folded, new ones open, a picker that copies the answer line. Send the user that page, as an Artifact when the host has one. `page` in any output names a page to send (ADR 0025); `DOD_REVIEW_HTML_ENABLED=false` writes none.
 - Save the user's line word for word: `node "$SK/../review-page/review-page.mjs" answers <run>/questions.md --line 'Q4 B: note'` (a line with a quote: `--line - <<'EOF'`). It writes `A4: B: note` and `time:`, keeps a changed answer as `was:`, and refuses an unknown id or letter. Tell the user how you read each id in `confirm`.
 - Ask which paths the change covers; the confirmed globs go in the DoD's `touches` (`["src/reports/**"]`). They let later work find this ADR by file. A new flag prefix (`BRANCH_`, `QA_`...) also needs its owner in `rules/checks/flag-defaults-e2e.mjs` (`OWNERS`), so list that file too.
 - An answer that opens new questions moves the frontier: ask the next round. Stop only when the frontier is empty, then ask the user to confirm the shared understanding.

@@ -206,20 +206,25 @@ export function run(cmd, v, env = process.env) {
   return { ok: true, requirements: join(out, 'requirements.json'), answers: join(out, 'answers.md'), ticket: join(out, 'ticket.md') };
 }
 
+/** The review-page skill's limit of words in a line is on (ADR 0047), as this skill's flag error. */
+function lineLimit(env, loop) {
+  try { return loop.kigouLimit(env); } catch (e) { throw new FlagError(e.message); }
+}
+
 /** questions: the review-page skill owns the rules and the page (ADR 0033, A24), so without it there is no way to ask (A19). */
 export function questionsCmd(active, env, loop = reviewLoop, boardFile = undefined) {
   if (!loop) return { ok: false, errors: [`questions needs the review-page skill: ${INSTALL}`] };
   const file = join(active.run, 'questions.md'), text = readOr(file);
-  const errors = [];
-  if (!enabled(env, QUESTIONS_ENV, true)) errors.push(...checkQuestions(text));
-  else if (text) errors.push(...loop.checkText(text), ...checkAnswersHaveQuestions(readOr(join(active.run, 'answers.md')), text));
+  const errors = [], answers = readOr(join(active.run, 'answers.md')), full = enabled(env, QUESTIONS_ENV, true), limit = full && lineLimit(env, loop);
+  if (!full) errors.push(...checkQuestions(text));
+  else if (text) errors.push(...loop.checkText(text, { answers, limit }), ...checkAnswersHaveQuestions(answers, text));
   const html = enabled(env, REVIEW_HTML_ENV, true);
   const board = boardFile === undefined ? {} : readBoard(resolve(boardFile), text, loop, html ? pageLang(env) : null);
   errors.push(...(board.errors ?? []));
   if (board.errors?.length || board.translate) rmSync(join(active.run, 'questions.html'), { force: true }); // an older page would ask an older question
   if (errors.length) return { ok: false, errors };
   if (board.translate) return { ok: true, questions: file, ...board };
-  const shown = text && html ? loop.questionPage(file, { lang: pageLang(env), above: board.above }) : {};
+  const shown = text && html ? loop.questionPage(file, { lang: pageLang(env), above: board.above, limit }) : {};
   return shown.errors ? { ok: false, errors: shown.errors } : { ok: true, questions: file, ...shown };
 }
 
