@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-26T07:33Z"
-commit: a35fe2d30
-code: 1025d211bd35
+written: "2026-12-26T08:00Z"
+commit: eb319ff98
+code: ce84edeab5bb
 state: open
 lessons: ""
 ---
@@ -28,7 +28,7 @@ Give the loop cut rounds and a monthly refresh of the exam cases (issue 175, ADR
 
 ## Left, and the next step
 
-1. The mutation gate, verify, retro and merge.
+1. Verify, retro and merge. The review (12 findings) and the mutation gate are done.
 2. After the merge, give the weekly task the text of `tools/improve/weekly.md`.
 3. The first real cut round is of `dev-workflow`; Nut gets the question about money first.
 
