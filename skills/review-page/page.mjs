@@ -47,10 +47,11 @@ export function inline(text) {
   const held = esc(String(text).replace(/\0/g, '').replace(/`[^`]+`/g, c => `\0${codes.push(c) - 1}\0`));
   return held
     .replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (_, label, url) => (/^https?:\/\//i.test(url)
-      ? `<a href="${url.replace(/\0(\d+)\0/g, (_, n) => esc(codes[n]))}" rel="noopener noreferrer">${label}</a>` // a URL holds text, never a tag
+      ? `<a href="${url}" rel="noopener noreferrer">${label}</a>`
       : `${label} (${url})`))
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '<strong>$1</strong>') // a space inside the stars: two globs, not bold
     .replace(/\*([^*\s][^*\0]*)\*/g, '<em>$1</em>') // not across a code span: the stars of two globs are no emphasis
+    .replace(/href="[^"]*"/g, h => h.replace(/\0(\d+)\0/g, (_, n) => esc(codes[n]))) // a URL holds text, never a tag
     .replace(/\0(\d+)\0/g, (_, n) => `<code>${esc(codes[n].slice(1, -1))}</code>`);
 }
 

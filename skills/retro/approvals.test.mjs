@@ -104,6 +104,13 @@ describe('an option letter typed right after the proposal id', () => {
     assert.deepEqual(answerErrors('P1C, p2a', withOptions), ['P1: C is not an option (A, B)']);
   });
 
+  it('should keep the earlier answer when later prose holds the id with a lower-case letter that is no option', () => {
+    for (const text of ['P1 A. Fix all the P1s first', 'P1 ok (needed for p1p sync)']) {
+      assert.deepEqual(Object.fromEntries(parseApprovals(text, withOptions)), { P1: true }, text);
+      assert.deepEqual(answerErrors(text, withOptions), [], text);
+    }
+  });
+
   it('should read no option when the letter starts a word, is followed by a digit or belongs to a longer id', () => {
     assert.equal(parseApprovals('P1Apply P1A2 XP1A P1bx', withOptions).size, 0);
     assert.deepEqual(Object.fromEntries(parseApprovals('P12A')), { P12: true });

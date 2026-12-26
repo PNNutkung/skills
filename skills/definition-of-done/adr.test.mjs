@@ -569,6 +569,10 @@ describe('an answer with a note after the option letter', () => {
     for (const answer of ['Both (A) and B', 'b', 'C (no such option)', 'cap at B']) assert.match(tradeOff(answer), /^none recorded/, answer);
   });
 
+  it('should record no option when the answer names two options', () => {
+    for (const answer of ['A and B: both', 'A, B', 'A + B', 'B และ A', 'A/B', 'B or A']) assert.match(tradeOff(answer), /^none recorded/, answer);
+  });
+
   it('should pick the option that the design board picks when both read the same answer', async () => {
     const { boardChoice } = await import(new URL('../dev-workflow/check.mjs', import.meta.url).href);
     const cons = { A: 'a long request can time out', B: 'users with big reports get a partial file' };

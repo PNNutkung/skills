@@ -42,6 +42,17 @@ describe('a test file named like a helper', () => {
       assert.ok(r.out.notes.includes(`mutation: ${left} is not counted as a test file: it is in a folder for fixtures, mocks or snapshots`), JSON.stringify(r.out.notes));
     } finally { fx.done(); }
   });
+
+  it('should name the test file that it leaves out when no other test reaches the change', async () => {
+    const left = 'test/fixtures/sample.test.mjs';
+    const fx = await atReview({ branch: { [CALC]: CALC_SRC, [left]: STRONG } });
+    try {
+      const r = await fx.next(['--test-cmd', TEST_CMD], TQ_OFF);
+      assert.match(errs(r), /no test file reaches them/);
+      assert.deepEqual(mutationJson(fx.run).skippedTests?.map(s => s.file), [left]);
+      assert.ok((r.out.notes ?? []).some(n => n.startsWith(`mutation: ${left} is not counted as a test file`)), JSON.stringify(r.out));
+    } finally { fx.done(); }
+  });
 });
 
 describe('what next says and skips when a check fails', () => {

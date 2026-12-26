@@ -236,6 +236,7 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
   }
   // a changed file that is named like a test and still does not count: the user must see it, or its missing kills look like gaps
   const skippedTests = changed.filter(c => c.status !== 'D' && TEST_NAME.test(c.path) && NOT_A_TEST.test(c.path)).map(c => ({ file: c.path, reason: IN_FIXTURES }));
+  const skipped = skippedTests.length ? { skippedTests } : {}, skippedNotes = skippedTests.map(s => `mutation: ${s.file} is not counted as a test file: ${s.reason}`);
   const isTest = f => proc.TEST.test(f) && !proc.DOC.test(f) && !NOT_A_TEST.test(f);
   // the A21 test set: the changed tests plus every existing test whose import graph reaches a changed source (select.mjs)
   const changedTests = changed.filter(c => c.status !== 'D' && isTest(c.path)).map(c => c.path);
@@ -255,8 +256,8 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
     const touched = touchedLines(root, base, 'HEAD', sources); // a moved file counts only its edits (ADR 0031 A18)
     const count = [...touched.keys()].reduce((n, p) => n + generateMutants(p, gitText(root, ['show', `HEAD:${p}`]), touched.get(p)).length, 0);
     r = { available: count, mutants: [], score: null, pass: !count, reason: count ? 'no test file reaches the changed sources' : 'no mutable changed lines', tests: { run: [], notUsable: [] } };
-    writeJson(run, MUTATION_FILE, { ...r, base });
-    return { written: true, errors: count ? [`mutation check: ${count} mutant(s) on ${sources.join(', ')} and no test file reaches them: add tests`] : [] };
+    writeJson(run, MUTATION_FILE, { ...r, base, ...skipped });
+    return { written: true, notes: skippedNotes, errors: count ? [`mutation check: ${count} mutant(s) on ${sources.join(', ')} and no test file reaches them: add tests`] : [] };
   }
   // The result this tool wrote last time, only while it is byte for byte as it left (state.mutationSha): a file an agent wrote has no such hash and is ignored.
   // The engine then skips a mutant that result killed, when the mutated file and the killing test are the same bytes (ADR 0011).
@@ -277,13 +278,13 @@ async function mutationGate({ env, root, run, state, scoreMin, select, runner = 
   // no mutant (NoMutants is a ptdd green rule only) or every mutant marked equivalent: nothing left to score
   const scoreOk = !r.mutants.length || !counted || (r.score.value !== null && r.score.value >= scoreMin);
   const pass = !survivors.length && scoreOk;
-  writeJson(run, MUTATION_FILE, { ...r, pass, base, scoreMin, equivalentFile: equivalent, ...(skippedTests.length && { skippedTests }) });
+  writeJson(run, MUTATION_FILE, { ...r, pass, base, scoreMin, equivalentFile: equivalent, ...skipped });
   const errors = survivors.map(m => `surviving mutant ${m.id} ${m.file}:${m.line} ${m.op}: ${String(m.before).slice(0, 80)} -> ${String(m.after).slice(0, 80)}: add a test that kills it, or have a judge mark it equivalent in ${join(run, EQUIV_FILE)}`);
   if (!scoreOk) {
     const notKilled = Object.entries(r.mutants.filter(m => ['skipped', 'inconclusive', 'unverifiable'].includes(m.result)).reduce((o, m) => ({ ...o, [m.result]: (o[m.result] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${k}`).join(', ');
     errors.push(`mutation score ${r.score.value === null ? 'none' : `${Math.round(r.score.value * 10) / 10}%`} is under WORKFLOW_MUTATION_SCORE_MIN=${scoreMin}${notKilled ? ` (${notKilled})` : ''}${r.reason ? `: ${r.reason}` : ''}`);
   }
-  const said = [...skippedTests.map(s => `mutation: ${s.file} is not counted as a test file: ${s.reason}`), ...(survivors.length ? [SURVIVOR_ADVICE] : [])];
+  const said = [...skippedNotes, ...(survivors.length ? [SURVIVOR_ADVICE] : [])];
   return { errors, notes: [...said, ...mutationNotes(r, sources, earlier)], written: true, mutationSha: fileSha(earlier) };
 }
 
