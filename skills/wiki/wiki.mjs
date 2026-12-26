@@ -7,9 +7,10 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GENERATED, KINDS, buildIndex, globMatch, parsePage, writePage } from './format.mjs';
+import { GENERATED, KINDS, globMatch, parsePage, writePage } from './format.mjs';
 import { FlagError, readFlags } from './flags.mjs';
-import { WIKI, kindOf, lintPage } from './lint.mjs';
+import { WIKI, kindOf } from './lint.mjs';
+import { INDEX, checkPages, indexText, linter, oldTopics } from './pagecheck.mjs';
 import {
   CONFIG, changes, codeHash, coverHash, coversOf, currentBranch, defaultBranch, diskFiles, experiments, filesOf, findNote, findWiki, forkPoint, git, hasRef, isDeclined, noteState, readWiki,
   repoRoot, tryGit, uncommitted, wikiFiles,
@@ -19,7 +20,6 @@ export { experiments };
 class Usage extends Error {}
 class Refused extends Error { constructor(errors, more = {}) { super(); this.out = { ok: false, errors: [errors].flat(), ...more }; } }
 
-const INDEX = `${WIKI}/index.md`;
 const README = `# Wiki
 
 Notes that agents write for the next agent. Read [index.md](index.md) first, then only the pages that fit your work.
@@ -63,24 +63,14 @@ function parseArgs([cmd, ...rest]) {
 }
 const readBody = (cwd, file) => { try { return readFileSync(resolve(cwd, file), 'utf8'); } catch (e) { throw new Usage(`--body ${file}: cannot read it (${e.code})`); } };
 const need = (value, message) => { if (!value?.length) throw new Usage(message); return value; };
-/** The paths that a link can name: the files that git sees, and their folders. So a link out of the repo or to an ignored file is dead, as in a fresh clone. */
-function pathsOf(files) {
-  const paths = new Set(files.map(f => f.path));
-  for (const p of paths) paths.add(dirname(p));
-  return paths;
-}
-const lint = (paths, file, text) => lintPage({ file, text, exists: p => paths.has(p.replace(/\/$/, '')) });
 const said = f => `${f.file}:${f.line}: ${f.message}`;
 
 // ---------------------------------------------------------------- shared steps
 const put = (root, file, text) => { mkdirSync(join(root, file, '..'), { recursive: true }); writeFileSync(join(root, file), text); };
-const indexText = root => buildIndex(readWiki(root).map(p => ({ file: p.file.slice(WIKI.length + 1), data: p.data })));
-const writeIndex = root => put(root, INDEX, indexText(root));
+const writeIndex = root => put(root, INDEX, indexText(wikiFiles(root)));
 const shortHead = root => tryGit(root, ['rev-parse', '--short=9', 'HEAD']) ?? 'none';
 const pageFile = name => `${WIKI}/${name.replace(/^(?:\.\/)?docs\/wiki\//, '').replace(/\.md$/, '')}.md`;
 const topics = root => readWiki(root).filter(p => p.kind === 'topic');
-/** The topic pages with a covered file that changed after the page was checked. */
-const oldTopics = (root, files) => topics(root).filter(p => coverHash(files, coversOf(p.data)).hash !== p.data.hash);
 
 // ---------------------------------------------------------------- commands
 function init({ root }) {
@@ -106,7 +96,7 @@ function status({ root }) {
   const wiki = findWiki(root) !== null, files = wiki ? diskFiles(root) : [];
   return {
     ok: true, wiki, declined: isDeclined(root),
-    note: wiki ? noteState(root) : null, old: wiki ? oldTopics(root, files).map(p => p.file) : [], uncommitted: wiki ? uncommitted(root) : [],
+    note: wiki ? noteState(root) : null, old: wiki ? oldTopics(files, wikiFiles(root)).map(p => p.file) : [], uncommitted: wiki ? uncommitted(root) : [],
   };
 }
 
@@ -144,7 +134,7 @@ function note({ root, cwd, now, v }) {
   const time = now.toISOString(), file = before?.file ?? freeName(root, time.slice(0, 10), branch);
   const data = { type: 'note', branch, written: `${time.slice(0, 16)}Z`, commit: shortHead(root), code: codeHash(base, files), state, lessons };
   const text = writePage(data, v.body ? parsePage(readBody(cwd, v.body)).body : before.body);
-  const { errors, warnings } = lint(pathsOf(files).add(file), file, text);
+  const { errors, warnings } = linter([...files, { path: file }])(file, text);
   if (errors.length) throw new Refused(errors.map(said), { template: TEMPLATE });
   put(root, file, text);
   return { ok: true, file, state, warnings: warnings.map(said) };
@@ -164,7 +154,7 @@ function page({ root, cwd, v }) {
     data = { type: 'topic', title: title ?? '', summary: summary ?? '', ...more, covers, checked: shortHead(root), hash };
   }
   const file = `${WIKI}/${experiment ? 'experiments/' : ''}${name}.md`, text = writePage(data, body);
-  const { errors, warnings } = lint(pathsOf(files).add(file), file, text);
+  const { errors, warnings } = linter([...files, { path: file }])(file, text);
   if (errors.length) throw new Refused(errors.map(said));
   put(root, file, text);
   writeIndex(root);
@@ -191,26 +181,15 @@ const real = path => { if (!path.startsWith('/')) return path; try { return real
 function find({ root, cwd, v }) {
   const prefix = git(cwd, ['rev-parse', '--show-prefix']).trim();
   const paths = need(v.names, 'find: name the files of your work').map(n => { const p = real(n); return p.startsWith(`${root}/`) ? p.slice(root.length + 1) : posix.join(prefix, n); });
-  const old = new Set(oldTopics(root, diskFiles(root)).map(p => p.file));
+  const old = new Set(oldTopics(diskFiles(root), wikiFiles(root)).map(p => p.file));
   const pages = topics(root).filter(p => coversOf(p.data).some(g => paths.some(f => globMatch(g, f))));
   return { ok: true, pages: pages.map(p => ({ file: p.file, title: p.data.title, summary: p.data.summary, old: old.has(p.file) })) };
 }
 
 function check({ root, v }) {
   if (v.base && !hasRef(root, v.base)) throw new Usage(`--base ${v.base}: git does not know it`);
-  const files = diskFiles(root), touched = changes(filesOf(root, forkPoint(root, 'HEAD', v.base)), files);
-  const errors = [], warnings = [], paths = pathsOf(files);
-  for (const p of wikiFiles(root)) {
-    const r = lint(paths, p.file, p.text);
-    errors.push(...r.errors);
-    warnings.push(...r.warnings);
-  }
-  if (readFileSync(join(root, INDEX), 'utf8').replaceAll('\r\n', '\n') !== indexText(root)) errors.push({ file: INDEX, line: 1, kind: 'index', message: 'not up to date: run wiki.mjs index' });
-  for (const p of oldTopics(root, files)) {
-    const mine = touched.map(f => f.path).filter(f => coversOf(p.data).some(g => globMatch(g, f)));
-    const what = mine.length ? `this branch changed ${mine.slice(0, 5).join(', ')}` : 'a file that it covers changed';
-    (mine.length ? errors : warnings).push({ file: p.file, line: 1, kind: 'old', message: `${what}: read the page again, then run wiki.mjs page (new text) or wiki.mjs confirm ${basename(p.file)} (still right)` });
-  }
+  const files = diskFiles(root), touched = changes(filesOf(root, forkPoint(root, 'HEAD', v.base)), files).map(f => f.path);
+  const { errors, warnings } = checkPages({ files, pages: wikiFiles(root), touched });
   return { ok: !errors.length, errors, warnings };
 }
 

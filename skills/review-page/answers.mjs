@@ -1,7 +1,7 @@
 // The answers of a question file (ADR 0033): the line the user copies from the page -> answers.md, which definition-of-done, qa-sweep
 // and dev-workflow read (`A<n>: text`, then `time:`). A changed answer keeps the old one under it as `was:` (A21).
 import { randomUUID } from 'node:crypto';
-import { existsSync, linkSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 
 const LOCK_STALE_MS = 10_000; // a save takes milliseconds: an older lock was left by a run that died
 const PART = /(?:^|[,;\n])[ \t]*(?=[Qq]\d+\b)/;
@@ -131,20 +131,21 @@ export function isOld(lock, now = Date.now()) {
   try { return now - lstatSync(lock).mtimeMs > LOCK_STALE_MS; } catch { /* gone */ }
 }
 
+const clearingOf = lock => `${lock}.clear`;
 const drop = file => { try { unlinkSync(file); } catch { /* gone already */ } };
 
 /**
- * Moves an old lock out of the way. Two sessions may both see it as old: the second then moves the first one's new lock, sees that it is
- * new, and puts it back (never over another lock).
+ * Removes a lock that a dead run left. One session at a time looks at the lock and removes it (`<lock>.clear` says who), so a lock that another
+ * session has just made is never taken away: without that, a third session could save while the second one still writes, and one answer was lost.
  */
-export function clearOld(lock, mine, old = isOld) {
+export function clearOld(lock, old = isOld) {
   if (!old(lock)) return;
-  const aside = `${lock}.${mine}`;
-  try {
-    renameSync(lock, aside);
-    if (!old(aside)) linkSync(aside, lock);
-  } catch { /* another session was faster */ }
-  drop(aside);
+  const clearing = clearingOf(lock);
+  try { writeFileSync(clearing, '', { flag: 'wx', mode: 0o600 }); } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    return; // another session does it
+  }
+  try { if (old(lock)) drop(lock); } finally { drop(clearing); }
 }
 
 /** Merges the answers into the file under a lock, through a temp file: no half file after a crash, no lost answer when two sessions save. */
@@ -152,9 +153,10 @@ export function saveAnswers(file, answers, time) {
   const lock = `${file}.lock`, mine = randomUUID(), tmp = `${file}.${mine}.tmp`;
   const busy = { error: `another session is saving answers to ${file}: run the command again` };
   const held = () => { try { return readFileSync(lock, 'utf8') === mine; } catch { /* gone: not ours */ } };
-  clearOld(lock, mine);
+  clearOld(lock);
   try { writeFileSync(lock, mine, { flag: 'wx', mode: 0o600 }); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
+    if (isOld(clearingOf(lock))) return { error: `a run died while it removed an old lock: delete ${clearingOf(lock)}, then run the command again` };
     return busy;
   }
   try {

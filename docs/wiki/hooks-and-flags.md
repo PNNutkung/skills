@@ -3,8 +3,8 @@ type: topic
 title: Hooks and flags
 summary: Which hook denies what, which flags are on by default, how a wrong value behaves, and the rules for a new hook or flag.
 covers: ["hooks/hooks.json", "rules/checks/flag-defaults-e2e.mjs", "rules/README.md"]
-checked: d188eb176
-hash: 9a36e53746e6
+checked: e0fd97b0c
+hash: 25f21668c2b8
 ---
 
 ## How it works now
@@ -18,7 +18,7 @@ hash: 9a36e53746e6
 - `facts-guard` denies product code on a branch without facts, and always on the default branch. It needs no open run ([ADR 41](../adr/0041-gather-facts.md)).
 - `facts-remind` tells to gather the facts at session start and after a new branch. It denies nothing ([ADR 41](../adr/0041-gather-facts.md)).
 - `ticket-why-guard` denies a new issue or pull request whose body does not start with the 4 Why sections. It reads MCP create tools too ([ADR 12](../adr/0012-ticket-why.md)).
-- `wiki-push-guard` denies a push of product code that is newer than the work note. A push of only docs passes ([ADR 38](../adr/0038-llm-wiki.md), [README.md](../../README.md)).
+- `wiki-push-guard` denies a push of product code that is newer than the work note. It also denies a push with an error of `wiki.mjs check` that the branch made, for example an old page; it reads the commit, not the disk. A push of only docs needs no note ([wiki-push-guard.mjs](../../hooks/wiki-push-guard.mjs), [ADR 38](../adr/0038-llm-wiki.md), [README.md](../../README.md)).
 - A flag takes `true` or `false`; a wrong value or an old flag name stops the tool (exit 2), and a hook then denies the calls that it guards ([README.md](../../README.md)).
 - Most flags belong to one skill. Some are shared: `REVIEW_PAGE_LANGUAGE`, `REPLY_STYLE_KIGOU_ENABLED`, `CHECKS_TEST_FILE_*` and `ZT_TEST_PROCESS_MAX` ([README.md](../../README.md), [ADR 26 A1](../adr/0026-page-language.md)).
 - Each rule bullet has an id, and `enforcers.json` says what enforces it. CI fails when they differ ([ADR 13](../adr/0013-rule-enforcers.md)).

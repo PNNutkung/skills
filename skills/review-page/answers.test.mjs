@@ -1,7 +1,7 @@
 // The answers: read a pasted line, read and merge answers.md, save it under a lock (ADR 0033).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lutimesSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, lutimesSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -401,21 +401,45 @@ describe('sessions that save together', () => {
   });
 
   // Save / fail
-  it('should put the lock back when another session made it new in between', () => {
+  it('should leave a new lock where it is when another session made it while this one looked', () => {
     const dir = folder(), lock = join(dir, 'x.lock'), says = [true, false];
     writeFileSync(lock, 'theirs');
-    clearOld(lock, 'me', () => says.shift());
-    assert.equal(readFileSync(lock, 'utf8'), 'theirs');
+    const { ino } = lstatSync(lock);
+    clearOld(lock, () => { assert.equal(readFileSync(lock, 'utf8'), 'theirs', 'never moved away'); return says.shift(); });
+    assert.equal(lstatSync(lock).ino, ino);
+    assert.deepEqual(says, [], 'it looks again when it is alone');
     assert.deepEqual(readdirSync(dir), ['x.lock']);
   });
 
-  // Save / fail
-  it('should leave the third lock alone when it cannot put the second one back', () => {
+  // Save / edge
+  it('should let only one session remove an old lock when two of them see it', () => {
     const dir = folder(), lock = join(dir, 'x.lock');
-    writeFileSync(lock, 'second');
-    clearOld(lock, 'me', path => { if (path === lock) return true; writeFileSync(lock, 'third'); return false; });
-    assert.equal(readFileSync(lock, 'utf8'), 'third');
-    assert.deepEqual(readdirSync(dir), ['x.lock']);
+    let looks = 0;
+    writeFileSync(lock, 'dead');
+    clearOld(lock, () => {
+      if (++looks === 2) { clearOld(lock, () => true); assert.ok(existsSync(lock), 'the other session removed nothing'); }
+      return true;
+    });
+    assert.deepEqual(readdirSync(dir), []);
+  });
+
+  // Save / fail
+  it('should name the file to delete when a run died while it removed an old lock', () => {
+    const dir = folder(), file = join(dir, 'answers.md'), lock = `${file}.lock`, save = () => saveAnswers(file, [clear('Q1', 'A')], T1);
+    for (const f of [lock, `${lock}.clear`]) writeFileSync(f, '');
+    utimesSync(lock, 1000, 1000);
+    assert.deepEqual(save(), { error: `another session is saving answers to ${file}: run the command again` }, 'the other session still works');
+    utimesSync(`${lock}.clear`, 1000, 1000);
+    assert.deepEqual(save(), { error: `a run died while it removed an old lock: delete ${lock}.clear, then run the command again` });
+    assert.deepEqual(readdirSync(dir).sort(), ['answers.md.lock', 'answers.md.lock.clear']);
+    rmSync(`${lock}.clear`);
+    assert.equal(save().saved.length, 1);
+    assert.deepEqual(readdirSync(dir), ['answers.md']);
+  });
+
+  // Save / fail
+  it('should say why when it cannot write next to the lock', () => {
+    assert.throws(() => clearOld(join(folder(), 'none', 'x.lock'), () => true), { code: 'ENOENT' });
   });
 
   // Save / fail

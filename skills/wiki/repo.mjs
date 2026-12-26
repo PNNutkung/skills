@@ -159,11 +159,14 @@ function branchProblem(root, { name, tip }) {
   return [code, disk].includes(onDisk.data.code) ? 'uncommitted' : 'old';
 }
 
-/** Why a push of rev must wait: { name, why }, or null. rev null: what is checked out; ALL: every branch. */
-export function pushProblem(root, rev = null) {
+/** Why a push of rev must wait: { name, why }, or null. rev null: what is checked out; ALL: every branch. pages(root, tip): the errors of the wiki pages in tip (branchErrors). */
+export function pushProblem(root, rev = null, pages = () => []) {
   for (const tip of tipsOf(root, rev)) {
     const why = branchProblem(root, tip);
     if (why) return { name: tip.name, why };
+    if (!tip.name || tip.name === defaultBranch(root) || !forkPoint(root, tip.tip)) continue;
+    const errors = pages(root, tip.tip);
+    if (errors.length) return { name: tip.name, why: 'pages', errors };
   }
   return null;
 }
@@ -186,6 +189,8 @@ export function unpushedWiki(root, rev = null) {
   return found.map(({ file, sha, commit: c }) => ({ file, text: texts.get(sha), commit: c }));
 }
 
+/** sha -> text of the files of a list */
+export const textsOf = (root, files) => blobs(root, [...new Set(files.filter(f => f.sha).map(f => f.sha))]);
 /** sha -> text for many blobs, with one git process */
 function blobs(root, shas) {
   const out = gitBytes(root, ['cat-file', '--batch=%(objectsize)'], `${shas.join('\n')}\n`), texts = new Map();

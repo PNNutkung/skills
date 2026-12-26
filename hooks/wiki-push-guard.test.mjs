@@ -2,10 +2,11 @@
 //   node --test hooks/wiki-push-guard.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, symlinkSync, truncateSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from '../skills/wiki/wiki.mjs';
-import { git, repo, payload, push } from './fixtures/wiki.mjs';
+import { MAIL, git, repo, payload, push } from './fixtures/wiki.mjs';
+import { pushProblem } from '../skills/wiki/repo.mjs';
 import { respond as pushRespond } from './wiki-push-guard.mjs';
 
 describe('wiki-push-guard', () => {
@@ -162,5 +163,77 @@ describe('wiki-push-guard', () => {
     assert.match(push(dir, 'git push', { WIKI_PUSH_GUARD_ENABLED: 'TRUE' }), /no work note/);
     assert.match(push(dir, 'git push', { WIKI_PUSH_GUARD_ENABLED: '0' }), /WIKI_PUSH_GUARD_ENABLED=0 is not valid: use true or false/);
     assert.equal(push(dir, 'ls', { WIKI_PUSH_GUARD_ENABLED: '0' }), null);
+  });
+
+  /** A repo whose wiki on main has the page a.md, which covers src/a.js; the branch has its work note in a commit. */
+  function withPage() {
+    const r = repo({ code: false });
+    git(r.dir, 'checkout', '-q', 'main');
+    r.write('../page.md', '---\ntitle: A\nsummary: How a works.\ncovers: ["src/a.js"]\n---\n\n## How it works now\n\n- One ([a](../../src/a.js)).\n\n## Tried, and it failed\n\n- none\n\n## Traps\n\n- none\n\n## Open work\n\n- none\n');
+    const made = r.run('page', '--name', 'a', '--body', '../page.md');
+    assert.equal(made.code, 0, JSON.stringify(made.out));
+    r.commit('page');
+    git(r.dir, 'push', '-q', 'origin', 'main');
+    git(r.dir, 'checkout', '-q', 'feat/x'); git(r.dir, 'merge', '-q', 'main');
+    return r;
+  }
+
+  // Push / fail
+  it('should deny the push until the page is confirmed and committed when the branch changed a file that the page covers', () => {
+    const r = withPage();
+    r.write('src/a.js', '2\n'); r.note(); r.commit('two');
+    const why = /^wiki-push-guard: feat\/x: the commit holds 1 wiki error that CI would find: docs\/wiki\/a\.md:1: this branch changed src\/a\.js: read the page again, then run wiki\.mjs page \(new text\) or wiki\.mjs confirm a\.md \(still right\)\. The tool is \S+wiki\.mjs\. Then commit docs\/wiki\/ and push again\. WIKI_PUSH_GUARD_ENABLED=false/;
+    assert.match(push(r.dir, 'git push'), why);
+    git(r.dir, 'checkout', '-q', 'main');
+    assert.match(push(r.dir, 'git push origin feat/x'), why, 'also from another branch');
+    git(r.dir, 'checkout', '-q', 'feat/x');
+    assert.equal(r.run('confirm', 'a').code, 0);
+    assert.match(push(r.dir, 'git push'), why, 'the commit counts, not the disk');
+    r.commit('confirm');
+    assert.equal(push(r.dir, 'git push'), null);
+    assert.equal(r.run('check').code, 0, 'the same answer as wiki.mjs check');
+  });
+
+  // Push / fail
+  it('should deny the push when the branch broke a page or the index, and show 5 errors at most', () => {
+    const r = withPage();
+    r.write('docs/wiki/a.md', `${readFileSync(join(r.dir, 'docs/wiki/a.md'), 'utf8')}${'\n- no source here'.repeat(6)}\n`); r.commit('six lines with no source');
+    const text = push(r.dir, 'git push');
+    assert.match(text, /the commit holds 6 wiki errors that CI would find: /);
+    assert.equal(text.match(/no source: add a link/g).length, 5);
+    assert.match(text, /; \.\.\.\. The tool/);
+    git(r.dir, 'reset', '-q', '--hard', 'HEAD~1');
+    r.write('docs/wiki/index.md', `${readFileSync(join(r.dir, 'docs/wiki/index.md'), 'utf8')}more\n`); r.commit('index by hand');
+    assert.match(push(r.dir, 'git push'), /1 wiki error that CI would find: docs\/wiki\/index\.md:1: not up to date: run wiki\.mjs index\./);
+    r.run('index'); r.commit('index');
+    assert.equal(push(r.dir, 'git push'), null);
+  });
+
+  // Push / edge
+  it('should allow the push when the error is not of this branch, is private text, or the branch is older than the wiki', () => {
+    const r = withPage();
+    git(r.dir, 'checkout', '-q', 'main');
+    r.write('src/a.js', '3\n'); r.write('docs/wiki/b.md', 'no form\n'); r.commit('main is wrong'); git(r.dir, 'push', '-q', 'origin', 'main');
+    git(r.dir, 'checkout', '-q', 'feat/x'); git(r.dir, 'merge', '-q', 'main');
+    r.write('src/b.js', '1\n'); r.commit('other file'); r.note(); r.commit('note');
+    assert.equal(r.run('check').code, 1, 'the check sees the page of main');
+    assert.equal(push(r.dir, 'git push'), null);
+    r.write('docs/wiki/log/x.txt', `${MAIL}\n`); r.commit('private');
+    assert.equal(push(r.dir, 'git push'), null, 'wiki-private-guard has its own flag');
+    git(r.dir, 'checkout', '-q', '-b', 'before', 'main'); git(r.dir, 'rm', '-rq', 'docs/wiki'); r.write('docs/wiki/old.txt', 'a folder that is no wiki\n'); r.commit('no index here');
+    git(r.dir, 'checkout', '-q', 'feat/x');
+    assert.equal(push(r.dir, 'git push origin before'), null);
+  });
+
+  // Push / edge
+  it('should not read the pages when the push sends the default branch, a tag, or a branch with no common commit', () => {
+    const r = withPage(), asked = [], pages = (root, tip) => { asked.push(tip); return []; };
+    git(r.dir, 'tag', 'v1');
+    for (const rev of ['main', 'v1']) assert.equal(pushProblem(r.dir, rev, pages), null);
+    git(r.dir, 'checkout', '-q', '--orphan', 'alone'); r.commit('no parent');
+    assert.equal(pushProblem(r.dir, 'alone', pages), null);
+    assert.deepEqual(asked, []);
+    assert.equal(pushProblem(r.dir, 'feat/x', pages), null);
+    assert.deepEqual(asked, ['refs/heads/feat/x']);
   });
 });
