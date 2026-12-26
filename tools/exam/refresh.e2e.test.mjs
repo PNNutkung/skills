@@ -179,7 +179,7 @@ describe('exam.mjs refresh', () => {
     put(folder, 'a file in place of the folder');
     commitAll(fx.repo, 'file');
     const { code, out } = await fx.refresh();
-    assert.equal(code, 3);
+    assert.deepEqual([code, out.ok], [3, false]);
     assert.match(out.reason, /^unexpected error \w+$/);
     assert.deepEqual([fx.secret(), fx.status()], [['velvet-alpha'], ['', '']]);
   });
