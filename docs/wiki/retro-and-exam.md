@@ -3,7 +3,7 @@ type: topic
 title: Retro, rules and the exam loop
 summary: How a retro becomes a check, how rules and ratchets work, and how the exam and its gate judge a skill change.
 covers: ["skills/retro/SKILL.md", "tools/exam/README.md", "tools/exam/settings.json", "rules/enforcers.json"]
-checked: d188eb176
+checked: e0fc7718a
 hash: 3edda04c135c
 ---
 
