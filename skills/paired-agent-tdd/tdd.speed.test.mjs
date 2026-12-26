@@ -1,11 +1,13 @@
 // Offline checks for the speed flags at the gates (quick, gate reuse, verify reuse, courier skip), the zero-trust-review flags and the process cap (zproc). tdd.mjs runs in-process through the shared fixture (test-fixture.mjs). Run: node --test tdd.speed.test.mjs
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SPEED_OFF_ENV } from './speed.mjs';
 import { put, TEST_ALPHA, TEST_BETA, dod, RET, BETA_ROW, verify, ON_ENV, testRuns, plannedWith, redThenCode, ZT_OFF_ENV, ALL_OFF_ENV, BAD_ZT, crashingZt, orderedZt } from './fixtures/test-fixture.mjs';
 
+// Each test has its own repo and run folder, so they run side by side (not indented: the block is only for that).
+describe('the speed flags in the gates', { concurrency: true }, () => {
 test('pquick: green --quick runs no mutants, says so, and marks its gate file quick; without it the gate mutates as before', async t => {
   const { fx } = await plannedWith(t, ON_ENV, { files: { 'src/calc.sh': 'echo 1\n' } });
   await redThenCode(fx);
@@ -205,4 +207,5 @@ test('pcourier: with the courier skip on, a failing final at verify puts the gro
   assert.deepEqual([v2.dod.covered, v2.dod.total, v2.notDone.length], [2, 2, 1], 'a stray file alone is work left for the run: every group test passes together, so no GREEN gate is voided');
   const off = await run(SPEED_OFF_ENV), v3 = await verify(off, RET(BETA_ROW));
   assert.deepEqual([v3.final, v3.notDone, v3.dod.covered, v3.dod.total], [false, [], 2, 2], 'flags off: what v2.0.0 reported');
+});
 });
