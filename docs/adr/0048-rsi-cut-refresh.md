@@ -271,6 +271,14 @@ Trade-offs we accepted:
 - A9: the first real cut comes after the merge, with its own money question
 - A10: in that week no skill gets better
 
+Details from the review of the code:
+
+- `text` of a cut page is the git id of the `SKILL.md` alone. An edit of a linked rule does not make a skill new for a cut.
+- A cut round that did not pass saves the text that main had at its start: a text that main got during the round was not tried.
+- `next` lowers the cap after a merged cut, as the gate does. It finds the cuts by their pages on main.
+- A "no" of Nut to a cut or a problem is `report --stopped`. With no open round it puts the turn that `next` names aside. A refresh has no page.
+- `refresh` also refuses a case that git would ignore at its new place, and a shallow clone.
+
 ## Definition of done
 
 <!-- dod: written by dod.mjs adr; do not edit; sha256:5b18bbc4dacf78dd -->

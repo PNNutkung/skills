@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { hashAt } from '../exam/change.mjs';
-import { ALPHA, LATER, RULES, TWICE, URL, fixture, get, git, opened, overCap, passed, put, readPage, refused, signal, table, takeBack } from './fixtures/kit.mjs';
+import { ALPHA, LATER, REFRESH, RULES, TWICE, URL, fixture, get, git, opened, overCap, passed, put, readPage, refused, signal, table, takeBack } from './fixtures/kit.mjs';
 import { main as wiki } from '../../skills/wiki/wiki.mjs';
 
 const CASE = ['--cut-case', 'alpha/fine'];
@@ -29,7 +29,7 @@ describe('the page of a cut round', () => {
     const out = passed(fx.improveAt(LATER, 'report', '--result', fx.result({ ok: true, commit, spentUsd: 2, result: resultOf(fx, commit) }), '--pr', '9', '--untested', '.git/untested.txt'));
     assert.equal(out.file, 'docs/wiki/experiments/cut-alpha-1.md');
     const { data, body } = readPage(fx, 'cut-alpha-1');
-    assert.deepEqual([data.turn, data.kind, data.verdict, data.case, data.text, data.at], ['cut', 'cut', 'pass', 'cut-alpha', hashAt(fx.repo, commit, 'alpha'), LATER.toISOString()]);
+    assert.deepEqual([data.turn, data.kind, data.verdict, data.case, data.text, data.at], ['cut', 'cut', 'pass', 'cut-alpha', git(fx.repo, 'rev-parse', `${commit}:${ALPHA}`), LATER.toISOString()]);
     assert.ok(body.includes(`## Rules with no case\n\n${untested.trim().replaceAll('.', '. (round 1)')}\n\n## Needs code`), body);
     assert.ok(body.includes(`bytes over its cap ([proof](${URL}/commit/${main}))`), body);
     assert.equal(wiki(['check'], { cwd: fx.repo }).code, 0);
@@ -52,14 +52,39 @@ describe('the page of a cut round', () => {
     const fx = openCut();
     passed(fx.improveAt(LATER, 'report', '--stopped', 'nothing to cut'));
     const page = get(fx.repo, 'docs/wiki/experiments/cut-alpha-1.md'), { data, body } = readPage(fx, 'cut-alpha-1');
-    assert.deepEqual([data.verdict, data.text], ['stopped', hashAt(fx.repo, 'origin/main', 'alpha')]);
+    assert.deepEqual([data.verdict, data.text], ['stopped', git(fx.repo, 'rev-parse', `origin/main:${ALPHA}`)]);
     assert.match(body, /## Rules with no case\n\nNone\./);
     takeBack(fx);
     git(fx.repo, 'clean', '-fdq');
     fx.onMain({ 'docs/wiki/experiments/cut-alpha-1.md': page });
     assert.equal(passed(fx.improve('next')).turn.kind, 'problem');
+    fx.onMain({ 'rules/r.md': 'Another rule.\n' });
+    assert.equal(passed(fx.improve('next')).turn.kind, 'problem'); // only the SKILL.md counts
     fx.onMain({ [ALPHA]: `${get(fx.repo, ALPHA)}More.\n` });
     assert.equal(passed(fx.improve('next')).turn.kind, 'cut');
+  });
+
+  // CutPick / edge
+  it('should mark the text of the start as tried when main got another text during the round', () => {
+    const fx = openCut(), text = git(fx.repo, 'rev-parse', `origin/main:${ALPHA}`);
+    fx.onMain({ [ALPHA]: `${get(fx.repo, ALPHA)}More.\n` });
+    passed(fx.improveAt(LATER, 'report', '--stopped', 'main changed'));
+    assert.equal(readPage(fx, 'cut-alpha-1').data.text, text);
+  });
+
+  // OneTurn / edge
+  it('should put aside the turn that next names when report stops it and no round is open', () => {
+    const fx = overCap();
+    fx.onMain({ [ALPHA]: `${get(fx.repo, ALPHA)}More.\n` }); // the row is old now, so start refuses
+    takeBack(fx);
+    refused(fx.improve('start'));
+    assert.equal(passed(fx.improve('report', '--stopped', 'the user said no')).file, 'docs/wiki/experiments/cut-alpha-1.md');
+    assert.equal(readPage(fx, 'cut-alpha-1').data.text, git(fx.repo, 'rev-parse', `origin/main:${ALPHA}`));
+    const due = fixture({ signals: TWICE });
+    due.onMain({ [REFRESH]: { version: 1, skills: {} } });
+    takeBack(due);
+    assert.match(refused(due.improve('report', '--stopped', 'the user said no')), /a refresh is due and has no page/);
+    assert.equal(passed(due.improve('report', '--stopped', 'no', '--skip', 'refresh')).file, 'docs/wiki/experiments/slow-ci-1.md');
   });
 
   // OldSame / happy
@@ -84,6 +109,8 @@ describe('the page of a cut round', () => {
   it('should refuse the open round when a field of its cut is missing', () => {
     const fx = openCut(), file = '.git/improve-round.json', round = JSON.parse(get(fx.repo, file));
     put(fx.repo, file, { ...round, turn: 'other' });
+    assert.match(refused(fx.improve('next'), 2), /improve-round\.json in the git folder is broken/);
+    put(fx.repo, file, { ...round, text: undefined });
     assert.match(refused(fx.improve('next'), 2), /improve-round\.json in the git folder is broken/);
   });
 });

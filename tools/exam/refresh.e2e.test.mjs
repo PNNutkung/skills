@@ -70,6 +70,8 @@ describe('exam.mjs refresh', () => {
     fx.add('hidden', 'velvet-z', '2020-01-02');
     fx.add('hidden', 'velvet-y', '2020-01-02');
     fx.add('hidden', 'velvet-a', '2020-01-03');
+    put(join(fx.hidden, 'cases', 'alpha', 'velvet-y', 'prompt.md'), 'a newer text\n');
+    commitAll(fx.hidden, 'an edit does not make a case younger');
     assert.deepEqual(await fx.refresh().then(r => [r.out.moved, r.out.hidden]), ['velvet-y', 4]);
     const empty = world();
     git(empty.hidden, 'rm', '-rq', 'cases/alpha');
@@ -122,6 +124,8 @@ describe('exam.mjs refresh', () => {
     symlinkSync('/etc/hostname', join(put2('link', 'x'), 'graders', 'l.md'));
     assert.match(await refusal(fx, { new: join(box, 'new', 'link') }), /has a symlink/);
     assert.match(await refusal(fx, { hidden: box }), /no cases\/ folder/);
+    symlinkSync(fx.source, join(box, 'new', 'whole'));
+    assert.match(await refusal(fx, { new: join(box, 'new', 'whole') }), /needs a real folder/);
   });
 
   // Broken / edge
@@ -147,6 +151,37 @@ describe('exam.mjs refresh', () => {
     put(join(fx.repo, 'evals', 'alpha', 'half', 'graders', 'g.md'), 'ok');
     commitAll(fx.repo, 'a case with no prompt');
     assert.match(await refusal(fx), /git does not know when a case of alpha was added/);
+  });
+
+  // Broken / edge
+  it('should refuse when git ignores a case at its new place or a file is there already', async () => {
+    const fx = world(), other = world(), third = world();
+    put(join(fx.repo, '.gitignore'), 'velvet-*\n');
+    assert.match(await refusal(fx), /cannot go to evals\/alpha\/: a file has its name, or git ignores it there/);
+    put(join(other.repo, 'evals', 'alpha', 'velvet-alpha'), 'a file');
+    commitAll(other.repo, 'file');
+    assert.match(await refusal(other), /cannot go to evals\/alpha\//);
+    put(join(third.hidden, '.gitignore'), 'marmot\n*.tmp\n');
+    assert.match(await refusal(third), /git ignores the new case in the hidden folder/);
+    put(join(third.hidden, 'cases', 'alpha', 'velvet-alpha', 'x.tmp'), 'ignored by git, so it would be lost');
+    assert.match(await refusal(third), /the hidden folder of alpha has other changes/);
+    rmSync(join(third.hidden, '.gitignore'));
+    rmSync(join(third.hidden, 'cases', 'alpha', 'velvet-alpha', 'x.tmp'));
+    put(join(third.hidden, 'cases', 'alpha', 'marmot'), 'a file');
+    commitAll(third.hidden, 'file');
+    assert.match(await refusal(third), /a file in the hidden folder has the name of the new case/);
+  });
+
+  // Broken / edge
+  it('should take the copies back when a copy fails', async () => {
+    const fx = world(), folder = join(fx.repo, 'evals', 'alpha');
+    rmSync(folder, { recursive: true });
+    put(folder, 'a file in place of the folder');
+    commitAll(fx.repo, 'file');
+    const { code, out } = await fx.refresh();
+    assert.equal(code, 3);
+    assert.match(out.reason, /^unexpected error \w+$/);
+    assert.deepEqual([fx.secret(), fx.status()], [['velvet-alpha'], ['', '']]);
   });
 
   // Secret / happy

@@ -62,6 +62,8 @@ node tools/exam/exam.mjs bare-check                                             
 
 A loop that always takes the same exam learns the exam. So 5 skills get one new hidden case each month. Design: [ADR 0048](../../docs/adr/0048-rsi-cut-refresh.md).
 
+Before you pay: `claude --version` must have the same minor version as `claudeVersion` of `baseline.json`. If not, `baseline` asks for a run of all skills.
+
 1. `improve.mjs next` names the skills, their problems and their rules with no case.
 2. Write one new hidden case for each skill, in a folder outside `cases/` of the private repo. Nut approves each case on a private page.
 3. Both clones need their whole history (`git fetch --unshallow`), because the age of a case is the day of its commit. For each skill run:

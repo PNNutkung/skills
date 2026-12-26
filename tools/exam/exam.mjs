@@ -7,7 +7,7 @@
 // Prints one JSON line. Exit 0 ok, 1 the check or the exam did not pass, 2 usage or settings error, 3 the result is not complete.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -492,6 +492,9 @@ function dayAdded(dir, path) {
   return seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : null;
 }
 
+/** Would git not see a file of this case at its new place? */
+const isIgnored = (repo, dir, to) => gitTry(repo, ['check-ignore', '--', ...filesOf(dir).map(f => `${to}/${f.slice(dir.length + 1)}`)]).ok;
+
 /** The practice cases of a skill for which a round passed: they show that an old mistake does not come back. */
 function solvedCases(root, skill) {
   const dir = join(root, 'docs', 'wiki', 'experiments');
@@ -513,7 +516,7 @@ function planRefresh({ root, settings, flags }) {
   const hidden = resolve(flags.cwd, flags.hidden), source = resolve(flags.cwd, flags.new), name = basename(source), { skill } = flags, skills = skillNames(root, null);
   if (!skills.includes(skill)) return { reason: 'there is no such skill' };
   if (hiddenProblem(hidden)) return { reason: hiddenProblem(hidden) };
-  if (!existsSync(join(source, 'prompt.md')) || !NAME_RE.test(name)) return { reason: 'the new folder is not a case: it needs a prompt.md and a name of letters, digits, - and _' };
+  if (!existsSync(join(source, 'prompt.md')) || lstatSync(source).isSymbolicLink() || !NAME_RE.test(name)) return { reason: 'the new folder is not a case: it needs a real folder with a prompt.md and a name of letters, digits, - and _' };
   const busy = busyReason(root, `evals/${skill}`, `evals/${skill}/`) ?? busyReason(hidden, `cases/${skill}`, `the hidden folder of ${skill}`);
   if (busy) return { reason: busy };
   const all = loadCases(root, hidden, skills), errors = newCaseErrors({ source, skill, name, settings, skills });
@@ -525,22 +528,25 @@ function planRefresh({ root, settings, flags }) {
   const practice = mine.filter(c => !c.hidden), [oldest = null] = byAge(mine.filter(c => c.hidden));
   if (oldest && practice.some(c => c.name === oldest.name)) return { reason: `the oldest hidden case of ${skill} has the name of a practice case: rename it in the hidden folder and commit it` };
   if (oldest && filesOf(oldest.dir).some(f => findPrivate(readFileSync(f, 'utf8')).length)) return { reason: `the oldest hidden case of ${skill} holds private text, and it would become public: write it again and commit it` };
+  const into = oldest && `evals/${skill}/${oldest.name}`;
+  if (oldest && (existsSync(join(root, into)) || isIgnored(root, oldest.dir, into))) return { reason: `the oldest hidden case of ${skill} cannot go to evals/${skill}/: a file has its name, or git ignores it there` };
+  if (isIgnored(hidden, source, `cases/${skill}/${name}`)) return { reason: 'git ignores the new case in the hidden folder' };
+  if (existsSync(join(hidden, 'cases', skill, name))) return { reason: 'a file in the hidden folder has the name of the new case' };
   const stay = [...solvedCases(root, skill), oldest?.name], gone = surplus(oldest ? [...practice, oldest] : practice, stay);
-  return { source, target: join(hidden, 'cases', skill, name), oldest, gone, practice: practice.length + Number(Boolean(oldest)) - gone.length, hidden: mine.length - practice.length + Number(!oldest) };
+  return { copies: [[source, join(hidden, 'cases', skill, name)], ...(oldest ? [[oldest.dir, join(root, into)]] : [])], oldest, gone, practice: practice.length + Number(Boolean(oldest)) - gone.length, hidden: mine.length - practice.length + Number(!oldest) };
 }
 
 function refresh(ctx) {
   const { root, flags } = ctx, { skill } = flags, file = join(root, 'tools', 'exam', 'refresh.json');
   let days = null;
   try { days = parseDays(existsSync(file) ? readFileSync(file, 'utf8') : null); } catch (e) { return [FAILED, { reason: e.message }]; }
-  const { reason, source, target, oldest, gone, practice, hidden } = planRefresh(ctx);
+  const { reason, copies, oldest, gone, practice, hidden } = planRefresh(ctx);
   if (reason) return [FAILED, { reason }];
-  cpSync(source, target, { recursive: true }); // copies first: a stop in the middle loses no case
-  if (oldest) {
-    cpSync(oldest.dir, join(root, 'evals', skill, oldest.name), { recursive: true });
-    rmSync(oldest.dir, { recursive: true });
+  try { for (const [from, to] of copies) cpSync(from, to, { recursive: true }); } catch (e) { // copies first: a stop in the middle loses no case
+    for (const [, to] of copies) rmSync(to, { recursive: true, force: true });
+    throw e;
   }
-  for (const c of gone) rmSync(c.dir, { recursive: true });
+  for (const c of [oldest, ...gone].filter(Boolean)) rmSync(c.dir, { recursive: true });
   writeJson(file, writeDays({ ...days, [skill]: new Date().toISOString().slice(0, 10) }));
   return [OK, { skill, moved: oldest?.name ?? null, removed: gone.map(c => c.name), practice, hidden }];
 }

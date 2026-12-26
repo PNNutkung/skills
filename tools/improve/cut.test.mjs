@@ -26,6 +26,25 @@ describe('improve.mjs next and start in a cut round', () => {
     assert.deepEqual(passed(fx.improve('next')).round, out.round);
   });
 
+  // CutTurn / edge
+  it('should use the lower cap of a merged cut and the text of main when it looks at the size', () => {
+    const page = `---\ntype: experiment\nid: cut-alpha-1\ndate: 2026-01-01\nturn: cut\ntext: x\nskill: alpha\nkind: cut\ncase: cut-alpha\ncommit: none\npr: none\nverdict: pass\nreasons: none\npractice: x\nhidden: x\ncostUsd: 0\n---\nText.\n`;
+    const fx = fixture({ signals: TWICE }), text = get(fx.repo, ALPHA);
+    fx.edit('A rule of the branch that main does not have.\n'.repeat(20));
+    assert.equal(passed(fx.improve('next')).turn.kind, 'problem');
+    fx.onMain({ [ALPHA]: text.replace('One rule.', 'One.'), 'docs/wiki/experiments/cut-alpha-1.md': page });
+    assert.equal(passed(fx.improve('next')).turn.kind, 'problem'); // 5 bytes smaller, and 5 bytes are free
+    fx.onMain({ [ALPHA]: text.replace('One rule.', 'One rule and more.') });
+    assert.deepEqual(passed(fx.improve('next')).turn.why, 'the text on main is 9 bytes over its cap');
+  });
+
+  // CutPick / edge
+  it('should leave out a larger skill when a file in its exam folder is no practice case', () => {
+    const fx = overCap();
+    fx.onMain({ 'skills/beta/SKILL.md': `---\nname: beta\n---\n${'A long rule.\n'.repeat(90)}`, 'evals/beta/half/graders/g.md': 'ok' });
+    assert.equal(passed(fx.improve('next')).turn.skill, 'alpha');
+  });
+
   // OneTurn / happy
   it('should start the problem that next names when the turn is a problem', () => {
     const fx = fixture({ signals: TWICE });
@@ -96,6 +115,13 @@ describe('improve.mjs candidate in a cut round', () => {
     assert.match(ask(), /a cut must name the practice case/);
     assert.match(ask('--cut-case', 'beta/fine'), /beta\/fine is not a practice case of alpha/);
     assert.match(ask('--cut-case', 'alpha/none'), /alpha\/none is not a practice case on main/);
+  });
+
+  // CutMin / fail
+  it('should say that the commit must edit the skill when it deletes the file', () => {
+    const fx = openCut();
+    git(fx.repo, 'rm', '-q', ALPHA);
+    assert.match(refused(fx.improveAt(LATER, 'candidate', '--commit', fx.commit('gone'), ...CASE)), /exactly one SKILL\.md/);
   });
 
   // CutCase / edge

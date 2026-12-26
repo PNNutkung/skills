@@ -6,7 +6,7 @@
 //   candidate --commit SHA [--cut-case S/C]   before each exam: the tokens, the number of candidates, the limits of the gate, and in a cut round its size and case
 //   report --result FILE [--pr N]             the page of the round; FILE is what gate.mjs printed, or the result that it posted
 //   report --stopped "<reason>" [--cost USD]  the page of a round that ends with no exam result; with no open round, of the problem that next picks,
-//                                             so a problem that no case can show does not stay the first one for ever
+//                                             so a problem that no case can show does not stay the first one for ever. When next names a cut: the page of that cut
 //     --untested FILE                         for a cut round: the rules that no case tests, one a line
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,7 +39,7 @@ const roundFile = root => resolve(root, git(root, 'rev-parse', '--git-common-dir
 
 const isText = v => typeof v === 'string' && v !== '';
 const isRound = r => Boolean(r) && [r.problem, r.skill, r.startedAt].every(isText) && !Number.isNaN(Date.parse(r.startedAt)) && [r.seen, r.candidates].every(Array.isArray)
-  && r.seen.every(s => isText(s?.text) && isText(s.proof)) && r.candidates.every(isText) && [undefined, CUT].includes(r.turn);
+  && r.seen.every(s => isText(s?.text) && isText(s.proof)) && r.candidates.every(isText) && (r.turn === undefined || (r.turn === CUT && isText(r.text)));
 
 function openRound(root) {
   const file = roundFile(root);
@@ -64,7 +64,7 @@ function pagesOnMain(root) {
   return lines(git(root, 'ls-tree', '-z', '--name-only', MAIN, '--', `${PAGES}/`)).filter(p => p.endsWith('.md')).map(path => {
     const { data, body } = parsePage(onMain(root, path));
     if (!isText(data.case) || Number.isNaN(Date.parse(data.date))) throw new Refused(`${path} on main has no case or no date in its front matter: repair it first`);
-    return { ...data, untested: untestedOf(body) };
+    return { ...data, path, untested: untestedOf(body) };
   });
 }
 
@@ -79,6 +79,10 @@ function daysOnMain(root) {
   try { return parseDays(onMain(root, REFRESH)); } catch { throw new Refused(`${REFRESH} on main is broken: repair it first`); }
 }
 
+const skillFile = skill => `${folderOf(skill)}/SKILL.md`;
+/** The git id of a SKILL.md: a cut is about this file only, so an edit of a linked rule does not count as a new text. */
+const textId = (root, commit, skill) => git(root, 'rev-parse', `${commit}:${skillFile(skill)}`).trim();
+
 /** Main of today: what choose() says of the problems, and turn(): the kind of turn that comes next. */
 function readMain(root, { now, flags }) {
   if (![undefined, 'refresh'].includes(flags.skip)) throw new UsageError('--skip takes only the value refresh');
@@ -86,14 +90,17 @@ function readMain(root, { now, flags }) {
   const { signals, errors } = parseSignals(onMain(root, SIGNALS) ?? '');
   if (errors.length) throw new Refused(...errors.map(e => `${SIGNALS}:${e.line} on main: ${e.why}`));
   const pages = pagesOnMain(root), choice = choose({ signals, pages });
-  const turn = () => turnOf({ pick: choice.pick, pages, signals, now, days: daysOnMain(root), skills: skillsOnMain(root), hashOf: name => hashAt(root, MAIN, name),
+  const turn = () => turnOf({ pick: choice.pick, pages, signals, now, days: daysOnMain(root), skills: skillsOnMain(root), hashOf: name => textId(root, MAIN, name),
     roomBytes: capOf(root, settingsOf(root)) - textBytes(root, MAIN), skipRefresh: flags.skip !== undefined });
   return { choice, turn };
 }
 
 const settingsOf = root => parseSettings(onMain(root, SETTINGS) ?? '', SETTINGS);
-/** The cap without the merged cuts: they are only on GitHub, and the gate looks at them before it pays for an exam. */
-const capOf = (root, settings) => capNow(root, settings, []);
+/** The cap of the gate: each merged cut lowers it. The gate finds them on GitHub; here the page of a passed cut names the commit that brought it. */
+function capOf(root, settings) {
+  const cuts = pagesOnMain(root).filter(p => p.verdict === 'pass' && p.kind === 'cut').map(p => git(root, 'log', '-1', '--first-parent', '-m', '--no-renames', '--diff-filter=A', '--format=%H', MAIN, '--', p.path).trim());
+  return capNow(root, settings, cuts);
+}
 
 // ---- commands
 
@@ -128,12 +135,14 @@ function caseReason(root, { skill, problem }) {
 }
 
 const newRound = ({ problem, skill, seen }, now) => ({ problem, skill, seen, startedAt: now.toISOString(), candidates: [] });
-const skillFile = skill => `${folderOf(skill)}/SKILL.md`;
+/** The round of a cut turn; text: what main has now, so a cut of the same text does not come again. */
+const cutRound = (root, { why, skill }, now) => ({ ...newRound({ problem: `cut-${skill}`, skill, seen: [{ text: why, proof: `${REPO_URL}/commit/${git(root, 'rev-parse', MAIN).trim()}` }] }, now), turn: CUT, text: textId(root, MAIN, skill) });
 
-function startCut(root, { why, skill, bytesMax }, now) {
+function startCut(root, turn, now) {
+  const { skill, bytesMax } = turn;
   const reason = cutReason(root, skill);
   if (reason) throw new Refused(reason);
-  const edit = skillFile(skill), round = { ...newRound({ problem: `cut-${skill}`, skill, seen: [{ text: why, proof: `${REPO_URL}/commit/${git(root, 'rev-parse', MAIN).trim()}` }] }, now), turn: CUT };
+  const edit = skillFile(skill), round = cutRound(root, turn, now);
   saveRound(root, round);
   return { round, edit, bytesMax, cases: practiceNames(root, skill).map(name => `${skill}/${name}`) };
 }
@@ -183,7 +192,7 @@ function candidate({ root, env, now, flags }) {
     ...limitReasons({ ...change, candidates: candidates.length }, settings.loop, capOf(root, settings)), // the gate knows the cost
     change.skill && change.skill !== round.skill ? `the round is for ${round.skill}, this commit changes ${change.skill}` : null,
     change.stale,
-    ...(round.turn === CUT ? cutReasons(root, round, commit, change) : []),
+    ...(round.turn === CUT && change.skill === round.skill ? cutReasons(root, round, commit, change) : []),
   ].filter(Boolean);
   if (reasons.length) throw new Refused(...reasons);
   saveRound(root, { ...round, candidates });
@@ -265,7 +274,6 @@ const tableOf = (head, rows) => [head, head.map(() => '---'), ...rows].map(r => 
 
 const shorten = text => { const chars = [...text]; return chars.length > REASON_MAX ? `${chars.slice(0, REASON_MAX).join('')}...` : text; };
 
-/** text: the hash of the text that main has after the round, so a cut of the same text does not come again. */
 function pageOf({ n, round, result, pr, tokens, needsCode, now, untested, text }) {
   const { verdict, kind, reasons, commit, practice, hidden, costUsd } = result, more = needsCode.length - CODE_MAX;
   const data = { type: 'experiment', date: now.toISOString().slice(0, 10), at: now.toISOString(), ...(round.turn === CUT && { turn: CUT, text }), skill: round.skill, kind, case: round.problem, commit, pr, verdict, reasons: shorten(reasons.join('; ')) || 'none', practice, hidden, costUsd };
@@ -316,10 +324,17 @@ function untestedIn(file) {
   return readUntested(text);
 }
 
+/** The round that report --stopped ends when none is open: the turn that next names, so the same turn does not come back each week. */
+function asideOf(root, turn, pick, now) {
+  if (turn?.kind === 'refresh') throw new Refused('a refresh is due and has no page: when Nut says no to it, give --skip refresh');
+  return turn?.kind === CUT ? cutRound(root, turn, now) : pick && newRound(pick, now);
+}
+
 function report({ root, cwd, env, now, flags }) {
   if ((flags.result === undefined) === (flags.stopped === undefined)) throw new UsageError('report: give --result FILE or --stopped "<reason>"');
-  const { pick, needsCode } = readMain(root, { now, flags }).choice, aside = flags.stopped !== undefined && pick ? newRound(pick, now) : null;
-  const round = openRound(root) ?? aside ?? needRound(root), isCut = round.turn === CUT;
+  const { choice: { pick, needsCode }, turn } = readMain(root, { now, flags }), open = openRound(root);
+  const aside = open || flags.stopped === undefined ? null : asideOf(root, turn(), pick, now);
+  const round = open ?? aside ?? needRound(root), isCut = round.turn === CUT;
   if (flags.untested !== undefined && !isCut) throw new UsageError('--untested is only for a cut round');
   const untested = flags.untested === undefined ? [] : untestedIn(resolve(cwd, flags.untested));
   const pr = flags.pr === undefined ? 'none' : `${REPO_URL}/pull/${wholeNumber(flags.pr, 'pr')}`;
@@ -329,7 +344,7 @@ function report({ root, cwd, env, now, flags }) {
   const others = result.verdict === 'pass' ? [] : otherFiles(root);
   if (others.length) throw new Refused(`the round did not pass, and this branch or folder still changes ${others.join(', ')}: its pull request has only the page`);
   const n = freeNumber(root, round.problem);
-  const text = isCut ? hashAt(root, result.verdict === 'pass' ? result.commit : MAIN, round.skill) : null;
+  const text = result.verdict === 'pass' ? textId(root, result.commit, round.skill) : round.text;
   const file = writeExperiment(root, `${round.problem}-${n}`, pageOf({ n, round, result, pr, untested, text, tokens: tokensOf(root, round, { env, now }), needsCode, now }));
   rmSync(roundFile(root), { force: true });
   return { file, verdict: result.verdict, reasons: result.reasons, needsCode };
@@ -339,7 +354,7 @@ const COMMANDS = {
   next: { run: next, takes: ['skip'] },
   start: { run: start, takes: ['skip'] },
   candidate: { run: candidate, needs: ['commit'], takes: ['cut-case'] },
-  report: { run: report, takes: ['result', 'stopped', 'cost', 'pr', 'untested'] },
+  report: { run: report, takes: ['result', 'stopped', 'cost', 'pr', 'untested', 'skip'] },
 };
 export const main = (argv, options) => answer(argv, COMMANDS, options);
 runWhenMain(import.meta.url, COMMANDS);
