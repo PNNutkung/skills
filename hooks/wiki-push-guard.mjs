@@ -2,7 +2,8 @@
 // PreToolUse(Bash) hook (ADR 0038 A15, A23): in a repo with a wiki, denies `git push`, `gh pr create` and `glab mr create` while the branch has product code
 // that is newer than its work note (docs/wiki/log/), so the next agent can continue from the note, or while the branch made a wiki page old or broke
 // one (the errors of `wiki.mjs check` in the commit, before CI finds them). On by default: WIKI_PUSH_GUARD_ENABLED=false turns it
-// off; another value denies these commands with the fix. It allows a push with only docs, of the default branch, of tags, and a delete of a branch.
+// off; another value denies these commands with the fix. A push with only docs needs no note.
+// It allows a push of the default branch, of tags, and a delete of a branch.
 // Not in scope: a push inside a script, another tool than Claude Code. Fail open: it always exits 0 and denies only through the JSON decision.
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';

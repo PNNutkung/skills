@@ -156,7 +156,7 @@ export function saveAnswers(file, answers, time) {
   clearOld(lock);
   try { writeFileSync(lock, mine, { flag: 'wx', mode: 0o600 }); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    if (isOld(clearingOf(lock))) return { error: `a run died while it removed an old lock: delete ${clearingOf(lock)}, then run the command again` };
+    if (isOld(lock) && isOld(clearingOf(lock))) return { error: `a run died while it removed an old lock: delete ${clearingOf(lock)}, then run the command again` };
     return busy;
   }
   try {

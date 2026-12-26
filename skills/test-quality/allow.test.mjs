@@ -152,7 +152,7 @@ describe('a Kill tag with no test under it', () => {
       '// allow: Kill A6', '', "it('should a when b', () => { assert.equal(f(), 1); });", '// allow: Kill A6', "describe('d', () => {", "  it('should c when d', () => { assert.equal(f(), 1); });", '});');
     assert.deepEqual(f.map(x => [x.check, x.line]), [['AllowTag', 1], ['AllowTag', 6], ['AllowTag', 9]]);
     assert.equal(f[0].message, 'allow tag for Kill A6 has no test right under it, so it is ignored');
-    assert.match(f[0].fix, /right above its test \(inside a loop, not above the loop\)/);
+    assert.match(f[0].fix, /right above its test \(inside a loop, not above the loop; in Python above the first decorator\)/);
   });
 
   // Allow / happy

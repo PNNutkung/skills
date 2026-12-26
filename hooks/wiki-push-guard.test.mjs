@@ -227,7 +227,7 @@ describe('wiki-push-guard', () => {
 
   // Push / edge
   it('should not read the pages when the push sends the default branch, a tag, or a branch with no common commit', () => {
-    const r = withPage(), asked = [], pages = (root, tip) => { asked.push(tip); return []; };
+    const r = withPage(), asked = [], pages = (root, { tip }) => { asked.push(tip); return []; };
     git(r.dir, 'tag', 'v1');
     for (const rev of ['main', 'v1']) assert.equal(pushProblem(r.dir, rev, pages), null);
     git(r.dir, 'checkout', '-q', '--orphan', 'alone'); r.commit('no parent');
@@ -235,5 +235,61 @@ describe('wiki-push-guard', () => {
     assert.deepEqual(asked, []);
     assert.equal(pushProblem(r.dir, 'feat/x', pages), null);
     assert.deepEqual(asked, ['refs/heads/feat/x']);
+  });
+
+  // Push / edge
+  it('should deny only the new errors when main already had errors in the same page or an old index', () => {
+    const r = withPage(), page = 'docs/wiki/a.md', add = (file, text) => r.write(file, `${readFileSync(join(r.dir, file), 'utf8')}${text}`);
+    git(r.dir, 'checkout', '-q', 'main');
+    add(page, '- main has no source\n'); add('docs/wiki/index.md', 'by hand\n'); r.commit('main is wrong'); git(r.dir, 'push', '-q', 'origin', 'main');
+    git(r.dir, 'checkout', '-q', 'feat/x'); git(r.dir, 'merge', '-q', 'main');
+    r.write('src/b.js', '1\n'); r.note(); r.commit('code and its note');
+    assert.equal(push(r.dir, 'git push'), null, 'a new note does not make the index of main an error of this branch');
+    add(page, '- see [a](../../src/a.js)\n'); r.commit('a right line');
+    assert.equal(push(r.dir, 'git push'), null);
+    add(page, '- one more with no source\n'); r.commit('a wrong line');
+    assert.match(push(r.dir, 'git push'), /2 wiki errors that CI would find: docs\/wiki\/a\.md:\d+: no source.*; docs\/wiki\/a\.md:\d+: no source/);
+  });
+
+  // Push / fail
+  it('should deny the push when the branch removed a file that a page it did not change links to', () => {
+    const r = withPage();
+    git(r.dir, 'checkout', '-q', 'main');
+    r.write('src/z.js', '1\n'); r.write('docs/wiki/a.md', readFileSync(join(r.dir, 'docs/wiki/a.md'), 'utf8').replace('One ([a](../../src/a.js))', 'One ([z](../../src/z.js))')); r.commit('link'); git(r.dir, 'push', '-q', 'origin', 'main');
+    git(r.dir, 'checkout', '-q', 'feat/x'); git(r.dir, 'merge', '-q', 'main');
+    git(r.dir, 'rm', '-q', 'src/z.js'); r.note(); r.commit('gone');
+    assert.match(push(r.dir, 'git push'), /docs\/wiki\/a\.md:\d+: the link to \.\.\/\.\.\/src\/z\.js goes to no file/);
+  });
+
+  // Push / fail
+  it('should name the files to commit when the page was confirmed with changes that are not in the commit', () => {
+    const r = withPage(), page = 'docs/wiki/a.md';
+    r.write(page, readFileSync(join(r.dir, page), 'utf8').replace('"src/a.js"', '"src/**"'));
+    r.write('src/a.js', '2\n'); r.note(); r.run('confirm', 'a'); r.run('index'); r.commit('two');
+    r.write('src/a.js', '3\n'); r.note(); r.commit('three');
+    r.write('src/new.js', '1\n'); r.write('other.js', '1\n'); r.run('confirm', 'a'); git(r.dir, 'commit', '-qm', 'confirm', 'docs');
+    assert.match(push(r.dir, 'git push'), /a\.md:1: it was confirmed with changes that are not in this commit \(src\/new\.js\): commit them too, or stash them and run wiki\.mjs confirm a\.md again\. The tool/);
+    git(r.dir, 'add', 'src/new.js'); git(r.dir, 'commit', '-qm', 'the file too');
+    r.note(); r.commit('note');
+    assert.equal(push(r.dir, 'git push'), null);
+  });
+
+  // Push / edge
+  it('should tell of the missing note first when an earlier branch of the push has a wiki error', () => {
+    const r = withPage();
+    r.write('src/a.js', '2\n'); r.note(); r.commit('two');
+    git(r.dir, 'checkout', '-q', '-b', 'zz', 'main'); r.write('src/c.js', '1\n'); r.commit('no note');
+    assert.match(push(r.dir, 'git push --all'), /zz: this branch has code and no work note/);
+  });
+
+  // Push / edge
+  it('should leave the pages to wiki.mjs check when the wiki holds a link or a repo in the repo', () => {
+    const r = withPage();
+    r.write('docs/real.md', readFileSync(join(r.dir, 'docs/wiki/a.md'), 'utf8'));
+    symlinkSync('../real.md', join(r.dir, 'docs/wiki/link.md')); r.run('index'); r.commit('link');
+    assert.equal(push(r.dir, 'git push'), null);
+    git(r.dir, 'reset', '-q', '--hard', 'HEAD~1');
+    git(r.dir, 'update-index', '--add', '--cacheinfo', `160000,${git(r.dir, 'rev-parse', 'HEAD').trim()},docs/wiki/aaa`); git(r.dir, 'commit', '-qm', 'repo in the repo');
+    assert.equal(push(r.dir, 'git push'), null);
   });
 });

@@ -10,7 +10,7 @@ const FIX = 'name a DoD item id or an answer id (A<n>) of the ADR whose touches 
 // retro P5: a comment that starts like a tag of a known check but is not the bare form (a reason after the id, no id) would be ignored with no word
 const NEAR = /^\s*\*?\s*allow:\s*([A-Za-z][\w-]*)(?![\w-])(.*)$/;
 const NEAR_FIX = 'put the reason on its own comment line and keep the tag bare: `allow: <check> <id>`';
-const PLACE_FIX = 'put the tag in the comment block right above its test (inside a loop, not above the loop), or remove it';
+const PLACE_FIX = 'put the tag in a line comment right above its test (inside a loop, not above the loop; in Python above the first decorator), or remove it';
 
 /** The DoD item ids (the first word of each `- [ ]` item or the first column of a table row in `## Definition of done`) and the answer ids
  * (`### A<n>:` headings) of the given ADR texts. */

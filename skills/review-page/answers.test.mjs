@@ -431,6 +431,9 @@ describe('sessions that save together', () => {
     assert.deepEqual(save(), { error: `another session is saving answers to ${file}: run the command again` }, 'the other session still works');
     utimesSync(`${lock}.clear`, 1000, 1000);
     assert.deepEqual(save(), { error: `a run died while it removed an old lock: delete ${lock}.clear, then run the command again` });
+    writeFileSync(lock, 'live');
+    assert.deepEqual(save(), { error: `another session is saving answers to ${file}: run the command again` }, 'a new lock is of a live session');
+    utimesSync(lock, 1000, 1000);
     assert.deepEqual(readdirSync(dir).sort(), ['answers.md.lock', 'answers.md.lock.clear']);
     rmSync(`${lock}.clear`);
     assert.equal(save().saved.length, 1);

@@ -2,7 +2,7 @@
 import { basename, dirname } from 'node:path';
 import { buildIndex, globMatch, parsePage } from './format.mjs';
 import { WIKI, kindOf, lintPage } from './lint.mjs';
-import { changes, coverHash, coversOf, filesOf, forkPoint, git, textsOf } from './repo.mjs';
+import { changes, coverHash, coversOf, diskFiles, git, textsOf } from './repo.mjs';
 
 export const INDEX = `${WIKI}/index.md`;
 
@@ -40,11 +40,28 @@ export function checkPages({ files, pages, touched }) {
   return { errors, warnings };
 }
 
-/** The errors that a branch brings to the wiki in the commit tip: a page that it made old, and errors in a wiki file that it changed. Private text has a guard of its own. */
-export function branchErrors(root, tip) {
-  const files = filesOf(root, tip), wiki = files.filter(f => f.path.startsWith(`${WIKI}/`));
-  if (!wiki.some(f => f.path === INDEX)) return []; // the branch is from a time before the wiki
-  const touched = changes(filesOf(root, forkPoint(root, tip)), files).map(f => f.path), texts = textsOf(root, wiki);
-  const { errors } = checkPages({ files, pages: wiki.map(f => ({ file: f.path, text: texts.get(f.sha) })), touched });
-  return errors.filter(e => e.kind !== 'private' && (e.kind === 'old' || touched.includes(e.file) || (e.kind === 'index' && touched.some(f => f.startsWith(`${WIKI}/`)))));
+const isText = f => f.mode.startsWith('100'); // not a link and not a repo in the repo
+/** The errors in the wiki of a commit, or null: from a time before the wiki, or with files that only the check on the disk can read. Private text has a guard of its own. */
+function errorsIn(root, files, touched) {
+  const wiki = files.filter(f => f.path.startsWith(`${WIKI}/`));
+  if (!wiki.some(f => f.path === INDEX) || !wiki.every(isText)) return null;
+  const texts = textsOf(root, wiki);
+  return checkPages({ files, pages: wiki.map(f => ({ file: f.path, text: texts.get(f.sha) })), touched }).errors.filter(e => e.kind !== 'private');
+}
+const starts = new WeakMap(); // list of files -> its errors: `git push --all` asks for the same start many times
+const same = (a, b) => a.file === b.file && a.kind === b.kind && a.message === b.message;
+/** The errors of `wiki.mjs check` in the commit tip that are not in the commit where the branch started. files, base: the files of the two commits. */
+export function branchErrors(root, { tip, base, files }) {
+  if (!starts.has(base)) starts.set(base, errorsIn(root, base, []) ?? []);
+  const known = starts.get(base), touched = changes(base, files).map(f => f.path);
+  const errors = errorsIn(root, files, touched) ?? [], times = (list, e) => list.filter(x => same(x, e)).length;
+  return errors.filter(e => times(errors, e) > times(known, e)).map(e => (e.kind === 'old' ? { ...e, message: notInCommit(root, tip, files, e.file) ?? e.message } : e));
+}
+/** `confirm` reads the disk: a page that is right for the disk and old for the commit needs the other files in the commit, not one more `confirm`. */
+function notInCommit(root, tip, files, file) {
+  if (git(root, ['rev-parse', tip]) !== git(root, ['rev-parse', 'HEAD'])) return null; // the disk has another branch
+  const { data } = parsePage(git(root, ['show', `${tip}:${file}`])), covers = coversOf(data), disk = diskFiles(root);
+  if (coverHash(disk, covers).hash !== data.hash) return null;
+  const others = changes(files, disk).map(f => f.path).filter(f => covers.some(g => globMatch(g, f)));
+  return `it was confirmed with changes that are not in this commit (${others.slice(0, 5).join(', ')}): commit them too, or stash them and run wiki.mjs confirm ${basename(file)} again`;
 }

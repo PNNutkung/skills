@@ -15,7 +15,7 @@ lessons: ""
 ## Done
 
 - `clearOld` in `skills/review-page/answers.mjs`: one session at a time removes an old lock.
-- `wiki-push-guard` also refuses wiki errors that the branch made. `skills/wiki/pagecheck.mjs` holds the checks for it and for `wiki.mjs check`.
+- `wiki-push-guard` also refuses wiki errors that are new since the start of the branch. `skills/wiki/pagecheck.mjs` holds the checks for it and for `wiki.mjs check`.
 - `test-quality` reports an `allow: Kill` tag with no test under it.
 - The DoD skill asks what run 1 leaves behind.
 
