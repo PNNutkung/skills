@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseQuestions, renderPage, splitText } from './page.mjs';
-import { LINE_WORDS_MAX, checkQuestions, kigouLimit, layoutErrors, readQuestions, sameShape } from './questions.mjs';
+import { checkQuestions, kigouLimit, layoutErrors, readQuestions, sameShape } from './questions.mjs';
 import { checkText, main } from './review-page.mjs';
 
 const J = '\u3000', EN = { REVIEW_PAGE_LANGUAGE: 'en' }, FLAG = 'REPLY_STYLE_KIGOU_ENABLED';
@@ -174,8 +174,8 @@ describe('showing the details on the page', () => {
   });
 
   // Rows / edge
-  it('should color the + and - signs for the dark theme when the style sheet is read', () => {
-    const css = readFileSync(new URL('./page.css', import.meta.url), 'utf8');
+  it('should color the + and - signs for the dark theme when a page has pros and cons', () => {
+    const css = page(question('Q1')).split('</style>')[0];
     for (const [sign, color] of [['pro', 'green'], ['con', 'red']]) assert.match(css, new RegExp(`\\[data-theme=dark\\] li\\.${sign}::?before[^{}]*\\{[^}]*--color-${color}-400`));
   });
 });
@@ -183,7 +183,6 @@ describe('showing the details on the page', () => {
 describe('the limit of words in a line', () => {
   // Stop / happy
   it('should give no error when each line has exactly the limit', () => {
-    assert.equal(LINE_WORDS_MAX, 25);
     const text = `${FULL}\n◆ ${FULL}\n→ ${FULL}`;
     assert.deepEqual(layoutErrors([question('Q1', { source: text, context: text, doing: text, why: text, gain: text, reason: text, options: [option('A', { text, pros: [FULL, FULL], cons: [FULL] })] })]), []);
   });

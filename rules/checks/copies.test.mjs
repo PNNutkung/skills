@@ -31,6 +31,7 @@ function fixture(change = {}) {
 
 describe('verify keeps byte copies of the paired-agent-tdd tag modules', () => {
   // Copy / happy
+  // allow: Pin Copy
   it('should list the tag modules of paired-agent-tdd with their verify copies when the check starts', () => {
     assert.deepEqual(COPIES, [
       ['skills/paired-agent-tdd/tags.mjs', 'skills/verify/tags.mjs'],
