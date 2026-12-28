@@ -29,7 +29,7 @@ const save = (name, doc) => { writeFileSync(out(`${name}.json`), JSON.stringify(
 /** a clone with the change of `head` (its base checked out, the changed files on top) and a run folder of tdd.mjs: one group with every changed file */
 function prepared(work, head) {
   const repo = join(work, 'repo'), base = git(root, 'merge-base', 'origin/main', `${head}~0`) === git(root, 'rev-parse', head) ? git(root, 'rev-parse', `${head}~1`) : git(root, 'merge-base', 'origin/main', head);
-  execFileSync('git', ['clone', '-q', '--no-checkout', root, repo]);
+  execFileSync('git', ['clone', '-q', '--shared', '--no-checkout', root, repo]); // shared: the head of a pull request is on no branch
   git(repo, 'checkout', '-q', '--detach', base);
   const changed = proc.changes(root, base, head).filter(c => c.status !== 'D').map(c => c.path), isTest = f => /\.test\.mjs$/.test(f);
   const tests = changed.filter(isTest), src = changed.filter(f => !isTest(f) && !proc.TEST.test(f)), rest = changed.filter(f => !isTest(f) && proc.TEST.test(f));
