@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-iiu91q
-written: "2026-12-28T20:27Z"
-commit: 07429a8c3
+written: "2026-12-28T23:19Z"
+commit: dfb885625
 code: ae1633711518
-state: open
-lessons: ""
+state: closed
+lessons: ["verify.md", "flaky-tests.md", "paired-agent-tdd.md"]
 ---
 
 ## Goal
@@ -29,9 +29,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. `workflow.mjs next` (mutation gate): the first run found 25 mutants that lived; 14 got a test, 3 lost their line, a judge marked 8 equivalent.
-2. `docs/verify/mutation-select-skills.md` with the 12 items. Speed: the last gate on PR 122 (c016007) in 30 minutes or less.
-3. Retro, close this note, ask the user before the merge.
+1. Done: mutation gate, verify (12 of 12), retro.
+2. Ask the user before the merge.
 
 ## Skills to use
 

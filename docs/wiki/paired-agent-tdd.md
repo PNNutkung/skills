@@ -3,8 +3,8 @@ type: topic
 title: paired-agent-tdd
 summary: When to use it, how a run goes, what its gates prove, the cost facts behind its speed flags, and how to continue after a failure.
 covers: ["skills/paired-agent-tdd/SKILL.md", "skills/paired-agent-tdd/tdd.mjs", "skills/paired-agent-tdd/workflow.js"]
+checked: dfb885625
 hash: a1bc70146c24
-checked: 65b0e6b84
 ---
 
 ## How it works now
@@ -20,6 +20,7 @@ checked: 65b0e6b84
 - More than 25 agents: ask the user first ([paired-agent-tdd/SKILL.md](../../skills/paired-agent-tdd/SKILL.md)).
 - After a stop, `tdd.mjs resume --run $RUN` writes `continue.json`; run the Workflow again with it ([paired-agent-tdd/SKILL.md](../../skills/paired-agent-tdd/SKILL.md)).
 - The built-in runner works inside the gate process (`PTDD_INPROCESS_RUNNER_ENABLED`), because a Node start for each command cost too much CPU ([ADR 8 A4](../adr/0008-ci-suite-speed.md)).
+- The final gate picks tests by coverage. On the 419 mutants of PR 122 it takes 28 minutes on 4 cores; the old rule was estimated at 276 ([trial](../verify/mutation-select-skills.md)).
 
 ## Tried, and it failed
 
