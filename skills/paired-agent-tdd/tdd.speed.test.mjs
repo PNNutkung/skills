@@ -80,6 +80,8 @@ test('pvreuse: verify takes final.json from the cache when the snapshot is uncha
 });
 
 const IMPORTS_ENV = { ...ON_ENV, PTDD_MUTATION_SELECT_MODE: 'imports' }; // only a run without coverage can start from the head run of the test probe (ADR 0046)
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill OldRule
 test('preuse: with gate reuse on, the mutation probe takes its baseline from the test probe\'s head run of the same tree (no extra wait: it reads the file the last run left); off, neither option is passed', async t => {
   const calc = { plan: { dod: [{ id: 'AC1', text: 'f gives 2', source: 'assumed', kinds: ['happy'] }], groups: [{ id: 'a', tests: ['tests/test_calc.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] } };
   const run = async env => {

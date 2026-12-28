@@ -292,6 +292,8 @@ describe('main in this process', () => {
     assert.deepEqual(out.out.notes, ['test/a.test.mjs:13 should give a number when called: an old test that checks the same as before; not checked by Kill']);
   });
 
+  // no mutant changes what this checks (#138); it fails when that code is broken by hand
+  // allow: Kill Stopped
   // Kill / edge
   it('should end the command that runs and start no other one when its signal is aborted', { timeout: 60000 }, async () => {
     const r = repo({ 'src/a.mjs': 'export const total = n => n + 1;\n' }), log = join(r.dir, '.git', 'runs');

@@ -29,6 +29,8 @@ describe('reading the two flags', () => {
     assert.deepEqual(read({ [MODE]: 'coverage', [ROUNDS]: '12' }), { select: 'coverage', roundsMax: 12 });
   });
 
+  // no mutant changes what this checks (#138); it fails when that code is broken by hand
+  // allow: Kill Flags
   // Flags / fail
   it('should throw a FlagError naming the fix when the mode is not coverage or imports', () => {
     for (const v of ['all', 'true', 'import', 'coverage,imports']) {

@@ -21,6 +21,8 @@ const printer = t => shRunner(t, 'printf "%s " "$@"');
 const argvOf = r => r.tail.split(' ').filter(Boolean);
 
 // ---------------------------------------------------------------- more writable folders
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill BoxRecord
 // BoxRecord / happy
 test('should give each extra writable folder to the runner as its own --rw when rw is given', async t => {
   const { dir, O } = printer(t);
@@ -29,6 +31,8 @@ test('should give each extra writable folder to the runner as its own --rw when 
   assert.deepEqual(flags.flatMap((f, i) => (f === '--rw' ? [flags[i + 1]] : [])), [dir, '/one', '/two']);
 });
 
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill BoxRecord
 // BoxRecord / edge
 test('should give the runner only its tree as a writable folder when rw is not given or empty', async t => {
   const { dir, O } = printer(t), want = ['--cwd', dir, '--rw', dir, '--timeout', '60', '--env', 'PYTHONPATH=/x', '--', 'sh', '-c', 'true'];
@@ -36,6 +40,8 @@ test('should give the runner only its tree as a writable folder when rw is not g
 });
 
 // ---------------------------------------------------------------- a runner that a signal ended
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill Stopped
 // Stopped / happy
 test('should say aborted when a signal that asks to stop ends the runner', async t => {
   for (const sig of ['TERM', 'INT', 'HUP']) {
@@ -45,6 +51,8 @@ test('should say aborted when a signal that asks to stop ends the runner', async
   }
 });
 
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill Stopped
 // Stopped / edge
 test('should call it a timeout and not a stop when SIGKILL ends the runner', async t => {
   const { dir, O } = shRunner(t, 'kill -KILL $$');
@@ -52,6 +60,8 @@ test('should call it a timeout and not a stop when SIGKILL ends the runner', asy
   assert.deepEqual([r.exit, r.aborted], [124, undefined]);
 });
 
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill Stopped
 // Stopped / edge
 test('should keep the exit code as a result when the command ended itself and the runner ends normally', async t => {
   const { dir, O } = shRunner(t, 'exit 143');

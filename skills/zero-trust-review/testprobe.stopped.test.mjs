@@ -109,6 +109,8 @@ test('should say stopped when a signal ends the sandbox of a test', { skip }, as
 });
 
 // ---------------------------------------------------------------- sandbox-run.mjs
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill Stopped
 // allow: Skip A8
 // Stopped / happy
 test('should stop the command, write the ledger line and end by the same signal when the sandbox runner gets one', { skip }, async t => {
@@ -127,6 +129,8 @@ test('should stop the command, write the ledger line and end by the same signal 
   }));
 });
 
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill Stopped
 // allow: Skip A8
 // allow: Blank Stopped
 // Stopped / edge
@@ -145,6 +149,8 @@ sync();
   assert.match(end.stderr, /^ZT-RUN \S+ exit=[1-9]\d*$/m);
 });
 
+// no mutant changes what this checks (#138); it fails when that code is broken by hand
+// allow: Kill Stopped
 // allow: Skip A8
 // allow: Blank Stopped
 // Stopped / edge
