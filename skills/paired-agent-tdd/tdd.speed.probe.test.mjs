@@ -13,7 +13,8 @@ const IMPORTS_ENV = { ...ON_ENV, PTDD_MUTATION_SELECT_MODE: 'imports' }; // only
 describe('the speed flags in the gates and the probes', { concurrency: true }, () => {
 // no mutant changes what this checks (#138); it fails when that code is broken by hand
 // allow: Kill OldRule
-test('preuse: with gate reuse on, the mutation probe takes its baseline from the test probe\'s head run of the same tree (no extra wait: it reads the file the last run left); off, neither option is passed', async t => {
+// preuse: with gate reuse on, the mutation probe takes its baseline from the test probe's head run of the same tree (no extra wait: it reads the file the last run left); off, neither option is passed
+test('should give the mutation probe the head run of the test probe when gate reuse is on', async t => {
   const calc = { plan: { dod: [{ id: 'AC1', text: 'f gives 2', source: 'assumed', kinds: ['happy'] }], groups: [{ id: 'a', tests: ['tests/test_calc.sh'], src: ['src/calc.mjs'], dod: ['AC1'], after: [] }] } };
   const run = async env => {
     const { fx } = await plannedWith(t, env, calc);
@@ -62,7 +63,8 @@ test('should reuse the head run the test probe just wrote on the first green run
   assert.equal(existsSync(join(fx.run, 'gates', 'a.green.head.prev.json')), false, 'no copy is needed in turn');
 });
 
-test('fstrict: a zero-trust-review flag that is not valid at gate time never gives a GREEN: green (and red, final) stop with the fix', async t => {
+// fstrict: a zero-trust-review flag that is not valid at gate time never gives a GREEN: green (and red, final) stop with the fix
+test('should stop with the fix and give no GREEN when a zero-trust-review flag is not valid', async t => {
   const { fx } = await plannedWith(t, ON_ENV);
   await redThenCode(fx);
   for (const [k, v, re] of BAD_ZT) {
@@ -75,7 +77,8 @@ test('fstrict: a zero-trust-review flag that is not valid at gate time never giv
   }
 });
 
-test('green: a mutation probe that errors makes the gate not ok whenever mutation should have run; with every flag off it is ignored as in v2.0.0; off in the plan or --quick it never runs', async t => {
+// green: a mutation probe that errors makes the gate not ok whenever mutation should have run; with every flag off it is ignored as in v2.0.0; off in the plan or --quick it never runs
+test('should make the gate not ok when a mutation probe that must run ends with an error', async t => {
   const { fx } = await plannedWith(t, ON_ENV);
   await redThenCode(fx);
   const ZT_DIR = crashingZt(fx);
@@ -92,7 +95,8 @@ test('green: a mutation probe that errors makes the gate not ok whenever mutatio
   assert.match((await planOff.cli('green', ['--group', 'a'], { ZT_DIR: crashingZt(planOff) })).out, /^GREEN a ok=true/, 'mutation off in the plan');
 });
 
-test('preuse: the gate cache key holds the resolved mutation policy: another ZT_MUTATION_BUDGET_STRICT_ENABLED, ZT_MUTATION_BASELINE_REUSE_ENABLED, ZT_TEST_PROCESS_MAX or ZT_SANDBOX_IMAGE runs in full', async t => {
+// preuse: the gate cache key holds the resolved mutation policy: another ZT_MUTATION_BUDGET_STRICT_ENABLED, ZT_MUTATION_BASELINE_REUSE_ENABLED, ZT_TEST_PROCESS_MAX or ZT_SANDBOX_IMAGE runs in full
+test('should run in full when a mutation flag or the sandbox image differs from the stored result', async t => {
   const { fx } = await plannedWith(t, ON_ENV);
   await redThenCode(fx);
   assert.match((await fx.tdd('green', ['--group', 'a'])).out, /^GREEN a ok=true/);
@@ -103,7 +107,8 @@ test('preuse: the gate cache key holds the resolved mutation policy: another ZT_
   assert.match((await fx.tdd('green', ['--group', 'a', '--reuse'], { ZT_MUTATION_BUDGET_STRICT_ENABLED: 'TRUE', ZT_TEST_PROCESS_MAX: 'unlimited' })).out, /reused:/, 'the same resolved values are the same key');
 });
 
-test('pquick: dod --stage green does not accept a quick GREEN gate: it ran no mutants and is not the final word', async t => {
+// pquick: dod --stage green does not accept a quick GREEN gate: it ran no mutants and is not the final word
+test('should close no DoD pair when the GREEN gate is quick', async t => {
   const { fx } = await plannedWith(t, ON_ENV);
   await redThenCode(fx);
   await fx.tdd('green', ['--group', 'a', '--quick']);
@@ -115,7 +120,8 @@ test('pquick: dod --stage green does not accept a quick GREEN gate: it ran no mu
   assert.match((await dod(fx, 'green')).out, /^DOD a stage=green ok=true/);
 });
 
-test('pcourier: with the courier skip on, a failing final at verify puts the groups it breaks (or the run) into notDone and their stale GREEN gates close no DoD pair; flags off, v2.0.0 output', async t => {
+// pcourier: with the courier skip on, a failing final at verify puts the groups it breaks (or the run) into notDone and their stale GREEN gates close no DoD pair; flags off, v2.0.0 output
+test('should put the broken groups into notDone when the courier is skipped and final fails', async t => {
   const strict = { 'tests/test_alpha.sh': '# test_ac1_happy\ngrep -q new src/alpha.txt\n', 'tests/test_beta.sh': '# test_ac2_happy\ngrep -qx new src/alpha.txt && grep -q beta src/beta.txt\n' };
   const run = async env => {
     const { fx } = await plannedWith(t, env);
