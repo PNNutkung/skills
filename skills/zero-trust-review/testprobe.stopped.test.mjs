@@ -130,6 +130,24 @@ test('should stop the command, write the ledger line and end by the same signal 
 // allow: Skip A8
 // allow: Blank Stopped
 // Stopped / edge
+test('should stop the command and write the ledger line when the signal comes while the command starts', { skip }, async t => {
+  const run = createRunDir(`early-${randomUUID()}`), dir = realTemp(t, 'boxstop-'), early = join(dir, 'early.mjs');
+  t.after(() => rmSync(run, { recursive: true, force: true }));
+  // the runner gets the signal at the moment its spawn returns
+  writeFileSync(early, `import cp from 'node:child_process';
+import { syncBuiltinESMExports as sync } from 'node:module';
+const real = cp.spawn;
+cp.spawn = (...a) => { const p = real(...a); process.kill(process.pid, 'SIGHUP'); return p; };
+sync();
+`);
+  const end = await started(t, '--import', [early, SANDBOX, '--run', run, '--cwd', dir, '--rw', dir, '--', 'sh', '-c', 'exec sleep 50']).ended;
+  assert.deepEqual([end.signal, end.code], ['SIGHUP', null]);
+  assert.match(end.stderr, /^ZT-RUN \S+ exit=[1-9]\d*$/m);
+});
+
+// allow: Skip A8
+// allow: Blank Stopped
+// Stopped / edge
 test('should end with the exit code and not by a signal when only the command in the sandbox was ended by one', { skip }, async t => {
   const dir = realTemp(t, 'boxstop-');
   const end = await started(t, SANDBOX, ['--cwd', dir, '--rw', dir, '--', 'sh', '-c', 'kill -TERM $$; sleep 50']).ended;

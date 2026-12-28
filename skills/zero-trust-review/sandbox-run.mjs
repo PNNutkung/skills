@@ -330,13 +330,15 @@ function start() {
   for (const [file, text] of Object.entries(plan.files ?? {})) writeFileSync(file, text);
 
   const ledger = ledgerTarget(o), id = `r${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`, t0 = Date.now(), cap = capture();
+  let interrupted = null;
+  // before the start: a signal that comes while the command starts must not end this process alone and leave the command running
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { interrupted ??= s; terminate(); });
   const child = spawn(plan.argv[0], plan.argv.slice(1), { cwd: o.cwd, env: plan.env ?? env, stdio: ledger ? ['inherit', 'pipe', 'pipe'] : 'inherit', detached: true });
   if (ledger) { tee(child.stdout, process.stdout, cap); tee(child.stderr, process.stderr, cap); }
   const killGroup = sig => { try { process.kill(-child.pid, sig); } catch { /* group already gone */ } };
   const terminate = () => { killGroup('SIGTERM'); setTimeout(() => { killGroup('SIGKILL'); plan.stop?.(); }, KILL_GRACE_MS).unref(); };
-  let timedOut = false, interrupted = null, finished = false;
+  let timedOut = false, finished = false;
   const timer = setTimeout(() => { timedOut = true; terminate(); }, o.timeout * 1000);
-  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { interrupted ??= s; terminate(); });
 
   const endBy = (sig, exit) => { process.removeAllListeners(sig); process.kill(process.pid, sig); setTimeout(() => process.exit(exit), 1000); }; // the timer: a process 1 of a container ignores the signal
   const finish = exit => {

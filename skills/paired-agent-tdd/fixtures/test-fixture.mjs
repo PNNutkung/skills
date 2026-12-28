@@ -95,7 +95,7 @@ function baseRepo(files) {
 // base: src/alpha.txt=old, tests/existing_alpha.sh (needs a file src/alpha.txt). Nothing in the user's repo is ever committed by the gates.
 export function fixture(t, { files = {}, plan = {}, fake = {} } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pat-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })); // a git of a stopped command can still end its write
   const repo = join(dir, 'repo'), stub = join(dir, 'stub'), tmp = join(dir, 'tmp');
   for (const d of [stub, tmp]) mkdirSync(d); // TMPDIR=tmp: the per-user zt-review base (the only place the ledger tools approve a run folder) lives in the fixture
   const base = baseRepo({ 'src/alpha.txt': 'old\n', 'tests/existing_alpha.sh': 'test -f src/alpha.txt\n', ...files });
