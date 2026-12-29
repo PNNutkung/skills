@@ -2482,6 +2482,20 @@ copied line "Q1 B, D1 B" -> answers.decided.md "D1: B"
 look: 4 views, no sideways scroll, contrast 4.5 or more
 ```
 
+## Ci
+<!-- verify: written by verify.mjs; sha256:1f399c5219435ed0 -->
+env: ci (gh check runs)
+run: gh api repos/{owner}/{repo}/commits/daa67f3b5a315068d43e839e7998d3e9cde0cc6b/check-runs (check "node 24 on macos-latest")
+result: pass
+commit: daa67f3b5a315068d43e839e7998d3e9cde0cc6b
+expect: exit 0
+```
+name: node 24 on macos-latest
+status: completed
+conclusion: success
+html_url: https://github.com/PNNutkung/skills/actions/runs/52547381374/job/162580731498
+```
+
 ## Outcomes: met or not
 <!-- verify: written by verify.mjs; sha256:4388d03b1a6a003c -->
 | Metric | Today | Target | Proven by | Result |
