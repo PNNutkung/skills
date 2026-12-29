@@ -210,21 +210,24 @@ export function renderMarkdown(md) {
 }
 
 /**
- * A question file in Markdown -> [{ id, title, source, context, doing, why, gain, options: [{ letter, text, pros, cons }], recommended, reason }] (pure).
+ * A question file in Markdown -> { questions: [{ id, title, matters?, source, context, doing, why, gain, options: [{ letter, text, pros, cons }],
+ * recommended, reason }], decisions: [{ id, title, source, options, decided, reason }] } (pure). matters: why the user must choose (ADR 0049).
  * A Kigou line below an option, a line of the box or the reason is a detail of it, and stays in that text on a line of its own (ADR 0047).
  */
-export function parseQuestions(md) {
-  const out = [];
+function parseBlocks(md) {
+  const out = { questions: [], decisions: [] };
   let q = null, opt = null;
   let of = null, inDetail; // [object, key] of the text that a detail belongs to; the line above is a detail
   for (const raw of String(md).replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim(), joins = inDetail;
     let m;
     inDetail = false;
-    if ((m = /^(Q\d+):[ \t]*(.*)$/.exec(line))) {
-      q = { id: m[1], title: m[2], source: '', context: '', doing: '', why: '', gain: '', recommended: '', reason: '', options: [] };
+    if ((m = /^([QD]\d+):[ \t]*(.*)$/.exec(line))) {
+      const decision = m[1].startsWith('D');
+      q = decision ? { id: m[1], title: m[2], source: '', decided: '', reason: '', options: [] }
+        : { id: m[1], title: m[2], source: '', context: '', doing: '', why: '', gain: '', recommended: '', reason: '', options: [] };
       opt = of = null;
-      out.push(q);
+      out[decision ? 'decisions' : 'questions'].push(q);
     } else if (!q) {
       continue;
     } else if ((m = KIGOU.exec(raw))) {
@@ -238,12 +241,15 @@ export function parseQuestions(md) {
     } else if (opt && (m = /^([+-])[ \t]+(.*)$/.exec(line))) {
       of = [opt, 'text'];
       opt[m[1] === '+' ? 'pros' : 'cons'].push(m[2]);
-    } else if ((m = /^(source|context|doing|why|gain):[ \t]*(.*)$/.exec(line))) {
+    } else if ((m = /^(source|context|doing|why|gain):[ \t]*(.*)$/.exec(line)) && m[1] in q) {
       q[m[1]] = m[2];
       of = [q, m[1]];
-    } else if ((m = /^recommended:[ \t]*([A-Z])\b[,:;]?[ \t]*(.*)$/.exec(line))) {
-      q.recommended = m[1];
-      q.reason = m[2];
+    } else if ((m = /^matters:(.*)$/.exec(line)) && 'recommended' in q) {
+      q.matters = m[1].trim();
+      of = null;
+    } else if ((m = /^(recommended|decided):[ \t]*([A-Z])\b[,:;]?[ \t]*(.*)$/.exec(line)) && m[1] in q) {
+      q[m[1]] = m[2];
+      q.reason = m[3];
       of = [q, 'reason'];
     } else if (line.startsWith('time:')) {
       of = null;
@@ -254,15 +260,17 @@ export function parseQuestions(md) {
   }
   return out;
 }
+export const parseQuestions = md => parseBlocks(md).questions;
+export const parseDecisions = md => parseBlocks(md).decisions;
 
 /**
- * [{ id, pick, note, code? }] -> "Q1 A, Q8 B: note". A note that holds ", Q3" or starts with a quote goes in quotes, so it is not read as another answer; code
+ * [{ id, pick, note, code? }] -> "Q1 A, Q8 B: note". A note that holds ", Q3" or ", D3", or starts with a quote goes in quotes, so it is not read as another answer; code
  * ties an approval to one exact text ("Ticket A #1a2b3c4d5e6f"). Also runs in the page (its source is put in the inline script).
  */
 export function answerLine(items) {
   return items.map(it => {
     const note = String(it.note || '').trim();
-    const said = /^"|[,;\r\n][ \t]*[Qq]\d/.test(note) ? JSON.stringify(note) : note;
+    const said = /^"|[,;\r\n][ \t]*[QqDd]\d/.test(note) ? JSON.stringify(note) : note;
     return `${it.id} ${it.pick || '?'}${it.code ? ` #${it.code}` : ''}${said ? `: ${said}` : ''}`;
   }).join(', ');
 }
@@ -280,10 +288,12 @@ export const labels = lang => LABELS[lang] ?? LABELS.en;
 const LABELS = {
   // Material writing: sentence case, short common words, a verb on each button, no text cut off
   en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomReset: 'Actual size', zoomFit: 'Fit to width', recommended: 'Recommended', note: 'Note (optional)', copy: 'Copy answers', copied: 'Copied', select: 'Select the answers and copy them', empty: 'This document has no content.', answers: 'Your answers', dark: 'Dark theme', doing: 'What we will do', why: 'Why decide now', gain: 'What you get', reason: 'Why we recommend', source: 'Where this comes from', brief: 'What this work is', questions: 'Questions', round: 'Round', isNew: 'New', answered: 'Answered', inWords: 'answered in words', was: 'before', allDone: 'All questions are answered.', approve: 'Approve as it is', change: 'Ask for a change (write it in the note)', exact: 'The exact text to post, with the changes marked', added: 'added', dropped: 'removed', board: 'Concept board', choose: 'Which option do you choose?', agree: 'Do you approve this text?',
+    ask: 'Asked because', matters: { looks: 'looks', design: 'design', scope: 'scope', money: 'money', undo: 'cannot be undone' }, decided: 'Decided for you: %', keep: 'If you agree, do nothing. To change one, press its row.', because: 'Because', changed: 'You changed this', mine: 'My choice', nothing: 'Nothing to copy: no change',
     mergeTitle: 'May this pull request merge without asking you again? (this one only)', mergeAll: 'Merge when every check is green', mergeAllPro: 'every CI job has a result', mergeAllCon: 'a job that got no machine brings the question back to you',
     mergeSome: 'The same, but a job that got no machine after 2 reruns does not stop it', mergeSomePro: 'no wait for a machine that does not come', mergeSomeCon: 'the code can merge with no result of that job',
     mergeAsk: 'Ask me before the merge', mergeAskPro: 'you see the final result first', mergeAskCon: 'the finished work waits for you' },
   th: { zoomIn: 'ขยาย', zoomOut: 'ย่อ', zoomReset: 'ขนาดจริง', zoomFit: 'พอดีความกว้าง', recommended: 'แนะนำ', note: 'หมายเหตุ (ไม่บังคับ)', copy: 'คัดลอกคำตอบ', copied: 'คัดลอกแล้ว', select: 'เลือกคำตอบแล้วคัดลอกเอง', empty: 'เอกสารนี้ไม่มีเนื้อหา', answers: 'คำตอบของคุณ', dark: 'ธีมมืด', doing: 'จะทำอะไร', why: 'ทำไมต้องตัดสินใจตอนนี้', gain: 'ทำแล้วได้อะไร', reason: 'เหตุผลที่แนะนำ', source: 'ที่มา', brief: 'งานนี้คืออะไร', questions: 'คำถาม', round: 'รอบที่', isNew: 'ใหม่', answered: 'ตอบแล้ว', inWords: 'ตอบเป็นข้อความ', was: 'เดิม', allDone: 'ตอบครบทุกข้อแล้ว', approve: 'อนุมัติตามนี้', change: 'ขอแก้ (เขียนในหมายเหตุ)', exact: 'ข้อความจริงที่จะโพสต์ และจุดที่เปลี่ยน', added: 'เพิ่ม', dropped: 'ลบ', board: 'เลือกแบบ', choose: 'คุณเลือกแบบไหน?', agree: 'คุณอนุมัติข้อความนี้ไหม?',
+    ask: 'ถามเพราะ', matters: { looks: 'หน้าตา', design: 'การออกแบบ', scope: 'ขอบเขตงาน', money: 'เงิน', undo: 'ย้อนกลับไม่ได้' }, decided: 'ตัดสินใจแทนแล้ว % ข้อ', keep: 'ถ้าเห็นด้วย ไม่ต้องทำอะไร ถ้าอยากเปลี่ยน ให้กดที่แถวนั้น', because: 'เพราะ', changed: 'คุณเปลี่ยน', mine: 'ผมเลือกข้อนี้', nothing: 'ไม่มีอะไรต้องคัดลอก',
     mergeTitle: 'ให้ merge (รวมโค้ด) PR นี้โดยไม่ถามคุณอีกไหม? (เฉพาะ PR นี้)', mergeAll: 'merge เมื่อ check (การตรวจ) เขียวครบทุกตัว', mergeAllPro: 'มีผลของ CI ครบทุก job (งานตรวจ)', mergeAllCon: 'job ที่ไม่ได้เครื่องรัน จะทำให้ต้องกลับมาถามคุณ',
     mergeSome: 'เหมือน A แต่ job ที่ไม่ได้เครื่องหลังรันซ้ำ 2 ครั้ง ไม่ทำให้หยุด', mergeSomePro: 'ไม่ต้องรอเครื่องที่ไม่มา', mergeSomeCon: 'โค้ดอาจ merge โดยไม่มีผลของ job นั้น',
     mergeAsk: 'ถามฉันก่อน merge', mergeAskPro: 'คุณเห็นผลสุดท้ายก่อน', mergeAskCon: 'งานที่เสร็จแล้วต้องรอคุณ' },
@@ -295,9 +305,23 @@ export const SCRIPT = `{
 const answerLine = ${answerLine.toString()};
 const out = document.getElementById('out'), btn = document.getElementById('copy');
 if (out && btn) {
-  const items = () => [...document.querySelectorAll('[data-item]')].map(s => ({ id: s.dataset.item, code: s.dataset.code,
-    pick: (s.querySelector('input[type=radio]:checked') || {}).value || '', note: s.querySelector('[data-note]').value }));
-  const show = () => { out.textContent = answerLine(items()); };
+  const all = s => [...document.querySelectorAll(s)];
+  const read = (s, id) => ({ id, code: s.dataset.code, pick: (s.querySelector('input[type=radio]:checked') || {}).value || '', note: s.querySelector('[data-note]').value });
+  // a decision made for the user is in the line only when it is not what the page came with
+  const changed = s => {
+    const d = read(s, s.dataset.decision), other = d.pick !== s.dataset.decided, isNew = d.pick !== s.dataset.now || d.note.trim() !== '';
+    const mark = other || isNew || s.dataset.changed !== undefined;
+    s.classList.toggle('changed', mark);
+    s.querySelector('.chg').hidden = !mark;
+    s.querySelector('.dr').hidden = other;
+    for (const c of s.querySelectorAll('[data-choice]')) c.hidden = c.dataset.choice !== d.pick;
+    return isNew ? [d] : [];
+  };
+  const show = () => {
+    const line = answerLine([...all('[data-item]').map(s => read(s, s.dataset.item)), ...all('[data-decision]').flatMap(changed)]);
+    out.textContent = line || out.dataset.empty;
+    btn.disabled = !line;
+  };
   document.addEventListener('change', show);
   document.addEventListener('input', show);
   show();
@@ -384,7 +408,7 @@ function doneHtml(it, L) {
 }
 
 function openHtml(it, L, isNew) {
-  return `<section class="item" data-item="${esc(it.id)}"${it.code ? ` data-code="${esc(it.code)}"` : ''}><h2><span class="id">${esc(it.id)}</span> ${inline(it.title)}${isNew ? ` <span class="new">${L.isNew}</span>` : ''}</h2>`
+  return `<section class="item" data-item="${esc(it.id)}"${it.code ? ` data-code="${esc(it.code)}"` : ''}><h2><span class="id">${esc(it.id)}</span> ${inline(it.title)}${isNew ? ` <span class="new">${L.isNew}</span>` : ''}${it.matters ? ` <span class="ask">${L.ask}: ${L.matters[it.matters]}</span>` : ''}</h2>`
     + whyHtml(it, L) + aboveHtml(it)
     + optsHtml(it, (o, lead, details) => `<label class="opt"><input type="radio" name="${esc(it.id)}" value="${esc(o.letter)}"${o.letter === it.recommended ? ' checked' : ''}>`
       + `<span class="ot"><b>${esc(o.letter)}</b> ${lead}${o.letter === it.recommended ? ` <span class="rec">${L.recommended}</span>` : ''}</span>${details}${prosCons(o)}</label>`)
@@ -392,11 +416,27 @@ function openHtml(it, L, isNew) {
     + `<input class="note" data-note="${esc(it.id)}" placeholder="${L.note}" aria-label="${L.note} ${esc(it.id)}"></section>`;
 }
 
-function pickerHtml(items, L) {
+/** A decision made for the user: a folded row with the choice and the reason; open, it shows every option and takes another choice (ADR 0049). */
+function decisionHtml(d, L) {
+  const said = d.answered, now = said ? said.pick : d.decided, other = now !== d.decided, changed = other || Boolean(said?.note);
+  const [reason, reasonDetails] = textHtml(d.reason), hide = on => (on ? ' hidden' : '');
+  const choices = d.options.map(o => `<span data-choice="${esc(o.letter)}"${hide(o.letter !== now)}><b>${esc(o.letter)}</b> ${textHtml(o.text)[0]}</span>`).join('') + (now ? '' : `<span data-choice="">${L.inWords}</span>`);
+  return `<details class="dec${changed ? ' changed' : ''}" data-decision="${esc(d.id)}" data-decided="${esc(d.decided)}" data-now="${esc(now)}"${changed ? ' data-changed=""' : ''}>`
+    + `<summary><span class="dt"><span class="id">${esc(d.id)}</span> ${inline(d.title)}</span><span class="dc">${choices} <span class="chg"${hide(!changed)}>${L.changed}</span></span><span class="dr"${hide(other)}>${L.because}: ${reason}</span></summary>`
+    + (said?.note ? `<p class="said">${inline(said.note)}</p>` : '')
+    + (said?.was ?? []).map(w => `<p class="ctx">${L.was}: ${inline(w.text)}</p>`).join('')
+    + reasonDetails + (d.source ? block('ctx', `${L.source}: `, d.source) : '')
+    + optsHtml(d, (o, lead, details) => `<label class="opt"><input type="radio" name="${esc(d.id)}" value="${esc(o.letter)}"${o.letter === now ? ' checked' : ''}>`
+      + `<span class="ot"><b>${esc(o.letter)}</b> ${lead}${o.letter === d.decided ? ` <span class="rec">${L.mine}</span>` : ''}</span>${details}${prosCons(o)}</label>`)
+    + `<input class="note" data-note="${esc(d.id)}" placeholder="${L.note}" aria-label="${L.note} ${esc(d.id)}"></details>`;
+}
+const decisionsHtml = (list, L) => `<section class="decs"><h2>${L.decided.replace('%', list.length)}</h2><p class="ctx">${L.keep}</p>${list.map(d => decisionHtml(d, L)).join('\n')}</section>`;
+
+function pickerHtml(items, decisions, L) {
   const done = items.filter(it => it.answered), open = items.filter(it => !it.answered);
-  return [...done.map(it => doneHtml(it, L)), ...open.map(it => openHtml(it, L, done.length > 0))].join('\n')
-    + (open.length ? `\n<div class="bar"><output id="out" aria-label="${L.answers}"></output><button id="copy" class="icon-btn" type="button" aria-label="${L.copy}" title="${L.copy}" data-copy="${L.copy}" data-copied="${L.copied}" data-select="${L.select}">${ICON.copy}${ICON.check}</button></div>`
-      : `\n<p class="empty">${L.allDone}</p>`);
+  return [...done.map(it => doneHtml(it, L)), ...open.map(it => openHtml(it, L, done.length > 0)),
+    ...(done.length && !open.length ? [`<p class="empty">${L.allDone}</p>`] : []), ...(decisions.length ? [decisionsHtml(decisions, L)] : [])].join('\n')
+    + (open.length || decisions.length ? `\n<div class="bar"><output id="out" data-empty="${L.nothing}" aria-label="${L.answers}"></output><button id="copy" class="icon-btn" type="button" aria-label="${L.copy}" title="${L.copy}" data-copy="${L.copy}" data-copied="${L.copied}" data-select="${L.select}">${ICON.copy}${ICON.check}</button></div>` : '');
 }
 
 /** The approve / change picker of a text the user must agree to; code ties the copied line to that exact text (A23). */
@@ -422,17 +462,17 @@ const STYLE = readFileSync(new URL('./page.css', import.meta.url), 'utf8').trim(
 
 /**
  * A whole HTML document (pure). picker = { items: [{ id, title, source?, context?, above?, options: [{ letter, text, pros, cons }], recommended,
- * code?, answered?: { pick, note, was } }], brief?, round? }; changes: lineDiff's result, shown between the text and the picker.
+ * code?, matters?, answered?: { pick, note, was } }], decisions?: [{ id, title, source, options, decided, reason, answered? }], brief?, round? }; changes: lineDiff's result, shown between the text and the picker.
  */
 export function renderPage({ title, markdown = '', lang = 'en', picker, changes } = {}) {
   const L = labels(lang);
-  const items = picker?.items ?? [];
+  const items = picker?.items ?? [], decisions = picker?.decisions ?? [], asks = items.length + decisions.length > 0;
   const body = renderMarkdown(markdown), brief = picker?.brief ? renderMarkdown(picker.brief) : '';
   const mermaid = [body, brief, ...items.map(aboveHtml)].some(h => h.includes('<pre class="mermaid">'));
   const scripts = [mermaid ? CDN : '', `'sha256-${SCRIPT_HASH}'`].filter(Boolean); // the theme button needs the script on every page
   const csp = `default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; script-src ${scripts.join(' ')}`;
   // the Markdown gets Tailwind typography (page.tw.css); the picker keeps its own classes outside the article
-  const main = !body && !items.length ? `<p class="empty">${L.empty}</p>` : body ? `<article class="prose prose-slate dark:prose-invert max-w-none">${body}</article>` : '';
+  const main = !body && !asks ? `<p class="empty">${L.empty}</p>` : body ? `<article class="prose prose-slate dark:prose-invert max-w-none">${body}</article>` : '';
   return `<!DOCTYPE html>
 <html lang="${esc(lang)}" data-theme="light" data-zoom-in="${L.zoomIn}" data-zoom-out="${L.zoomOut}" data-zoom-reset="${L.zoomReset}" data-zoom-fit="${L.zoomFit}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
@@ -440,7 +480,7 @@ export function renderPage({ title, markdown = '', lang = 'en', picker, changes 
 <style>${STYLE}</style></head><body><main>
 <div class="tools"><button id="theme" class="icon-btn" type="button" aria-pressed="false" aria-label="${L.dark}" title="${L.dark}">${ICON.moon}${ICON.sun}</button></div>
 ${main}
-${brief ? `<h1 class="top">${esc(title)}${picker.round ? ` <span class="round">${L.round} ${picker.round}</span>` : ''}</h1><section class="brief"><h2>${L.brief}</h2><div class="prose prose-slate dark:prose-invert max-w-none">${brief}</div></section>\n` : ''}${changes ? `${changesHtml(changes, L)}\n` : ''}${items.length ? pickerHtml(items, L) : ''}
+${brief ? `<h1 class="top">${esc(title)}${picker.round ? ` <span class="round">${L.round} ${picker.round}</span>` : ''}</h1><section class="brief"><h2>${L.brief}</h2><div class="prose prose-slate dark:prose-invert max-w-none">${brief}</div></section>\n` : ''}${changes ? `${changesHtml(changes, L)}\n` : ''}${asks ? pickerHtml(items, decisions, L) : ''}
 </main>${mermaid ? `<script src="${MERMAID_SRC}" integrity="${MERMAID_SRI}" crossorigin="anonymous"></script>` : ''}<script>${SCRIPT}</script></body></html>
 `;
 }
