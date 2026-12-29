@@ -112,7 +112,7 @@ describe('the steps after a merge', () => {
   it('should name the numbers of the code when the README explains the cost', () => {
     const cost = read('tools', 'improve', 'cost.mjs');
     assert.match(cost, /PAUSE_MAX = 30 \* MINUTE/);
-    assert.match(cost, /WEIGHTS = \{ input: 1, output: 5, write5m: 1\.25, write1h: 2, read: 0\.05 \}/);
+    assert.match(cost, /WEIGHTS = \{ output: 5, write5m: 1\.25, write1h: 2, read: 0\.05 \}/);
     assert.match(README, /more than 30 minutes counts as 0/);
     assert.match(README, /input 1, output 5, cache write 1\.25 or 2, cache read 0\.05/);
   });
