@@ -2,7 +2,7 @@
 // A round of the proposer (ADR 0040): one problem, one SKILL.md, at most 3 candidates, one page in the wiki. It never calls a model and never merges.
 //   next [--skip refresh]                     { pick, needsCode, waiting, turn }: reads only origin/main, so a round cannot make its own proof
 //                                             turn (ADR 0048): a refresh of the exam cases, a cut of one skill, or the problem of pick
-//                                             fixes (ADR 0049): is each merged fix watched, solved, or did its problem come back in real work
+//                                             fixes (ADR 0050): is each merged fix watched, solved, or did its problem come back in real work
 //   start [--skip refresh]                    opens the round for that turn; for a problem, main must have a practice case that the skill fails.
 //                                             After a fix that came back, `replace` holds the lines that the new text must replace
 //   candidate --commit SHA [--cut-case S/C]   before each exam: the tokens, the number of candidates, the limits of the gate, and in a cut round its size and case

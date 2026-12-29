@@ -5,7 +5,7 @@ touches:
   - "docs/adr/**"
 dod: rsi-real-use
 ---
-# 49. The loop checks a merged fix in real work, and ranks problems by cost
+# 50. The loop checks a merged fix in real work, and ranks problems by cost
 
 Date: 2026-12-29
 Status: Accepted

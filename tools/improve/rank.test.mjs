@@ -1,4 +1,4 @@
-// Tests for choose.mjs: the order by cost, and the problems that have a merged fix (unit and fuzz; ADR 0049).
+// Tests for choose.mjs: the order by cost, and the problems that have a merged fix (unit and fuzz; ADR 0050).
 // Run: node --test tools/improve/rank.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

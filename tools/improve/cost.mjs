@@ -1,4 +1,4 @@
-// What a problem cost (ADR 0049): the minutes and the tokens between 2 lines of a session record. Only the numbers leave this file: no message names a path or a text.
+// What a problem cost (ADR 0050): the minutes and the tokens between 2 lines of a session record. Only the numbers leave this file: no message names a path or a text.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { isCounted } from './tokens.mjs';

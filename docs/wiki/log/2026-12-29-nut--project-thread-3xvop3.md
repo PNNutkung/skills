@@ -10,7 +10,7 @@ lessons: ""
 
 ## Goal
 
-- Check in real work if a merged fix of the skill loop helped, and rank problems by lost minutes and tokens ([ADR 0049](../../adr/0049-rsi-real-use.md), [issue 185](https://github.com/PNNutkung/skills/issues/185)).
+- Check in real work if a merged fix of the skill loop helped, and rank problems by lost minutes and tokens ([ADR 0050](../../adr/0050-rsi-real-use.md), [issue 185](https://github.com/PNNutkung/skills/issues/185)).
 
 ## Done
 

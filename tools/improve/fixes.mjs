@@ -1,4 +1,4 @@
-// Does a merged fix help in real work? (ADR 0049) Pure: worked out from the retro log and the signals each time, so it is never old.
+// Does a merged fix help in real work? (ADR 0050) Pure: worked out from the retro log and the signals each time, so it is never old.
 import { ASKED, rowKey } from './format.mjs';
 
 export const WATCHING = 'watching', SOLVED = 'solved', CAME_BACK = 'came back';

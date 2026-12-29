@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The problems that the retros found, one line each (ADR 0040).
 //   add --run DIR --pr N      the findings of a retro run, after `retro.mjs log`; DIR/signals.json names skill, problem and fix of each,
-//                             and the 2 lines of the session record between which the work was lost (ADR 0049)
+//                             and the 2 lines of the session record between which the work was lost (ADR 0050)
 //   ask --issue N --skill S --problem P --text T   a problem that Nut named
 //   check [--base REF]        the CI check: the format, private text, and a line for each finding of a new row of the retro log
 import { createHash } from 'node:crypto';

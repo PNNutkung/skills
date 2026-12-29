@@ -25,7 +25,7 @@ A problem that Nut names goes in with `signals.mjs ask`. It comes before all oth
 
 ## The cost of a problem
 
-`add` reads the record between the 2 lines and saves 2 numbers ([ADR 0049](../../docs/adr/0049-rsi-real-use.md)). No path, line number or text of the record goes into the repo.
+`add` reads the record between the 2 lines and saves 2 numbers ([ADR 0050](../../docs/adr/0050-rsi-real-use.md)). No path, line number or text of the record goes into the repo.
 
 - **First line**: where the work took the wrong way, such as the first message of the debugging. **Last line**: where the work was back on its way.
 - Two problems never share a line. When the lost work of one lies inside the other, give the shorter range to one and the rest to the other, or `"unknown"`. A session and an agent that it started count as one record: name the lines of the session.

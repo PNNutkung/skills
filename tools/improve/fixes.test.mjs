@@ -1,4 +1,4 @@
-// Tests for fixes.mjs: does a merged fix help in real work? (unit and fuzz; ADR 0049)
+// Tests for fixes.mjs: does a merged fix help in real work? (unit and fuzz; ADR 0050)
 // Run: node --test tools/improve/fixes.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

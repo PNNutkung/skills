@@ -1,4 +1,4 @@
-// Tests for improve.mjs candidate after a fix that came back, and after 2 failed fixes (integration, in this process; ADR 0049).
+// Tests for improve.mjs candidate after a fix that came back, and after 2 failed fixes (integration, in this process; ADR 0050).
 // Run: node --test tools/improve/replace-check.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

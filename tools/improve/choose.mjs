@@ -1,4 +1,4 @@
-// Which problem the proposer works on next (ADR 0040, ADR 0049). Pure: the same signals, pages and fixes always give the same choice.
+// Which problem the proposer works on next (ADR 0040, ADR 0050). Pure: the same signals, pages and fixes always give the same choice.
 import { CAME_BACK, SOLVED } from './fixes.mjs';
 import { NO_PROBLEM, NO_SKILL } from './format.mjs';
 

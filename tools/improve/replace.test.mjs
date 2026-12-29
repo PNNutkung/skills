@@ -1,4 +1,4 @@
-// Tests for improve.mjs start after a fix that came back (integration, in this process; ADR 0049).
+// Tests for improve.mjs start after a fix that came back (integration, in this process; ADR 0050).
 // Run: node --test tools/improve/replace.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

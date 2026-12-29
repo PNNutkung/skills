@@ -6,7 +6,9 @@
 //                                        except .ticket-ok and plan.json, and its whyFields and adrFiles ($DOD_RESUME_ENABLED=false: a usage error)
 //   questions                            the review-page skill's check of questions.md, then questions.html with the answers so far (ADR 0033; exit 1
 //                                        without that skill): a brief, and per question a source, doing, why, gain, two options with pros and cons,
-//                                        a reason; every answer has its question ($DOD_QUESTIONS_CHECK_ENABLED=false: only the options)
+//                                        a reason; every answer has its question ($DOD_QUESTIONS_CHECK_ENABLED=false: only the options). Each open question
+//                                        says why the user must choose (matters: looks|design|scope|money|undo); every other point is a decision D<n> with
+//                                        decided: <letter>, <reason>, listed below the questions (ADR 0049; $DOD_DECIDED_LIST_ENABLED=false: all are questions)
 //   questions --board FILE               the same, and the last question is the design choice of dev-workflow's board.json: the same id, letters and
 //                                        recommended option, with the concept and the diagram above it (ADR 0044)
 //   plan --dod FILE [--merge] [--not-counted "NAME,..."]
@@ -49,6 +51,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkAdrSources, checkAnswersHaveQuestions, checkQuestions, renderAdr } from './adr.mjs';
 import { approval, codeOf, interfaceOf } from './approval.mjs';
+import { decisionProblems, decisionsOf, quoteProblem } from './decided.mjs';
 import { FlagError, enabled } from './flags.mjs';
 import { HOOK_ENV, adrTarget, findAdrsFor, installHook, repoFiles, stagedRenames, syncRepo, topLevel, writeIndex } from './adrio.mjs';
 import { checkDod, checkTimeFloors, checkWhy, exportPtdd, exportQa, renderMarkdown, renderPrTop, renderTicket, sectionsAvailable, ticketCheck, verifyStates } from './dodcheck.mjs';
@@ -62,6 +65,7 @@ const DOD_MJS = fileURLToPath(import.meta.url);
 const QUESTIONS_ENV = 'DOD_QUESTIONS_CHECK_ENABLED';
 const TIME_FLOOR_ENV = 'DOD_TIME_FLOOR_CHECK_ENABLED';
 export const TICKET_WHY_ENV = 'DOD_TICKET_WHY_ENABLED';
+const DECIDED_ENV = 'DOD_DECIDED_LIST_ENABLED';
 export const RESUME_ENV = 'DOD_RESUME_ENABLED';
 export const REVIEW_HTML_ENV = 'DOD_REVIEW_HTML_ENABLED';
 // The shared page renderer at the plugin root (ADR 0025); installed alone, this skill writes no page and says so.
@@ -95,12 +99,15 @@ const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 class Usage extends Error {}
 const readOr = (f, fallback = '') => (existsSync(f) ? readFileSync(f, 'utf8') : fallback);
 
+const CHANGES = 'answers.decided.md'; // the decisions the user changed; the review-page skill writes it
+
 function context(active) {
   const show = path => {
     if (path.startsWith('/') || path.split('/').includes('..')) return null;
     try { return execFileSync('git', ['-C', active.repo, 'show', `HEAD:${path}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 << 20 }); } catch { return null; }
   };
-  return { answers: readOr(join(active.run, 'answers.md')), ticket: readOr(join(active.run, 'ticket.md')), questions: readOr(join(active.run, 'questions.md')), show };
+  const questions = readOr(join(active.run, 'questions.md')), changes = readOr(join(active.run, CHANGES)), decisions = decisionsOf(questions, changes);
+  return { answers: readOr(join(active.run, 'answers.md')), ticket: readOr(join(active.run, 'ticket.md')), questions, changes, decisions, decided: (ref, quote) => quoteProblem(decisions, ref, quote), show };
 }
 
 function loadDod(file) {
@@ -112,6 +119,7 @@ export function run(cmd, v, env = process.env) {
   const session = v.session ?? env.CLAUDE_CODE_SESSION_ID;
   if (!COMMANDS.includes(cmd)) throw new Usage(USAGE);
   pageLang(env); // a bad REVIEW_PAGE_LANGUAGE stops every command before it writes anything
+  enabled(env, DECIDED_ENV); // so does a bad value of this flag
   if (cmd === 'tools') { if (!v.system) throw new Usage('tools needs --system'); return toolFor({ system: v.system, env }); }
   if (cmd === 'trust') { if (!v.cli) throw new Usage('trust needs --cli NAME'); return trust({ cli: v.cli, env }); }
   if (cmd === 'adrs') return adrs(v, env);
@@ -139,7 +147,7 @@ export function run(cmd, v, env = process.env) {
   const why = enabled(env, TICKET_WHY_ENV, true); // false: every command as before ADR 0012
   const errors = checkDod(dod, ctx);
   if (why) errors.push(...checkWhy(dod, ctx, { required: active.whyFields }));
-  if (cmd === 'check' && enabled(env, QUESTIONS_ENV, true)) errors.push(...checkQuestions(ctx.questions), ...checkAnswersHaveQuestions(ctx.answers, ctx.questions));
+  if (cmd === 'check' && enabled(env, QUESTIONS_ENV, true)) errors.push(...checkQuestions(ctx.questions), ...checkAnswersHaveQuestions(ctx.answers, ctx.questions), ...decisionProblems(ctx.questions, ctx.changes));
   if (cmd === 'check' && enabled(env, TIME_FLOOR_ENV, true)) errors.push(...checkTimeFloors(dod));
   if (cmd === 'check') {
     if (errors.length) return { ok: false, errors };
@@ -217,9 +225,12 @@ export function questionsCmd(active, env, loop = reviewLoop, boardFile = undefin
   const full = enabled(env, QUESTIONS_ENV, true);
   if (full && !loop.kigouLimit) return { ok: false, errors: [`questions needs a newer review-page skill: ${INSTALL}`] }; // skills install one by one
   const file = join(active.run, 'questions.md'), text = readOr(file);
+  const listOn = enabled(env, DECIDED_ENV, true), listed = [...decisionsOf(text, '').keys()];
+  if (listed.length && !listOn) return { ok: false, errors: [`questions.md lists ${listed.join(', ')}, but ${DECIDED_ENV} is false: ask each one as a question Q<n>`] };
+  if ((listed.length || (full && listOn)) && !loop.MATTERS) return { ok: false, errors: [`questions needs a newer review-page skill: ${INSTALL}`] };
   const errors = [], answers = readOr(join(active.run, 'answers.md')), limit = full && lineLimit(env, loop);
-  if (!full) errors.push(...checkQuestions(text));
-  else if (text) errors.push(...loop.checkText(text, { answers, limit }), ...checkAnswersHaveQuestions(answers, text));
+  if (!full) errors.push(...checkQuestions(text), ...decisionProblems(text, readOr(join(active.run, CHANGES))));
+  else if (text) errors.push(...loop.checkText(text, { answers, limit, needMatters: listOn }), ...checkAnswersHaveQuestions(answers, text));
   const html = enabled(env, REVIEW_HTML_ENV, true);
   const board = boardFile === undefined ? {} : readBoard(resolve(boardFile), text, loop, html ? pageLang(env) : null);
   errors.push(...(board.errors ?? []));
@@ -264,7 +275,7 @@ function ticketErrors(before, text, dod, why) {
 function planNow(active) {
   let asked;
   try { asked = JSON.parse(readFileSync(join(active.run, PLAN_ASKED), 'utf8')); } catch { return null; }
-  return { ...planOf({ ...asked, adr: adrText(active.repo, asked.slug), ticket: readOr(join(active.run, RENDERED_FILE)) }), merge: asked.merge, notCounted: asked.notCounted };
+  return { ...planOf({ ...asked, adr: adrText(active.repo, asked.slug), ticket: readOr(join(active.run, RENDERED_FILE)), decisions: context(active).decisions }), merge: asked.merge, notCounted: asked.notCounted };
 }
 
 /** plan: the DoD, the Interface and the ticket on one page, with one approval and the merge choice of this pull request (ADR 0044 A2, A4). */
@@ -336,11 +347,13 @@ function noRun(session, env) {
 }
 
 function writeAdr(dod, ctx, active, session, env, why = true) {
+  const problems = decisionProblems(ctx.questions, ctx.changes);
+  if (problems.length) return { ok: false, errors: problems };
   const target = adrTarget(active.repo, dod.slug);
   const file = join(active.repo, target.file);
   // ADR 0023: a rewrite keeps the filled Interface and extra sections of this slug's ADR
   const previous = target.existing ? readOr(file) : undefined;
-  const r = renderAdr({ dod, answers: ctx.answers, questions: ctx.questions, ticket: ctx.ticket, number: target.n, date: new Date().toISOString().slice(0, 10), sections: why, previous });
+  const r = renderAdr({ dod, answers: ctx.answers, questions: ctx.questions, ticket: ctx.ticket, decisions: ctx.decisions, number: target.n, date: new Date().toISOString().slice(0, 10), sections: why, previous });
   if (r.errors.length) return { ok: false, errors: r.errors };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, r.text);

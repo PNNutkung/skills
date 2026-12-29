@@ -1,4 +1,4 @@
-// Tests for improve.mjs and the cost on the page of a round, also with old lines (integration, in this process; ADR 0049).
+// Tests for improve.mjs and the cost on the page of a round, also with old lines (integration, in this process; ADR 0050).
 // Run: node --test tools/improve/cost-page.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +38,7 @@ describe('the cost on the page of a round', () => {
   });
 });
 
-describe('a repo from before ADR 0049', () => {
+describe('a repo from before ADR 0050', () => {
   // OldSame / happy
   it('should keep the fields and the numbers of today when no line has a cost', () => {
     const { pick, waiting, needsCode, turn } = passed(fixture({ signals: TWICE }).improve('next'));

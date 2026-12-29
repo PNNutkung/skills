@@ -1,4 +1,4 @@
-// Tests for the cost of a problem: cost.mjs and signals.mjs add (unit, integration and fuzz; ADR 0049).
+// Tests for the cost of a problem: cost.mjs and signals.mjs add (unit, integration and fuzz; ADR 0050).
 // Run: node --test tools/improve/cost.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
