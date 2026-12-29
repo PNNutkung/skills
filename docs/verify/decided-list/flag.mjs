@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url)), dod = join(here, '../../../skills/definition-of-done/dod.mjs');
 const base = mkdtempSync(join(tmpdir(), 'decided-flag-')), repo = join(base, 'repo');
 spawnSync('git', ['init', '-q', repo]);
-const env = { ...process.env, TMPDIR: base, REVIEW_PAGE_LANGUAGE: 'en', CLAUDE_CODE_SESSION_ID: 'flag-run' };
+const env = { ...process.env, TMPDIR: base, REVIEW_PAGE_LANGUAGE: 'en', CLAUDE_CODE_SESSION_ID: `flag-run-${process.pid}` };
 const run = (...args) => {
   const r = spawnSync(process.execPath, [dod, ...args], { cwd: repo, env, encoding: 'utf8' });
   if (r.status === 2) { console.log(r.stderr.trim()); process.exit(2); }

@@ -36,7 +36,7 @@ const { chromium } = require('playwright');
     console.log(name, `${width}px`, theme, JSON.stringify(r));
     if (r.sideways > 0 || r.contrast < 4.5 || r.texts < 10 || r.theme !== theme) bad++;
     line = r.line;
-    if (name === 'phone' && theme === 'light') await page.screenshot({ path: join(__dirname, 'phone-light.png'), fullPage: true });
+    if (name === 'phone' && theme === 'light') await page.screenshot({ path: join(__dirname, 'phone-light.png'), fullPage: true, animations: 'disabled' });
   }
   await browser.close();
   const saved = JSON.parse(execFileSync(process.execPath, [cli, 'answers', file, '--line', line], { env, encoding: 'utf8' }));
