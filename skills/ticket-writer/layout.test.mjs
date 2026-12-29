@@ -185,7 +185,7 @@ describe('writing the warnings', () => {
 
   // WarnTicket / happy
   it('should write one line with the line number, the count and the limit when a block is dense', () => {
-    assert.deepEqual(layoutWarnings(`# T\n\n${words(MAX + 24)}`, {}), [`line 3: ${MAX + 24} words in one block (over ${MAX}): split it, one idea a line`]);
+    assert.deepEqual(layoutWarnings(`# T\n\n${words(MAX + 24)}`, {}), [`line 3: ${MAX + 24} words in one block (over ${MAX}): split it, one idea a list item`]);
   });
 
   // WarnTicket / edge

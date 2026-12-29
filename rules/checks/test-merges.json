@@ -86,5 +86,8 @@
   "tools/improve/files.test.mjs::should be off and have no trigger in the repo when the workflows are read": "tools/improve/files.test.mjs::should be on and have no trigger in the repo when the workflows are read",
   "tools/improve/files.test.mjs::should say when it goes on and that it stays silent when nothing counts": "tools/improve/files.test.mjs::should stay silent when nothing counts and ask before it pays for an exam",
   "skills/review-page/answers.test.mjs::should put the lock back when another session made it new in between": "skills/review-page/answers.test.mjs::should leave a new lock where it is when another session made it while this one looked",
-  "skills/review-page/answers.test.mjs::should leave the third lock alone when it cannot put the second one back": "skills/review-page/answers.test.mjs::should let only one session remove an old lock when two of them see it"
+  "skills/review-page/answers.test.mjs::should leave the third lock alone when it cannot put the second one back": "skills/review-page/answers.test.mjs::should let only one session remove an old lock when two of them see it",
+  "hooks/reply-style.kigou.test.mjs::should name every kind of text for people when the section says where the layout applies": "hooks/reply-style.kigou.test.mjs::should name only the places that keep line breaks when the section says where the layout applies",
+  "hooks/reply-style.kigou.test.mjs::should ask for a normal list when people read the Markdown file on GitHub": "hooks/reply-style.kigou.test.mjs::should ask for normal Markdown and no symbols when the text goes to GitHub or GitLab",
+  "hooks/reply-style.kigou.test.mjs::should say that GitHub keeps the lines when the text is an issue, a pull request body or a comment": "hooks/reply-style.kigou.test.mjs::should show a Markdown example with no symbol next to the Kigou one when the section is read"
 }
