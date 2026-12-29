@@ -125,6 +125,14 @@ describe('the reason to ask on the page', () => {
     assert.match(page, /เรื่อง/);
   });
 
+  // List / edge
+  it('should show the text and no answer bar when nothing is asked', () => {
+    const page = renderPage({ title: 'x', lang: 'en', markdown: 'just text' });
+    assert.match(page, /just text/);
+    assert.doesNotMatch(page, /data-decision="/);
+    assert.match(renderPage({ title: 'x', lang: 'en', markdown: '' }), /class="empty"/);
+  });
+
   // Parse / fail
   it('should refuse the page when the translated copy has a long line in a decision', () => {
     const dir = mkdtempSync(join(tmpdir(), 'decided-page-')), file = join(dir, 'q.md');
@@ -165,28 +173,35 @@ describe('the copied line with decisions', () => {
   // Copy / happy
   it('should hold only the changed decisions when the user picks another option', () => {
     const r = fakeRow({ pick: 'A' }), page = run([item('Q1', 'A')], [r]);
-    assert.deepEqual([page.out.textContent, page.btn.disabled, look(r)], ['Q1 A', false, [false, true, false, 'A']]);
+    assert.equal(page.out.textContent, 'Q1 A');
+    assert.equal(page.btn.disabled, false);
+    assert.deepEqual(look(r), [false, true, false, 'A']);
     r.state.pick = 'B';
     page.change();
-    assert.deepEqual([page.out.textContent, look(r)], ['Q1 A, D3 B', [true, false, true, 'B']]);
+    assert.equal(page.out.textContent, 'Q1 A, D3 B');
+    assert.deepEqual(look(r), [true, false, true, 'B']);
     r.state.pick = 'A';
     page.change();
-    assert.deepEqual([page.out.textContent, look(r)], ['Q1 A', [false, true, false, 'A']]);
+    assert.equal(page.out.textContent, 'Q1 A');
+    assert.deepEqual(look(r), [false, true, false, 'A']);
   });
 
   // Copy / happy
   it('should hold the decision with its note when the user only writes a note', () => {
     const r = fakeRow({ pick: 'A', note: ' keep it small ' }), page = run([item('Q1', 'A')], [r]);
-    assert.deepEqual([page.out.textContent, look(r)], ['Q1 A, D3 A: keep it small', [true, false, false, 'A']]);
+    assert.equal(page.out.textContent, 'Q1 A, D3 A: keep it small');
+    assert.deepEqual(look(r), [true, false, false, 'A']);
   });
 
   // Copy / edge
   it('should leave out a decision when it was changed and sent before', () => {
     const r = fakeRow({ pick: 'B' }, { now: 'B', changed: '' }), page = run([item('Q1', 'A')], [r]);
-    assert.deepEqual([page.out.textContent, look(r)], ['Q1 A', [true, false, true, 'B']]);
+    assert.equal(page.out.textContent, 'Q1 A');
+    assert.deepEqual(look(r), [true, false, true, 'B']);
     r.state.pick = 'A';
     page.change();
-    assert.deepEqual([page.out.textContent, look(r)], ['Q1 A, D3 A', [true, false, false, 'A']]);
+    assert.equal(page.out.textContent, 'Q1 A, D3 A');
+    assert.deepEqual(look(r), [true, false, false, 'A']);
     const noted = fakeRow({ pick: 'A' }, { changed: '' });
     assert.equal(run([item('Q1', 'A')], [noted]).out.textContent, 'Q1 A');
     assert.deepEqual(look(noted), [true, false, false, 'A']);
@@ -195,15 +210,18 @@ describe('the copied line with decisions', () => {
   // Copy / edge
   it('should show that nothing changed when there is no open question and no change', () => {
     const r = fakeRow({ pick: 'A' }), page = run([], [r]);
-    assert.deepEqual([page.out.textContent, page.btn.disabled], ['nothing', true]);
+    assert.equal(page.out.textContent, 'nothing');
+    assert.equal(page.btn.disabled, true);
     r.state.pick = 'B';
     page.change();
-    assert.deepEqual([page.out.textContent, page.btn.disabled], ['D3 B', false]);
+    assert.equal(page.out.textContent, 'D3 B');
+    assert.equal(page.btn.disabled, false);
   });
 
   // Copy / fail
   it('should leave out a decision when the user answered it in words before and picks nothing', () => {
     const r = fakeRow({ pick: '' }, { now: '', changed: '' }, ['A', 'B', '']), page = run([], [r]);
-    assert.deepEqual([page.out.textContent, look(r)], ['nothing', [true, false, true, '']]);
+    assert.equal(page.out.textContent, 'nothing');
+    assert.deepEqual(look(r), [true, false, true, '']);
   });
 });

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decidedFile, mergeAnswers, parseLine, readAnswers, saveAnswers } from './answers.mjs';
 import { answerLine, parseDecisions, parseQuestions } from './page.mjs';
-import { MATTERS, checkAnswerable, checkQuestions, layoutErrors, readQuestions, sameShape } from './questions.mjs';
+import { checkAnswerable, checkQuestions, layoutErrors, readQuestions, sameShape } from './questions.mjs';
 import { checkText, main } from './review-page.mjs';
 
 const EN = { REVIEW_PAGE_LANGUAGE: 'en' };
@@ -114,6 +114,7 @@ describe('reading decisions', () => {
     const errors = value => readQuestions(JSON.stringify({ brief: 'b', questions: [], decisions: value }), 'json').errors;
     assert.deepEqual(errors('x'), ['decisions must be a list']);
     assert.deepEqual(errors([1]), ['decision 1 must be an object']);
+    assert.deepEqual(errors([{ why: 'x', options: [{ zzz: 1 }] }]), ['decision 1: unknown key "why"', 'decision 1 (?): unknown key "zzz"']);
     assert.deepEqual(errors([{ id: 'D1', why: 'x', decided: 1, options: [{ letter: 'A', zzz: 1 }, 2] }]), [
       'D1: unknown key "why"', 'D1: decided must be text', 'D1 (A): unknown key "zzz"', 'D1: option 2 must be an object']);
     assert.deepEqual(checkQuestions(readQuestions(JSON.stringify({ brief: 'b', questions: [], decisions: [{ ...JSON_DECISIONS[0], id: 'X1' }] }), 'json')), ['decision id "X1" must be D<number>']);
@@ -134,6 +135,7 @@ describe('a line of a decision that the page does not show', () => {
       assert.deepEqual(errorsOf(MD.replace('decided: A, older', `${key}: excel needs it\ndecided: A, older`)), [`D3: unknown key "${key}"`], key);
     }
     assert.equal('unknown' in doc().decisions[0], false);
+    assert.deepEqual(checkText(MD.replace('decided: A, older', 'context: x\ndecided: A, older')), ['D3: unknown key "context"']);
   });
 });
 
@@ -174,8 +176,7 @@ describe('a file with no decision', () => {
 describe('the reason to ask', () => {
   // Matters / happy
   it('should pass when each open question has one of the listed reasons', () => {
-    assert.deepEqual(MATTERS, ['looks', 'design', 'scope', 'money', 'undo']);
-    for (const m of MATTERS) assert.deepEqual(checkText(MD.replace('matters: looks', `matters: ${m}`), { needMatters: true }), [], m);
+    for (const m of ['looks', 'design', 'scope', 'money', 'undo']) assert.deepEqual(checkText(MD.replace('matters: looks', `matters: ${m}`), { needMatters: true }), [], m);
   });
 
   // Matters / fail
@@ -338,12 +339,21 @@ describe('the translated copy of a decision', () => {
     assert.deepEqual(copy('source: rules/flags.md\n', ''), ['D4: the copy has no source']);
     assert.deepEqual(copy('  ◆ like the others\n', ''), ['D4 (A): the copy has 0 details but the source has 1']);
     assert.deepEqual(copy('  + known\n', ''), ['D4 (A): the copy has 0 pros but the source has 1']);
+    assert.deepEqual(sameShape(doc(), doc(MD.replace('brief: The work.', ''))), ['the copy has no brief']);
     assert.deepEqual(sameShape(doc(), doc(`brief: b\n${Q1}`)), ['the copy has decisions (none) but the source has D3, D4']);
     assert.deepEqual(sameShape(doc(`brief: b\n${Q1}`), doc()), ['the copy has decisions D3, D4 but the source has (none)']);
   });
 });
 
 describe('check command with decisions', () => {
+  // Save / happy
+  it('should save the decision when the line comes from stdin', () => {
+    const { at } = setup();
+    const { code, out } = main(['answers', at('q.md'), '--line', '-'], { env: EN, stdin: () => 'D3 B: "x, D4 A"' });
+    assert.equal(code, 0);
+    assert.deepEqual(out.decided, [{ id: 'D3', pick: 'B', note: 'x, D4 A' }]);
+  });
+
   // Parse / happy
   it('should count the decisions when the file has some', () => {
     assert.deepEqual(setup().run('check'), { code: 0, out: { ok: true, questions: 1, decisions: 2 } });

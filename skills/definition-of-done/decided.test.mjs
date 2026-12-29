@@ -98,6 +98,7 @@ describe('problems of the saved decisions', () => {
   // Record / fail
   it('should name each missing part when a decision cannot go into the ADR', () => {
     const problems = (text, changes = '') => decisionProblems(text, changes);
+    assert.deepEqual(decisionProblems(undefined, undefined), []);
     assert.deepEqual(problems(QUESTIONS), []);
     assert.deepEqual(problems('D1: t\n(A) a\ndecided: A, r\n'), ['D1 needs at least two options']);
     const need = 'D1 needs decided: <letter of an option>, <reason>';
@@ -217,6 +218,7 @@ describe('the sources that a DoD reads', () => {
   // Follow / edge
   it('should find no answer when the file is missing or the id is of the other kind', () => {
     assert.deepEqual([answerText(undefined, 'A1'), answerText(null, 'D1', 'D'), answerText('A1: x\n', 'D1'), answerText('D1: x\n', 'A1', 'D')], [null, null, null, null]);
+    assert.equal(answerText('A1: x\n', undefined), null);
     assert.equal(answerText('D1: x\n', 'D1', 'D').trim(), 'x');
   });
 });
@@ -309,6 +311,29 @@ Options considered:
     assert.notEqual(withIface, text);
     assert.deepEqual(checkAdr(withIface), []);
     assert.deepEqual(checkAdrSources(withIface, { ...ctxOf(), dod: dod() }), []);
+  });
+
+  // Old / edge
+  it('should pass when an old ADR has a heading like a decision in its text', () => {
+    const { text } = adr(), heading = '## Decision\n\n### D9: first module\n\nIt reads the file.\n';
+    assert.deepEqual(checkAdr(text.replace('## Decision\n', heading)), []);
+    const cites = checkAdr(text.replace('## Decision\n', heading).replaceAll('(D3)', '(D9)'));
+    assert.ok(cites.includes('D9 has no "Decided for the user:" line'), cites.join('\n'));
+    assert.ok(checkAdr(text.replace('## Decision\n', '## Decision\n\n### D9: x\n\n- (A) one\n')).includes('D9 needs at least two options'));
+  });
+
+  // Record / fail
+  it('should refuse the ADR when an option of a question has no pro or a quote of the ticket is gone', () => {
+    const d = dod();
+    d.required.backwardCompat.source = { kind: 'ticket', ref: 'x', quote: 'the ticket' };
+    d.required.nonGoals.source = { kind: 'spec', ref: 'a.js:1', quote: 'x' };
+    const show = () => 'x', { text } = renderAdr({ ...ctxOf(), dod: d, number: 9, date: '2026-12-29' });
+    assert.deepEqual(checkAdr(text, { show }), []);
+    assert.ok(checkAdr(text.replace(/^T1: .*$/m, ''), { show }).includes('backward compat cites T1, which is not in the ADR'));
+    assert.ok(checkAdr(text.replace('  - pro: small\n', ''), { show }).includes('A1 (A) needs at least one pro and one con'));
+    d.items[1].source = d.required.backwardCompat.source;
+    const [, r] = toRequirements(parseAdr(renderAdr({ ...ctxOf(), dod: d, number: 9, date: '2026-12-29' }).text), 'docs/adr/9.md');
+    assert.equal(r.source.quote, 'the ticket');
   });
 
   // Record / edge
