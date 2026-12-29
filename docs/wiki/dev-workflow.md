@@ -3,8 +3,8 @@ type: topic
 title: dev-workflow steps
 summary: The 8 steps of a work item, what each gate needs, why the order is so, and how a run is lost or continued.
 covers: ["skills/dev-workflow/SKILL.md", "skills/dev-workflow/steps.mjs", "hooks/workflow-guard.mjs"]
-checked: 180f4d27e
-hash: 35b2d3aee94e
+checked: 09a7fe95d
+hash: 363e771ae791
 ---
 
 ## How it works now
@@ -38,7 +38,7 @@ hash: 35b2d3aee94e
 - The run folder is outside git and is lost with the container. `status --slug` finds the step again from the ADR, the pull request and the verify file ([dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
 - `WORKFLOW_GUARD_ENABLED` is `true` by default. Answers A1 and A8 of ADR 4 still say `false`; they were amended ([ADR 4](../adr/0004-dev-workflow.md)).
 - The review record is written by the agent. Code cannot prove that the review was good or that the reviewer was another agent ([ADR 34](../adr/0034-review-before-verify.md)).
-- Two open branches can take the same ADR number or plugin version. `dod.mjs numbers` shows the free ones, and `dod.mjs renumber` moves yours after another merge ([ADR 50](../adr/0050-free-numbers.md), [dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
+- Two open branches can take the same ADR number or plugin version. `dod.mjs numbers` shows the free ones, and `dod.mjs renumber` moves yours after another merge ([ADR 51](../adr/0051-free-numbers.md), [dev-workflow/SKILL.md](../../skills/dev-workflow/SKILL.md)).
 - Before you write a guard or a gate, list every form of the command it must see and every state it must read: squash, rebase, fork, torn file, taken-back answer. Write one test for each. In PR 167 the review found 25 such and other problems one by one, in 3 rounds ([PR 167](https://github.com/PNNutkung/skills/pull/167)).
 - `next` runs the quick checks 2 times, but uses a clean result again while nothing changed. Delete `RUN/quick-checks.json` after a change in files that git ignores ([gates.md](../../skills/dev-workflow/gates.md)).
 

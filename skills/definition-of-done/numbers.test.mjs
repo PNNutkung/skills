@@ -1,4 +1,4 @@
-// Tests for numbers.mjs (ADR 0050): the pure rules for free ADR numbers and plugin versions, and the errors that CI prints.
+// Tests for numbers.mjs (ADR 0051): the pure rules for free ADR numbers and plugin versions, and the errors that CI prints.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { compareVersions, doubles, isShipped, judge, nextVersion, pick, stepOf } from './numbers.mjs';

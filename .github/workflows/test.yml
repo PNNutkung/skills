@@ -65,7 +65,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash
         run: node tools/improve/signals.mjs check --base "origin/${{ github.base_ref || 'main' }}"
-      # Two ADRs with one number, or files that users get changed with no new plugin version (ADR 0050).
+      # Two ADRs with one number, or files that users get changed with no new plugin version (ADR 0051).
       - name: Check the ADR numbers and the plugin version
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24 && matrix.shard == 1
         shell: bash

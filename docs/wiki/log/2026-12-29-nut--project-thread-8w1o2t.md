@@ -2,15 +2,15 @@
 type: note
 branch: nut/project-thread-8w1o2t
 written: "2026-12-29T17:48Z"
-commit: 180f4d27e
-code: baebd78fda6e
+commit: 09a7fe95d
+code: e0888476f121
 state: open
 lessons: ""
 ---
 
 ## Goal
 
-- #119: open pull requests do not take the same ADR number or plugin version (ADR 50).
+- #119: open pull requests do not take the same ADR number or plugin version (ADR 51, first 50: `renumber` moved it when #188 took 50).
 
 ## Done
 

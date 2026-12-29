@@ -1,4 +1,4 @@
-// E2E for ADR 0050: `dod.mjs numbers` and `dod.mjs adr` through the real CLI and real git, with a fake gh or glab as the only one on PATH.
+// E2E for ADR 0051: `dod.mjs numbers` and `dod.mjs adr` through the real CLI and real git, with a fake gh or glab as the only one on PATH.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync } from 'node:fs';

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Two ADRs with one number, or a change of files that users get with no new plugin version (ADR 0050). CI runs it on each pull request.
+// Two ADRs with one number, or a change of files that users get with no new plugin version (ADR 0051). CI runs it on each pull request.
 // Usage: node rules/checks/numbers.mjs [--root <repo>] [--base <ref>]   base: the default branch, origin/main when not given.
 // Prints one JSON line { ok, errors }; exit 0: fine; exit 1: a clash, with the fix on stderr; exit 2: a bad argument, or a base that is not there.
 import { readFileSync } from 'node:fs';

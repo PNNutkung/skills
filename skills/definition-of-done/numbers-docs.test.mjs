@@ -1,4 +1,4 @@
-// The docs name the commands that pick free numbers, in place of the look by hand (ADR 0050).
+// The docs name the commands that pick free numbers, in place of the look by hand (ADR 0051).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

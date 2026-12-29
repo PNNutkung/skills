@@ -1,4 +1,4 @@
-// Tests for the ADR touches and the index in a merge that brings in another ADR and moved files (ADR 0050): that ADR and its row stay byte-equal
+// Tests for the ADR touches and the index in a merge that brings in another ADR and moved files (ADR 0051): that ADR and its row stay byte-equal
 // to the merged side, and a file that the branch itself moves is still followed. Through adrio.mjs, the pre-commit hook and dod-adr-sync.mjs.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

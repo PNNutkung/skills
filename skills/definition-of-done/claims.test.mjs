@@ -1,4 +1,4 @@
-// Tests for claims.mjs (ADR 0050): who holds which ADR number and plugin version, on throwaway repos with an injected gh and glab.
+// Tests for claims.mjs (ADR 0051): who holds which ADR number and plugin version, on throwaway repos with an injected gh and glab.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

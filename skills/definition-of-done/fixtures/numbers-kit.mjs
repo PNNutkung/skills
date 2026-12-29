@@ -1,4 +1,4 @@
-// Shared by numbers.cli.test.mjs, claims.test.mjs and index-row.test.mjs (ADR 0050): throwaway repos with a remote that never leaves the machine,
+// Shared by numbers.cli.test.mjs, claims.test.mjs and index-row.test.mjs (ADR 0051): throwaway repos with a remote that never leaves the machine,
 // and one fake of GitHub and GitLab that the tests call in the process (`fakeApi`) or start as `gh` / `glab` from PATH (`fakeBin`).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

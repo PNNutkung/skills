@@ -1,5 +1,5 @@
 // Tests for renumber.mjs with an injected claims object: the ADR of the branch moves to a free number, the plugin version goes up by the step
-// that the branch took, and no byte of other work changes (ADR 0050). Stopped merges are in renumber-conflict.test.mjs.
+// that the branch took, and no byte of other work changes (ADR 0051). Stopped merges are in renumber-conflict.test.mjs.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

@@ -79,7 +79,7 @@ function addedSince(repo, ref, was, path) {
 
 const latin1 = text => Buffer.from(text, 'utf8').toString('latin1');
 
-/** One line with the old file name and each `ADR 50` or `ADR 0050` changed. A line that links another ADR with that number is about the other one. */
+/** One line with the old file name and each `ADR N` (also `ADR 000N`) changed. A line that links another ADR with that number is about the other one. */
 function follow(line, { from, to, oldName, newName }) {
   const moved = line.split(oldName).join(newName);
   if (new RegExp(`(?<!\\d)${oldName.slice(0, 5)}[^\\s)]*\\.md`).test(moved)) return moved;

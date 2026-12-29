@@ -1,4 +1,4 @@
-// Tests for the own-row index (ADR 0050, Row): upsertRow writes one row and keeps every other byte; writeIndex({ only }) does it for files.
+// Tests for the own-row index (ADR 0051, Row): upsertRow writes one row and keeps every other byte; writeIndex({ only }) does it for files.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';

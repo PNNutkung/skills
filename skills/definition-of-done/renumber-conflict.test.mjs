@@ -1,5 +1,5 @@
 // Tests for renumber in real merges that stopped on conflicts: it resolves the index and the manifest when the branch changed only its own row
-// and only the version there, names every other conflict, and never commits (ADR 0050). The last ones start `dod.mjs renumber` with a fake gh.
+// and only the version there, names every other conflict, and never commits (ADR 0051). The last ones start `dod.mjs renumber` with a fake gh.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

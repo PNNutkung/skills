@@ -1,4 +1,4 @@
-// Tests for numbers.mjs, the CI check for a doubled ADR number and for a changed skill with an old plugin version (ADR 0050).
+// Tests for numbers.mjs, the CI check for a doubled ADR number and for a changed skill with an old plugin version (ADR 0051).
 // Each test starts the CLI on a small fixture repo. Run: node --test rules/checks/numbers.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

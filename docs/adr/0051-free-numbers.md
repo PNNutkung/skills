@@ -7,7 +7,7 @@ touches:
   - ".github/workflows/test.yml"
 dod: free-numbers
 ---
-# 50. Free ADR numbers and plugin versions, and a CI check for a clash
+# 51. Free ADR numbers and plugin versions, and a CI check for a clash
 
 Date: 2026-12-29
 Status: Accepted
