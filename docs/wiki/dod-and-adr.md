@@ -3,8 +3,8 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: e0fd97b0c
-hash: 16a4863a37b3
+checked: 54758c4e2
+hash: 6b78e1373902
 ---
 
 ## How it works now
@@ -23,6 +23,8 @@ hash: 16a4863a37b3
 - Only the user approves the plan, or the ticket text and the Interface alone. The agent saves the user's exact line with `approval --line`; a hash ties it to that text ([ADR 33 A23](../adr/0033-question-loop.md)).
 - A run expires after 8 h with no use. `open --resume` copies the files to a new run, but not the approvals ([ADR 20](../adr/0020-dod-resume.md)).
 - `dod.mjs questions` also refuses a line over 25 words in an open question. The Kigou lines below an option become `- detail:` lines in the ADR ([ADR 47](../adr/0047-kigou-options.md)).
+- An item can cite a decision made for the user (`kind: decided`, `ref: D3`). Its quote must be words of the option in force only, so `check` fails after the user changes the decision, until the item follows ([ADR 49](../adr/0049-decided-list.md)).
+- `dod.mjs questions` refuses an open question with no `matters:`; `DOD_DECIDED_LIST_ENABLED=false` turns this and the list off ([README.md](../../README.md)).
 - `dod-guard` is **off** by default (`DOD_GUARD_ENABLED=false`, [README.md](../../README.md)).
 
 ## Tried, and it failed
