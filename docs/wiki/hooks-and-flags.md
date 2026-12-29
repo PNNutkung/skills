@@ -3,8 +3,8 @@ type: topic
 title: Hooks and flags
 summary: Which hook denies what, which flags are on by default, how a wrong value behaves, and the rules for a new hook or flag.
 covers: ["hooks/hooks.json", "rules/checks/flag-defaults-e2e.mjs", "rules/README.md"]
-checked: e0fd97b0c
-hash: 25f21668c2b8
+checked: 1488333de
+hash: 65783e40730d
 ---
 
 ## How it works now
