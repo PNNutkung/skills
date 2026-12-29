@@ -2,8 +2,8 @@
 type: note
 branch: nut/project-thread-3xvop3
 written: "2026-12-29T17:23Z"
-commit: 56d1bd0bb
-code: 8acf4c3b0443
+commit: 68d65666b
+code: e64ce1a02e42
 state: open
 lessons: ""
 ---
@@ -17,7 +17,7 @@ lessons: ""
 - The user approved the plan (DoD, Interface, ticket) and the merge when `merge-check` passes (B, this pull request only).
 - Tests first, then the code: `cost.mjs` and `fixes.mjs` are new, `choose.mjs`, `format.mjs`, `signals.mjs` and `improve.mjs` changed.
 - `improve.mjs next` on the real main: both merged fixes are watched, 6 quiet works each.
-- An agent that did not write the code reviewed it: 18 findings, 2 stay as limits in the ADR.
+- An agent that did not write the code reviewed it: 18 findings, one stays as a limit in the ADR.
 
 ## Tried, and it failed
 
