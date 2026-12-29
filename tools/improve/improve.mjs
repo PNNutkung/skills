@@ -166,7 +166,7 @@ function caseReason(root, { skill, problem }) {
 const newRound = ({ problem, skill, seen, cost }, now) => ({ problem, skill, seen, ...(cost && { lost: { ...cost, times: new Set(seen.map(s => s.proof).filter(p => p.includes('/pull/'))).size } }), startedAt: now.toISOString(), candidates: [] });
 
 /** The rules of a text, one a line: { plain words: the line }. A heading or a code fence is no rule; case, signs and list marks do not make a new one. */
-const rulesOf = text => new Map((text ?? '').split('\n').map(l => l.trim()).filter(l => /\p{L}/u.test(l) && !/^(#|```|~~~)/.test(l)).map(l => [l.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), l]));
+const rulesOf = text => new Map(text.split('\n').map(l => l.trim()).filter(l => /\p{L}/u.test(l) && !/^(#|```|~~~)/.test(l)).map(l => [l.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), l]));
 /** The lines that the last fix of the problem added to this skill and that main still has: a fix that came back is replaced, not made longer. */
 function replaceOf(root, { problem, skill }, { fixes }, merged) {
   const at = fixes.findLastIndex(f => f.problem === problem);
