@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-8w1o2t
-written: "2026-12-29T17:31Z"
-commit: fc393f3c7
-code: 486a1bd91621
+written: "2026-12-29T17:39Z"
+commit: f6e642d00
+code: 52a3b62b4f54
 state: open
 lessons: ""
 ---
@@ -17,6 +17,7 @@ lessons: ""
 - `dod.mjs numbers`, `renumber` and `adr --number`; `claims.mjs` reads main, the folder and the open requests (GitHub, GitLab) → their tests.
 - Only the own index row is written, and moves that a merge brings in are not followed → `index-row.test.mjs`, `merge-touches.test.mjs`.
 - CI check `rules/checks/numbers.mjs`, its step in `test.yml`; plugin 2.46.0.
+- New `test-times.json`: 78 files were missing, and shard 1 of CI took 120.5 s of 120 s.
 
 ## Tried, and it failed
 
