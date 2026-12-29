@@ -3,7 +3,7 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: 1488333de
+checked: d65b51aa1
 hash: dbef69a25296
 ---
 
@@ -12,7 +12,6 @@ hash: dbef69a25296
 - `dod.mjs check` is the gate. It fails while an item has no quoted source, an assumption is not accepted or a question is open ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - 5 sections are always needed: feature flag, backward compatibility, non-goals, verify env and test tiers ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - Why, outcomes (metric, today, target, proven by) and the cost of doing nothing are needed too, because the user could not see from a ticket why the work existed ([ADR 12](../adr/0012-ticket-why.md)).
-- An item with a wall-time target needs a measured `timeFloor` (CPU-seconds and cores, [performance.md](../../rules/performance.md)).
 - `dod.mjs adr` writes `docs/adr/NNNN-<slug>.md`. paired-agent-tdd and qa-sweep find it by its `touches` globs ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - `dod.mjs adr` takes the number above the highest one that main, the folder and the open pull requests hold, and writes only its own index row. `dod.mjs numbers` shows who holds what ([ADR 50](../adr/0050-free-numbers.md)).
 - To find old decisions for a file, run `dod.mjs adrs --touches <file>`, then read only those ADRs ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
