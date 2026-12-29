@@ -23,7 +23,7 @@ export function decisionsOf(questions, decidedText) {
   for (const [id, { text: title, context, options, decided: raw }] of parseBlocks(questions).decisions) {
     const [, decided = '', reason = ''] = /^([A-Z])\b[,:;]?\s*(.*)$/.exec(raw) ?? [], mine = options.find(o => o.key === decided) ?? null;
     const said = norm(answerText(decidedText, id, 'D')), option = said ? picked({ options }, said) : mine;
-    const words = option ? said.slice(1).replace(/^\s*:?\s*/, '') : said, changed = said !== '' && (option !== mine || words !== '');
+    const words = option ? said.replace(/^[A-Z]\s*:?\s*/, '') : said, changed = said !== '' && (option !== mine || words !== '');
     const first = `${mine ? label(mine) : decided}, ${reason}`;
     const answer = !changed ? first : option ? `${label(option)}${words && `: ${words}`}` : words;
     const d = { id, title, context, options, decided, reason, option, words, changed, first, answer };

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { checkAdr, checkAdrSources, parseAdr, parseBlocks, parseQuestions, renderAdr, toPlanDod, toRequirements } from './adr.mjs';
 import { codeOf } from './approval.mjs';
 import { decisionProblems, decisionsOf, quoteProblem } from './decided.mjs';
-import { checkDod, exportPtdd, exportQa, renderMarkdown } from './dodcheck.mjs';
+import { answerText, checkDod, exportPtdd, exportQa, renderMarkdown } from './dodcheck.mjs';
 import { planOf } from './plan.mjs';
 
 const T = '2026-12-29T10:00:00Z';
@@ -172,6 +172,28 @@ describe('a DoD item that cites a decision', () => {
       { kind: 'user', ref: 'A2', quote: 'a file of its own' }, { kind: 'user', ref: 'A1', quote: 'A' }, { kind: 'user', ref: 'A3', quote: 'on' }, { kind: 'user', ref: 'A4', quote: 'a file of its own' }]);
     assert.equal(answers, `${ANSWERS}\nA2: (D3, decided for the user) a file of its own\n\nA3: (D4, decided for the user) on\n\nA4: (D3, decided for the user) a file of its own\n`);
   });
+
+  // Record / edge
+  it('should number the first answer A1 for qa-sweep when the user answered nothing', () => {
+    const all = JSON.parse(JSON.stringify(dod()), (_, v) => v?.kind === 'user' ? d3() : v);
+    const { requirements, answers } = exportQa(all, { ...ctxOf(), answers: undefined });
+    assert.deepEqual(requirements.map(r => r.source.ref), ['A1', 'A2']);
+    assert.ok(answers.startsWith('\nA1: (D3, decided for the user) a file of its own\n'), answers);
+  });
+});
+
+describe('the sources that a DoD reads', () => {
+  // Follow / fail
+  it('should refuse a source when its kind is unknown', () => {
+    const errors = checkDod({ slug: 'x', items: [{ id: 'Aa', text: 't', source: { kind: 'guess', ref: 'D3', quote: 'q' } }] }, {});
+    assert.ok(errors.some(e => e.includes('unknown source kind "guess" (spec, ticket, user, decided, or assumed with accepted)')), errors.join('\n'));
+  });
+
+  // Follow / edge
+  it('should find no answer when the file is missing or the id is of the other kind', () => {
+    assert.deepEqual([answerText(undefined, 'A1'), answerText(null, 'D1', 'D'), answerText('A1: x\n', 'D1'), answerText('D1: x\n', 'A1', 'D')], [null, null, null, null]);
+    assert.equal(answerText('D1: x\n', 'D1', 'D').trim(), 'x');
+  });
 });
 
 describe('decisions in the ADR', () => {
@@ -248,7 +270,7 @@ Options considered:
   // Record / edge
   it('should not read an answer line of a decision when only a question has one', () => {
     const p = parseAdr('### D1: t\nAnswer: x\nDecided for the user: A (a), r\n### A1: q\nDecided for the user: B\nAnswer: y\n');
-    assert.deepEqual([...p.decisions].map(([id, d]) => [id, d.answer, d.answerLine]), [['D1', 'A (a), r', 3], ['A1', 'y', 6]]);
+    assert.deepEqual([...p.decisions].map(([id, d]) => [id, d.line, d.answer, d.answerLine]), [['D1', 1, 'A (a), r', 3], ['A1', 4, 'y', 6]]);
   });
 });
 

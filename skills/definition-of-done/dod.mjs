@@ -119,7 +119,7 @@ export function run(cmd, v, env = process.env) {
   const session = v.session ?? env.CLAUDE_CODE_SESSION_ID;
   if (!COMMANDS.includes(cmd)) throw new Usage(USAGE);
   pageLang(env); // a bad REVIEW_PAGE_LANGUAGE stops every command before it writes anything
-  enabled(env, DECIDED_ENV, true); // so does a bad value of this flag
+  enabled(env, DECIDED_ENV); // so does a bad value of this flag
   if (cmd === 'tools') { if (!v.system) throw new Usage('tools needs --system'); return toolFor({ system: v.system, env }); }
   if (cmd === 'trust') { if (!v.cli) throw new Usage('trust needs --cli NAME'); return trust({ cli: v.cli, env }); }
   if (cmd === 'adrs') return adrs(v, env);
