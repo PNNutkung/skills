@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-8w1o2t
-written: "2026-12-29T18:18Z"
-commit: a42dfceb6
+written: "2026-12-29T18:34Z"
+commit: c225f71cd
 code: d7f8cc296cc8
-state: open
-lessons: ""
+state: closed
+lessons: ["ci.md", "dod-and-adr.md"]
 ---
 
 ## Goal
@@ -29,7 +29,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Mutation gate, verify, retro, merge.
+1. Merge PR #189 when CI is green (approved for this PR only).
 
 ## Skills to use
 
