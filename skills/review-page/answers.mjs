@@ -6,6 +6,7 @@ import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileS
 
 const LOCK_STALE_MS = 10_000; // a save takes milliseconds: an older lock was left by a run that died
 const PART = /(?:^|[,;\n])[ \t]*(?=[Qq]\d+\b)/, PART_D = /(?:^|[,;\n])[ \t]*(?=[QqDd]\d+\b)/;
+const NO_PICK = /^\?[ \t]*(?::\s*|$)/; // the page writes ? when no option is picked: what follows is a note, also when it starts with a letter (one letter alone is a pick)
 const RANGE = /^[-\u2013][ \t]*[QqDd]?\d/;
 
 /**
@@ -13,6 +14,7 @@ const RANGE = /^[-\u2013][ \t]*[QqDd]?\d/;
  * colon becomes the note; a saved answer keeps it as it is, a pasted line takes off the page's quotes.
  */
 function readAnswer(t, isOption, noteOf = s => s) {
+  if (NO_PICK.test(t)) return { pick: '', note: noteOf(t.replace(NO_PICK, '')), clear: false };
   const colon = /^([A-Za-z]?)[ \t]*:([\s\S]*)$/.exec(t);
   const letter = (colon ? colon[1] : /^[A-Za-z]$/.test(t) ? t : '').toUpperCase();
   if (letter && isOption(letter)) return { pick: letter, note: colon ? noteOf(colon[2].trim()) : '', clear: true };
@@ -58,12 +60,12 @@ export function parseLine(text, questions, decisions = []) {
     if (seen.has(id)) { errors.push(`${id} is there twice in the line`); continue; }
     seen.add(id);
     const known = q.options.map(o => o.letter);
-    const said = body.trim().replace(/^\?[ \t]*(?=:|$)/, '').replace(/^:\s*/, ''); // the page writes ? when no option is picked
-    const a = readAnswer(unquote(said), l => known.includes(l), unquote);
+    const said = body.trim().replace(/^\?[ \t]*:\s*(?=[A-Za-z]$)/, '').replace(/^:\s*/, ''), isOption = l => known.includes(l);
+    const a = readAnswer(unquote(said), isOption, unquote);
     const other = /^([A-Z])[ \t]*(?::|$)/.exec(said);
     if (other && !a.pick) errors.push(`${id} has no option ${other[1]} (${known.join(', ')})`);
     else if (!a.pick && !a.note) errors.push(`${id} has no answer`);
-    else answers.push({ id, ...a });
+    else answers.push({ id, ...a, ...(!a.pick && (NO_PICK.test(a.note) || readAnswer(a.note, isOption).pick) ? { words: true } : {}) });
   }
   return errors.length ? { answers: [], errors } : { answers, errors };
 }
@@ -71,8 +73,8 @@ export function parseLine(text, questions, decisions = []) {
 const BLOCK = { A: /(?<![^\n])(?=A\d+: )/, D: /(?<![^\n])(?=D\d+: )/ }; // only \n ends a line here: with the m flag ^ also matches after U+2028, inside a note
 const idOf = { A: 'Q', D: 'D' }; // the id of the block's question or decision
 const oneLine = s => s.replace(/\s*\n\s*/g, ' ');
-/** The answer as it is saved. Words that only start with a letter ("A and B together") stay as the user wrote them (A22). */
-const textOf = ({ pick, note, clear }) => [pick, note].filter(Boolean).join(clear === false ? ' ' : ': ').replace(/\r\n?|[\u2028\u2029]/g, '\n');
+/** The answer as it is saved. Words that only start with a letter ("A and B together") stay as the user wrote them (A22); words: the user picked nothing, and without the ? the note would be read as a pick. */
+const textOf = ({ pick, note, clear, words }) => [words ? '?' : pick, note].filter(Boolean).join(clear === false ? ' ' : ': ').replace(/\r\n?|[\u2028\u2029]/g, '\n');
 
 /** One block of answers.md -> { n, text, time, was, tail }; tail: other lines after the answer, kept as they are. */
 function readBlock(block) {
@@ -108,8 +110,8 @@ export function readAnswers(md, questions, kind = 'A') {
 /** New answers into the text of answers.md, or of answers.decided.md for kind 'D' (pure) -> { md, saved: [{ id, pick, note, was? }] }. */
 export function mergeAnswers(md, answers, time, kind = 'A') {
   const list = blocks(md, kind), saved = [];
-  for (const { id, pick, note, clear } of answers) {
-    const text = textOf({ pick, note, clear }), n = id.slice(1);
+  for (const { id, pick, note, clear, words } of answers) {
+    const text = textOf({ pick, note, clear: words ? true : clear, words }), n = id.slice(1);
     const lines = (stamp, was, tail = []) => [`${kind}${n}: ${text.replace(/\n/g, '\n  ')}`, `time: ${stamp}`, ...was.map(w => `was: ${oneLine(w.text)}${w.time ? ` (${w.time})` : ''}`), ...tail].join('\n');
     const at = list.find(b => b.id === n);
     const old = at && readBlock(at.text);

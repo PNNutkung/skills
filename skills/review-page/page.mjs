@@ -251,6 +251,9 @@ function parseBlocks(md) {
       q[m[1]] = m[2];
       q.reason = m[3];
       of = [q, 'reason'];
+    } else if (!('recommended' in q) && (m = /^(context|doing|why|gain|matters):/.exec(line))) {
+      (q.unknown ??= []).push(m[1]); // the page does not show it, so the check names it
+      of = null;
     } else if (line.startsWith('time:')) {
       of = null;
     } else if (joins && line) {
@@ -408,7 +411,7 @@ function doneHtml(it, L) {
 }
 
 function openHtml(it, L, isNew) {
-  return `<section class="item" data-item="${esc(it.id)}"${it.code ? ` data-code="${esc(it.code)}"` : ''}><h2><span class="id">${esc(it.id)}</span> ${inline(it.title)}${isNew ? ` <span class="new">${L.isNew}</span>` : ''}${it.matters ? ` <span class="ask">${L.ask}: ${L.matters[it.matters]}</span>` : ''}</h2>`
+  return `<section class="item" data-item="${esc(it.id)}"${it.code ? ` data-code="${esc(it.code)}"` : ''}><h2><span class="id">${esc(it.id)}</span> ${inline(it.title)}${isNew ? ` <span class="new">${L.isNew}</span>` : ''}${Object.hasOwn(L.matters, it.matters ?? '') ? ` <span class="ask">${L.ask}: ${L.matters[it.matters]}</span>` : ''}</h2>`
     + whyHtml(it, L) + aboveHtml(it)
     + optsHtml(it, (o, lead, details) => `<label class="opt"><input type="radio" name="${esc(it.id)}" value="${esc(o.letter)}"${o.letter === it.recommended ? ' checked' : ''}>`
       + `<span class="ot"><b>${esc(o.letter)}</b> ${lead}${o.letter === it.recommended ? ` <span class="rec">${L.recommended}</span>` : ''}</span>${details}${prosCons(o)}</label>`)

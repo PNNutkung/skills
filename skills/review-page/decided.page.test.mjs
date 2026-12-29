@@ -109,6 +109,11 @@ describe('the reason to ask on the page', () => {
   });
 
   // Matters / edge
+  it('should show no reason when the word is not one of the list', () => {
+    for (const matters of ['cost', 'constructor']) assert.equal(html({ items: [question({ matters })] }).includes('class="ask"'), false, matters);
+  });
+
+  // Matters / edge
   it('should show the reason of the source when the translated copy has none', () => {
     const dir = mkdtempSync(join(tmpdir(), 'decided-page-')), file = join(dir, 'q.md');
     const text = 'brief: b\nQ1: t\nmatters: money\nsource: s\ndoing: d\nwhy: w\ngain: g\n(A) a\n  + p\n  - c\n(B) b\n  + p\n  - c\nrecommended: A, r\nD1: dt\n(A) x\n(B) y\ndecided: A, r\n';

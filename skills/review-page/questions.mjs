@@ -70,7 +70,9 @@ function fromJson(text) {
 
 /** A question file's text -> { brief, questions, decisions (only when there are some), errors }; format 'md' or 'json'. errors: only what the format itself breaks. */
 export function readQuestions(text, format) {
-  return format === 'json' ? fromJson(text) : docOf(briefOf(text), parseQuestions(text), parseDecisions(text), []);
+  if (format === 'json') return fromJson(text);
+  const all = parseDecisions(text), decisions = all.map(({ unknown: _, ...d }) => d);
+  return docOf(briefOf(text), parseQuestions(text), decisions, all.flatMap(d => (d.unknown ?? []).map(k => `${d.id}: unknown key ${JSON.stringify(k)}`)));
 }
 
 const NEEDS = { source: 'where the question comes from', doing: 'what we will do', why: 'why this must be decided now', gain: 'what the user gets once it is answered' };

@@ -106,6 +106,18 @@ describe('problems of the saved decisions', () => {
   });
 
   // Record / fail
+  it('should name the decision when its id is there twice', () => {
+    assert.deepEqual(decisionProblems(`${QUESTIONS}${QUESTIONS.slice(QUESTIONS.indexOf('D4:'))}`, ''), ['D4 is there twice']);
+  });
+
+  // Record / edge
+  it('should give the same options as the page when the lines have other spaces', () => {
+    const d = decide('D1: C\n', 'D1: t\n(A) a\n+ p\n- c\n (B)b\n\t(C) c\ndecided: A, r\n').get('D1');
+    assert.deepEqual(d.options.map(o => [o.key, o.label, o.pros, o.cons]), [['A', 'a', ['p'], ['c']], ['B', 'b', [], []], ['C', 'c', [], []]]);
+    assert.equal(d.answer, 'C (c)');
+  });
+
+  // Record / fail
   it('should name the decision when the user changed one that is not in the questions any more', () => {
     assert.deepEqual(decisionProblems(QUESTIONS, 'D3: B\ntime: t\n\nD9: A\ntime: t\n'), ['the user changed D9, which is not in questions.md: keep each decision that the user saw']);
   });
@@ -129,6 +141,19 @@ describe('a DoD item that cites a decision', () => {
     assert.equal(problem('keep one file', 'D3: B: keep one file\n'), null);
     assert.equal(problem('in the ticket', 'D3: put it in the ticket\n'), null);
     assert.match(problem('a file of its own', 'D3: put it in the ticket\n'), /in force: put it in the ticket$/);
+  });
+
+  // Follow / fail
+  it('should refuse the old choice when the note of the user names it', () => {
+    assert.equal(problem('a file of its own', 'D3: B: not a file of its own\n'), 'quote is also in option A of D3: quote words that only option B has');
+    assert.equal(problem('a file of its own', 'D3: not a file of its own\n'), 'quote is also in option A of D3: quote words that only the answer of the user has');
+    assert.equal(problem('not a file of its own', 'D3: B: not a file of its own\n'), null);
+  });
+
+  // Follow / edge
+  it('should read no option when the words of the user only start with a letter', () => {
+    const d = decide('D3: ?: B is ugly\n').get('D3');
+    assert.deepEqual([d.option, d.words, d.answer, d.changed], [null, 'B is ugly', 'B is ugly', true]);
   });
 
   // Follow / fail
@@ -267,10 +292,29 @@ Options considered:
     assert.equal(text.split('\n')[Number(r.source.ref.split(':')[1]) - 1], 'Changed by the user: B (the file answers.md)');
   });
 
+  // Record / fail
+  it('should refuse the ADR when the heading of a decision is gone but its words are there', () => {
+    const { text } = adr(), cut = text.replace('### D4: Which default?', '**Which default?**'), all = { ...ctxOf(), dod: dod(d3()) };
+    all.dod.required.featureFlag.source = u;
+    const plain = renderAdr({ ...all, number: 9, date: '2026-12-29' }).text;
+    assert.deepEqual(checkAdrSources(plain, all), []);
+    assert.ok(checkAdrSources(plain.replace('### D4: Which default?', '**Which default?**'), all).includes('dropped from the ADR: the part "### D4: Which default?"; re-run dod.mjs adr'));
+    assert.ok(checkAdr(cut).includes('feature flag cites D4, which is not in the ADR'));
+  });
+
+  // Old / edge
+  it('should read no decision when the heading is outside the Decision section', () => {
+    const { text } = adr(), other = '### D3: storage layout\n\n- (A) one file\n- (B) two files\n';
+    const withIface = text.replace('## Interface\n', `## Interface\n\n${other}\n\`\`\`\n${other}\`\`\`\n`);
+    assert.notEqual(withIface, text);
+    assert.deepEqual(checkAdr(withIface), []);
+    assert.deepEqual(checkAdrSources(withIface, { ...ctxOf(), dod: dod() }), []);
+  });
+
   // Record / edge
   it('should not read an answer line of a decision when only a question has one', () => {
-    const p = parseAdr('### D1: t\nAnswer: x\nDecided for the user: A (a), r\n### A1: q\nDecided for the user: B\nAnswer: y\n');
-    assert.deepEqual([...p.decisions].map(([id, d]) => [id, d.line, d.answer, d.answerLine]), [['D1', 1, 'A (a), r', 3], ['A1', 4, 'y', 6]]);
+    const p = parseAdr('## Decision\n### D1: t\nAnswer: x\nDecided for the user: A (a), r\n### A1: q\nDecided for the user: B\nAnswer: y\n');
+    assert.deepEqual([...p.decisions].map(([id, d]) => [id, d.line, d.answer, d.answerLine]), [['D1', 2, 'A (a), r', 4], ['A1', 5, 'y', 7]]);
   });
 });
 

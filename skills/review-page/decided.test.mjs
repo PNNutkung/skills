@@ -127,6 +127,16 @@ describe('reading decisions', () => {
   });
 });
 
+describe('a line of a decision that the page does not show', () => {
+  // Parse / fail
+  it('should name the key when the Markdown decision has one of a question', () => {
+    for (const key of ['context', 'doing', 'why', 'gain', 'matters']) {
+      assert.deepEqual(errorsOf(MD.replace('decided: A, older', `${key}: excel needs it\ndecided: A, older`)), [`D3: unknown key "${key}"`], key);
+    }
+    assert.equal('unknown' in doc().decisions[0], false);
+  });
+});
+
 describe('a file with no decision', () => {
   // Old / happy
   it('should have no new field when the file has no decision and no reason to ask', () => {
@@ -216,6 +226,35 @@ describe('an answer line with decisions', () => {
     const text = answerLine(items);
     assert.equal(text, 'Q1 A: "see, D3 B", D3 B: "like; Q1 A", D4 A: "\\"x\\""');
     assert.deepEqual(line(text).answers.map(({ clear, ...rest }) => rest), items);
+  });
+});
+
+describe('a note with no option picked', () => {
+  const [q] = parseQuestions(Q1), ds = parseDecisions(D3), file = () => { const f = join(folder(), 'answers.md'); writeFileSync(f, ''); return f; };
+
+  // Save / edge
+  it('should stay a note when it starts with the letter of an option', () => {
+    for (const note of ['B is ugly, use green', 'B: too small', '?: B', 'both']) {
+      const { answers, errors } = parseLine(answerLine([{ id: 'D3', pick: '', note }, { id: 'Q1', pick: '', note }]), [q], ds), at = file();
+      assert.deepEqual([errors, answers.map(a => [a.pick, a.note, a.clear])], [[], [['', note, false], ['', note, false]]], note);
+      saveAnswers(at, answers, T1);
+      const saved = [readAnswers(read(at), [q]).get('Q1'), readAnswers(read(decidedFile(at)), ds, 'D').get('D3')];
+      assert.deepEqual(saved.map(a => [a.pick, a.note]), [['', note], ['', note]], note);
+    }
+  });
+
+  // Old / edge
+  it('should be saved with no mark when it cannot be read as an option', () => {
+    const at = file();
+    saveAnswers(at, parseLine('Q1 ?: I think both, D3 ?: neither', [q], ds).answers, T1);
+    assert.equal(read(at), `A1: I think both\ntime: ${T1}\n`);
+    assert.equal(read(decidedFile(at)), `D3: neither\ntime: ${T1}\n`);
+  });
+
+  // Save / fail
+  it('should be refused when there are no words', () => {
+    assert.deepEqual(parseLine('D3 ?', [q], ds).errors, ['D3 has no answer']);
+    assert.deepEqual(parseLine('D3 ?:', [q], ds).errors, ['D3 has no answer']);
   });
 });
 

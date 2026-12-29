@@ -49,7 +49,7 @@ node "$RP/review-page.mjs" answers questions.md --line 'Q1 A, Q2 B: note'  # sav
    decided: A, Excel shows Thai text wrong without the BOM
    ```
 
-   A decision needs a title, 2 options or more and a reason; `context:`, pros and cons are optional. `matters:` below the title of a question says why it is asked (`looks`, `design`, `scope`, `money` or `undo`), and the page shows it.
+   A decision needs a title, 2 options or more and a reason; `source:`, pros and cons are optional. `matters:` below the title of a question says why it is asked (`looks`, `design`, `scope`, `money` or `undo`), and the page shows it.
 
    Keep each line at 25 words or less ([ADR 0047](../../docs/adr/0047-kigou-options.md)): a short option title, then one Kigou line for each detail (`◆` a point, one full-width space and `→` for its result). A detail also goes below `source:`, `context:`, `doing:`, `why:`, `gain:` and `recommended:`. `check` and `page` name each longer line of an open question; `REPLY_STYLE_KIGOU_ENABLED=false` turns the limit off. The copy needs the same number of details.
 

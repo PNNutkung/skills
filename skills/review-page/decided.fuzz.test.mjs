@@ -42,7 +42,7 @@ const breaks = list => plain(list).map(a => ({ ...a, note: a.note.replace(/\r\n?
 function answers(r, tokens, ids) {
   return ids.filter(() => r.int(3) > 0).map(id => {
     const pick = r.pick(['', ...PICKS]), note = junk(r, tokens, 6).trim();
-    return { id, pick, note: pick ? note : `both ${note}`.trim(), clear: Boolean(pick) };
+    return { id, pick, note: note || (pick ? '' : 'x'), clear: Boolean(pick), words: !pick };
   });
 }
 

@@ -67,14 +67,15 @@ export function parseBlocks(text) {
     const decision = /^\s*(D\d+):(.*)$/.exec(raw);
     if (decision) { q = { text: norm(decision[2]), context: '', options: [], decided: '' }; out.decisions.set(decision[1], q); opt = add = null; continue; }
     if (!q) continue;
+    const made = 'decided' in q; // a decision is read with the spaces that the page allows, so the ADR has the options that the user saw
     let m;
     if ((m = KIGOU_RE.exec(raw))) { if (add) { add(norm(m[2]), m[1].split('\u3000').length); inDetail = true; } continue; }
     // where the question comes from (source:, ADR 0033) is part of its context in the ADR
     if ((m = /^\s*(source|context):(.*)$/.exec(raw))) { q.context = [q.context, norm(m[1] === 'source' ? m[0] : m[2])].filter(Boolean).join('; '); add = addTo('context'); }
     else if ((m = /^\s*(recommended|decided):(.*)$/.exec(raw)) && m[1] in q) { q[m[1]] = norm(m[2]); add = addTo(m[1]); }
-    else if ((m = /^\(([A-Z])\) (.+)$/.exec(raw))) { opt = { key: m[1], label: norm(m[2]), details: [], pros: [], cons: [] }; q.options.push(opt); add = addToOption; above = []; }
-    else if (opt && (m = /^\s+\+ (.+)$/.exec(raw))) { opt.pros.push(norm(m[1])); add = addToOption; }
-    else if (opt && (m = /^\s+- (.+)$/.exec(raw))) { opt.cons.push(norm(m[1])); add = addToOption; }
+    else if ((m = (made ? /^\s*\(([A-Z])\)\s*(\S.*)$/ : /^\(([A-Z])\) (.+)$/).exec(raw))) { opt = { key: m[1], label: norm(m[2]), details: [], pros: [], cons: [] }; q.options.push(opt); add = addToOption; above = []; }
+    else if (opt && (m = (made ? /^\s*\+\s+(.+)$/ : /^\s+\+ (.+)$/).exec(raw))) { opt.pros.push(norm(m[1])); add = addToOption; }
+    else if (opt && (m = (made ? /^\s*-\s+(.+)$/ : /^\s+- (.+)$/).exec(raw))) { opt.cons.push(norm(m[1])); add = addToOption; }
     else if (/^\s*(?:matters|doing|why|gain|time):/.test(raw)) add = null;
     else if (joins && norm(raw) && !PART_RE.test(raw) && !(opt && /^\s*[+-](?:\s|$)/.test(raw))) { add(norm(raw)); inDetail = true; }
   }
@@ -299,17 +300,20 @@ export function parseAdr(text) {
   const ls = lines(text);
   const fm = parseFrontmatter(text);
   const anchors = new Map(), decisions = new Map();
-  let title = null, status = null, cur = null, opt = null;
+  let title = null, status = null, cur = null, opt = null, section = '';
   // the first DoD heading outside a code fence (ADR 0023): a fenced example in Interface is text
-  const sectionAt = cut(text).sections.find(s => s.name === DOD_HEADING.slice(3))?.at ?? -1;
+  const heads = new Map(cut(text).sections.map(s => [s.at, s.name]));
+  const sectionAt = [...heads].find(([, name]) => name === DOD_HEADING.slice(3))?.[0] ?? -1;
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i];
     if (i === sectionAt) break;
+    section = heads.get(i) ?? section;
     let m;
     if (title === null && (m = /^# (.+)$/.exec(l))) title = norm(m[1]);
     if (status === null && (m = /^Status: (.+)$/.exec(l))) status = norm(m[1]);
     if (/^#{1,2} /.test(l)) { cur = null; opt = null; }
-    if ((m = DECISION_RE.exec(l))) { cur = { line: i + 1, title: norm(m[2]), options: [], answer: null, answerLine: null, decided: isDecision(m[1]) }; decisions.set(m[1], cur); opt = null; continue; }
+    // "### D1: first module" in another section, such as Interface, is text
+    if ((m = DECISION_RE.exec(l)) && (section === 'Decision' || !isDecision(m[1]))) { cur = { line: i + 1, title: norm(m[2]), options: [], answer: null, answerLine: null, decided: isDecision(m[1]) }; decisions.set(m[1], cur); opt = null; continue; }
     if ((m = ANCHOR_RE.exec(l)) && !anchors.has(m[1])) anchors.set(m[1], { line: i + 1, text: norm(m[2]) });
     if (!cur) continue;
     if ((m = OPTION_RE.exec(l))) { opt = { key: m[1], label: norm(m[2]), pros: [], cons: [] }; cur.options.push(opt); }
@@ -368,7 +372,7 @@ export function checkAdr(text, { show } = {}) {
     const cited = [...s.items.map(i => [i.id, i.refs]), ...Object.entries(s.required).map(([k, r]) => [REQUIRED_LABEL[k], r.refs])];
     for (const [who, refs] of cited) for (const ref of refs) if (!(/^[AD]/.test(ref) ? p.decisions.has(ref) : p.anchors.has(ref))) errors.push(`${who} cites ${ref}, which is not in the ADR`);
     for (const [id, d] of p.decisions) {
-      // a heading such as "### D1: first module" in another section is text, not a decision
+      // an ADR from before the decisions can have such a heading as text
       if (d.decided && d.answer === null && !d.options.length && !cited.some(([, refs]) => refs.includes(id))) continue;
       if (d.answer === null) errors.push(`${id} has no "${d.decided ? 'Decided for the user' : 'Answer'}:" line`);
       if (d.options.length < 2) errors.push(`${id} needs at least two options`);
@@ -404,7 +408,8 @@ export function checkAdrSources(text, { dod, answers, questions, ticket, show, d
     }
     for (const [id, d] of decisions) {
       for (const l of d.lines.filter(Boolean)) must.push([l.replace(/^(?:### D\d+: |Context: |\s*- (?:\([A-Z]\)|detail:|pro:|con:) )/, ''), id]);
-      if (p.decisions.has(id) && p.decisions.get(id).answer !== d.answer) errors.push(`${id} in the ADR is not the choice in force, ${d.answer}: re-run dod.mjs adr`);
+      if (!p.decisions.has(id)) errors.push(`dropped from the ADR: the part "### ${id}: ${d.title}"; re-run dod.mjs adr`);
+      else if (p.decisions.get(id).answer !== d.answer) errors.push(`${id} in the ADR is not the choice in force, ${d.answer}: re-run dod.mjs adr`);
     }
     for (const [needle, where] of must) if (!has(text, needle)) errors.push(`dropped from the ADR: "${needle}" (${where}); keep it word for word`);
     return errors;

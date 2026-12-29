@@ -23,7 +23,7 @@ export function decisionsOf(questions, decidedText) {
   for (const [id, { text: title, context, options, decided: raw }] of parseBlocks(questions).decisions) {
     const [, decided = '', reason = ''] = /^([A-Z])\b[,:;]?\s*(.*)$/.exec(raw) ?? [], mine = options.find(o => o.key === decided) ?? null;
     const said = norm(answerText(decidedText, id, 'D')), option = said ? picked({ options }, said) : mine;
-    const words = option ? said.replace(/^[A-Z]\s*:?\s*/, '') : said, changed = said !== '' && (option !== mine || words !== '');
+    const words = option ? said.replace(/^[A-Z]\s*:?\s*/, '') : said.replace(/^\?\s*:\s*/, ''), changed = said !== '' && (option !== mine || words !== '');
     const first = `${mine ? label(mine) : decided}, ${reason}`;
     const answer = !changed ? first : option ? `${label(option)}${words && `: ${words}`}` : words;
     const d = { id, title, context, options, decided, reason, option, words, changed, first, answer };
@@ -35,8 +35,10 @@ export function decisionsOf(questions, decidedText) {
 /** What stops a decision from going into the ADR, and a change by the user whose decision is gone. -> errors */
 export function decisionProblems(questions, decidedText) {
   const all = decisionsOf(questions, decidedText);
+  const ids = [...String(questions ?? '').matchAll(/^[ \t]*(D\d+):/gm)].map(m => m[1]), twice = new Set(ids.filter((id, i) => ids.indexOf(id) !== i));
   const changed = [...String(decidedText ?? '').matchAll(/^(D\d+): /gm)].map(m => m[1]);
   return [
+    ...[...twice].map(id => `${id} is there twice`),
     ...[...all.values()].flatMap(d => [
       ...(d.title ? [] : [`${d.id} needs a title`]),
       ...(d.options.length < 2 ? [`${d.id} needs at least two options`] : []),
@@ -55,8 +57,8 @@ export function quoteProblem(decisions, ref, quote) {
   if (!d) return `${ref} is not a decision in questions.md`;
   if (/^[A-Z]$/.test(q)) return `quote the words of the option of ${ref}, not its letter`;
   const holds = o => [o.label, ...o.details.map(x => x.text)].some(t => t.includes(q));
-  if (d.words.includes(q) || d.option?.label === q) return null;
-  if (!d.option || !holds(d.option)) return `quote is not in the choice of ${ref} that is in force: ${d.answer}`;
+  if (d.option?.label === q) return null;
+  if (!d.words.includes(q) && !(d.option && holds(d.option))) return `quote is not in the choice of ${ref} that is in force: ${d.answer}`;
   const other = d.options.find(o => o !== d.option && holds(o));
-  return other ? `quote is also in option ${other.key} of ${ref}: quote words that only option ${d.option.key} has` : null;
+  return other ? `quote is also in option ${other.key} of ${ref}: quote words that only ${d.option ? `option ${d.option.key}` : 'the answer of the user'} has` : null;
 }
