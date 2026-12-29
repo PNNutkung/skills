@@ -34,6 +34,7 @@ describe('upsertRow', () => {
   // Row / edge
   it('should find the index when it starts on the first line', () => {
     assert.equal(upsertRow(OPEN + CLOSE, entry(4)), OPEN + row(4) + CLOSE);
+    assert.equal(upsertRow(OPEN + STALE + CLOSE, entry(4)), OPEN + STALE + row(4) + CLOSE);
   });
 
   // Row / edge
