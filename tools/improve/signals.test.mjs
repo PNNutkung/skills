@@ -131,6 +131,7 @@ describe('a problem that the user named', () => {
     assert.match(refused(ask('gamma')), /no skill with that name/);
     assert.equal(passed(ask('alpha')).added, 1);
     assert.equal(passed(ask('alpha')).added, 0);
+    assert.match(refused(fx.signalsAt(new Date('2026-03-05T12:00:00Z'), 'ask', '--issue', '102', '--problem', 'grill-size', '--text', 'again', '--skill', 'alpha')), /^#102: \S+ has it already from another day: a new ask needs a new issue$/);
     assert.deepEqual(parseSignals(get(fx.repo, SIGNALS)), { signals: [{ date: '2026-03-04', work: 'asked', finding: '#102', skill: 'alpha', problem: 'grill-size', fix: 'text', text: 'too many questions', proof: `${URL}/issues/102`, asked: true }], errors: [] });
   });
 

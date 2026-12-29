@@ -49,6 +49,12 @@ describe('the minutes and the tokens between 2 lines', () => {
   });
 
   // CostRead / edge
+  it('should count each line alone when it has no message id', () => {
+    const line = minute => { const { message: { id, ...message }, ...rest } = said(minute, input(10)); return { ...rest, message }; };
+    assert.equal(costOf([line(0), line(1), line(2)]).tokens, 30);
+  });
+
+  // CostRead / edge
   it('should count helper agents when they worked between the 2 times', () => {
     const helpers = { a: [said(0, input(1000)), said(2, input(10)), said(5, input(20)), said(6, input(1000))], 'deep/b': [said(3, input(100)), said(50)] };
     assert.deepEqual(costOf([said(0), said(2), said(5), said(9)], { first: 2, last: 3, helpers }), { minutes: 3, tokens: 130 });
@@ -113,9 +119,27 @@ describe('an entry of the retro', () => {
   it('should refuse when 2 problems share a line', () => {
     const { fx, add } = retro(), path = fx.record('s', [said(0), said(1), said(2), said(3)]), other = fx.record('t', [said(0), said(1), said(2), said(3)]);
     const two = (a, b, from = path) => add([entry('F1', a.map(n => `${path}:${n}`)), entry('F2', b.map(n => `${from}:${n}`))]);
-    for (const [a, b] of [[[1, 2], [2, 3]], [[2, 3], [1, 2]], [[1, 4], [2, 3]]]) assert.match(refused(two(a, b)), /^F1 and F2 share lines of the session record: a lost minute counts one time$/);
+    for (const [a, b] of [[[1, 2], [2, 3]], [[2, 3], [1, 2]], [[1, 4], [2, 3]]]) assert.match(refused(two(a, b)), /^F1 and F2 share lines of the session record, or one is an agent of the other: a lost minute counts one time$/);
     assert.equal(passed(two([1, 2], [3, 4])).measured, 2);
     assert.equal(passed(retro().add([entry('F1', [`${path}:1`, `${path}:3`]), entry('F2', [`${other}:2`, `${other}:4`])])).measured, 2);
+  });
+
+  // CostAsk / fail
+  it('should refuse when one record is an agent of the other', () => {
+    const { fx, add } = retro(), lines = [said(0), said(1)], path = fx.record('s', lines), agent = fx.record('s/subagents/a', lines), second = fx.record('s/subagents/b', lines), near = fx.record('s2', lines);
+    const two = (a, b) => add([a, b].map((p, i) => entry(`F${i + 1}`, [`${p}:1`, `${p}:2`])));
+    for (const [a, b] of [[path, agent], [agent, path]]) assert.match(refused(two(a, b)), /^F1 and F2 share lines of the session record, or one is an agent of the other/);
+    assert.equal(passed(two(agent, second)).measured, 2);
+    assert.equal(passed(retro().add([entry('F1', [`${path}:1`, `${path}:2`]), entry('F2', [`${near}:1`, `${near}:2`])])).measured, 2);
+  });
+
+  // CostAsk / edge
+  it('should change nothing when add runs again and the record is gone', () => {
+    const { fx, add } = retro(), path = fx.record('s', [said(0), said(1)]), entries = [entry('F1', [`${path}:1`, `${path}:2`])];
+    passed(add(entries));
+    const before = get(fx.repo, SIGNALS);
+    fx.record('s', []);
+    assert.deepEqual([passed(add(entries)).added, passed(add(entries)).measured, get(fx.repo, SIGNALS)], [0, 0, before]);
   });
 
   // CostAsk / edge
@@ -143,7 +167,17 @@ describe('what goes into the public repo', () => {
   it('should name a commit of main when the work began on another branch', () => {
     const { fx, add, last } = retro(), base = git(fx.repo, 'rev-parse', 'origin/main');
     fx.commit('a branch below');
+    fx.onMain({ 'later.md': 'x' });
     passed(add([entry('F1', 'unknown')], { commits: own(fx) }));
+    assert.equal(last().base, base);
+  });
+
+  // Private / edge
+  it('should name the older commit of main when main was merged in on the way', () => {
+    const { fx, add, last } = retro(), base = git(fx.repo, 'rev-parse', 'origin/main'), commits = own(fx);
+    fx.onMain({ 'later.md': 'x' });
+    git(fx.repo, 'merge', '-q', '--no-edit', 'main');
+    passed(add([entry('F1', 'unknown')], { commits: [...commits, { sha: fx.commit('after'), time: '2026-02-01T12:00:00+00:00' }] }));
     assert.equal(last().base, base);
   });
 

@@ -1,6 +1,6 @@
 // What a problem cost (ADR 0049): the minutes and the tokens between 2 lines of a session record. Only the numbers leave this file: no message names a path or a text.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { isCounted } from './tokens.mjs';
 
 const MINUTE = 60_000, PAUSE_MAX = 30 * MINUTE;
@@ -18,7 +18,10 @@ export function rangeOf(lost, cwd) {
   if (path !== other || first >= last) throw new Error('"lost" needs 2 lines of one record, the first one before the last one');
   return { path, first, last };
 }
-export const isShared = (a, b) => a.path === b.path && a.first <= b.last && b.first <= a.last;
+/** The folder with the records of the agents that a session started: costOf() counts them for the session. */
+const helpersIn = path => join(path.replace(/\.jsonl$/, ''), 'subagents');
+const isHelperOf = (a, b) => a.path.startsWith(helpersIn(b.path) + sep);
+export const isShared = (a, b) => (a.path === b.path ? a.first <= b.last && b.first <= a.last : isHelperOf(a, b) || isHelperOf(b, a));
 
 const readLines = path => readFileSync(path, 'utf8').split('\n');
 const parse = list => list.filter(l => l.trim()).map(l => JSON.parse(l));
@@ -30,12 +33,11 @@ function weigh(usage) {
   return (usage.input_tokens ?? 0) * WEIGHTS.input + (usage.output_tokens ?? 0) * WEIGHTS.output + (usage.cache_read_input_tokens ?? 0) * WEIGHTS.read
     + (writes - long) * WEIGHTS.write5m + long * WEIGHTS.write1h;
 }
-/** A message stands on many lines with the same usage: it counts one time. */
-const tokensOf = list => [...new Map(list.filter(l => l.message?.usage).map(l => [l.message.id, l.message.usage])).values()].reduce((n, usage) => n + weigh(usage), 0);
+/** A message stands on many lines with the same usage: it counts one time. A line with no message id counts alone. */
+const tokensOf = list => [...new Map(list.filter(l => l.message?.usage).map((l, i) => [l.message.id ?? i, l.message.usage])).values()].reduce((n, usage) => n + weigh(usage), 0);
 
-/** The records of the agents that this session started. */
 function helpersOf(path) {
-  const folder = join(path.replace(/\.jsonl$/, ''), 'subagents');
+  const folder = helpersIn(path);
   return existsSync(folder) ? readdirSync(folder, { recursive: true }).filter(n => n.endsWith('.jsonl')).map(n => join(folder, n)) : [];
 }
 

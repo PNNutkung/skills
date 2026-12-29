@@ -58,6 +58,16 @@ describe('how long a fix is watched', () => {
   });
 });
 
+describe('2 fixes of one problem', () => {
+  // TwoFails / edge
+  it('should give a case only to the newest fix that the work had', () => {
+    const second = { ...FIX, pr: 'pr-9', day: '2026-03-01' }, other = { ...FIX, problem: 'other', day: '2026-02-05' }, at = date => signal({ date, work: date }), log = ['2026-02-10', '2026-03-10'].map(date => ({ date, work: date, findings: 1 }));
+    const states = signals => fixStates({ fixes: [FIX, other, second], log, signals, hasFix: () => null }).filter(f => f.problem === 'slow-ci').map(f => [f.state, f.quiet]);
+    assert.deepEqual(states([at('2026-03-10')]), [[WATCHING, 1], [CAME_BACK, 0]]);
+    assert.deepEqual(states([at('2026-02-10')]), [[CAME_BACK, 0], [WATCHING, 1]]);
+  });
+});
+
 describe('a work that began with the old text', () => {
   const late = over => ({ log: [{ date: AFTER, work: 'x', findings: 1 }], signals: [signal({ date: AFTER, work: 'x', base: 'old', ...over })] });
   const one = ({ log, signals }, hasFix) => fixStates({ fixes: [FIX], log, signals, hasFix })[0];
@@ -84,6 +94,13 @@ describe('a work that began with the old text', () => {
     const log = [1, 2, 3].map(() => ({ date: AFTER, work: 'x', findings: 1 }));
     const signals = [signal({ date: AFTER, work: 'x', run: 'one', base: 'old' }), signal({ date: AFTER, work: 'x', run: 'two', base: 'new', problem: 'other' })];
     assert.deepEqual(fixStates({ fixes: [FIX], log, signals, hasFix: base => base === 'new' })[0], { problem: 'slow-ci', skill: 'alpha', pr: 'pr-7', state: 'watching', quiet: 2, needed: 5 });
+  });
+
+  // OldText / edge
+  it('should count one work when one row of the log has 2 retro runs', () => {
+    const signals = ['one', 'two'].map((run, i) => signal({ date: AFTER, work: 'x', run, base: 'new', problem: i ? 'slow-ci' : 'other' }));
+    const out = fixStates({ fixes: [FIX], log: [{ date: AFTER, work: 'x', findings: 1 }], signals, hasFix: () => true })[0];
+    assert.deepEqual([out.state, out.quiet], [CAME_BACK, 0]);
   });
 
   // OldText / edge

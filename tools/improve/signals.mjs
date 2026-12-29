@@ -35,10 +35,10 @@ function append(root, found, { names = [] } = {}) {
   const file = join(root, SIGNALS), before = read(file), old = parseSignals(before);
   if (old.errors.length) throw new Refused(...said(old.errors));
   const there = new Map(old.signals.map(s => [keyOf(s), s])), added = found.filter(s => !there.has(keyOf(s)));
-  const moved = found.filter(s => there.has(keyOf(s)) && (there.get(keyOf(s)).proof !== s.proof || (!s.asked && there.get(keyOf(s)).date !== s.date)));
+  const moved = found.filter(s => there.has(keyOf(s)) && (there.get(keyOf(s)).proof !== s.proof || there.get(keyOf(s)).date !== s.date));
   const twice = added.filter((s, i) => added.findIndex(o => keyOf(o) === keyOf(s)) < i);
   const known = new Set([NO_PROBLEM, ...old.signals.map(s => s.problem), ...names]), skills = new Set([...skillsIn(lines(git(root, 'ls-files', '-z', '--', ...TEXT_FOLDERS))), NO_SKILL]);
-  const reasons = moved.map(s => `${nameOf(s.finding)}: ${SIGNALS} has it already with another day or pull request: one finding counts one time`);
+  const reasons = moved.map(s => `${nameOf(s.finding)}: ${SIGNALS} has it already ${s.asked ? 'from another day: a new ask needs a new issue' : 'with another day or pull request: one finding counts one time'}`);
   reasons.push(...twice.map(s => `${nameOf(s.finding)}: the retro run has this finding two times`), ...added.flatMap(s => [
     ...parseSignals(lineOf(s)).errors.map(e => `${nameOf(s.finding)}: ${e.why}`),
     ...(skills.has(s.skill) ? [] : [`${nameOf(s.finding)}: this repo has no skill with that name`]),
@@ -71,7 +71,7 @@ function readCosts(entries, cwd) {
       const range = rangeOf(lost, cwd);
       if (!range) continue;
       costs.set(finding, costOf(range));
-      for (const r of ranges.filter(o => isShared(o, range))) reasons.push(`${nameOf(r.finding)} and ${nameOf(finding)} share lines of the session record: a lost minute counts one time`);
+      for (const r of ranges.filter(o => isShared(o, range))) reasons.push(`${nameOf(r.finding)} and ${nameOf(finding)} share lines of the session record, or one is an agent of the other: a lost minute counts one time`);
       ranges.push({ ...range, finding });
     } catch (e) { reasons.push(`${nameOf(finding)}: ${e.message}`); }
   }
@@ -85,7 +85,8 @@ function add({ root, cwd, flags }) {
   try { const data = JSON.parse(collected); work = data.work.label; commits = data.git?.commits; } catch { throw new UsageError(`${basename(run)} is not the folder of a retro run: it has no collect.json`); }
   const row = parseLog(read(join(root, LOG))).findLast(r => r.work === work);
   if (!row) throw new Refused(`${LOG} has no row for this work: run retro.mjs log first`);
-  const { costs, reasons } = readCosts(findings.map(f => entries.find(e => e.finding === f.id)).filter(Boolean), cwd), names = [], base = baseOf(root, commits);
+  const saved = new Set(parseSignals(read(join(root, SIGNALS))).signals.filter(s => s.run === runId).map(s => s.finding)); // a second run of add changes no line
+  const { costs, reasons } = readCosts(findings.filter(f => !saved.has(f.id)).map(f => entries.find(e => e.finding === f.id)).filter(Boolean), cwd), names = [], base = baseOf(root, commits);
   const found = findings.map(({ id, title }) => {
     const e = entries.find(x => x?.finding === id);
     if (!e) { reasons.push(`${nameOf(id)}: signals.json has no entry for it`); return null; }

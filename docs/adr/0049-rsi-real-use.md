@@ -287,6 +287,9 @@ What this check cannot see:
 
 - A session uses the skill text that was installed when it began. That can be older than its branch.
 - A quiet work proves less when it had no chance to show the problem.
+- A branch that is used again after a squash merge, or a retro of the last days, can give a `base` that is too old. Then a case is missed, but never a wrong one found.
+- A finished work with no finding has no `base`: there the day decides.
+- `replace` compares words. The same rule in other words passes.
 - The agent of the retro names the problem. A wrong name hides a case.
 
 ## Definition of done

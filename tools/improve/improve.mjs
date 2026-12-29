@@ -86,8 +86,8 @@ const skillFile = skill => `${folderOf(skill)}/SKILL.md`;
 /** The git id of a SKILL.md: a cut is about this file only, so an edit of a linked rule does not count as a new text. */
 const textId = (root, commit, skill) => git(root, 'rev-parse', `${commit}:${skillFile(skill)}`).trim();
 
-/** The commit that brought a page to main. */
-const mergeOf = (root, path) => git(root, 'log', '-1', '--first-parent', '-m', '--no-renames', '--diff-filter=A', '--format=%H', MAIN, '--', path).trim();
+/** The commit that brought a page to main, the first time. */
+const mergeOf = (root, path) => git(root, 'log', '--first-parent', '-m', '--no-renames', '--diff-filter=A', '--format=%H', MAIN, '--', path).trim().split('\n').at(-1);
 const dayOf = (root, commit) => new Date(git(root, 'show', '-s', '--format=%cI', commit).trim()).toISOString().slice(0, 10);
 
 /** The rounds that solved a problem in the exam and are on main, the oldest first: [{ problem, skill, pr, commit, day }]. */
@@ -105,10 +105,16 @@ function historyOf(root) {
   };
 }
 
+/** A shallow clone hides when a fix came to main: its oldest commit seems to add every file. */
+function fetchAll(root) {
+  fetchMain(root);
+  if (git(root, 'rev-parse', '--is-shallow-repository').trim() === 'true') git(root, 'fetch', '--quiet', '--unshallow', 'origin', `+refs/heads/main:${MAIN}`);
+}
+
 /** Main of today: what choose() says of the problems, and turn(): the kind of turn that comes next. */
 function readMain(root, { now, flags }) {
   if (![undefined, 'refresh'].includes(flags.skip)) throw new UsageError('--skip takes only the value refresh');
-  fetchMain(root);
+  fetchAll(root);
   const { signals, errors } = parseSignals(onMain(root, SIGNALS) ?? '');
   if (errors.length) throw new Refused(...errors.map(e => `${SIGNALS}:${e.line} on main: ${e.why}`));
   const pages = pagesOnMain(root), merged = fixesOnMain(root, pages), log = parseLog(onMain(root, LOG) ?? '');
@@ -157,20 +163,24 @@ function caseReason(root, { skill, problem }) {
   return score < 1 ? null : `${skill} passes ${path}/ on main: either ${todo}, with a case that shows the problem, or report --stopped puts the problem aside`;
 }
 
-const newRound = ({ problem, skill, seen, cost }, now) => ({ problem, skill, seen, ...(cost && { lost: { ...cost, times: new Set(seen.map(s => s.proof)).size } }), startedAt: now.toISOString(), candidates: [] });
+const newRound = ({ problem, skill, seen, cost }, now) => ({ problem, skill, seen, ...(cost && { lost: { ...cost, times: new Set(seen.map(s => s.proof).filter(p => p.includes('/pull/'))).size } }), startedAt: now.toISOString(), candidates: [] });
 
-const wordsOf = text => text.split('\n').map(l => l.trim()).filter(l => /\p{L}/u.test(l));
+/** The rules of a text, one a line: { plain words: the line }. A heading or a code fence is no rule; case, signs and list marks do not make a new one. */
+const rulesOf = text => new Map((text ?? '').split('\n').map(l => l.trim()).filter(l => /\p{L}/u.test(l) && !/^(#|```|~~~)/.test(l)).map(l => [l.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), l]));
 /** The lines that the last fix of the problem added to this skill and that main still has: a fix that came back is replaced, not made longer. */
 function replaceOf(root, { problem, skill }, { fixes }, merged) {
   const at = fixes.findLastIndex(f => f.problem === problem);
-  if (fixes[at]?.state !== CAME_BACK || fixes[at].skill !== skill) return null;
-  const { commit, pr } = merged[at], file = skillFile(skill), textOf = name => new Set(wordsOf(textAt(root, name, file)));
-  const old = textOf(`${commit}^`), now = textOf(MAIN), added = [...textOf(commit)].filter(l => !old.has(l) && now.has(l));
+  if (fixes[at]?.state !== CAME_BACK) return null;
+  const { commit, pr } = merged[at], file = skillFile(skill), rules = name => rulesOf(textAt(root, name, file));
+  const edit = git(root, 'log', '-1', '--first-parent', '-m', '--format=%H', commit, '--', file).trim(); // a rebase merge can end with the commit of the page
+  if (textAt(root, `${edit}^`, file) === null) return null; // a whole new skill is no rule to replace
+  const old = rules(`${edit}^`), now = rules(MAIN), added = [...rules(edit)].filter(([words]) => !old.has(words) && now.has(words)).map(([, line]) => line);
   return added.length ? { pr, lines: added } : null;
 }
-/** Why a commit is one more rule and not a new one, or null. */
+/** Why a commit is one more rule and not a new one, or null. A simple check: the same rule in other words passes. */
 function replaceReason(root, { replace, skill }, commit) {
-  const text = replace ? wordsOf(textAt(root, commit, skillFile(skill)) ?? '') : [], left = replace?.lines.filter(l => text.includes(l)) ?? [];
+  if (!replace) return null;
+  const now = rulesOf(textAt(root, commit, skillFile(skill))), left = replace.lines.filter(l => [...rulesOf(l).keys()].some(words => now.has(words)));
   return left.length ? `the text still has ${left.length} line${left.length > 1 ? 's' : ''} of the fix that came back (${replace.pr}): replace it, do not add one more rule: "${shorten(left[0])}"` : null;
 }
 /** The round of a cut turn; text: what main has now, so a cut of the same text does not come again. */

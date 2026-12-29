@@ -28,11 +28,12 @@ A problem that Nut names goes in with `signals.mjs ask`. It comes before all oth
 `add` reads the record between the 2 lines and saves 2 numbers ([ADR 0049](../../docs/adr/0049-rsi-real-use.md)). No path, line number or text of the record goes into the repo.
 
 - **First line**: where the work took the wrong way, such as the first message of the debugging. **Last line**: where the work was back on its way.
-- Two problems never share a line. When the lost work of one lies inside the other, give the shorter range to one and the rest to the other, or `"unknown"`.
+- Two problems never share a line. When the lost work of one lies inside the other, give the shorter range to one and the rest to the other, or `"unknown"`. A session and an agent that it started count as one record: name the lines of the session.
+- A saved line never changes: `add` run again counts nothing in `measured`.
 - **Minutes**: the time between the 2 lines. A pause of more than 30 minutes counts as 0.
 - **Tokens**: a weighted sum, because most raw tokens are cheap reads of the cache: input 1, output 5, cache write 1.25 or 2, cache read 0.05. Agents that the session started count too.
 
-From 5 measured cases on, `next` orders the problems by share of all lost minutes + share of all lost tokens (`rankBy: "cost"`). Before that the number of pull requests decides. A case with no cost gets the middle value of the measured ones; `notMeasured` says how many.
+From 5 measured cases on, `next` orders the problems by share of all lost minutes + share of all lost tokens (`rankBy: "cost"`). Before that the number of pull requests decides. An issue where Nut named the problem is no case. A case with no cost gets the middle value of the measured ones; `notMeasured` says how many.
 
 ## After a merge
 
@@ -40,10 +41,10 @@ From 5 measured cases on, `next` orders the problems by share of all lost minute
 
 - **watching**: no new case yet. `quiet` of `needed` finished works had none. The problem is not picked.
 - **solved**: quiet for 3 times the old gap between two cases, and at least 5 works. The problem is not picked.
-- **came back**: a work that had the fix found the problem again. It gets one more round: `start` prints `replace`, the lines of the old fix, and `candidate` refuses a text that still has one of them.
-- **came back 2 times**: the problem moves to `needsCode` with a `why`. Nut decides, and `signals.mjs ask` puts it back into the queue.
+- **came back**: a work that had the fix found the problem again. It gets one more round: `start` prints `replace`, the lines of the old fix, and `candidate` refuses a text that still has one of them. The check is simple: it does not see case, signs or list marks, and leaves out headings and code fences. The same rule in other words passes, so read the text too. The round stays on the skill of the old fix.
+- **came back 2 times**: the problem moves to `needsCode` with a `why`. Nut decides, and `signals.mjs ask` with a **new** issue puts it back into the queue. The next fix is watched again; when it comes back too, Nut decides again.
 
-A work counts for a fix when the commit of main where it began (`base`) has the fix. An old line has no `base`: there the day decides.
+A work counts for a fix when the commit of main where it began (`base`) has the fix. An old line has no `base`: there the day decides. When a problem has 2 fixes, a work counts only for the newest one that it had. In a shallow clone `next` first fetches the rest of main.
 
 ## A round
 

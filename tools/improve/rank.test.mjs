@@ -31,6 +31,12 @@ describe('the order by cost', () => {
     assert.deepEqual([pick.problem, pick.times, pick.cost], ['small', 4, { minutes: 45, tokens: 45, notMeasured: 0 }]);
   });
 
+  // NotMeasured / edge
+  it('should count no case when Nut only named the problem in an issue', () => {
+    const asked = line('named', 7, null, { asked: true });
+    assert.deepEqual(choose({ signals: [asked, ...two('a', [5, 50])] }).pick.cost, { minutes: 0, tokens: 0, notMeasured: 0 });
+  });
+
   // Score / edge
   it('should fall back to the count when all measured cases cost nothing', () => {
     assert.equal(choose({ signals: [...two('a', [0, 0]), ...two('b', [0, 0]), line('b', 3, [0, 0])] }).pick.problem, 'b');
@@ -129,6 +135,21 @@ describe('a problem with a merged fix', () => {
     const out = choose({ signals: [...MANY, later], pages: [page()], fixes: [fix('came back'), fix('came back')] });
     assert.deepEqual([out.pick, out.waiting], [null, []]);
     assert.deepEqual(out.needsCode, [{ problem: 'a', skill: 'alpha', times: 5, proof: `${URL}/pull/60`, why: '2 merged fixes came back: Nut decides what comes next' }]);
+  });
+
+  // TwoFails / edge
+  it('should watch a third fix when Nut asked for it after 2 failed ones', () => {
+    const run = last => choose({ signals: [...MANY, later], pages: [page()], fixes: [fix('came back'), fix('came back'), fix(last)] });
+    assert.deepEqual([run('watching').needsCode, run('watching').waiting[0].why], [[], 'watching the merged fix: 2 of 8 quiet works']);
+    assert.equal(run('came back').needsCode[0].why, '3 merged fixes came back: Nut decides what comes next');
+  });
+
+  // Replace / edge
+  it('should stay on the skill of the fix when the new case names another skill', () => {
+    const other = { ...later, skill: 'beta' }, asked = line('a', 61, null, { date: '2026-02-02', asked: true, skill: 'beta' }), skillOf = (state, ...more) => choose({ signals: [...MANY, other, ...more], pages: [page()], fixes: [fix(state)] });
+    assert.equal(skillOf('came back').pick.skill, 'alpha');
+    assert.equal(skillOf('came back', asked).pick.skill, 'beta');
+    assert.equal(skillOf('watching').waiting[0].skill, 'beta');
   });
 
   // TwoFails / fail

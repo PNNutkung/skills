@@ -83,6 +83,7 @@ export function fixture({ signals: given = [], files = {} } = {}) {
     improve: (...args) => improve(args, options),
     improveAt: (now, ...args) => improve(args, { ...options, now }),
     signals: (...args) => signals(args, options),
+    signalsAt: (now, ...args) => signals(args, { ...options, now }),
     /** A session of this repo folder that used so many tokens at that time. */
     session(name, usage, { at = '2026-03-04T12:30:00Z', cwd = repo } = {}) {
       put(claude, `projects/p/${name}.jsonl`, `${JSON.stringify({ type: 'assistant', sessionId: name, cwd, timestamp: at, message: { id: name, model: 'm', usage, content: [] } })}\n`);
@@ -96,6 +97,11 @@ export function fixture({ signals: given = [], files = {} } = {}) {
       commit('main');
       git(repo, 'push', '-q', 'origin', 'main');
       git(repo, 'checkout', '-q', branch);
+    },
+    /** The baseline gets a row of the text that main has now: the skill fails slow-ci. */
+    score(...skills) {
+      const row = name => table('b', { 'slow-ci': 0, fine: 1 }, { hash: hashAt(repo, 'origin/main', name) }).skills.alpha;
+      fx.onMain({ 'tools/exam/baseline.json': { ...table('b', { fine: 1 }), skills: Object.fromEntries(skills.map(name => [name, row(name)])) } });
     },
     result(data) { put(base, 'result.json', data); return join(base, 'result.json'); },
     /** What `gate.mjs final` and the round file say of a commit that passes slow-ci. */
@@ -164,16 +170,18 @@ export const readPage = (fx, name) => parsePage(get(fx.repo, `docs/wiki/experime
 const FIX_PAGE = 'docs/wiki/experiments/slow-ci-1.md';
 export const CAP_RULE = 'Give each shard a cap.\n', BACK = `${URL}/pull/8`;
 const rows = (from, n) => Array.from({ length: n }, (_, i) => row(`${from}-${String(i + 1).padStart(2, '0')}`, `nut/${from}-${i}`, 1)).join('');
-/** Main with a merged fix of slow-ci that added CAP_RULE; more: later works with the problem, quiet: later works without it. */
-export function merged({ again = false, quiet = 0, rule = CAP_RULE, extra = {} } = {}) {
+/** Main with a merged fix of slow-ci that added CAP_RULE; more: later works with the problem, quiet: later works without it; isRebase: the page came in a commit after the rule. */
+export function merged({ again = false, quiet = 0, rule = CAP_RULE, extra = {}, isRebase = false } = {}) {
   const fx = fixture({ signals: TWICE });
   const head = get(fx.repo, LOG) + row('2026-01-02', 'nut/one', 1) + row('2026-01-05', 'nut/two', 1);
-  fx.onMain({ [FIX_PAGE]: pageText('slow-ci'), [ALPHA]: get(fx.repo, ALPHA) + rule });
+  if (isRebase) fx.onMain({ [ALPHA]: get(fx.repo, ALPHA) + rule });
+  fx.onMain({ [FIX_PAGE]: pageText('slow-ci'), ...(!isRebase && { [ALPHA]: get(fx.repo, ALPHA) + rule }) });
   const fix = git(fx.repo, 'rev-parse', 'origin/main');
   const back = signal({ date: '2099-01-01', work: 'nut/back', proof: BACK, base: fix });
   const changed = { [LOG]: head + rows('2099-02', quiet) + (again ? row('2099-01-01', 'nut/back', 1) : ''), [SIGNALS]: file(...TWICE, ...(again ? [back] : [])), ...extra };
   if (extra[ALPHA]) fx.onMain({ [ALPHA]: extra[ALPHA] });
-  fx.onMain({ ...changed, 'tools/exam/baseline.json': table('b', { 'slow-ci': 0, fine: 1 }, { hash: hashAt(fx.repo, 'origin/main', 'alpha') }) });
+  fx.onMain(changed);
+  fx.score('alpha');
   git(fx.repo, 'reset', '-q', '--hard', 'origin/main');
   return Object.assign(fx, { fix, back });
 }

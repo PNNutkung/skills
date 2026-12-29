@@ -1,8 +1,8 @@
-// Tests for improve.mjs after a fix that came back (integration, in this process; ADR 0049).
+// Tests for improve.mjs start after a fix that came back (integration, in this process; ADR 0049).
 // Run: node --test tools/improve/replace.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALPHA, CAP_RULE, LATER, SIGNALS, TWICE, URL, file, fixture, get, git, merged, pageText, passed, put, refused } from './fixtures/kit.mjs';
+import { ALPHA, CAP_RULE, LATER, SIGNALS, TWICE, URL, file, fixture, get, merged, passed, put, signal } from './fixtures/kit.mjs';
 
 describe('the round after a fix that came back', () => {
   // Replace / happy
@@ -12,16 +12,6 @@ describe('the round after a fix that came back', () => {
     fx.session('s', { input_tokens: 1 });
     put(fx.repo, ALPHA, get(fx.repo, ALPHA).replace(CAP_RULE, 'Split a shard over 90 s.\n'));
     passed(fx.improveAt(LATER, 'candidate', '--commit', fx.commit('replace')));
-  });
-
-  // Replace / fail
-  it('should refuse a candidate when it only adds one more rule', () => {
-    const fx = merged({ again: true });
-    passed(fx.improve('start'));
-    fx.session('s', { input_tokens: 1 });
-    assert.match(refused(fx.improveAt(LATER, 'candidate', '--commit', fx.edit('Two.\n'))), /^the text still has 1 line of the fix that came back \(https:\S+\/pull\/7\): replace it, do not add one more rule: "Give each shard a cap\."$/m);
-    put(fx.repo, ALPHA, get(fx.repo, ALPHA).replace(CAP_RULE, `  ${CAP_RULE}`));
-    assert.match(refused(fx.improveAt(LATER, 'candidate', '--commit', fx.commit('only moved'))), /still has 1 line/);
   });
 
   // Replace / edge
@@ -37,14 +27,24 @@ describe('the round after a fix that came back', () => {
   // Replace / edge
   it('should ask for nothing when the problem never had a fix', () => assert.ok(!('replace' in passed(fixture({ signals: TWICE }).improve('start')))));
 
-  // TwoFails / fail
-  it('should open no round when 2 merged fixes came back', () => {
-    const fx = merged({ again: true });
-    fx.onMain({ 'docs/wiki/experiments/slow-ci-2.md': pageText('slow-ci', { id: 'slow-ci-2' }) });
-    const base = git(fx.repo, 'rev-parse', 'origin/main');
-    fx.onMain({ [SIGNALS]: file(...TWICE, { ...fx.back, base }) });
-    const out = passed(fx.improve('next'));
-    assert.deepEqual([out.fixes.map(f => f.state), out.pick, out.needsCode.map(p => p.why)], [['came back', 'came back'], null, ['2 merged fixes came back: Nut decides what comes next']]);
-    assert.equal(passed(fx.improve('start')).round.problem, 'cut-alpha', 'after 2 rounds a cut is due');
+  // Replace / edge
+  it('should name the lines when the page came to main in a commit after the rule', () => {
+    assert.deepEqual(passed(merged({ again: true, isRebase: true }).improve('start')).replace.lines, [CAP_RULE.trim()]);
+  });
+
+  // Replace / edge
+  it('should ask for nothing when Nut named the problem again and no case came', () => {
+    const asked = skill => signal({ date: '2099-01-01', work: 'asked', finding: '#5', skill, proof: `${URL}/issues/5`, asked: true });
+    const fx = merged({ extra: { [SIGNALS]: file(...TWICE, asked('alpha')) } });
+    assert.ok(!('replace' in passed(fx.improve('start'))));
+  });
+
+  // Replace / edge
+  it('should ask for nothing when Nut names another skill after a fix that came back', () => {
+    const asked = signal({ date: '2099-01-02', work: 'asked', finding: '#5', skill: 'beta', proof: `${URL}/issues/5`, asked: true }), fx = merged({ again: true });
+    fx.onMain({ [SIGNALS]: file(...TWICE, fx.back, asked), 'evals/beta/slow-ci/prompt.md': 'x' });
+    fx.score('alpha', 'beta');
+    const out = passed(fx.improve('start'));
+    assert.deepEqual([out.edit, 'replace' in out], ['skills/beta/SKILL.md', false]);
   });
 });

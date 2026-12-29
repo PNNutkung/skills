@@ -10,8 +10,8 @@ const sum = list => list.reduce((a, b) => a + b, 0);
 
 // ---- the cost
 
-/** The cases of a problem, one for each pull request -> [{ minutes, tokens } or null when it was not measured] */
-const costsOf = signals => [...Map.groupBy(signals, s => s.proof).values()].map(list => {
+/** The cases of a problem, one for each pull request; an issue where Nut named it is no case -> [{ minutes, tokens } or null when it was not measured] */
+const costsOf = signals => [...Map.groupBy(signals.filter(s => !s.asked), s => s.proof).values()].map(list => {
   const measured = list.filter(s => s.minutes !== undefined);
   return measured.length ? { minutes: sum(measured.map(s => s.minutes)), tokens: sum(measured.map(s => s.tokens)) } : null;
 });
@@ -49,12 +49,13 @@ function fixReason({ state, quiet, needed }) {
 }
 
 function problemOf(name, signals, { pages, fixes, cost }) {
-  const { skill, fix, date } = newest(signals), proofs = [...new Set(signals.map(s => s.proof))];
+  const { fix, date, ...line } = newest(signals), proofs = [...new Set(signals.map(s => s.proof))];
   const isNamed = signals.some(s => s.corrected || s.asked), fresh = freshOf(signals, pages), isAsked = fresh.some(s => s.asked), last = fixes.at(-1);
   const isKnown = proofs.length >= PULLS_MIN || isNamed, isBack = last?.state === CAME_BACK && last.pr === pages.toSorted((a, b) => compare(timeOf(a), timeOf(b))).at(-1)?.pr;
   const tried = !isKnown ? 'seen in one pull request' : !fresh.length && !isBack ? 'tried, and no new proof since' : null;
   const why = isAsked || !last ? tried : fixReason(last) ?? tried, fails = fixes.filter(f => f.state === CAME_BACK).length;
-  const failed = fails >= FAILS_MAX && !isAsked ? `${fails} merged fixes came back: Nut decides what comes next` : null;
+  const skill = isBack && !isAsked ? last.skill : line.skill; // the new text takes the place of the rule that did not help
+  const failed = last?.state === CAME_BACK && fails >= FAILS_MAX && !isAsked ? `${fails} merged fixes came back: Nut decides what comes next` : null;
   return { problem: name, skill, fix, times: proofs.length, date, seen: signals.map(({ text, proof }) => ({ text, proof })), ...(cost && { cost }), why, failed, isAsked };
 }
 
