@@ -60,7 +60,7 @@ describe('how long a fix is watched', () => {
 
 describe('2 fixes of one problem', () => {
   // TwoFails / edge
-  it('should give a case only to the newest fix that the work had', () => {
+  it('should give a case only to the newest fix when the work had 2 of them', () => {
     const second = { ...FIX, pr: 'pr-9', day: '2026-03-01' }, other = { ...FIX, problem: 'other', day: '2026-02-05' }, at = date => signal({ date, work: date }), log = ['2026-02-10', '2026-03-10'].map(date => ({ date, work: date, findings: 1 }));
     const states = signals => fixStates({ fixes: [FIX, other, second], log, signals, hasFix: () => null }).filter(f => f.problem === 'slow-ci').map(f => [f.state, f.quiet]);
     assert.deepEqual(states([at('2026-03-10')]), [[WATCHING, 1], [CAME_BACK, 0]]);

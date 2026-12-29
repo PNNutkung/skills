@@ -184,6 +184,19 @@ describe('what goes into the public repo', () => {
   });
 
   // Private / edge
+  it('should leave out the commits of the pull request before when the branch is used again', () => {
+    const { fx, add, last } = retro(), sha = fx.commit('old work'), old = git(fx.repo, 'rev-parse', 'origin/main');
+    fx.onMain({ 'later.md': 'x' });
+    git(fx.repo, 'merge', '-q', '--no-edit', 'main');
+    const base = git(fx.repo, 'rev-parse', 'origin/main'), next = fx.commit('new work'), at = day => [{ sha, time: '2026-01-20T10:00:00Z' }, { sha: next, time: `${day}T10:00:00Z` }];
+    put(fx.repo, LOG, get(fx.repo, LOG).replace(row('2026-02-01', 'nut/new', 2), row('2026-01-20', 'nut/new', 0) + row('2026-02-01', 'nut/new', 2)));
+    passed(add([entry('F1', 'unknown')], { id: 1, commits: at('2026-01-21') }));
+    assert.equal(last().base, base);
+    passed(add([entry('F1', 'unknown')], { id: 2, commits: at('2026-01-20') }));
+    assert.equal(last().base, old);
+  });
+
+  // Private / edge
   it('should save no commit when the retro run knows none of this repo', () => {
     for (const commits of [undefined, [], [{ sha: 'a'.repeat(40), time: '2026-02-01T10:00:00Z' }], [{ time: 'x' }], 'x']) {
       const { add, last } = retro();

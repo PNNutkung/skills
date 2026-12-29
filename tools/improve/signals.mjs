@@ -55,10 +55,12 @@ function isCorrected(run, finding, id) {
   return p?.finding === finding && String(p.text).startsWith(CORRECTED) && parseApprovals(read(join(run, 'answers.md')), proposals).get(id) === true;
 }
 
-/** The commit of main where the work began, or null: the text of the skills that it could have. commits: of collect.json. */
-function baseOf(root, commits) {
+/** The commit of main where the work began, or null: the text of the skills that it could have. commits: of collect.json;
+ *  lastDay: of the row before with the same branch: a squash merge leaves its old commits on the branch, and they are no part of this work. */
+function baseOf(root, commits, lastDay) {
   const known = (Array.isArray(commits) ? commits : []).filter(c => /^[a-f\d]{40}$/.test(c?.sha) && !Number.isNaN(Date.parse(c.time)));
-  const first = known.sort((a, b) => Date.parse(a.time) - Date.parse(b.time))[0], r = first ? gitTry(root, ['merge-base', `${first.sha}^`, MAIN]) : null;
+  const isNew = c => new Date(c.time).toISOString().slice(0, 10) > lastDay, sorted = known.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const first = sorted.find(isNew) ?? sorted[0], r = first ? gitTry(root, ['merge-base', `${first.sha}^`, MAIN]) : null;
   return r?.ok ? r.out.trim() : null;
 }
 
@@ -83,10 +85,10 @@ function add({ root, cwd, flags }) {
   const collected = read(join(run, 'collect.json')), runId = createHash('sha256').update(collected).digest('hex').slice(0, 12);
   let work, commits;
   try { const data = JSON.parse(collected); work = data.work.label; commits = data.git?.commits; } catch { throw new UsageError(`${basename(run)} is not the folder of a retro run: it has no collect.json`); }
-  const row = parseLog(read(join(root, LOG))).findLast(r => r.work === work);
+  const rows = parseLog(read(join(root, LOG))).filter(r => r.work === work), row = rows.at(-1);
   if (!row) throw new Refused(`${LOG} has no row for this work: run retro.mjs log first`);
   const saved = new Set(parseSignals(read(join(root, SIGNALS))).signals.filter(s => s.run === runId).map(s => s.finding)); // a second run of add changes no line
-  const { costs, reasons } = readCosts(findings.map(f => entries.find(e => e.finding === f.id)).filter(Boolean), cwd, saved), names = [], base = baseOf(root, commits);
+  const { costs, reasons } = readCosts(findings.map(f => entries.find(e => e.finding === f.id)).filter(Boolean), cwd, saved), names = [], base = baseOf(root, commits, rows.at(-2)?.date ?? '');
   const found = findings.map(({ id, title }) => {
     const e = entries.find(x => x?.finding === id);
     if (!e) { reasons.push(`${nameOf(id)}: signals.json has no entry for it`); return null; }
