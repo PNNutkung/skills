@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-29T17:23Z"
-commit: 68d65666b
-code: e64ce1a02e42
+written: "2026-12-29T18:29Z"
+commit: 01202dd70
+code: 03425cf1a860
 state: open
 lessons: ""
 ---
@@ -17,7 +17,8 @@ lessons: ""
 - The user approved the plan (DoD, Interface, ticket) and the merge when `merge-check` passes (B, this pull request only).
 - Tests first, then the code: `cost.mjs` and `fixes.mjs` are new, `choose.mjs`, `format.mjs`, `signals.mjs` and `improve.mjs` changed.
 - `improve.mjs next` on the real main: both merged fixes are watched, 6 quiet works each.
-- An agent that did not write the code reviewed it: 18 findings, one stays as a limit in the ADR.
+- An agent that did not write the code reviewed it: 24 findings, 2 small ones stay as limits in the ADR.
+- Mutation gate at 100. The retro of this work saved the first 2 measured costs.
 
 ## Tried, and it failed
 
@@ -27,7 +28,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Mutation gate, verify, retro with the first measured cost.
+1. Verify, CI.
 2. Merge under the user's choice, then give the weekly task its new text.
 
 ## Skills to use
