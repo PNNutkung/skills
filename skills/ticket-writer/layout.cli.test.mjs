@@ -14,7 +14,7 @@ const CLI = fileURLToPath(new URL('./ticket.mjs', import.meta.url));
 const CLEAN_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(REPLY_|BRANCH_SUMMARY_|TICKET_)/.test(k))), REVIEW_PAGE_LANGUAGE: 'en' };
 const words = n => Array.from({ length: n }, () => 'word').join(' ');
 const ticket = (why, rest = '') => `## Why\n\n${why}\n\n## Expected outcome\n\nnot measurable: wording\n\n## If we do nothing\n\nNut reads dense text.\n\n## How we know\n\n- a test\n${rest}`;
-const warning = (line, n) => `line ${line}: ${n} words in one block (over ${MAX}): split it, one idea a line`;
+const warning = (line, n) => `line ${line}: ${n} words in one block (over ${MAX}): split it, one idea a list item`;
 const KIGOU_WHY = '■ **Problem**\n\u3000◆ The page shows each proposal **two times**.\n\u3000\u3000→ The second one is in English.\n\u3000\u3000※ Seen on the page of #122.\n① Open the page.\n② Read it.';
 
 let dir;

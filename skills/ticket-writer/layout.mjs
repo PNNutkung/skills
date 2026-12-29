@@ -65,5 +65,5 @@ export function denseBlocks(markdown) {
 /** -> one line of text for each dense block; [] when the flag is false; throws a FlagError on another value. */
 export function layoutWarnings(markdown, env = process.env) {
   if (!enabled(env, KIGOU_FLAG, true)) return [];
-  return denseBlocks(markdown).map(b => `line ${b.line}: ${b.words} words in one block (over ${BLOCK_WORDS_MAX}): split it, one idea a line`);
+  return denseBlocks(markdown).map(b => `line ${b.line}: ${b.words} words in one block (over ${BLOCK_WORDS_MAX}): split it, one idea a list item`);
 }

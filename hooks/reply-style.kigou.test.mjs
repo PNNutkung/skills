@@ -51,8 +51,10 @@ describe('the rule text in a session', () => {
   });
 
   // Scope / happy
-  it('should name every kind of text for people when the section says where the layout applies', () => {
-    for (const want of [/tickets/i, /(pull request|PR) bod(y|ies)/i, /summaries/i, /reports/i, /question pages/i, /ADR prose/i, /chat replies/i]) assert.match(section(), want);
+  it('should name only the places that keep line breaks when the section says where the layout applies', () => {
+    const line = lineWith(/^- Use this layout/) ?? '';
+    for (const want of [/chat replies/i, /question pages/i]) assert.match(line, want);
+    assert.doesNotMatch(line, /ticket|pull request|merge request|summar|ADR/i);
   });
 
   // Scope / fail
@@ -82,19 +84,24 @@ describe('the rule text in a session', () => {
   });
 
   // MdFile / happy
-  it('should ask for a normal list when people read the Markdown file on GitHub', () => {
-    assert.ok(lineWith(/GitHub/, /ADR/, /normal list/i, /joins/i));
+  it('should ask for normal Markdown and no symbols when the text goes to GitHub or GitLab', () => {
+    const line = lineWith(/GitLab/, /GitHub/, /joins/i, /no symbols/i) ?? '';
+    for (const want of [/issue/i, /pull or merge request description/i, /comment/i, /ADR/, /README/, /`- `/, /`1\. `/, /`### `/]) assert.match(line, want);
   });
 
   // MdFile / edge
-  it('should say that GitHub keeps the lines when the text is an issue, a pull request body or a comment', () => {
-    assert.match(section(), /keeps[^\n]*issue[^\n]*pull request body[^\n]*comment/i);
+  it('should show a Markdown example with no symbol next to the Kigou one when the section is read', () => {
+    const blocks = [...section().matchAll(/^```(\w*)\n([\s\S]*?)^```$/gm)].map(m => ({ lang: m[1], text: m[2] }));
+    assert.deepEqual(blocks.map(b => b.lang), ['', 'markdown']);
+    assert.match(blocks[0].text, /◆/);
+    assert.match(blocks[1].text, /^- .*\n {2}- /m);
+    assert.doesNotMatch(blocks[1].text, /[■□◆◇→※①-⑳\u3000]/);
   });
 
   // MdFile / fail
   it('should not speak of joined lines or label lines when the section is left out', () => {
     const rest = injected({ REPLY_STYLE_KIGOU_ENABLED: 'false' });
-    assert.doesNotMatch(rest, /GitHub joins/i);
+    assert.doesNotMatch(rest, /joins the lines/i);
     assert.doesNotMatch(rest, /label: value/);
   });
 

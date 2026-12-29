@@ -122,7 +122,7 @@ The output must be **GitLab-compatible markdown**:
 - Mermaid diagrams render natively in GitLab -- use triple backtick code blocks with `mermaid` language identifier
 - Use `**bold**` for emphasis, not HTML tags
 - Use `-` for unordered lists (GitLab standard)
-- Write prose in Kigou lines ([layout](../../rules/reply-style.md#layout-kigou)): one idea a line, headings plain. `build-report.mjs` keeps each line and warns about a text block of more than 60 words
+- Write prose as list items, one idea an item, with no Kigou symbols ([layout](../../rules/reply-style.md#layout-kigou)): GitLab joins plain lines into one paragraph. `build-report.mjs` warns about a text block of more than 60 words
 - For collapsible sections (optional), use GitLab's `<details>` tags:
   ```html
   <details>
@@ -263,11 +263,11 @@ _(source: <...>)_
 ## Summary
 
 Brief paragraph summarizing the branch purpose and key takeaways.
-(Not one dense paragraph: write it in Kigou lines, for example:)
+(Not one dense paragraph: write it as list items, for example:)
 
-◆ **<what the branch does>**: <one short sentence>
-　→ <the result for the user>
-◆ **<key takeaway>**: <one short sentence>
+- **<what the branch does>**: <one short sentence>
+  - <the result for the user>
+- **<key takeaway>**: <one short sentence>
 
 ## Breaking Changes  [conditional -- omit if backward-compatibility scan found nothing]
 

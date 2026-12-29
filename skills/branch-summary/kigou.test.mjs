@@ -195,7 +195,7 @@ describe('building a report with dense text', () => {
     const r = build('dense', md);
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(r.err.trimEnd().split('\n'), [[SUMMARY_LINE, MAX + 24], [SUMMARY_LINE + 2, MAX + 1]]
-      .map(([line, n]) => `build-report: warning: ${r.mdPath}: line ${line}: ${n} words in one block (over ${MAX}): split it, one idea a line`));
+      .map(([line, n]) => `build-report: warning: ${r.mdPath}: line ${line}: ${n} words in one block (over ${MAX}): split it, one idea a list item`));
     assert.equal(r.out.trim(), r.htmlPath);
     assert.equal(r.html, buildReport(md, TEMPLATE));
   });
