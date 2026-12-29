@@ -7,10 +7,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { main as reviewPage } from '../review-page/review-page.mjs';
 import { questionsCmd, run as dod } from './dod.mjs';
 
 const CLI = fileURLToPath(new URL('./dod.mjs', import.meta.url));
+const REVIEW_PAGE = fileURLToPath(new URL('../review-page/review-page.mjs', import.meta.url));
 const FLAG = 'DOD_DECIDED_LIST_ENABLED';
 const question = (matters = 'matters: scope\n') => `Q1: Which pages?\n${matters}source: the ticket\ndoing: d\nwhy: w\ngain: g\n(A) both\n  + a\n  - b\n(B) sales\n  + c\n  - d\nrecommended: B, small\ntime: t\n`;
 const DECISION = 'D1: Which format?\n(A) CSV\n(B) XLSX\ndecided: A, each tool reads it\n';
@@ -36,7 +36,7 @@ function setup(t, { questions = QUESTIONS, env: extra = {} } = {}) {
   put('ticket.md', 'Export the report.\n');
   const file = put('dod.json', JSON.stringify(DOD));
   const cli = (cmd, v = {}, more = {}) => dod(cmd, { files: [], dod: file, ...v }, { ...env, ...more });
-  const say = line => reviewPage(['answers', at('questions.md'), '--line', line], { env });
+  const say = line => JSON.parse(execFileSync(process.execPath, [REVIEW_PAGE, 'answers', at('questions.md'), '--line', line], { env, encoding: 'utf8' })); // throws when the line is refused
   return { repo, env, run, at, put, cli, say, page: at('questions.html') };
 }
 const read = f => readFileSync(f, 'utf8');
@@ -112,7 +112,7 @@ describe('a decision from the page to the approved plan', () => {
   /** The user answers, and the run has a DoD, an ADR with an Interface, and a plan page. */
   function planned(t) {
     const s = setup(t);
-    assert.equal(s.say('Q1 B').code, 0);
+    assert.equal(s.say('Q1 B').ok, true);
     const adr = () => { const r = s.cli('adr'); assert.equal(r.ok, true, JSON.stringify(r)); return r.adr; };
     const file = adr();
     writeFileSync(file, read(file).replace('## Interface\n', '## Interface\n\nCommand `export`.\n'));
@@ -133,7 +133,7 @@ describe('a decision from the page to the approved plan', () => {
   // Follow / happy
   it('should stop the DoD, the ADR and the old plan code until they follow when the user changes the decision', t => {
     const s = planned(t), old = s.plan().code;
-    assert.deepEqual(s.say('D1 B: for Excel').out.decided, [{ id: 'D1', pick: 'B', note: 'for Excel' }]);
+    assert.deepEqual(s.say('D1 B: for Excel').decided, [{ id: 'D1', pick: 'B', note: 'for Excel' }]);
     assert.deepEqual(s.cli('check').errors, ['AC1: quote is not in the choice of D1 that is in force: B (XLSX): for Excel']);
     assert.match(s.cli('approval', { line: `Plan A #${old}` }).errors[0], /is not the plan as it is now/);
     s.put('dod.json', JSON.stringify(DOD).replace('"CSV"', '"XLSX"'));
