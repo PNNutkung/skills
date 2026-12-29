@@ -42,7 +42,7 @@ Cost levers ([`runs.md`](./runs.md)): disjoint groups, gated points, plain-code 
 
 ## Fast path (opt-in)
 
-`triage.py --mode fast`; run `testprobe.mjs --flake 1`, `mutate.mjs --max 20 --budget 240` and the lint concurrently, then the Workflow with `mode: "fast"` (recipe, trade-offs: [`probes.md`](./probes.md#fast-path)). **Not for** auth, payments, migrations or any change where a miss is costly: use `deep`.
+`triage.py --mode fast`; run `testprobe.mjs --flake 1`, `mutate.mjs --max 20 --budget 240 --rounds 1` and the lint concurrently, then the Workflow with `mode: "fast"` (recipe, trade-offs: [`probes.md`](./probes.md#fast-path)). **Not for** auth, payments, migrations or any change where a miss is costly: use `deep`.
 
 ## The graph
 

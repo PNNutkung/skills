@@ -6,7 +6,7 @@
 // --rw, --ro and --allow-port are accepted and ignored. --env overrides the inherited environment (the gates pass PYTHONPATH here).
 // Ledger, as in sandbox-run.mjs: the command is appended to RUN/exec.jsonl (RUN = $ZT_RUN_DIR, checked by runctx.mjs of zero-trust-review) and a final stderr line
 // `ZT-RUN <id> exit=<n>` names the entry, so a reviewer's `executed` proof still verifies. No trusted run dir = no ledger, never a failure.
-// Exit: the command's code; 124 timeout; 127 cannot start; 64 usage error.
+// Exit: the command's code; 124 timeout; 127 cannot start; 64 usage error. Stopped by SIGINT, SIGTERM or SIGHUP: it stops the command, then ends by that signal.
 // In-process (ADR 0008 A18): runDirect() does the same work without a node process of its own; the CLI below is a thin wrapper around it.
 import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -124,9 +124,14 @@ async function cli(args) {
     if (k in one) o[one[k]] = v; else if (many[k] === 'env') o.env.push(v);
   }
   const stop = new AbortController();
-  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => stop.abort());
+  let by = null;
+  for (const s of TRAPPED) process.on(s, () => { by ??= s; stop.abort(); });
   const r = await runDirect({ ...o, cmd, stdout: process.stdout, stderr: process.stderr, signal: stop.signal, trap: false });
-  process.exit(r.exit);
+  if (!by) process.exit(r.exit);
+  // a stopped run ends by its signal: the caller can tell it from a command that failed. The timer: a process 1 of a container ignores the signal.
+  for (const s of TRAPPED) process.removeAllListeners(s);
+  process.kill(process.pid, by);
+  setTimeout(() => process.exit(r.exit), 1000);
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };

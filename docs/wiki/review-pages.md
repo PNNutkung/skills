@@ -20,7 +20,7 @@ hash: eb86d636ce7a
 - On a page with new questions the answered ones are folded, and Copy takes only the open ones ([ADR 33 A13](../adr/0033-question-loop.md)).
 - A page uses no network, except one pinned mermaid file when it has a diagram ([ADR 25 A3](../adr/0025-review-html.md)).
 - Raw HTML in the Markdown shows as text, and only http and https links work ([ADR 25 A9](../adr/0025-review-html.md)).
-- Text for people follows the Kigou layout; headings stay plain because tools look for them ([ADR 37 A3](../adr/0037-kigou-style.md)).
+- Chat replies and review pages follow the Kigou layout; headings stay plain because tools look for them ([ADR 37 A3](../adr/0037-kigou-style.md)).
 
 ## Tried, and it failed
 
@@ -39,7 +39,7 @@ hash: eb86d636ce7a
 - After an edit of `page.tw.css` run `build-css.mjs` and commit both files, else a test fails ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
 - `dark:` classes do not reach a `::before`: write `[data-theme=dark] li::before` out in `page.tw.css` ([ADR 47](../adr/0047-kigou-options.md)).
 - `<br>` and `<details>` show as text ([ADR 25 A9](../adr/0025-review-html.md)).
-- Markdown files on GitHub join Kigou lines. Use a normal list in an ADR or README ([ADR 37 A4](../adr/0037-kigou-style.md)).
+- GitLab joins Kigou lines into one paragraph in a merge request description, and GitHub does so in files. Use normal Markdown lists in issues, descriptions, ADRs and READMEs ([ADR 37](../adr/0037-kigou-style.md)).
 
 ## Open work
 

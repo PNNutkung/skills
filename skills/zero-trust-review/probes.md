@@ -28,14 +28,16 @@ node $SK/testprobe.mjs --repo . --base <base> --head <head> --scratch "$SCRATCH/
 
 ## Mutants on the changed lines (the lead, once, after the test probe)
 
-Do the changed tests pin the changed code? `mutate.mjs` answers with plain code, no agent: it mutates only the lines the change touched (python, javascript/typescript and c-like sources), runs the changed test files against each mutant inside the sandbox, and reports which mutants no test noticed.
+Do the changed tests pin the changed code? `mutate.mjs` answers with plain code, no agent: it mutates only the lines the change touched (python, javascript/typescript and c-like sources), runs the changed test files that ran a mutant's line inside the sandbox, then all survivors once against the other changed test files, and reports which mutants no test noticed.
 
 ```bash
 node $SK/mutate.mjs --repo . --base <base> --head <head> --scratch "$SCRATCH/mut" \
-  --cmd 'venv/bin/python -m pytest -q --noconftest -p no:cacheprovider {file}' --link venv --ro "$(dirname "$(dirname "$PY")")" --kill-exits 1 [--max 30] [--budget 600]
+  --cmd 'venv/bin/python -m pytest -q --noconftest -p no:cacheprovider {file}' --link venv --ro "$(dirname "$(dirname "$PY")")" --kill-exits 1 [--max 30] [--budget 600] [--rounds 4] [--select coverage]
 ```
 
-- Same flags as `testprobe.mjs`, plus `--max` (mutants, sampled evenly over files; default 30), `--budget` (seconds; the rest are `skipped`) and `--kill-exits` (only these non-zero exits count as a kill: pytest `1` = a test failed, `2` = the mutant did not even import = `inconclusive`).
+- Same flags as `testprobe.mjs`, plus `--max` (mutants, sampled evenly over files; default 30), `--budget` (seconds; it starts again up to `--rounds` times while something is open, then the rest is `skipped`, also a survivor that some test files did not check) and `--kill-exits` (only these non-zero exits count as a kill: pytest `1` = a test failed, `2` = the mutant did not even import = `inconclusive`).
+- `--select all` (or `ZT_MUTATION_SELECT_MODE=all`) runs every test file against every mutant, one round. Python needs coverage.py to be faster; without it a test is picked by its imports.
+- `stopped` (test probe) or `interrupted: true` (mutants), with exit 1: a signal stopped a test run. It says nothing about the code: run the command again.
 - Operators (one line each, strings and comments untouched): flip `==` `!=` `<` `<=` `>` `>=`, `and`/`or` and `&&`/`||`, drop `not` or `!`, `True`/`False`, `is None`, `in`/`not in`, `+ - * /`, a constant plus one, a different `return`, a dropped statement (python). Mutants live in scratch copies; the repo is only read. The patch and the restore run inside the sandbox: the host never writes into a tree that untrusted code has run in (a test can plant a symlink, and a host-side restore would follow it out), and a tree whose run did not end cleanly (timeout, kill) is deleted and re-extracted. Python bytecode is never written, so a same-size edit cannot run stale code.
 - Only test files that pass on the unmutated HEAD are used. Per mutant: `killed`, `survived`, `timeout` (a hang counts as caught), `inconclusive`, `skipped`, or `unverifiable` (no sandbox: say so, never "tests are fine").
 - A **survivor is a test gap with a proof**: each mutant run prints `ZT-MUTANT <id> <file>:<line> <op> exit=<n>` into the sandbox ledger, so cite it as `{mode: executed, ref: <run>, exit: 0, quote: "ZT-MUTANT <id> <file>:<line> <op> exit=0"}`; `proofcheck` rejects a wrong run, exit or quote. The `summary` (three survivors, `before -> after`, run id) goes into `facts`.
@@ -49,7 +51,7 @@ For a time-boxed review of ordinary code. The facts are the same; they are just 
 python3 $SK/triage.py --base origin/<target> --mode fast --diff-dir "$RUN/diff" > "$CTX/triage.json"   # test groups fold to max(3, test lines / 1500), at most 8
 # then concurrently, with the --cmd/--link/--ro flags of the two sections above:
 node $SK/testprobe.mjs --repo . --base <base> --head <head> --scratch "$SCRATCH/probe" --cmd '...' --flake 1 &
-node $SK/mutate.mjs --repo . --base <base> --head <head> --scratch "$SCRATCH/mut" --cmd '...' --kill-exits 1 --max 20 --budget 240 &
+node $SK/mutate.mjs --repo . --base <base> --head <head> --scratch "$SCRATCH/mut" --cmd '...' --kill-exits 1 --max 20 --budget 240 --rounds 1 &
 <the project linter on the changed files only> &
 wait   # prepend both `summary` lines and the lint line to `facts`, then Workflow with mode: "fast"
 ```

@@ -23,10 +23,10 @@ Write for a reader who skims. Use these rules in every reply to the user, and in
 
 - Format your writing for easy scanning. Use kigou (e.g. hishigata, shikaku, yajirushi, komejirushi, marusuuji), jisage and futoji. Don't pack multiple things in one line just to save vertical space. <!-- rule: reply-style/kigou-scan -->
 - Give each symbol one meaning: `■ **Sub-topic**`, `◆` a main point, `→` the result or a detail of the line above, `※` a side note that the reader can skip, `① ② ③` steps in order. Make the key words bold. Put one full-width space (U+3000, `　`) before the symbol for each level. <!-- rule: reply-style/kigou-symbols -->
-- Use this layout in text that you write for people: tickets, pull request bodies, summaries, reports, question pages, ADR prose (as a normal list, see below) and chat replies. Do not use it in code comments, commit messages, files for agents, or lines that code writes (tables, checklists, lists of findings). <!-- rule: reply-style/kigou-scope -->
+- Use this layout where each line break stays: chat replies, question pages and report pages. All other text for people is Markdown (see below). Do not use it in code comments, commit messages, files for agents, or lines that code writes (tables, checklists, lists of findings). <!-- rule: reply-style/kigou-scope -->
 - Keep a heading plain (`## Why`, not `## ■ Why`): tools find a section by its heading. Also keep a line that a tool reads as it is, for example `unknown: ...`, `env: ...` or `**Branch**: ...`. <!-- rule: reply-style/kigou-headings -->
 - Write a reason, a result or an instruction as a full short sentence. A `label: value` line may be a phrase. <!-- rule: reply-style/kigou-phrase -->
-- In a Markdown file that people read on GitHub (an ADR, a README), write one idea a line and bold key words too, but use a normal list and no symbols: GitHub joins the lines there. It keeps them in an issue, a pull request body and a comment. <!-- rule: reply-style/kigou-md-file -->
+- Text that GitHub or GitLab shows is normal Markdown with no symbols: an issue, a pull or merge request description, a comment, a branch summary, an ADR, a README. Use `### ` for a sub-topic, `- ` for a point, an indented `- ` for its detail and `1. ` for steps, one idea an item. GitLab joins the lines of a paragraph, so Kigou lines run together there. <!-- rule: reply-style/kigou-md-file -->
 - Split a text block of more than 60 words. `ticket.mjs issue-check` and `build-report.mjs` warn about each one. <!-- rule: reply-style/kigou-block -->
 
 ```
@@ -34,6 +34,16 @@ Write for a reader who skims. Use these rules in every reply to the user, and in
 　◆ The page shows each proposal **two times**.
 　　→ The second one is in English.
 　　※ Seen on the page of #122.
+```
+
+The same text in an issue or a merge request:
+
+```markdown
+### Problem
+
+- The page shows each proposal **two times**.
+  - The second one is in English.
+  - Seen on the page of #122.
 ```
 
 ## Review pages

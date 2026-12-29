@@ -17,6 +17,9 @@ dod: kigou-style
 Date: 2026-12-24
 Status: Accepted
 
+> Changed 2026-12-29: issues, pull and merge request descriptions, comments and branch summaries use normal Markdown lists, not Kigou symbols.
+> GitLab joins the lines of a paragraph, so the symbols ran together there. Kigou stays in chat replies and review pages.
+
 ## Context
 
 ### Why

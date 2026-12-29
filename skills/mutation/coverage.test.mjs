@@ -129,6 +129,23 @@ test('should keep the good documents when another one is broken', t => {
   assert.deepEqual([2, 7].map(n => reached(got.files.get(SRC), CALC3, n)), [true, false]);
 });
 
+// BoxRecord / fail
+test('should say partial and read less when documents are over the size limits', t => {
+  const { tree, dir } = folders(t), text = JSON.stringify({ result: [script(pathToFileURL(join(tree, SRC)).href, ...calc(1, 1, 1))] }), size = Buffer.byteLength(text);
+  for (const n of [1, 2]) writeFileSync(join(dir, `coverage-${n}-1-0.json`), text);
+  const at = limits => { const got = readCoverage(dir, tree, limits); return [got.state, got.files.size]; };
+  assert.deepEqual(at({ docMax: size, folderMax: 2 * size }), ['ok', 1], 'exactly at both limits');
+  assert.deepEqual(at({ docMax: size - 1 }), ['partial', 0]);
+  assert.deepEqual(at({ folderMax: 2 * size - 1 }), ['partial', 1], 'the first one still counts');
+});
+
+// BoxRecord / edge
+test('should skip a document of tested code when it is larger than the default limit', t => {
+  const { tree, dir } = folders(t);
+  writeFileSync(join(dir, 'coverage-1-1-0.json'), '{"result":[]}'.padEnd(32 * 2 ** 20 + 1));
+  assert.equal(readCoverage(dir, tree).state, 'partial');
+});
+
 // NoData / edge
 test('should ignore symlinks, folders and other files when it reads the folder', t => {
   const { root, tree, dir } = folders(t);
