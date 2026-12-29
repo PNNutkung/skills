@@ -27,7 +27,7 @@ ZT_RUN_DIR=<run> node "$ZT_DIR/mutate.mjs" --repo . --head HEAD \
 - `--link`: the repo's dependency folder (`node_modules`, `.venv`), so the scratch copy can run.
 - `--runner`: leave it out only when the user asked for the sandbox (`SKILL.md`, section 6).
 
-Run it in the background and read its output when it finishes: in the foreground the Bash tool stops a command after 10 minutes, and a stopped run prints no JSON. Keep `--budget` (seconds in which new mutants may start, default 600) under that limit as well: `--budget 420`.
+Run it in the background and read its output when it finishes: in the foreground the Bash tool stops a command after 10 minutes, and a stopped run prints no JSON. `--budget` is the seconds in which new mutants may start (default 600). It may start up to 4 times while something is open, so `--budget 420` can take 28 minutes; `--rounds 1` keeps it to one.
 
 It mutates the files as committed at `--head`, in scratch copies; the repo is only read. It prints one JSON object: read `summary` first.
 

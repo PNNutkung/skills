@@ -3,7 +3,7 @@ type: topic
 title: verify
 summary: How verify.mjs plans, runs and records evidence, what it refuses, and the mistakes that make every item fail.
 covers: ["skills/verify/SKILL.md", "skills/verify/verify.mjs", "hooks/verify-guard.mjs"]
-checked: e39e8c9bc
+checked: dfb885625
 hash: 3bccfbccbaca
 ---
 
@@ -47,6 +47,8 @@ hash: 3bccfbccbaca
 - With an npx install alone verify crashes, because it needs `lib/outcome` ([#116](https://github.com/PNNutkung/skills/issues/116)).
 - `tags.mjs` and `testlines.mjs` are byte copies of the ones in paired-agent-tdd. Change both ([ADR 24 A2](../adr/0024-verify-preset-tags.md)).
 - Perf entries run one at a time after all others, so they take long ([ADR 14 A9](../adr/0014-verify-perf.md)).
+- Measure a wall time with nothing else running, also not your own searches: one gate took 30.1 minutes with other work and 28.0 alone, target 30 ([trial](../verify/mutation-select-skills.md)).
+- A local clone has no commit that is on no branch: `git fetch` it by sha ([trial.mjs](../verify/mutation-select-skills/trial.mjs)).
 
 ## Open work
 

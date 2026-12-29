@@ -330,20 +330,24 @@ function start() {
   for (const [file, text] of Object.entries(plan.files ?? {})) writeFileSync(file, text);
 
   const ledger = ledgerTarget(o), id = `r${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`, t0 = Date.now(), cap = capture();
+  let interrupted = null;
+  // before the start: a signal that comes while the command starts must not end this process alone and leave the command running
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { interrupted ??= s; terminate(); });
   const child = spawn(plan.argv[0], plan.argv.slice(1), { cwd: o.cwd, env: plan.env ?? env, stdio: ledger ? ['inherit', 'pipe', 'pipe'] : 'inherit', detached: true });
   if (ledger) { tee(child.stdout, process.stdout, cap); tee(child.stderr, process.stderr, cap); }
   const killGroup = sig => { try { process.kill(-child.pid, sig); } catch { /* group already gone */ } };
   const terminate = () => { killGroup('SIGTERM'); setTimeout(() => { killGroup('SIGKILL'); plan.stop?.(); }, KILL_GRACE_MS).unref(); };
-  let timedOut = false, interrupted = null, finished = false;
+  let timedOut = false, finished = false;
   const timer = setTimeout(() => { timedOut = true; terminate(); }, o.timeout * 1000);
-  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { interrupted ??= s; terminate(); });
 
+  const endBy = (sig, exit) => { process.removeAllListeners(sig); process.kill(process.pid, sig); setTimeout(() => process.exit(exit), 1000); }; // the timer: a process 1 of a container ignores the signal
   const finish = exit => {
     if (finished) return;
     finished = true;
     const entry = { id, ts: new Date(t0).toISOString(), cmd: o.cmd, cwd: o.cwd, exit, sec: Math.round((Date.now() - t0) / 100) / 10, out: cap.out, backend };
     const line = ledger && appendLedger(ledger, entry) ? `ZT-RUN ${id} exit=${exit}\n` : '';
-    process.stdout.write('', () => process.stderr.write(line, () => process.exit(exit))); // flush the tee before exiting
+    // flush the tee before exiting; a stopped run ends by the signal that stopped it, so the caller can tell it from a command that failed
+    process.stdout.write('', () => process.stderr.write(line, () => { if (interrupted) endBy(interrupted, exit); else process.exit(exit); }));
   };
 
   child.on('error', e => {

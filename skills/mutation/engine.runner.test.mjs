@@ -3,11 +3,13 @@
 // extracted again, how the budget stops the loop, and what a reused verdict carries, in well under a second per run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { calcOpts, calcRepo } from './fixtures/repo.mjs';
 import { runMutation } from './engine.mjs';
+import { headRunDoc, runIdentity, writeHeadRun } from './proc.mjs';
 
 const STAMP = /ZT-MUTANT (X-[0-9a-f]{8})/;
 // decide(call, signal) -> { exit, stamp = true } for each mutant run; a run that is not a mutant (the baseline) passes. stamp: false leaves out the line the wrapped
@@ -167,6 +169,62 @@ test('should keep the plain reason when the test fails outside the sandbox too',
   const inproc = async () => ({ exit: 1 });
   const r = await runMutation(calcOpts(fx, { inproc, jobs: 1, cmd: 'false {file}' }));
   assert.equal(r.reason, 'unverifiable: no changed test file passes on HEAD');
+});
+
+// Stopped / fail
+test('should end at once and say interrupted when the signal comes while the first test runs outside the sandbox', { timeout: 60000 }, async t => {
+  const fx = abcRepo(t), up = join(fx.dir, 'up'), stop = new AbortController();
+  const run = runMutation(calcOpts(fx, { inproc: async () => ({ exit: 1 }), jobs: 1, signal: stop.signal, cmd: `sleep 300 > '${up}.out' & echo $! > '${up}.part'; mv '${up}.part' '${up}'; wait; : {file}` }));
+  while (!existsSync(up)) await pause(20);
+  const child = Number(readFileSync(up, 'utf8'));
+  t.after(() => { try { process.kill(child, 'SIGKILL'); } catch { /* it is gone, as it must be */ } });
+  stop.abort();
+  const r = await run;
+  assert.equal(r.interrupted, true);
+  assert.equal(r.reason, undefined);
+  assert.deepEqual([...new Set(r.mutants.map(m => m.result))], ['skipped']);
+  // gone, or ended and not collected yet (Z): the whole process group was stopped
+  const alive = () => { const s = spawnSync('ps', ['-o', 'stat=', '-p', String(child)], { encoding: 'utf8' }).stdout.trim(); return s !== '' && !s.startsWith('Z'); };
+  while (alive()) await pause(20);
+});
+
+// Stopped / edge
+test('should start no test outside the sandbox when the signal came before that and a saved head run gives the results', async t => {
+  const fx = abcRepo(t), up = join(fx.dir, 'up'), baselineFrom = join(fx.dir, 'head-run.json'), cmd = `: > '${up}'; : {file}`;
+  const opts = calcOpts(fx, { inproc: async () => ({ exit: 1 }), jobs: 1, baselineFrom, cmd });
+  writeHeadRun(baselineFrom, headRunDoc(runIdentity({ ...opts, env: [], link: [], extraRo: [] }), [{ file: 'test/calc.test.mjs', exit: 1, sec: 1 }]));
+  const free = await runMutation(opts);
+  assert.deepEqual([free.baseline, existsSync(up)], [{ reused: true }, true], 'with no signal the test runs outside the sandbox');
+  rmSync(up);
+  const r = await runMutation({ ...opts, signal: AbortSignal.abort() });
+  assert.deepEqual([r.interrupted, existsSync(up)], [true, false]);
+});
+
+// Stopped / edge
+test('should still say interrupted when the test outside the sandbox is gone by the time it is killed', { timeout: 60000 }, async t => {
+  const fx = abcRepo(t), up = join(fx.dir, 'up'), stop = new AbortController(), real = process.kill, killed = [];
+  const run = runMutation(calcOpts(fx, { inproc: async () => ({ exit: 1 }), jobs: 1, signal: stop.signal, cmd: `: > '${up}'; exec sleep 300; : {file}` }));
+  while (!existsSync(up)) await pause(20);
+  t.mock.method(process, 'kill', (pid, sig) => { killed.push(sig); real.call(process, pid, sig); throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' }); });
+  stop.abort();
+  assert.equal((await run).interrupted, true);
+  assert.deepEqual(killed, ['SIGKILL']);
+});
+
+// Stopped / edge
+test('should keep the plain reason when no shell can start outside the sandbox', async t => {
+  const fx = abcRepo(t), path = process.env.PATH;
+  t.after(() => { process.env.PATH = path; });
+  const r = await runMutation(calcOpts(fx, { inproc: async () => { process.env.PATH = join(fx.dir, 'empty'); return { exit: 1 }; }, jobs: 1 }));
+  assert.equal(r.reason, 'unverifiable: no changed test file passes on HEAD');
+});
+
+// Stopped / edge
+test('should keep the plain reason when the test does not end outside the sandbox', async t => {
+  for (const signal of [undefined, new AbortController().signal]) {
+    const r = await runMutation(calcOpts(abcRepo(t), { inproc: async () => ({ exit: 1 }), jobs: 1, timeout: 1, signal, cmd: 'exec sleep 300; : {file}' }));
+    assert.equal(r.reason, 'unverifiable: no changed test file passes on HEAD');
+  }
 });
 
 test('should extract HEAD once per run and copy every other tree when a run starts a baseline tree, several workers and a replacement tree', async t => {

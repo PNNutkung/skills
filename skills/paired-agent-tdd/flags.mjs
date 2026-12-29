@@ -49,9 +49,20 @@ export function percent(env, name, dflt) {
 }
 
 // ADR 0011: the mutation gate. SCORE_MIN: the score green and final need (survivors fail whatever it says); MAX: the final gate's mutant count (null = unlimited);
+// SELECT: which test files a mutant runs against (ADR 0046): coverage (the ones that ran its line, then the survivors against the others) or imports (as before);
+// ROUNDS_MAX: how many times the budget of the group gate may start while something is open; it must have an end, so unlimited is refused
 // TEST_WRITER: fast mode splits the one driver into a test writer and a code driver
-export const MUTATION_FLAGS = { scoreMin: 'PTDD_MUTATION_SCORE_MIN', max: 'PTDD_MUTATION_MAX', testWriter: 'PTDD_TEST_WRITER_ENABLED' };
-export const mutationFlags = env => ({ scoreMin: percent(env, MUTATION_FLAGS.scoreMin, 100), max: positiveInt(env, MUTATION_FLAGS.max), testWriter: enabled(env, MUTATION_FLAGS.testWriter, true) });
+export const MUTATION_FLAGS = { scoreMin: 'PTDD_MUTATION_SCORE_MIN', max: 'PTDD_MUTATION_MAX', select: 'PTDD_MUTATION_SELECT_MODE', roundsMax: 'PTDD_MUTATION_ROUNDS_MAX', testWriter: 'PTDD_TEST_WRITER_ENABLED' };
+export const SELECT_MODES = ['coverage', 'imports'], ROUNDS_DEFAULT = 4;
+/** NAME_MAX that must have an end: a whole number above 0; dflt when unset; unlimited is refused. */
+export function bounded(env, name, dflt) {
+  const v = raw(env, name);
+  if (!v) return dflt;
+  if (/^\d+$/.test(v) && Number(v) > 0) return Number(v);
+  throw new FlagError(`${name}=${env[name]} is not valid: use a whole number above 0`);
+}
+export const mutationFlags = env => ({ scoreMin: percent(env, MUTATION_FLAGS.scoreMin, 100), max: positiveInt(env, MUTATION_FLAGS.max),
+  select: oneOf(env, MUTATION_FLAGS.select, SELECT_MODES, 'coverage'), roundsMax: bounded(env, MUTATION_FLAGS.roundsMax, ROUNDS_DEFAULT), testWriter: enabled(env, MUTATION_FLAGS.testWriter, true) });
 
 /** ADR 0019: the DoD gate also reads the `<Id> / <kind>` tag comment above a test (false: the id must be in the test name, as before). */
 export const DOD_TAG_FLAG = 'PTDD_DOD_TAG_ENABLED';
