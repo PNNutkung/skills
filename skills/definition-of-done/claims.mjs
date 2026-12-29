@@ -78,9 +78,8 @@ function gitlab({ path }, repo, glab, here) {
 /** This checkout: owns(sha, branch, same) says if an open request is its own. same: the request comes from the repo itself, not from a fork. */
 function checkout(repo) {
   const head = tryLine(repo, ['rev-parse', 'HEAD']), branch = tryLine(repo, ['symbolic-ref', '-q', '--short', 'HEAD']);
-  const upstream = tryLine(repo, ['rev-parse', '--abbrev-ref', '@{upstream}'])?.replace(/^origin\//, '');
-  const under = sha => branch === null && tryGit(repo, ['merge-base', '--is-ancestor', sha, 'HEAD']) !== null; // a detached HEAD has no name to compare
-  return { owns: (sha, ref, same) => sha === head || (same && [branch, upstream].includes(ref)) || under(sha) };
+  const pushed = tryLine(repo, ['rev-parse', '--abbrev-ref', '@{push}'])?.replace(/^origin\//, ''); // not the upstream: that can be the branch of another person
+  return { owns: (sha, ref, same) => sha === head || (same && [branch, pushed].includes(ref)) };
 }
 
 /** What each open request but the own one holds. missed(text): what cannot be read; the others still count. */

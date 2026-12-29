@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-8w1o2t
-written: "2026-12-29T17:49Z"
-commit: ed1d79fb3
-code: e0888476f121
+written: "2026-12-29T18:02Z"
+commit: d8e6f8f52
+code: 1b68c28d093a
 state: open
 lessons: ""
 ---
@@ -25,10 +25,11 @@ lessons: ""
 - The step (patch, minor) from the merge base → gone after a merge of main. It comes from the form of the version that the branch itself chose.
 - One `git diff` for all files, cut at `diff --git` → a file that became a link, or a line with a carriage return, moved the edits to the wrong file. Now one diff for each file that has a mention.
 - A lower version as an error by itself → a docs branch behind main turned red. Only a branch that changes shipped files can fail.
+- The upstream of a branch as the sign of its own request → `git checkout -b mine origin/ann` makes the request of Ann look own and hides the clash. Now `@{push}`, the place where the branch pushes.
 
 ## Left, and the next step
 
-1. Review round 2, mutation gate, verify, retro, merge.
+1. Mutation gate, verify, retro, merge.
 
 ## Skills to use
 

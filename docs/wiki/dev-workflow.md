@@ -3,8 +3,8 @@ type: topic
 title: dev-workflow steps
 summary: The 8 steps of a work item, what each gate needs, why the order is so, and how a run is lost or continued.
 covers: ["skills/dev-workflow/SKILL.md", "skills/dev-workflow/steps.mjs", "hooks/workflow-guard.mjs"]
-checked: 09a7fe95d
-hash: 363e771ae791
+checked: d8e6f8f52
+hash: eb0cd296c5eb
 ---
 
 ## How it works now

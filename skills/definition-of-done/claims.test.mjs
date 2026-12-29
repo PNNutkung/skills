@@ -100,27 +100,28 @@ describe('claims on GitHub', () => {
   });
 
   // Next / edge
-  it('should leave out the own request when the local branch has another name, HEAD has no branch or the repo was renamed', async () => {
+  it('should leave out the own request when the branch pushes to another name or the repo was renamed', async () => {
     const files = ['docs/adr/0050-x.md'], none = { adr: [...MAIN, MINE], version: VERSIONS };
     const up = branch();
     up.git('push', '-q', up.bare, 'feat:refs/heads/theirs');
     up.git('fetch', '-q', 'origin');
     up.git('branch', '-q', '--set-upstream-to', 'origin/theirs');
-    assert.deepEqual(await github(up, { requests: [{ number: 2, ref: 'theirs', files, version: '2.50.2' }] }), none, 'upstream');
-
-    const loose = branch(), sha = loose.head();
-    loose.git('checkout', '-q', '--detach');
-    loose.git('commit', '-q', '--allow-empty', '-m', 'new');
-    assert.deepEqual(await github(loose, { requests: [{ number: 2, ref: 'theirs', sha, files, version: '2.50.2' }] }), none, 'detached');
-
+    up.git('config', 'push.default', 'upstream');
+    assert.deepEqual(await github(up, { requests: [{ number: 2, ref: 'theirs', files, version: '2.50.2' }] }), none, 'push');
     assert.deepEqual(await github(branch(), { name: 'acme/site', requests: [{ number: 2, ref: 'feat', files, version: '2.50.2' }] }), none, 'renamed');
   });
 
   // Next / edge
-  it('should count a request below this branch when HEAD is on a branch of its own', async () => {
-    const w = branch(), sha = w.head();
+  it('should count the request of another person when this branch started from their branch', async () => {
+    const w = branch(), requests = [{ number: 7, ref: 'ann', sha: w.head(), files: ['docs/adr/0050-x.md'], version: '2.50.2' }];
+    w.git('push', '-q', w.bare, 'feat:refs/heads/ann');
+    w.git('fetch', '-q', 'origin');
+    w.git('checkout', '-q', '-b', 'on-top', '--track', 'origin/ann');
     w.git('commit', '-q', '--allow-empty', '-m', 'on top');
-    assert.deepEqual((await github(w, { requests: [{ number: 2, ref: 'below', sha, files: ['docs/adr/0050-x.md'] }] })).adr[2], { n: 50, by: '#2', file: 'docs/adr/0050-x.md' });
+    const held = { adr: [...MAIN, { n: 50, by: '#7', file: 'docs/adr/0050-x.md' }, MINE], version: [VERSIONS[0], { version: '2.50.2', by: '#7' }, VERSIONS[1]] };
+    assert.deepEqual(await github(w, { requests }), held);
+    w.git('checkout', '-q', '--detach');
+    assert.deepEqual(await github(w, { requests }), held, 'detached');
   });
 
   // Next / edge

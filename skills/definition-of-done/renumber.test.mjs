@@ -252,6 +252,27 @@ describe('only the lines of the branch change', () => {
   });
 
   // Renumber / edge
+  it('should leave the last line of another person when it had no line end and the branch added one below', async () => {
+    const r = from({ 'n.md': 'x\nADR 3 by Ann' }, b => b.put('n.md', 'ADR 3, first\nx\nADR 3 by Ann\nADR 3 is mine\n'));
+    await run(r);
+    assert.equal(r.read('n.md'), 'ADR 4, first\nx\nADR 3 by Ann\nADR 4 is mine\n');
+  });
+
+  // Renumber / edge
+  it('should change the mention when a normal file took the place of a submodule', async () => {
+    const r = copyRepo(BASE);
+    r.g('update-index', '--add', '--cacheinfo', `160000,${'a'.repeat(40)},mod`);
+    r.g('commit', '-qm', 'submodule');
+    r.fetched('HEAD');
+    r.g('checkout', '-qb', 'mine');
+    r.put('docs/adr/0003-mine.md', adrText(3, 'mine'));
+    r.put('mod', 'ADR 3\n');
+    r.commit('mine');
+    await run(r);
+    assert.equal(r.read('mod'), 'ADR 4\n');
+  });
+
+  // Renumber / edge
   it('should leave a mention when its line links another ADR with the same number', async () => {
     const r = from({}, b => b.put('n.md', '[ADR 3](docs/adr/0003-other.md)\n[ADR 3](docs/adr/0003-mine.md) and 10003-x.md\n'));
     await run(r);
@@ -384,6 +405,15 @@ describe('another pull request took the plugin version of the branch', () => {
     const claims = claimsOf({ main: { adr: OLD_ADRS }, prs: { '#7': { adr: { other: 3 } } }, local: { adr: { mine: 3 } } });
     assert.deepEqual(printed(await renumber({ repo: r.repo, claims })), { ok: true, adr: { from: 3, to: 4 }, version: null, files: movedFiles(4), conflicts: [] });
     assert.deepEqual(r.files(), movedTo(before, 4));
+  });
+
+  // Raise / edge
+  it('should keep the new mention in the manifest when the same run raises the version', async () => {
+    const r = mine();
+    r.put(MANIFEST, manifest('2.5.0', 'See ADR 3'));
+    r.commit('raise');
+    await renumber({ repo: r.repo, claims: claimsOf({ main: { adr: { ...OLD_ADRS, other: 3 }, version: '2.5.0' }, local: { adr: { mine: 3 }, version: '2.5.0' } }) });
+    assert.equal(r.read(MANIFEST), manifest('2.6.0', 'See ADR 4'));
   });
 
   // Raise / happy

@@ -233,6 +233,17 @@ describe('what a stopped merge must not change', () => {
   });
 
   // Conflict / fail
+  it('should leave the index in conflict when git cannot write the conflict again', async () => {
+    const r = stopped(ADR, [README]), before = r.read(README);
+    r.put('.git/info/attributes', 'README.md filter=broken\n');
+    r.g('config', 'filter.broken.clean', 'cat');
+    r.g('config', 'filter.broken.smudge', 'false');
+    r.g('config', 'filter.broken.required', 'true');
+    const got = printed(await renumber({ repo: r.repo, claims: claims('2.4.1') }));
+    assert.deepEqual([got.conflicts, r.read(README) === before], [[README], true]);
+  });
+
+  // Conflict / fail
   it('should say what to do and change nothing when a rebase stopped', async () => {
     const r = copyRepo(MAIN);
     r.g('checkout', '-qb', 'mine', 'fork');

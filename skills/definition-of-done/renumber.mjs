@@ -59,7 +59,7 @@ function ownVersion(repo, base) {
   return null;
 }
 
-/** The files that differ from ref: Map path -> its path there (null: a new file). */
+/** The files that differ from ref: Map path -> its path there (null: a new file, also one that git does not see as a rename any more). */
 function changedSince(repo, ref) {
   const parts = nul(git(repo, ['diff', '--no-ext-diff', '--name-status', '-z', '-M', '--diff-filter=d', ref])), found = new Map();
   while (parts.length) {
@@ -69,12 +69,21 @@ function changedSince(repo, ref) {
   return found;
 }
 
-/** Does ref lack line n (from 1) of the file? was: its path at ref (null: not there). One file for each diff, so no text in it can look like another file. */
+/**
+ * The numbers (from 1) of the lines that the file has and ref lacks. was: its path at ref (null: not there). One diff for each file, so no text in it can
+ * look like another file. A line that the same hunk also removes is not new: git shows the last line so when only its line end changed.
+ */
 function addedSince(repo, ref, was, path) {
-  if (was === null) return () => true;
+  if (was === null || tryGit(repo, ['cat-file', '-t', `${ref}:${was}`]) !== 'blob\n') return { has: () => true }; // not a blob: it was a submodule
   const diff = git(repo, ['--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U0', '--inter-hunk-context=0', `${ref}:${was}`, '--', path]);
-  const hunks = diff.split('\n').flatMap(l => { const m = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(l); return m ? [[Number(m[1]), Number(m[2] ?? 1)]] : []; });
-  return n => hunks.some(([from, count]) => n >= from && n < from + count);
+  const added = new Set();
+  let n = 0, removed = new Set();
+  for (const line of diff.split('\n')) {
+    const hunk = /^@@ -\S+ \+(\d+)/.exec(line);
+    if (hunk) { n = Number(hunk[1]); removed = new Set(); } else if (line.startsWith('-')) removed.add(line.slice(1));
+    else if (line.startsWith('+')) { if (!removed.has(line.slice(1))) added.add(n); n += 1; }
+  }
+  return added;
 }
 
 const latin1 = text => Buffer.from(text, 'utf8').toString('latin1');
@@ -89,13 +98,14 @@ function follow(line, { from, to, oldName, newName }) {
 /** The files with a changed mention: [[path, latin1 text]]. Only a line that is in none of the refs is the branch's own; skip: paths to leave alone. */
 function mentions(repo, refs, skip, move) {
   const at = { ...move, oldName: latin1(move.oldName), newName: latin1(move.newName) }, since = refs.map(ref => [ref, changedSince(repo, ref)]);
-  return [...since[0][1].keys()].filter(path => !skip.includes(path) && since.every(([, files]) => files.has(path))).flatMap(path => {
+  const [[, own]] = since;
+  return [...own.keys()].filter(path => !skip.includes(path) && since.every(([, files]) => files.has(path))).flatMap(path => {
     const text = read(repo, path, 'latin1'); // every byte stays as it is, also in a file that is not UTF-8
     if (text === null || text.includes('\0')) return [];
     const lines = text.split('\n'), next = lines.map(l => follow(l, at));
     if (next.join('\n') === text) return [];
     const added = since.map(([ref, files]) => addedSince(repo, ref, files.get(path), path));
-    const kept = lines.map((l, i) => (added.every(is => is(i + 1)) ? next[i] : l)).join('\n');
+    const kept = lines.map((l, i) => (added.every(a => a.has(i + 1)) ? next[i] : l)).join('\n');
     return kept === text ? [] : [[path, kept]];
   });
 }
@@ -177,7 +187,7 @@ export function renumber({ repo, slug, claims }) {
 
   let version = null;
   const inConflict = stuck.includes(MANIFEST);
-  const text = inConflict ? theirManifest(repo) : read(repo, MANIFEST);
+  const text = inConflict ? theirManifest(repo) : texts.get(MANIFEST)?.toString() ?? read(repo, MANIFEST); // the ADR step can have changed it
   const now = inConflict ? versionIn(stage(repo, 2, MANIFEST)) : versionIn(text);
   if (text !== null && compareVersions(now, now) === 0) {
     const changed = fork ? nul(git(repo, ['diff', '--name-only', '-z', fork, 'HEAD'])) : [];
