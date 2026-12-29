@@ -22,6 +22,7 @@ describe('a candidate after a fix that came back', () => {
     fx.session('s', { input_tokens: 1 });
     const text = get(fx.repo, ALPHA), at = line => { put(fx.repo, ALPHA, text.replace(CAP_RULE, line)); return fx.improveAt(LATER, 'candidate', '--commit', fx.commit('x')); };
     assert.match(refused(at('- give each **shard** a cap!\n')), /still has 1 line/);
+    assert.match(refused(at('2. Give each shard a cap.\n')), /still has 1 line/);
     passed(at('Split a shard over 90 s.\n'));
   });
 });

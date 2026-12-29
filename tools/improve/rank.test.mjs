@@ -150,6 +150,8 @@ describe('a problem with a merged fix', () => {
     assert.equal(skillOf('came back').pick.skill, 'alpha');
     assert.equal(skillOf('came back', asked).pick.skill, 'beta');
     assert.equal(skillOf('watching').waiting[0].skill, 'beta');
+    const aside = page({ date: '2026-02-01', at: '2026-02-01T11:00:00Z', verdict: 'stopped', pr: 'none' });
+    assert.equal(choose({ signals: [...MANY, other], pages: [page(), aside], fixes: [fix('came back')] }).pick.skill, 'alpha');
   });
 
   // TwoFails / fail

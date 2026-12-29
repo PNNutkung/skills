@@ -140,6 +140,8 @@ describe('an entry of the retro', () => {
     const before = get(fx.repo, SIGNALS);
     fx.record('s', []);
     assert.deepEqual([passed(add(entries)).added, passed(add(entries)).measured, get(fx.repo, SIGNALS)], [0, 0, before]);
+    fx.record('s', [said(0), said(1), said(2)]);
+    assert.match(refused(add([...entries, entry('F2', [`${path}:2`, `${path}:3`])])), /F1 and F2 share lines/);
   });
 
   // CostAsk / edge

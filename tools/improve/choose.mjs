@@ -54,7 +54,7 @@ function problemOf(name, signals, { pages, fixes, cost }) {
   const isKnown = proofs.length >= PULLS_MIN || isNamed, isBack = last?.state === CAME_BACK && last.pr === pages.toSorted((a, b) => compare(timeOf(a), timeOf(b))).at(-1)?.pr;
   const tried = !isKnown ? 'seen in one pull request' : !fresh.length && !isBack ? 'tried, and no new proof since' : null;
   const why = isAsked || !last ? tried : fixReason(last) ?? tried, fails = fixes.filter(f => f.state === CAME_BACK).length;
-  const skill = isBack && !isAsked ? last.skill : line.skill; // the new text takes the place of the rule that did not help
+  const skill = last?.state === CAME_BACK && !isAsked ? last.skill : line.skill; // the new text takes the place of the rule that did not help
   const failed = last?.state === CAME_BACK && fails >= FAILS_MAX && !isAsked ? `${fails} merged fixes came back: Nut decides what comes next` : null;
   return { problem: name, skill, fix, times: proofs.length, date, seen: signals.map(({ text, proof }) => ({ text, proof })), ...(cost && { cost }), why, failed, isAsked };
 }

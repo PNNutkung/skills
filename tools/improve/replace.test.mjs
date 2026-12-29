@@ -41,7 +41,7 @@ describe('the round after a fix that came back', () => {
 
   // Replace / edge
   it('should ask for nothing when Nut names another skill after a fix that came back', () => {
-    const asked = signal({ date: '2099-01-02', work: 'asked', finding: '#5', skill: 'beta', proof: `${URL}/issues/5`, asked: true }), fx = merged({ again: true });
+    const asked = signal({ date: '2099-01-02', work: 'asked', finding: '#5', skill: 'beta', proof: `${URL}/issues/5`, asked: true }), fx = merged({ again: true, files: { 'skills/beta/SKILL.md': '---\nname: beta\n---\nOne rule.\nAn older good rule.\n' } });
     fx.onMain({ [SIGNALS]: file(...TWICE, fx.back, asked), 'evals/beta/slow-ci/prompt.md': 'x' });
     fx.score('alpha', 'beta');
     const out = passed(fx.improve('start'));

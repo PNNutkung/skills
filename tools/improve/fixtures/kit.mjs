@@ -170,9 +170,9 @@ export const readPage = (fx, name) => parsePage(get(fx.repo, `docs/wiki/experime
 const FIX_PAGE = 'docs/wiki/experiments/slow-ci-1.md';
 export const CAP_RULE = 'Give each shard a cap.\n', BACK = `${URL}/pull/8`;
 const rows = (from, n) => Array.from({ length: n }, (_, i) => row(`${from}-${String(i + 1).padStart(2, '0')}`, `nut/${from}-${i}`, 1)).join('');
-/** Main with a merged fix of slow-ci that added CAP_RULE; more: later works with the problem, quiet: later works without it; isRebase: the page came in a commit after the rule. */
-export function merged({ again = false, quiet = 0, rule = CAP_RULE, extra = {}, isRebase = false } = {}) {
-  const fx = fixture({ signals: TWICE });
+/** Main with a merged fix of slow-ci that added CAP_RULE; more: later works with the problem, quiet: later works without it; files: of main before the fix; isRebase: the page came in a commit after the rule. */
+export function merged({ again = false, quiet = 0, rule = CAP_RULE, extra = {}, files = {}, isRebase = false } = {}) {
+  const fx = fixture({ signals: TWICE, files });
   const head = get(fx.repo, LOG) + row('2026-01-02', 'nut/one', 1) + row('2026-01-05', 'nut/two', 1);
   if (isRebase) fx.onMain({ [ALPHA]: get(fx.repo, ALPHA) + rule });
   fx.onMain({ [FIX_PAGE]: pageText('slow-ci'), ...(!isRebase && { [ALPHA]: get(fx.repo, ALPHA) + rule }) });

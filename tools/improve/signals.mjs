@@ -62,15 +62,15 @@ function baseOf(root, commits) {
   return r?.ok ? r.out.trim() : null;
 }
 
-/** What each problem of the run cost -> { costs: Map(finding, { minutes, tokens }), reasons } */
-function readCosts(entries, cwd) {
+/** What each problem of the run cost; a saved one is not read again, but it still shares no line -> { costs: Map(finding, { minutes, tokens }), reasons } */
+function readCosts(entries, cwd, saved) {
   const costs = new Map(), ranges = [], reasons = [];
   for (const { finding, problem, lost } of entries) {
     if (problem === NO_PROBLEM) continue;
     try {
       const range = rangeOf(lost, cwd);
       if (!range) continue;
-      costs.set(finding, costOf(range));
+      if (!saved.has(finding)) costs.set(finding, costOf(range));
       for (const r of ranges.filter(o => isShared(o, range))) reasons.push(`${nameOf(r.finding)} and ${nameOf(finding)} share lines of the session record, or one is an agent of the other: a lost minute counts one time`);
       ranges.push({ ...range, finding });
     } catch (e) { reasons.push(`${nameOf(finding)}: ${e.message}`); }
@@ -86,7 +86,7 @@ function add({ root, cwd, flags }) {
   const row = parseLog(read(join(root, LOG))).findLast(r => r.work === work);
   if (!row) throw new Refused(`${LOG} has no row for this work: run retro.mjs log first`);
   const saved = new Set(parseSignals(read(join(root, SIGNALS))).signals.filter(s => s.run === runId).map(s => s.finding)); // a second run of add changes no line
-  const { costs, reasons } = readCosts(findings.filter(f => !saved.has(f.id)).map(f => entries.find(e => e.finding === f.id)).filter(Boolean), cwd), names = [], base = baseOf(root, commits);
+  const { costs, reasons } = readCosts(findings.map(f => entries.find(e => e.finding === f.id)).filter(Boolean), cwd, saved), names = [], base = baseOf(root, commits);
   const found = findings.map(({ id, title }) => {
     const e = entries.find(x => x?.finding === id);
     if (!e) { reasons.push(`${nameOf(id)}: signals.json has no entry for it`); return null; }

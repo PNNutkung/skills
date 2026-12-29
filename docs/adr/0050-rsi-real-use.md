@@ -289,7 +289,7 @@ What this check cannot see:
 - A quiet work proves less when it had no chance to show the problem.
 - A branch that is used again after a squash merge, or a retro of the last days, can give a `base` that is too old. Then a case is missed, but never a wrong one found.
 - A finished work with no finding has no `base`: there the day decides.
-- `replace` compares words. The same rule in other words passes.
+- `replace` compares words. The same rule in other words passes. After a rebase merge with more than one commit of text, it knows only the lines of the last one; this repo merges with squash.
 - The agent of the retro names the problem. A wrong name hides a case.
 
 ## Definition of done
