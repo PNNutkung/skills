@@ -49,4 +49,5 @@
 | [45](0045-rsi-case-check.md) | An exam case must fail with no skill (RSI loop, PR 4a) | Accepted | `tools/exam/**`, `evals/**`, `tools/improve/weekly.md`, `.github/workflows/test.yml`, `docs/adr/**` |
 | [47](0047-kigou-options.md) | Options on a question page follow the Kigou layout | Accepted | `skills/review-page/**`, `skills/definition-of-done/**`, `skills/ticket-writer/**`, `rules/checks/copies.mjs` |
 | [48](0048-rsi-cut-refresh.md) | The loop also cuts text, and the exam gets new cases (RSI loop, PR 4b) | Accepted | `tools/improve/**`, `tools/exam/**`, `evals/**`, `docs/adr/**` |
+| [49](0049-rsi-real-use.md) | Rsi real use | Accepted | `tools/improve/**`, `docs/retro/**`, `docs/adr/**` |
 <!-- /adr-index -->
