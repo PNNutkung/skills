@@ -3,7 +3,7 @@ type: topic
 title: CI and time caps
 summary: The CI jobs, the 30 s and 120 s caps, the 3 shards, the test order file, and what to do when a job is red or gets no runner.
 covers: [".github/workflows/test.yml", "rules/checks/run-tests.mjs", "rules/checks/test-time.mjs"]
-checked: 65a695c73
+checked: 0f61e91d6
 hash: df00f6ba47d5
 ---
 
@@ -36,6 +36,7 @@ hash: df00f6ba47d5
 - Use `node --test 'glob'`, not a folder name: Node 22 does not take a bare folder ([performance.md](../../rules/performance.md)).
 - A macOS job can fail because GitHub has no free runner. Look at this before you look for a bug, and run the job again. In PR 130 a job got no runner in 4 runs, and the user accepted the item as missed ([llm-wiki.md](../verify/llm-wiki.md)).
 - The Node 26 macOS job once hung until the 20 minute limit and named no test file ([#51](https://github.com/PNNutkung/skills/issues/51)).
+- Run `node skills/retro/ratchet.mjs check` before a push: in PR 187 only CI found a test that imported a module of another skill. Call the other skill's CLI in a test ([.ratchet.json](../../.ratchet.json), [PR 187](https://github.com/PNNutkung/skills/pull/187)).
 - Never edit a skill and `evals/` or `tools/exam/` in one pull request: `exam-lock` turns red ([exam/README.md](../../tools/exam/README.md)).
 - A new runner image can change the tools that a test uses. Look at the `Runner Image` line of the job log before you call a test flaky ([flaky-tests.md](../../rules/flaky-tests.md)).
 

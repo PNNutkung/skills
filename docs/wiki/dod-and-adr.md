@@ -3,7 +3,7 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: b137b2cdf
+checked: 0f61e91d6
 hash: d3175d1f04e1
 ---
 
@@ -38,6 +38,7 @@ hash: d3175d1f04e1
 - `adr` run again resets a title that was changed by hand, and its index line, and also prose of Context, Decision and Consequences. Read `git diff` after it ([ADR 23 A1](../adr/0023-adr-keep-interface.md)).
 - One code fence that is not closed turns off the fence check for the whole file, so `adr` can cut the Interface early ([ADR 23](../adr/0023-adr-keep-interface.md)).
 - Never write an approval line yourself ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
+- `page.mjs` and `adr.mjs` each read `questions.md` with their own code. Change both, and test that they give the same options: 3 of 8 review findings of PR 187 came from a difference ([PR 187](https://github.com/PNNutkung/skills/pull/187)).
 - Two ADRs can get the same number when two branches are open. ADR 16 is not in the index ([#119](https://github.com/PNNutkung/skills/issues/119), [adr/README.md](../adr/README.md)).
 - `dod.mjs questions` stops when the review-page skill is not installed ([ADR 33 A19](../adr/0033-question-loop.md)).
 - For each state that the change reads, ask: what if it is empty, and what if 2 sessions use it at once? Review found both late in PR 70 ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).

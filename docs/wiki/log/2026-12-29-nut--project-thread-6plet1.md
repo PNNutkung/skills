@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-6plet1
-written: "2026-12-29T14:57Z"
-commit: ae2eafbe8
+written: "2026-12-29T14:59Z"
+commit: 0f61e91d6
 code: 7e565b63286b
-state: open
-lessons: ""
+state: closed
+lessons: ["ci.md", "dod-and-adr.md", "review-pages.md"]
 ---
 
 ## Goal
@@ -28,7 +28,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. PR 187: review findings fixed, mutation gate passed (209 of 209). Next: verify file, retro (workflow run `decided-list`).
+1. The user merges with the choice on the plan page. The retro proposal P1 (widen #120 to `questions.md`) waits for an answer.
 
 ## Skills to use
 
