@@ -13,7 +13,7 @@ import { TEXT_FOLDERS, skillsIn } from '../exam/places.mjs';
 import { Refused } from '../exam/rounds.mjs';
 import { parseApprovals } from '../../skills/retro/approvals.mjs';
 import { answer, runWhenMain, textAt, wholeNumber } from './cli.mjs';
-import { CostError, costOf, isShared, rangeOf } from './cost.mjs';
+import { costOf, isShared, rangeOf } from './cost.mjs';
 import { ASKED, LOG, NO_PROBLEM, NO_SKILL, REPO_URL, SIGNALS, keyOf, lineOf, lostRows, missingRows, parseLog, parseSignals } from './format.mjs';
 
 export const CORRECTED = 'Nut corrected this';
@@ -73,10 +73,7 @@ function readCosts(entries, cwd) {
       costs.set(finding, costOf(range));
       for (const r of ranges.filter(o => isShared(o, range))) reasons.push(`${nameOf(r.finding)} and ${nameOf(finding)} share lines of the session record: a lost minute counts one time`);
       ranges.push({ ...range, finding });
-    } catch (e) {
-      if (!(e instanceof CostError)) throw e;
-      reasons.push(`${nameOf(finding)}: ${e.message}`);
-    }
+    } catch (e) { reasons.push(`${nameOf(finding)}: ${e.message}`); }
   }
   return { costs, reasons };
 }

@@ -2,7 +2,7 @@
 // Run: node --test tools/improve/cost.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { signalErrors } from './format.mjs';
+import { NO_PROBLEM, signalErrors } from './format.mjs';
 import { LOG, SIGNALS, TWICE, fixture, get, git, passed, put, refused, row, said, signal } from './fixtures/kit.mjs';
 
 const FINDINGS = [{ id: 'F1', title: 'the shard is slow' }, { id: 'F2', title: 'a rule is lost' }];
@@ -121,8 +121,8 @@ describe('an entry of the retro', () => {
   // CostAsk / edge
   it('should ask for no lines when the finding is no problem', () => {
     const { add, last } = retro();
-    assert.equal(passed(add([entry('F1', undefined, { problem: 'no-problem' })])).measured, 0);
-    assert.equal(last().problem, 'no-problem');
+    assert.equal(passed(add([entry('F1', undefined, { problem: NO_PROBLEM })])).measured, 0);
+    assert.equal(last().problem, NO_PROBLEM);
   });
 });
 

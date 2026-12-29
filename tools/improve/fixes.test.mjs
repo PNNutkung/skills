@@ -2,7 +2,7 @@
 // Run: node --test tools/improve/fixes.test.mjs
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixStates } from './fixes.mjs';
+import { CAME_BACK, WATCHING, WORKS_MIN, fixStates } from './fixes.mjs';
 import { signal } from './fixtures/kit.mjs';
 
 const FIX = { problem: 'slow-ci', skill: 'alpha', pr: 'pr-7', commit: 'fix', day: '2026-02-01' };
@@ -23,10 +23,10 @@ describe('how long a fix is watched', () => {
 
   // Quiet / edge
   it('should round up and need at least 5 works when the gap is short', () => {
-    assert.equal(state('BBb').needed, 5);
+    assert.equal(state('BBb').needed, WORKS_MIN);
     assert.equal(state('BBBbbbb').needed, 7);
     assert.equal(state('BBBbbbbb').needed, 8);
-    assert.equal(state('').needed, 5);
+    assert.equal(state('').needed, WORKS_MIN);
   });
 
   // Quiet / edge
@@ -70,7 +70,7 @@ describe('a work that began with the old text', () => {
   // OldText / fail
   it('should count as a case when its first commit has the fix, also on the day of the fix', () => {
     const today = { log: [{ date: FIX.day, work: 'x', findings: 1 }], signals: [signal({ date: FIX.day, work: 'x', base: 'new' })] };
-    assert.equal(one(today, (base, commit) => base === 'new' && commit === 'fix').state, 'came back');
+    assert.equal(one(today, (base, commit) => base === 'new' && commit === 'fix').state, CAME_BACK);
   });
 
   // OldText / edge
@@ -89,6 +89,6 @@ describe('a work that began with the old text', () => {
   // OldText / edge
   it('should leave out a problem that the user named when works are counted', () => {
     const asked = signal({ date: AFTER, work: 'asked', asked: true });
-    assert.equal(state('BB', { more: [asked] }).state, 'watching');
+    assert.equal(state('BB', { more: [asked] }).state, WATCHING);
   });
 });

@@ -2,7 +2,8 @@
 import { ASKED, rowKey } from './format.mjs';
 
 export const WATCHING = 'watching', SOLVED = 'solved', CAME_BACK = 'came back';
-const GAPS = 3, WORKS_MIN = 5;
+export const WORKS_MIN = 5;
+const GAPS = 3;
 
 /** The finished works: one for each row of the log, with its signals. Rows with the same day and branch are told apart by the run of their signals. */
 function worksOf(log, signals) {

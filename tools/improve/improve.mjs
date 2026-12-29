@@ -164,7 +164,7 @@ const wordsOf = text => text.split('\n').map(l => l.trim()).filter(l => /\p{L}/u
 function replaceOf(root, { problem, skill }, { fixes }, merged) {
   const at = fixes.findLastIndex(f => f.problem === problem);
   if (fixes[at]?.state !== CAME_BACK || fixes[at].skill !== skill) return null;
-  const { commit, pr } = merged[at], file = skillFile(skill), textOf = name => new Set(wordsOf(textAt(root, name, file) ?? ''));
+  const { commit, pr } = merged[at], file = skillFile(skill), textOf = name => new Set(wordsOf(textAt(root, name, file)));
   const old = textOf(`${commit}^`), now = textOf(MAIN), added = [...textOf(commit)].filter(l => !old.has(l) && now.has(l));
   return added.length ? { pr, lines: added } : null;
 }

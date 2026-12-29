@@ -7,17 +7,15 @@ const MINUTE = 60_000, PAUSE_MAX = 30 * MINUTE;
 /** Most raw tokens are cheap reads of the cache. These are the price steps of the models in use, for input = 1 (public price page, 2026-12-29). */
 const WEIGHTS = { input: 1, output: 5, write5m: 1.25, write1h: 2, read: 0.05 };
 
-/** A message for the user; it holds nothing of the record. */
-export class CostError extends Error {}
 const UNREAD = 'the 2 lines of "lost" cannot be read, or a line between them: give the path and the line numbers of the session record, or "unknown"';
 
 /** ["<record>:<first line>", "<record>:<last line>"] -> { path, first, last }; "unknown" -> null */
 export function rangeOf(lost, cwd) {
   if (lost === 'unknown') return null;
   const [a, b, ...more] = Array.isArray(lost) ? lost.map(ref => /^(.+):([1-9]\d*)$/.exec(ref)) : [];
-  if (!a || !b || more.length) throw new CostError('signals.json must say what was lost: "lost": ["<record>:<first line>", "<record>:<last line>"], or "lost": "unknown"');
+  if (!a || !b || more.length) throw new Error('signals.json must say what was lost: "lost": ["<record>:<first line>", "<record>:<last line>"], or "lost": "unknown"');
   const [path, other] = [a, b].map(m => resolve(cwd, m[1])), [first, last] = [a, b].map(m => Number(m[2]));
-  if (path !== other || first >= last) throw new CostError('"lost" needs 2 lines of one record, the first one before the last one');
+  if (path !== other || first >= last) throw new Error('"lost" needs 2 lines of one record, the first one before the last one');
   return { path, first, last };
 }
 export const isShared = (a, b) => a.path === b.path && a.first <= b.last && b.first <= a.last;
@@ -50,5 +48,5 @@ export function costOf({ path, first, last }) {
     const gaps = times.slice(1).map((t, i) => t - times[i]).filter(gap => gap <= PAUSE_MAX);
     const helpers = helpersOf(path).map(p => tokensOf(parse(readLines(p)).filter(l => timeOf(l) >= from && timeOf(l) <= to)));
     return { minutes: Math.round(gaps.reduce((a, b) => a + b, 0) / MINUTE), tokens: Math.round(helpers.reduce((a, b) => a + b, tokensOf(mine))) };
-  } catch { throw new CostError(UNREAD); }
+  } catch { throw new Error(UNREAD); }
 }
