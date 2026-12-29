@@ -18,18 +18,20 @@ const LABEL_KEY = Object.fromEntries(Object.entries(REQUIRED_LABEL).map(([k, v])
 const NO_TRADE_OFF = 'none recorded (the answer picks no single option)';
 const SPEC_TOLERANCE = 2; // lines of slack around a spec ref, as in dodcheck.mjs and qa-sweep findings.mjs
 const HASH_LEN = 16;
-const REF = '[ATS]\\d+';
+const REF = '[ADTS]\\d+';
 const ITEM_RE = new RegExp(`^- \\[ \\] ([A-Za-z][A-Za-z0-9]{0,11}) \\(([a-z, ]+)\\): (.+) \\((${REF}(?:, ${REF})*)\\)$`);
 const REQUIRED_RE = new RegExp(`^- (${Object.values(REQUIRED_LABEL).join('|')}): (.+) \\((${REF}(?:, ${REF})*)\\)$`);
 const ANCHOR_RE = /^([TS]\d+): (.+)$/;
-const DECISION_RE = /^### (A\d+): (.*)$/;
+const DECISION_RE = /^### ([AD]\d+): (.*)$/;
 const OPTION_RE = /^- \(([A-Z])\) (.+)$/;
 const PRO_RE = /^ {2}- pro: (.+)$/;
 const CON_RE = /^ {2}- con: (.+)$/;
 // A detail of an option or of a line above the options (ADR 0047): a line that starts with a Kigou symbol, one level for each full-width space.
 const KIGOU_RE = /^([ \t\u3000]*)[■□◆◇→※①-⑳][ \t\u3000]*(\S.*)$/;
-const PART_RE = /^\s*(?:Q\d+:|\([A-Z]\))/; // a part of a question that is not well formed is no more text of the detail above it
+const PART_RE = /^\s*(?:[QD]\d+:|\([A-Z]\))/; // a part of a question that is not well formed is no more text of the detail above it
 const ANSWER_RE = /^Answer: (.+)$/;
+const DECIDED_RE = /^(?:Decided for|Changed by) the user: (.+)$/; // the last one is in force (ADR 0049)
+const isDecision = id => id.startsWith('D');
 const SPEC_IN_ANCHOR = /^(.*) \(([^()\s]+):(\d+)\)$/;
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 const has = (hay, needle) => norm(needle) !== '' && norm(hay).includes(norm(needle));
@@ -42,10 +44,12 @@ const valueText = v => (Array.isArray(v) ? v.map(norm).join(', ') : norm(v));
 /**
  * The questions the agent saved when it asked them: `Q<n>: text`, optional `source:` and `context:`, `(A) label` with `  + pro` and `  - con` lines,
  * `recommended:`, `time:`. A Kigou line is a detail of the text above it, and a plain line goes on with the detail above it.
- * -> Map n -> { n, text, context, options: [{key, label, details: [{level, text}], pros, cons}], recommended }
+ * A decision made for the user is a `D<n>:` block with `decided:` in place of `recommended:` (ADR 0049).
+ * -> { questions: Map n -> { n, text, context, options: [{key, label, details: [{level, text}], pros, cons}], recommended },
+ *      decisions: Map 'D<n>' -> { text, context, options, decided } }
  */
-export function parseQuestions(text) {
-  const out = new Map();
+export function parseBlocks(text) {
+  const out = { questions: new Map(), decisions: new Map() };
   let q = null, opt = null, add = null, inDetail; // add(text, level): puts a detail where it belongs; with no level, more of the last one
   let above = []; // the levels in the file of the details that the last one is under, and its own
   const addTo = key => (t, level) => { q[key] += level === undefined || /[:,]$/.test(q[key]) ? ` ${t}` : `${q[key] && '; '}${t}`; };
@@ -59,28 +63,31 @@ export function parseQuestions(text) {
     const joins = inDetail;
     inDetail = false;
     const head = /^Q(\d+): (.*)$/.exec(raw);
-    if (head) { q = { n: Number(head[1]), text: norm(head[2]), context: '', options: [], recommended: '' }; out.set(q.n, q); opt = add = null; continue; }
+    if (head) { q = { n: Number(head[1]), text: norm(head[2]), context: '', options: [], recommended: '' }; out.questions.set(q.n, q); opt = add = null; continue; }
+    const decision = /^\s*(D\d+):(.*)$/.exec(raw);
+    if (decision) { q = { text: norm(decision[2]), context: '', options: [], decided: '' }; out.decisions.set(decision[1], q); opt = add = null; continue; }
     if (!q) continue;
     let m;
     if ((m = KIGOU_RE.exec(raw))) { if (add) { add(norm(m[2]), m[1].split('\u3000').length); inDetail = true; } continue; }
     // where the question comes from (source:, ADR 0033) is part of its context in the ADR
     if ((m = /^\s*(source|context):(.*)$/.exec(raw))) { q.context = [q.context, norm(m[1] === 'source' ? m[0] : m[2])].filter(Boolean).join('; '); add = addTo('context'); }
-    else if ((m = /^\s*recommended:(.*)$/.exec(raw))) { q.recommended = norm(m[1]); add = addTo('recommended'); }
+    else if ((m = /^\s*(recommended|decided):(.*)$/.exec(raw)) && m[1] in q) { q[m[1]] = norm(m[2]); add = addTo(m[1]); }
     else if ((m = /^\(([A-Z])\) (.+)$/.exec(raw))) { opt = { key: m[1], label: norm(m[2]), details: [], pros: [], cons: [] }; q.options.push(opt); add = addToOption; above = []; }
     else if (opt && (m = /^\s+\+ (.+)$/.exec(raw))) { opt.pros.push(norm(m[1])); add = addToOption; }
     else if (opt && (m = /^\s+- (.+)$/.exec(raw))) { opt.cons.push(norm(m[1])); add = addToOption; }
-    else if (/^\s*(?:doing|why|gain|time):/.test(raw)) add = null;
+    else if (/^\s*(?:matters|doing|why|gain|time):/.test(raw)) add = null;
     else if (joins && norm(raw) && !PART_RE.test(raw) && !(opt && /^\s*[+-](?:\s|$)/.test(raw))) { add(norm(raw)); inDetail = true; }
   }
   return out;
 }
+export const parseQuestions = text => parseBlocks(text).questions;
 
 const answerIds = answers => [...String(answers ?? '').matchAll(/^A(\d+): /gm)].map(m => Number(m[1])).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b);
 const answerOf = (answers, n) => norm(answerText(answers, `A${n}`));
 // the option that the answer's first word names, as boardChoice of dev-workflow reads it: "C (a long note)" picks C
 // "A and B" or "A, B" picks no single option: to record only the first would hide the trade-off of the other
 const ALSO_RE = /^[A-Z]\s*(?:[,+&/]|and\b|or\b|และ|กับ|หรือ)\s*([A-Z])(?![A-Za-z])/;
-const picked = (q, answer) => {
+export const picked = (q, answer) => {
   const has = key => q.options.find(o => o.key === key);
   return has(ALSO_RE.exec(answer)?.[1]) ? null : has(answer.split(/[\s,.:;)(]+/)[0]) ?? null;
 };
@@ -124,7 +131,7 @@ function citations(dod) {
 
 function refOf(source, accepted, cites) {
   if (!isObj(source)) return '';
-  if (source.kind === 'user') return String(source.ref);
+  if (source.kind === 'user' || source.kind === 'decided') return String(source.ref);
   if (source.kind === 'assumed') return String(accepted ?? '');
   if (source.kind === 'ticket') return `T${cites.tickets.indexOf(norm(source.quote)) + 1}`;
   if (source.kind === 'spec') return `S${cites.specs.findIndex(x => x.quote === norm(source.quote) && x.ref === String(source.ref)) + 1}`;
@@ -148,8 +155,9 @@ const frontmatter = (touches, slug) => ['---', 'touches:', ...touches.map(g => `
 /**
  * The ADR draft for a DoD that passed `dod.mjs check`. -> { text, errors }; text is null when errors is not empty.
  * answers/questions/ticket are the run folder's answers.md, questions.md and ticket.md; number and date name the file and its header.
+ * decisions: decisionsOf's Map, the decisions made for the user (ADR 0049).
  */
-export function renderAdr({ dod, answers, questions, ticket, number, date, status = 'Accepted', sections = false, previous }) {
+export function renderAdr({ dod, answers, questions, ticket, number, date, status = 'Accepted', sections = false, previous, decisions: made = new Map() }) {
   const errors = [];
   const touches = Array.isArray(dod?.touches) ? dod.touches.filter(g => typeof g === 'string' && norm(g)) : [];
   if (!touches.length || touches.length !== (dod?.touches?.length ?? 0)) errors.push('touches is required: a non-empty list of globs of the code this decision governs (ask the user to confirm them)');
@@ -179,7 +187,7 @@ export function renderAdr({ dod, answers, questions, ticket, number, date, statu
   const text = [
     frontmatter(touches, dod.slug), `# ${number}. ${titleOf(dod)}`, '', `Date: ${date}`, `Status: ${status}`, '',
     '## Context', '', ...whySections(dod, sections), 'Quoted verbatim from the ticket and the specs this decision rests on:', '', ...(context.length ? context : ['(no ticket or spec quotes)']), '',
-    '## Decision', '', ...decisions,
+    '## Decision', '', ...decisions, ...[...made.values()].flatMap(d => d.lines),
     // ADR 0011 A13: the design step fills this with names, inputs, outputs, errors and a diagram for the user to approve; outside the hashed DoD section.
     // ADR 0023: a rewrite carries the filled body and any extra ## section of the previous file, so the approved design survives a DoD change.
     ...carried.lines,
@@ -301,13 +309,13 @@ export function parseAdr(text) {
     if (title === null && (m = /^# (.+)$/.exec(l))) title = norm(m[1]);
     if (status === null && (m = /^Status: (.+)$/.exec(l))) status = norm(m[1]);
     if (/^#{1,2} /.test(l)) { cur = null; opt = null; }
-    if ((m = DECISION_RE.exec(l))) { cur = { line: i + 1, title: norm(m[2]), options: [], answer: null, answerLine: null }; decisions.set(m[1], cur); opt = null; continue; }
+    if ((m = DECISION_RE.exec(l))) { cur = { line: i + 1, title: norm(m[2]), options: [], answer: null, answerLine: null, decided: isDecision(m[1]) }; decisions.set(m[1], cur); opt = null; continue; }
     if ((m = ANCHOR_RE.exec(l)) && !anchors.has(m[1])) anchors.set(m[1], { line: i + 1, text: norm(m[2]) });
     if (!cur) continue;
     if ((m = OPTION_RE.exec(l))) { opt = { key: m[1], label: norm(m[2]), pros: [], cons: [] }; cur.options.push(opt); }
     else if (opt && (m = PRO_RE.exec(l))) opt.pros.push(norm(m[1]));
     else if (opt && (m = CON_RE.exec(l))) opt.cons.push(norm(m[1]));
-    else if (cur.answer === null && (m = ANSWER_RE.exec(l))) { cur.answer = norm(m[1]); cur.answerLine = i + 1; }
+    else if (cur.decided ? (m = DECIDED_RE.exec(l)) : cur.answer === null && (m = ANSWER_RE.exec(l))) { cur.answer = norm(m[1]); cur.answerLine = i + 1; }
   }
   return { touches: fm.touches, slug: fm.slug, title, status, anchors, decisions, section: sectionAt < 0 ? null : parseSection(ls, sectionAt) };
 }
@@ -344,7 +352,7 @@ function specProblem(id, anchorText, show) {
 
 /**
  * The check paired-agent-tdd and qa-sweep run on the committed ADR alone: the DoD section is there and unedited (its hash), every line parses,
- * every cited A/T/S exists, every decision keeps its answer and at least two options each with a pro and a con, every spec quote is still at its
+ * every cited A/D/T/S exists, every decision keeps its answer and at least two options each with a pro and a con, every spec quote is still at its
  * line (show(path) -> the file at HEAD). -> list of error strings; never throws.
  */
 export function checkAdr(text, { show } = {}) {
@@ -358,11 +366,13 @@ export function checkAdr(text, { show } = {}) {
     if (!s.items.length) errors.push(`the "${DOD_HEADING}" section lists no item`);
     for (const k of REQUIRED) if (!s.required[k]) errors.push(`the "${DOD_HEADING}" section has no "${REQUIRED_LABEL[k]}" line`);
     const cited = [...s.items.map(i => [i.id, i.refs]), ...Object.entries(s.required).map(([k, r]) => [REQUIRED_LABEL[k], r.refs])];
-    for (const [who, refs] of cited) for (const ref of refs) if (!(ref.startsWith('A') ? p.decisions.has(ref) : p.anchors.has(ref))) errors.push(`${who} cites ${ref}, which is not in the ADR`);
+    for (const [who, refs] of cited) for (const ref of refs) if (!(/^[AD]/.test(ref) ? p.decisions.has(ref) : p.anchors.has(ref))) errors.push(`${who} cites ${ref}, which is not in the ADR`);
     for (const [id, d] of p.decisions) {
-      if (d.answer === null) errors.push(`${id} has no "Answer:" line`);
+      // a heading such as "### D1: first module" in another section is text, not a decision
+      if (d.decided && d.answer === null && !d.options.length && !cited.some(([, refs]) => refs.includes(id))) continue;
+      if (d.answer === null) errors.push(`${id} has no "${d.decided ? 'Decided for the user' : 'Answer'}:" line`);
       if (d.options.length < 2) errors.push(`${id} needs at least two options`);
-      for (const o of d.options) if (!o.pros.length || !o.cons.length) errors.push(`${id} (${o.key}) needs at least one pro and one con`);
+      for (const o of d.decided ? [] : d.options) if (!o.pros.length || !o.cons.length) errors.push(`${id} (${o.key}) needs at least one pro and one con`);
     }
     for (const [id, a] of p.anchors) if (id.startsWith('S')) { const why = specProblem(id, a.text, show); if (why) errors.push(why); }
     return errors;
@@ -375,7 +385,7 @@ export function checkAdr(text, { show } = {}) {
  * The check `dod.mjs adr-check` runs after the agent reorganized the draft, with the run folder's sources: checkAdr, plus the DoD section
  * equals what the DoD renders, and every quote, question, option, pro, con, recommendation and answer survives word for word. Never throws.
  */
-export function checkAdrSources(text, { dod, answers, questions, ticket, show } = {}) {
+export function checkAdrSources(text, { dod, answers, questions, ticket, show, decisions = new Map() } = {}) {
   try {
     const errors = checkAdr(text, { show });
     const p = parseAdr(text);
@@ -391,6 +401,10 @@ export function checkAdrSources(text, { dod, answers, questions, ticket, show } 
       must.push([q.text, `Q${n}`], [answerOf(answers, n), `A${n}`]);
       if (q.recommended) must.push([q.recommended, `Q${n} recommendation`]);
       for (const o of q.options) must.push([o.label, `Q${n} (${o.key})`], ...o.details.map(d => [d.text, `Q${n} (${o.key}) detail`]), ...o.pros.map(x => [x, `Q${n} (${o.key}) pro`]), ...o.cons.map(x => [x, `Q${n} (${o.key}) con`]));
+    }
+    for (const [id, d] of decisions) {
+      for (const l of d.lines.filter(Boolean)) must.push([l.replace(/^(?:### D\d+: |Context: |\s*- (?:\([A-Z]\)|detail:|pro:|con:) )/, ''), id]);
+      if (p.decisions.has(id) && p.decisions.get(id).answer !== d.answer) errors.push(`${id} in the ADR is not the choice in force, ${d.answer}: re-run dod.mjs adr`);
     }
     for (const [needle, where] of must) if (!has(text, needle)) errors.push(`dropped from the ADR: "${needle}" (${where}); keep it word for word`);
     return errors;
@@ -408,7 +422,7 @@ export function toRequirements(parsed, file) {
   return parsed.section.items.map(i => {
     const ref = i.refs[0];
     let line, quote;
-    if (ref.startsWith('A')) { const d = parsed.decisions.get(ref); line = d.answerLine; quote = d.answer; }
+    if (/^[AD]/.test(ref)) { const d = parsed.decisions.get(ref); line = d.answerLine; quote = d.answer; }
     else { const a = parsed.anchors.get(ref); line = a.line; quote = ref.startsWith('S') ? (SPEC_IN_ANCHOR.exec(a.text)?.[1] ?? a.text) : a.text; }
     return { id: i.id, text: i.text, source: { kind: 'spec', ref: `${file}:${line}`, quote }, dod: ref };
   });
