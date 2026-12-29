@@ -131,7 +131,7 @@ export function answer(host, state, args) {
   if (state.text !== undefined) return state.text;
   const [path, query = ''] = address.replace(/^\//, '').split('?');
   const q = new URLSearchParams(query);
-  const paged = list => { const size = Number(q.get('per_page') ?? 20), at = Number(q.get('page') ?? 1); return JSON.stringify(list.slice((at - 1) * size, at * size)); };
+  const paged = list => { const size = Math.min(100, Number(q.get('per_page') ?? 20)), at = Number(q.get('page') ?? 1); return JSON.stringify(list.slice((at - 1) * size, at * size)); };
   const missing = () => { throw new Error(`HTTP 404: Not Found (${address})`); };
   const shaOf = r => r.sha ?? `${r.number}`.padStart(40, '0');
   const requests = state.requests ?? [];

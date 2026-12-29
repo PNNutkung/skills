@@ -1,27 +1,23 @@
 // `dod.mjs renumber`: gives the branch the next free ADR number and plugin version after another pull request took its ones, also inside a merge that
 // stopped on conflicts. It changes only what the branch wrote: its ADR file and index row, the lines that it added, and the version.
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adrFileName, dropRow, parseFrontmatter, upsertRow } from './adr.mjs';
-import { adrDir, entryOf, listAdrs, readAt } from './adrio.mjs';
+import { adrFileName, dropRow, upsertRow } from './adr.mjs';
+import { adrDir, entryOf, git, listAdrs, nul, readAt, tryGit } from './adrio.mjs';
 import { defaultBranch, versionIn } from './claims.mjs';
 import { MANIFEST, compareVersions, highest, isShipped, kindOf, nextVersion, pick } from './numbers.mjs';
 
 /** A wrong use of the command (exit 2). */
 export class RenumberError extends Error {}
 
-const git = (repo, args) => execFileSync('git', ['-C', repo, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
-const tryGit = (repo, args) => { try { return git(repo, args); } catch { return null; } };
-const nul = text => String(text ?? '').split('\0').filter(Boolean);
 const read = (repo, path, encoding = 'utf8') => { try { return readFileSync(join(repo, path), encoding); } catch { return null; } };
 /** A side of a file in conflict: 1 the common base, 2 ours, 3 theirs. */
 const stage = (repo, n, path) => tryGit(repo, ['show', `:${n}:${path}`]);
-const unmerged = repo => nul(tryGit(repo, ['diff', '--name-only', '--diff-filter=U', '-z']));
+const unmerged = repo => nul(git(repo, ['diff', '--name-only', '--diff-filter=U', '-z']));
 
 /** The manifest text with another version and every other byte the same, or null when it has no version. */
 export function setVersion(text, to) {
-  for (const m of String(text ?? '').matchAll(/("version"\s*:\s*")[^"]*"/g)) {
+  for (const m of text.matchAll(/("version"\s*:\s*")[^"]*"/g)) {
     const next = `${text.slice(0, m.index)}${m[1]}${to}"${text.slice(m.index + m[0].length)}`;
     if (versionIn(next) === to) return next; // the top one, not a "version" inside another object
   }
@@ -30,8 +26,8 @@ export function setVersion(text, to) {
 
 /** The ADR that the branch added, by its slug or as the only one; null when it added none. */
 function ownAdr(repo, slug, refs) {
-  const dir = adrDir(repo), theirs = new Set([...new Set(refs)].flatMap(r => nul(tryGit(repo, ['ls-tree', '-r', '-z', '--name-only', r, '--', dir]))));
-  const slugOf = a => parseFrontmatter(a.text).slug ?? a.file.split('/').pop().slice(5, -3);
+  const dir = adrDir(repo), theirs = new Set([...new Set(refs)].flatMap(r => nul(git(repo, ['ls-tree', '-r', '-z', '--name-only', r, '--', dir]))));
+  const slugOf = a => a.file.split('/').pop().slice(5, -3);
   const added = listAdrs(repo).filter(a => !theirs.has(a.file));
   if (slug) {
     const mine = added.find(a => slugOf(a) === slug);
@@ -48,7 +44,7 @@ function ownVersion(repo, base) {
   const at = rev => { if (!seen.has(rev)) seen.set(rev, versionIn(readAt(repo, rev, MANIFEST))); return seen.get(rev); };
   const now = versionIn(read(repo, MANIFEST)), head = at('HEAD');
   if (!tryGit(repo, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']) && compareVersions(now, head) === 1) return now;
-  const commits = (tryGit(repo, ['rev-list', '--first-parent', '--parents', 'HEAD', ...(base ? [`^${base}`] : [])]) ?? '').trim().split('\n');
+  const commits = git(repo, ['rev-list', '--first-parent', '--parents', 'HEAD', ...(base ? [`^${base}`] : [])]).trim().split('\n');
   for (const line of commits) {
     const [commit, ...parents] = line.split(' ');
     const v = at(commit), before = highest(parents.map(at));
@@ -63,7 +59,7 @@ function addedLines(repo, ref) {
   // both lists have the files in one order; with -U0 no line of a file can start with "diff --git"
   const names = nul(diff('--name-only', '-z')), parts = diff('-U0').split(/^diff --git .*$/m).slice(1);
   const at = part => [...part.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)].flatMap(m => Array.from({ length: Number(m[2] ?? 1) }, (_, i) => Number(m[1]) + i));
-  return new Map(names.map((path, i) => [path, at(parts[i] ?? '')]));
+  return new Map(names.map((path, i) => [path, at(parts[i])]));
 }
 
 /** One line with the old file name and each `ADR 50` or `ADR 0050` changed. */
@@ -91,7 +87,7 @@ function theirIndex(repo, path, name) {
 /** The manifest of a merge that stopped: their text, when our side changed only the version; else null. */
 function theirManifest(repo) {
   const [base, ours, theirs] = [1, 2, 3].map(n => stage(repo, n, MANIFEST));
-  return base !== null && ours !== null && setVersion(base, versionIn(ours)) === ours ? theirs : null;
+  return base !== null && ours !== null && versionIn(theirs) && setVersion(base, versionIn(ours)) === ours ? theirs : null;
 }
 
 /**
@@ -124,7 +120,7 @@ export function renumber({ repo, slug, claims }) {
         const text = read(repo, path, 'latin1'); // every byte stays as it is, also in a file that is not UTF-8
         if (text === null || text.includes('\0')) continue;
         const all = text.split('\n');
-        for (const n of at) if (all[n - 1] !== undefined) all[n - 1] = follow(all[n - 1], mine.n, to, oldName, newName);
+        for (const n of at) all[n - 1] = follow(all[n - 1], mine.n, to, oldName, newName);
         put(path, all.join('\n'), 'latin1');
       }
     }
@@ -140,7 +136,7 @@ export function renumber({ repo, slug, claims }) {
   const text = inConflict ? theirManifest(repo) : read(repo, MANIFEST);
   const now = inConflict ? versionIn(stage(repo, 2, MANIFEST)) : versionIn(text);
   if (text !== null && compareVersions(now, now) === 0) {
-    const changed = fork ? nul(tryGit(repo, ['diff', '--name-only', '-z', fork, 'HEAD'])) : [];
+    const changed = fork ? nul(git(repo, ['diff', '--name-only', '-z', fork, 'HEAD'])) : [];
     const own = ownVersion(repo, base), step = own ? kindOf(own) : changed.some(isShipped) ? 'patch' : null;
     const top = highest([...claims.version.filter(h => h.by !== 'local').map(h => h.version), ...(merging ? [versionIn(readAt(repo, merging, MANIFEST))] : [])]);
     const to = step && top && compareVersions(now, top) !== 1 ? nextVersion(top, step) : now;

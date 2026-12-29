@@ -3,7 +3,7 @@ import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { upsertIndex, upsertRow } from './adr.mjs';
+import { dropRow, upsertIndex, upsertRow } from './adr.mjs';
 import { writeIndex } from './adrio.mjs';
 import { README, adrFile, cleanup, seeded, tempPath, write } from './fixtures/numbers-kit.mjs';
 
@@ -16,7 +16,52 @@ const entry = (n, over = {}) => ({ n, file: `${String(n).padStart(4, '0')}-x.md`
 const row = n => `| [${n}](${String(n).padStart(4, '0')}-x.md) | Title ${n} | Accepted | \`src/a/**\`, \`src/b.js\` |\n`;
 const readme = (...rows) => `# Ours\n\ntext\n\n${OPEN}${rows.join('')}${CLOSE}\n\nmore\n`;
 
+describe('dropRow', () => {
+  // Row / happy
+  it('should take out only the row of the file when the index has it', () => {
+    const outside = `${row(4)}\n`;
+    assert.equal(dropRow(outside + readme(row(2), row(4), STALE) + outside, '0004-x.md'), outside + readme(row(2), STALE) + outside);
+  });
+
+  // Row / edge
+  it('should give the same text when the file has no row or there is no index', () => {
+    assert.equal(dropRow(readme(row(2)), '0004-x.md'), readme(row(2)));
+    assert.equal(dropRow(row(4), '0004-x.md'), row(4));
+  });
+});
+
 describe('upsertRow', () => {
+  // Row / edge
+  it('should find the index when it starts on the first line', () => {
+    assert.equal(upsertRow(OPEN + CLOSE, entry(4)), OPEN + row(4) + CLOSE);
+  });
+
+  // Row / edge
+  it('should add a new index when the markers are not a whole one', () => {
+    const [mark] = OPEN.split('\n');
+    for (const broken of [`${mark}\n`, `text\n${CLOSE}\n`, `${mark}${CLOSE}\n`]) {
+      assert.equal(dropRow(broken + row(4), '0004-x.md'), broken + row(4));
+      assert.equal(upsertRow(broken, entry(4)), upsertIndex(broken, [entry(4)]));
+    }
+  });
+
+  // Row / edge
+  it('should go below the row of other work when both have one number', () => {
+    const other = '| [4](0004-y.md) | Other | Accepted | `y` |\n';
+    assert.equal(upsertRow(readme(other, row(5)), entry(4)), readme(other, row(4), row(5)));
+  });
+
+  // Row / edge
+  it('should keep Windows line ends when it adds a row', () => {
+    const crlf = t => t.replaceAll('\n', '\r\n');
+    assert.equal(upsertRow(crlf(readme(row(2))), entry(4)), crlf(readme(row(2), row(4))));
+  });
+
+  // Row / edge
+  it('should leave the cell empty when an entry has no touches', () => {
+    assert.equal(upsertRow(readme(), entry(4, { touches: undefined })), readme('| [4](0004-x.md) | Title 4 | Accepted |  |\n'));
+  });
+
   // Row / happy
   it('should insert the row in number order when the index does not have it', () => {
     assert.equal(upsertRow(readme(row(2), row(10)), entry(1)), readme(row(1), row(2), row(10)));
@@ -118,6 +163,14 @@ describe('writeIndex with only', () => {
     const f = folder();
     assert.equal(writeIndex(f.dir, { only: ['docs/adr/0008-new.md', 'docs/adr/0003-old.md'] }).changed, true);
     assert.equal(f.index(), README.replace(STALE, '| [3](0003-old.md) | Old | Accepted | `src/x/**` |\n').replace(CLOSE, () => own + CLOSE));
+  });
+
+  // Row / edge
+  it('should leave the title and the status empty when a file has neither', () => {
+    const f = folder(`# Ours\n\n${OPEN}${CLOSE}\n`);
+    write(f.dir, 'docs/adr/0009-bare.md', 'only text\n');
+    writeIndex(f.dir, { only: ['docs/adr/0009-bare.md'] });
+    assert.equal(f.index(), `# Ours\n\n${OPEN}| [9](0009-bare.md) |  |  |  |\n${CLOSE}\n`);
   });
 
   // Row / edge

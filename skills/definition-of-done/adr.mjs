@@ -531,5 +531,7 @@ export function upsertRow(readme, entry) {
 /** The README without the index row of one ADR file. */
 export function dropRow(readme, file) {
   const at = indexLines(readme);
-  return at ? at.all.filter((l, i) => i <= at.open || i >= at.close || ROW_RE.exec(l)?.[2] !== file).join('\n') : readme;
+  if (!at) return readme;
+  const { all, open, close } = at;
+  return [...all.slice(0, open), ...all.slice(open, close).filter(l => ROW_RE.exec(l)?.[2] !== file), ...all.slice(close)].join('\n');
 }

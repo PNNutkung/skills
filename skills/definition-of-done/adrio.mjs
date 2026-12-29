@@ -12,9 +12,10 @@ const HOOK_TAG = 'dod-adr-sync (definition-of-done)';
 const ADR_FILE = /^\d{4}-.+\.md$/;
 const INACTIVE = /superseded|deprecated|rejected/i;
 
-const git = (repo, args) => execFileSync('git', ['-C', repo, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
-const tryGit = (repo, args) => { try { return git(repo, args); } catch { return null; } };
-const nul = text => String(text ?? '').split('\0').filter(Boolean);
+/** git in the repo; opts: more options of execFileSync. claims.mjs, renumber.mjs and rules/checks/numbers.mjs use these too. */
+export const git = (repo, args, opts = {}) => execFileSync('git', ['-C', repo, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: Infinity, ...opts });
+export const tryGit = (repo, args) => { try { return git(repo, args); } catch { return null; } };
+export const nul = text => String(text ?? '').split('\0').filter(Boolean);
 /** A normalized path inside the repo, or null. */
 export function relPath(p) {
   if (typeof p !== 'string' || !p || isAbsolute(p) || p.includes('\0')) return null;
@@ -103,9 +104,7 @@ export function stagedRenames(repo) {
   const parts = nul(tryGit(repo, ['diff', '--cached', '-M', '--name-status', '-z']));
   const out = [];
   for (let i = 0; i < parts.length; i++) if (/^R\d*$/.test(parts[i])) { out.push([parts[i + 1], parts[i + 2]]); i += 2; } else if (/^[CR]/.test(parts[i])) i += 2; else i += 1;
-  const theirs = out.length && tryGit(repo, ['ls-tree', '-r', '-z', '--name-only', 'MERGE_HEAD']);
-  if (!theirs) return out;
-  const there = new Set(nul(theirs));
+  const there = new Set(nul(tryGit(repo, ['ls-tree', '-r', '-z', '--name-only', 'MERGE_HEAD']))); // no merge: none
   return out.filter(([from, to]) => there.has(from) || !there.has(to));
 }
 

@@ -105,15 +105,15 @@ describe('dod.mjs numbers when the pull requests cannot be read', () => {
   it('should exit 0 with the numbers of the default branch and say so when there is no gh', () => {
     const { unread, rest } = numbersOf(fakeBin());
     assert.deepEqual(rest, REST);
-    assert.match(unread, /pull requests/);
+    assert.match(unread, /^the open pull requests could not be read \(.*gh ENOENT\)$/);
   });
 
   // Offline / fail
   it('should exit 0 with the numbers of the default branch and say so when gh fails or prints no JSON', () => {
-    for (const state of [{ listError: 'please run: gh auth login' }, { text: '<html>' }]) {
+    for (const [state, why] of [[{ listError: 'please run: gh auth login' }, /pull requests could not be read \(please run: gh auth login\)$/], [{ text: '<html>' }, /pull requests could not be read \(.*JSON.*\)$/]]) {
       const { unread, rest } = numbersOf(fakeBin({ gh: state }));
       assert.deepEqual(rest, REST);
-      assert.match(unread, /pull requests/);
+      assert.match(unread, why);
     }
   });
 });
@@ -184,6 +184,19 @@ describe('dod.mjs adr --number', () => {
       assert.deepEqual([r.code, adrNames(w), w.read(INDEX)], [2, START, README], bad);
       assert.doesNotMatch(r.err, /unknown option/i, 'the option itself is known');
     }
+  });
+
+  // Given / edge
+  it('should take its own number and refuse another one when the slug has an ADR', () => {
+    const w = newRepo(), adr = openSession(w, fakeBin({ gh: { requests: [] } }));
+    assertWritten(w, adr(), 8);
+    const again = adr(['--number', '8']);
+    assert.deepEqual([again.code, again.json.number, again.json.rewritten], [0, 8, true]);
+    assert.equal(adr(['--number', '0008']).json.number, 8);
+    const r = adr(['--number', '12']);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.json, { ok: false, errors: ['the ADR of report-export has the number 8 already (docs/adr/0008-report-export.md): leave --number out'] });
+    assert.equal(w.has('docs/adr/0012-report-export.md'), false);
   });
 
   // Given / edge

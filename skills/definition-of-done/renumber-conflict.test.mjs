@@ -89,7 +89,48 @@ describe('a merge of main stopped on the index and the manifest', () => {
   });
 });
 
+describe('a merge of main stopped on the version alone', () => {
+  // Conflict / edge
+  it('should keep the version of the branch when it is free', async () => {
+    const r = stopped({ [MANIFEST]: manifest('2.7.0') }, [MANIFEST]);
+    const got = printed(await renumber({ repo: r.repo, claims: claimsOf({ main: { version: '2.5.0' }, local: { version: '2.7.0' } }) }));
+    assert.deepEqual([got.version, got.files, got.conflicts], [null, [MANIFEST], []]);
+    assert.equal(r.read(MANIFEST), manifest('2.7.0', 'More tools'));
+  });
+
+  // Conflict / edge
+  it('should step above the merged side when the claims do not know its version', async () => {
+    const r = stopped({ [MANIFEST]: manifest('2.4.2') }, [MANIFEST]);
+    const got = printed(await renumber({ repo: r.repo, claims: claimsOf({ main: { version: '2.4.1' }, local: { version: '2.4.2' }, unread: 'main could not be fetched' }) }));
+    assert.deepEqual([got.version, got.unread], [{ from: '2.4.2', to: '2.5.1' }, 'main could not be fetched']);
+  });
+});
+
 describe('a merge of main stopped on more than the row and the version', () => {
+  // Conflict / fail
+  it('should leave both files in conflict when one side has no version or there is no common text', async () => {
+    const bare = copyRepo(MAIN);
+    bare.put(MANIFEST, '{ "name": "web" }');
+    bare.g('commit', '-qa', '--amend', '-m', 'other');
+    const r = stopped({ [MANIFEST]: manifest('2.4.2') }, [MANIFEST], bare), before = r.read(MANIFEST);
+    const got = printed(await renumber({ repo: r.repo, claims: claims('2.4.2', {}) }));
+    assert.deepEqual([got.version, got.files, got.conflicts, r.read(MANIFEST) === before], [null, [], [MANIFEST], true]);
+
+    const fresh = copyRepo(MAIN); // both sides added the two files
+    fresh.g('checkout', '-q', '--detach', 'fork');
+    fresh.g('rm', '-q', README, MANIFEST);
+    fresh.g('commit', '-qm', 'none');
+    fresh.g('branch', '-f', 'fork');
+    fresh.g('checkout', '-q', '-B', 'main');
+    fresh.put(README, index(row(3, 'other')));
+    fresh.put(MANIFEST, manifest('2.5.0'));
+    fresh.commit('other');
+    fresh.fetched();
+    const s = stopped({ ...ADR, [MANIFEST]: manifest('2.4.2') }, [MANIFEST, README], fresh), texts = [s.read(MANIFEST), s.read(README)];
+    const both = printed(await renumber({ repo: s.repo, claims: claims('2.4.2') }));
+    assert.deepEqual([both.version, both.conflicts, [s.read(MANIFEST), s.read(README)]], [null, [MANIFEST, README], texts]);
+  });
+
   // Conflict / fail
   it('should leave the file as it is and name it when a file of other work is in conflict', async () => {
     const notes = MAIN.g('show', `fork:${NOTES}`).replace('middle one', 'middle one of mine');

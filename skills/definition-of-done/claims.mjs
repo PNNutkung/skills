@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adrDir, listAdrs, readAt } from './adrio.mjs';
+import { adrDir, git, listAdrs, nul, readAt, tryGit } from './adrio.mjs';
 import { MANIFEST } from './numbers.mjs';
 
 const NET_TIMEOUT_MS = 30000;
@@ -11,9 +11,8 @@ const PAGE = 100;
 const BASES = ['main', 'master'];
 const ADR_FILE = /^(\d{4})-.+\.md$/;
 
-const git = (repo, args, opts = {}) => execFileSync('git', ['-C', repo, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28, ...opts });
-const tryGit = (repo, args) => { try { return git(repo, args).trim(); } catch { return null; } };
-const cli = (name, env) => (args, cwd) => execFileSync(name, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: NET_TIMEOUT_MS, maxBuffer: 1 << 28 });
+const tryLine = (repo, args) => tryGit(repo, args)?.trim() ?? null;
+const cli = (name, env) => (args, cwd) => execFileSync(name, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: NET_TIMEOUT_MS, maxBuffer: Infinity });
 const why = e => String(e.stderr || e.message).trim().split('\n').pop();
 
 /** The version in the text of a manifest, or null. */
@@ -23,13 +22,13 @@ export function versionIn(text) {
 
 /** The default branch as it was last fetched: { name, ref }, or null. */
 export function defaultBranch(repo) {
-  const head = tryGit(repo, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'])?.slice('origin/'.length);
-  const name = [head, ...BASES].filter(Boolean).find(n => tryGit(repo, ['rev-parse', '-q', '--verify', `refs/remotes/origin/${n}^{commit}`]));
+  const head = tryLine(repo, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'])?.slice('origin/'.length);
+  const name = [head, ...BASES].filter(Boolean).find(n => tryLine(repo, ['rev-parse', '-q', '--verify', `refs/remotes/origin/${n}^{commit}`]));
   return name ? { name, ref: `refs/remotes/origin/${name}` } : null;
 }
 
 /** The URL of origin as the user wrote it (get-url would apply insteadOf), or null. */
-const originOf = repo => tryGit(repo, ['config', '--get', 'remote.origin.url']);
+const originOf = repo => tryLine(repo, ['config', '--get', 'remote.origin.url']);
 
 /** The ADR files of a list of repo paths: [{ n, file }]. */
 const adrsOf = (dir, paths) => paths.flatMap(file => {
@@ -39,8 +38,8 @@ const adrsOf = (dir, paths) => paths.flatMap(file => {
 
 /** Host and path of a remote URL (https, ssh, scp form), or null for a folder. */
 export function remoteOf(url) {
-  const m = /^(?:[a-z+]+:\/\/)(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/*$/.exec(url) ?? /^(?:[^@/]+@)?([^/:]+):(?!\/\/)(.+?)(?:\.git)?\/*$/.exec(url);
-  return m && !url.startsWith('file:') ? { host: m[1].toLowerCase(), path: m[2] } : null;
+  const m = /^(?:https?|ssh|git):\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/*$/.exec(url) ?? /^(?:[^@/]+@)?([^/:]+):(?!\/\/)(.+?)(?:\.git)?\/*$/.exec(url);
+  return m ? { host: m[1].toLowerCase(), path: m[2] } : null;
 }
 
 /** Every entry of a paged list. get: page path -> text. */
@@ -74,14 +73,17 @@ function gitlab({ path }, repo, glab, here) {
   }));
 }
 
-function openClaims(repo, dir, { gh, glab }) {
+/** What each open request but the own one holds. missed(text): one that cannot be read; the others still count. */
+function openClaims(repo, dir, { gh, glab }, missed) {
   const url = originOf(repo), remote = remoteOf(url);
   if (!remote) throw new Error(`origin (${url}) is not on GitHub or GitLab`);
-  const here = { sha: tryGit(repo, ['rev-parse', 'HEAD']), branch: tryGit(repo, ['symbolic-ref', '-q', '--short', 'HEAD']) };
+  const here = { sha: tryLine(repo, ['rev-parse', 'HEAD']), branch: tryLine(repo, ['symbolic-ref', '-q', '--short', 'HEAD']) };
   const list = remote.host.includes('github') ? github(remote, repo, gh, here) : gitlab(remote, repo, glab, here);
-  return list.filter(p => !p.own).map(p => {
-    const files = p.files();
-    return { by: p.by, adr: adrsOf(dir, files), version: files.includes(MANIFEST) ? versionIn(p.manifest()) : null };
+  return list.filter(p => !p.own).flatMap(p => {
+    try {
+      const files = p.files();
+      return [{ by: p.by, adr: adrsOf(dir, files), version: files.includes(MANIFEST) ? versionIn(p.manifest()) : null }];
+    } catch (e) { missed(`the open pull request ${p.by} could not be read (${why(e)})`); return []; }
   });
 }
 
@@ -101,11 +103,11 @@ export function claims({ repo, env = process.env, online = true, gh = cli('gh', 
     const base = defaultBranch(repo);
     if (base) {
       try { git(repo, ['fetch', '--quiet', 'origin', `+refs/heads/${base.name}:${base.ref}`], { timeout: NET_TIMEOUT_MS, env: { ...env, GIT_TERMINAL_PROMPT: '0' } }); } catch (e) { unread.push(`${base.name} could not be fetched (${why(e)})`); }
-      const files = adrsOf(dir, git(repo, ['ls-tree', '-r', '-z', '--name-only', base.ref]).split('\0'));
+      const files = adrsOf(dir, nul(git(repo, ['ls-tree', '-r', '-z', '--name-only', base.ref])));
       add(base.name, files, versionIn(readAt(repo, base.ref, MANIFEST)));
       for (const a of files) known.add(a.file);
     } else unread.push('no default branch of origin is known: run git fetch origin');
-    try { for (const p of openClaims(repo, dir, { gh, glab })) add(p.by, p.adr, p.version); } catch (e) { unread.push(`the open pull requests could not be read (${why(e)})`); }
+    try { for (const p of openClaims(repo, dir, { gh, glab }, text => unread.push(text))) add(p.by, p.adr, p.version); } catch (e) { unread.push(`the open pull requests could not be read (${why(e)})`); }
   }
   let mine = null;
   try { mine = versionIn(readFileSync(join(repo, MANIFEST), 'utf8')); } catch { /* no plugin here */ }

@@ -76,6 +76,13 @@ describe('a merge brings in another ADR and moved files', () => {
     assert.deepEqual(stagedRenames(r.repo), [MOVE]);
   });
 
+  // Merge / edge
+  it('should list the move of a file that only the branch has when a merge is open', () => {
+    const r = merging();
+    r.g('mv', 'mine.txt', 'own.txt');
+    assert.deepEqual(stagedRenames(r.repo), [['mine.txt', 'own.txt']]);
+  });
+
   // Merge / happy
   it('should commit every ADR and the index as the merged side has them when the pre-commit hook runs in the merge', () => {
     const r = merging();

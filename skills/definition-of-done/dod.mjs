@@ -372,14 +372,14 @@ function freeTarget(repo, slug, given, env) {
   if (given !== undefined && !/^0*[1-9]\d{0,3}$/.test(given)) throw new Usage(`--number takes a whole number from 1 to 9999, not ${JSON.stringify(given)}`);
   const online = enabled(env, FREE_NUMBERS_ENV, true), number = given && Number(given), own = adrTarget(repo, slug);
   if (own.existing && (!number || number === own.n)) return own;
-  if (own.existing) return { errors: [`the ADR of ${slug} has the number ${own.n} already (${own.file}): leave --number out, or run renumber`] };
+  if (own.existing) return { errors: [`the ADR of ${slug} has the number ${own.n} already (${own.file}): leave --number out`] };
   const c = claims({ repo, env, online }), free = pick(c).adr;
   const taken = c.adr.find(h => h.n === number);
   if (taken) return { errors: [`ADR number ${number} is taken by ${taken.by} (${taken.file}): take ${free}, or leave --number out`] };
   return { ...adrTarget(repo, slug, { number: number ?? free }), ...unreadOf(c) };
 }
 
-function writeAdr(dod, ctx, active, session, env, { why = true, number } = {}) {
+function writeAdr(dod, ctx, active, session, env, { why, number }) {
   const problems = decisionProblems(ctx.questions, ctx.changes);
   if (problems.length) return { ok: false, errors: problems };
   const target = freeTarget(active.repo, dod.slug, number, env);

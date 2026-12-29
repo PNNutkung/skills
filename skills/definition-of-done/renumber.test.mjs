@@ -8,7 +8,7 @@ import { renumber } from './renumber.mjs';
 after(cleanUp);
 const BASE = baseRepo();
 const OLD_ADRS = { first: 1, cache: 2 };
-const BYTES = '\xff\xfe\x00\x80 image';
+const BYTES = '\xff\xfe\x00\x80 image of ADR 3';
 
 /** The branch `mine` with ADR 3 and its mentions, on a base where main has not moved. */
 function branch() {
@@ -48,6 +48,26 @@ describe('another pull request took the ADR number of the branch', () => {
     const claims = claimsOf({ main: { adr: { ...OLD_ADRS, other: 3 }, version: '2.4.1' }, local: { adr: { mine: 3 }, version: '2.4.1' } });
     assert.deepEqual(printed(await renumber({ repo: r.repo, claims })), { ok: true, adr: { from: 3, to: 4 }, version: null, files: movedFiles(4), conflicts: [] });
     assert.deepEqual(r.files(), movedTo(before, 4));
+  });
+
+  // Renumber / edge
+  it('should leave the text of a code block and of the approved sections alone when a line in a block looks like a heading', async () => {
+    const r = mine(), file = 'docs/adr/0003-mine.md';
+    r.put(file, r.read(file).replace('\n## Context\n', '\nADR 3 is above each heading.\n\n## Context\n').replace('## Interface\n', '## Interface\n\n```\n## Context\n```\nADR 3 stays.\n\n~~~\n## Context\n~~~\nADR 3 stays too.\n'));
+    r.commit('block');
+    await renumber({ repo: r.repo, claims: claimsOf({ main: { adr: { ...OLD_ADRS, other: 3 }, version: '2.4.1' }, local: { adr: { mine: 3 }, version: '2.4.1' } }) });
+    const text = r.read('docs/adr/0004-mine.md');
+    assert.ok(text.includes('ADR 3 stays.\n') && text.includes('ADR 3 stays too.\n') && text.includes('This is ADR 4.\n') && text.includes('ADR 4 is above each heading.\n'), text);
+  });
+
+  // Renumber / edge
+  it('should move the named ADR and change no mention when the repo has no remote', async () => {
+    const r = mine(), notes = r.read('docs/notes.md');
+    r.g('update-ref', '-d', 'refs/remotes/origin/main');
+    r.put('docs/adr/0003-other.md', adrText(3, 'other'));
+    const claims = claimsOf({ local: { adr: { ...OLD_ADRS, mine: 3, other: 3 }, version: '2.4.1' } });
+    assert.deepEqual(printed(await renumber({ repo: r.repo, slug: 'mine', claims })), { ok: true, adr: { from: 3, to: 4 }, version: null, files: ['docs/adr/0004-mine.md', README], conflicts: [] });
+    assert.equal(r.read('docs/notes.md'), notes);
   });
 
   // Renumber / edge
@@ -177,6 +197,13 @@ describe('another pull request took the plugin version of the branch', () => {
       assert.deepEqual(printed(await renumber({ repo: r.repo, claims: held(took, took) })), raisedTo(took, to));
       assert.deepEqual(r.files(), { ...before, [MANIFEST]: manifest(to) });
     }
+  });
+
+  // Raise / edge
+  it('should keep the kind of step when the branch has not committed its version', async () => {
+    const r = copyRepo(RAISE);
+    r.put(MANIFEST, manifest('2.5.0'));
+    assert.deepEqual(printed(await renumber({ repo: r.repo, claims: held('2.6.1', '2.5.0') })), raisedTo('2.5.0', '2.7.0'));
   });
 
   // Raise / edge

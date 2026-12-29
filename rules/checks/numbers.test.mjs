@@ -150,6 +150,8 @@ describe('a branch changes a shipped file', () => {
   });
 
   // Red / fail
+  // The check runs as its own process, so a stub of an import does not reach it.
+  // allow: Blank Red
   it('should exit 2 and say why when an argument is unknown, has no value or names a base that is not there', () => {
     const { root } = work();
     for (const [args, why] of [[['--nope'], /--nope/], [['--base'], /--base/], [['--base', 'origin/gone'], /origin\/gone/]]) {
@@ -162,6 +164,7 @@ describe('a branch changes a shipped file', () => {
   });
 
   // Red / happy
+  // allow: Blank Red
   it('should run in one CI job against the base of the pull request when the test workflow runs', () => {
     const yml = readFileSync(join(HERE, '..', '..', '.github', 'workflows', 'test.yml'), 'utf8');
     const steps = yml.split(/^ {6}- /m).filter(s => s.includes('rules/checks/numbers.mjs'));

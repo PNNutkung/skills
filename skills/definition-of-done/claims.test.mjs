@@ -3,7 +3,7 @@ import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { claims } from './claims.mjs';
+import { claims, remoteOf, versionIn } from './claims.mjs';
 import { GITLAB, adrFile, cleanup, fakeApi, manifest, newRepo } from './fixtures/numbers-kit.mjs';
 
 after(cleanup);
@@ -112,9 +112,25 @@ describe('claims when something cannot be read', () => {
 
   // Offline / fail
   it('should say so and keep the rest when the files of one request cannot be read', async () => {
-    const got = await github(branch(), { requests: [{ number: 11, filesError: 'HTTP 502', version: '2.45.1' }] });
-    assert.deepEqual(got.adr, [...MAIN, MINE]);
-    assert.match(got.unread, /pull request|#11/);
+    const got = await github(branch(), { requests: [{ number: 11, filesError: 'HTTP 502', version: '2.45.1' }, { number: 10, files: ['docs/adr/0050-a.md'] }] });
+    assert.deepEqual(got.adr, [...MAIN, { n: 50, by: '#10', file: 'docs/adr/0050-a.md' }, MINE]);
+    assert.equal(got.unread, 'the open pull request #11 could not be read (HTTP 502)');
+  });
+
+  // Offline / edge
+  it('should say which address it does not know when origin is on another host or is a folder', async () => {
+    for (const url of ['file:///srv/web.git', '/srv/web.git']) {
+      const w = newRepo({ url });
+      assert.equal((await read(w)).unread.split('; ').at(-1), `the open pull requests could not be read (origin (${url}) is not on GitHub or GitLab)`);
+    }
+  });
+
+  // Offline / edge
+  it('should still read the requests and say so when no default branch of origin is known', async () => {
+    const w = newRepo({ branch: 'trunk', originHead: false });
+    const { adr, unread } = await github(w, { requests: [{ number: 10, files: ['docs/adr/0050-a.md'] }] });
+    assert.deepEqual(adr, [{ n: 50, by: '#10', file: 'docs/adr/0050-a.md' }, ...MAIN.map(a => ({ ...a, by: 'local' }))]);
+    assert.equal(unread, 'no default branch of origin is known: run git fetch origin');
   });
 
   // Offline / edge
@@ -200,5 +216,29 @@ describe('claims on GitLab', () => {
     requests[100].files = [...Array.from({ length: 100 }, (_, i) => `src/x/f${i}.js`), 'docs/adr/0088-late.md'];
     const got = await gitlab(branch({ url: 'https://gitlab.com/acme/tools/web.git' }), { project: 'acme/tools/web', requests });
     assert.deepEqual(got, { adr: [...MAIN, { n: 88, by: '!200', file: 'docs/adr/0088-late.md' }, MINE], version: [VERSIONS[0], ...requests.map(r => ({ version: r.version, by: `!${r.number}` })), VERSIONS[1]] });
+  });
+});
+
+describe('the address of a remote', () => {
+  // Gitlab / edge
+  it('should give the host and the path when the address is https, ssh or the short ssh form', () => {
+    for (const url of ['https://Git.acme.io/a/b/web.git', 'https://user:x@git.acme.io/a/b/web', 'ssh://git@git.acme.io:2222/a/b/web.git/', 'git@git.acme.io:a/b/web.git', 'git.acme.io:a/b/web']) {
+      assert.deepEqual(remoteOf(url), { host: 'git.acme.io', path: 'a/b/web' }, url);
+    }
+  });
+
+  // Next / edge
+  it('should name the host to gh when it is not github.com', async () => {
+    const gh = fakeApi('gh', { requests: [] });
+    await read(newRepo({ url: 'https://github.acme.io/acme/web.git' }), { gh });
+    assert.deepEqual(gh.calls.map(([args]) => args.slice(0, 3)), [['api', '--hostname', 'github.acme.io']]);
+    const plain = fakeApi('gh', { requests: [] });
+    await read(newRepo(), { gh: plain });
+    assert.equal(plain.calls[0][0].includes('--hostname'), false);
+  });
+
+  // Version / edge
+  it('should read no version when the manifest has none or is not JSON', () => {
+    assert.deepEqual([versionIn('{"version":"1.2.3"}'), versionIn('{"name":"web"}'), versionIn('<html>'), versionIn(null)], ['1.2.3', null, null, null]);
   });
 });
