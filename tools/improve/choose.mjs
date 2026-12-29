@@ -66,8 +66,8 @@ const short = ({ problem, skill, times, seen, cost, why }) => ({ problem, skill,
 export function choose({ signals, pages = [], fixes = [] }) {
   const groups = [...Map.groupBy(signals.filter(s => s.problem !== NO_PROBLEM), s => s.problem)], { isEnough, costOf } = costTable(groups);
   const found = groups.map(([name, list]) => problemOf(name, list, { pages: pages.filter(p => p.case === name), fixes: fixes.filter(f => f.problem === name), cost: costOf(name) }));
-  const share = key => { const all = sum(found.map(p => p.cost[key])); return p => all && p.cost[key] / all; };
-  const shares = isEnough ? [share('minutes'), share('tokens')] : [], score = p => sum(shares.map(of => of(p)));
+  const share = (p, key) => { const all = sum(found.map(f => f.cost[key])); return all && p.cost[key] / all; };
+  const score = p => isEnough && share(p, 'minutes') + share(p, 'tokens');
   /** What the user named and no round tried yet comes first, then the cost when enough cases are measured, then the most frequent. */
   const order = (a, b) => Number(b.isAsked) - Number(a.isAsked) || score(b) - score(a) || b.times - a.times || compare(b.date, a.date) || compare(a.problem, b.problem);
   const all = found.sort(order), isCode = p => p.fix === 'code' || p.skill === NO_SKILL || p.failed !== null, text = all.filter(p => !isCode(p));
