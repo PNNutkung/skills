@@ -3,8 +3,8 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: d65b51aa1
-hash: dbef69a25296
+checked: 1cc04ffd8
+hash: 308ef8218456
 ---
 
 ## How it works now

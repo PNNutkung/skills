@@ -45,12 +45,14 @@ export function remoteOf(url) {
 /** Every entry of a paged list. get: page path -> text. */
 function pages(get, path) {
   const all = [];
-  for (let page = 1; ; page++) {
-    const part = JSON.parse(get(`${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`));
+  let part, page = 0;
+  do {
+    page += 1;
+    part = JSON.parse(get(`${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`));
     if (!Array.isArray(part)) throw new Error('the answer is not a list');
     all.push(...part);
-    if (part.length < PAGE) return all;
-  }
+  } while (part.length === PAGE);
+  return all;
 }
 
 /** The open pull requests: [{ by, own, files(), manifest() }]. own: it is the one of this branch. */

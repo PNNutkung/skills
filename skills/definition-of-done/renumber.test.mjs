@@ -3,7 +3,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MANIFEST, OLD_ROW, README, adrText, baseRepo, claimsOf, cleanUp, copyRepo, index, manifest, printed, row } from './fixtures/renumber-kit.mjs';
-import { renumber } from './renumber.mjs';
+import { renumber, setVersion } from './renumber.mjs';
 
 after(cleanUp);
 const BASE = baseRepo();
@@ -197,6 +197,12 @@ describe('another pull request took the plugin version of the branch', () => {
       assert.deepEqual(printed(await renumber({ repo: r.repo, claims: held(took, took) })), raisedTo(took, to));
       assert.deepEqual(r.files(), { ...before, [MANIFEST]: manifest(to) });
     }
+  });
+
+  // Raise / edge
+  it('should give no text when only a part inside the manifest has a version', () => {
+    assert.equal(setVersion('{"parts":[{"version":"1.0.0"}]}', '1.0.1'), null);
+    assert.equal(setVersion('{"parts":[{"version":"1.0.0"}],"version":"1.0.0"}', '1.0.1'), '{"parts":[{"version":"1.0.0"}],"version":"1.0.1"}');
   });
 
   // Raise / edge
