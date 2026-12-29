@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-3xvop3
-written: "2026-12-29T18:29Z"
-commit: 01202dd70
+written: "2026-12-29T18:37Z"
+commit: e78c5afd4
 code: 03425cf1a860
-state: open
-lessons: ""
+state: closed
+lessons: ["retro-and-exam.md"]
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ lessons: ""
 - Tests first, then the code: `cost.mjs` and `fixes.mjs` are new, `choose.mjs`, `format.mjs`, `signals.mjs` and `improve.mjs` changed.
 - `improve.mjs next` on the real main: both merged fixes are watched, 6 quiet works each.
 - An agent that did not write the code reviewed it: 24 findings, 2 small ones stay as limits in the ADR.
-- Mutation gate at 100. The retro of this work saved the first 2 measured costs.
+- Mutation gate at 100. The retro of this work saved the first 2 measured costs. Verify: 16 of 16 items pass.
 
 ## Tried, and it failed
 
@@ -28,8 +28,8 @@ lessons: ""
 
 ## Left, and the next step
 
-1. Verify, CI.
-2. Merge under the user's choice, then give the weekly task its new text.
+1. Merge under the user's choice when CI is over, then give the weekly task the new text of `tools/improve/weekly.md`.
+2. Later: the numbers of another computer (its own pull request).
 
 ## Skills to use
 
