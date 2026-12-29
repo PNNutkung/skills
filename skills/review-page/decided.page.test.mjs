@@ -69,6 +69,8 @@ describe('the list of decisions on the page', () => {
   });
 
   // List / fail
+  // it fails when the list is always written, a change that no mutation operator makes
+  // allow: Kill List
   it('should show no list when there is no decision', () => {
     for (const decisions of [undefined, []]) {
       const page = html({ decisions });
@@ -104,11 +106,15 @@ describe('the reason to ask on the page', () => {
   });
 
   // Matters / edge
+  // it fails when the reason is always written, a change that no mutation operator makes
+  // allow: Kill Matters
   it('should show no reason when the question has none', () => {
     assert.equal(html({ items: [question({ matters: undefined })] }).includes('class="ask"'), false);
   });
 
   // Matters / edge
+  // it fails when the reason is always written, a change that no mutation operator makes
+  // allow: Kill Matters
   it('should show no reason when the word is not one of the list', () => {
     for (const matters of ['cost', 'constructor']) assert.equal(html({ items: [question({ matters })] }).includes('class="ask"'), false, matters);
   });

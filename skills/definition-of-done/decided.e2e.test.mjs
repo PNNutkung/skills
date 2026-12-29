@@ -84,6 +84,8 @@ describe('questions with decisions', () => {
   });
 
   // Flag / edge
+  // it fails without the flag check in run(), a call that no mutation operator removes
+  // allow: Kill Flag
   it('should stop every command with exit 2 when the flag has another value', t => {
     const s = setup(t);
     for (const cmd of ['questions', 'check']) assert.throws(() => s.cli(cmd, {}, { [FLAG]: 'off' }), /DOD_DECIDED_LIST_ENABLED=off is not valid: use true or false/, cmd);
