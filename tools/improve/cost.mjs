@@ -5,7 +5,7 @@ import { isCounted } from './tokens.mjs';
 
 const MINUTE = 60_000, PAUSE_MAX = 30 * MINUTE;
 /** Most raw tokens are cheap reads of the cache. These are the price steps of the models in use, for input = 1 (public price page, 2026-12-29). */
-const WEIGHTS = { input: 1, output: 5, write5m: 1.25, write1h: 2, read: 0.05 };
+const WEIGHTS = { output: 5, write5m: 1.25, write1h: 2, read: 0.05 };
 
 const UNREAD = 'the 2 lines of "lost" cannot be read, or a line between them: give the path and the line numbers of the session record, or "unknown"';
 
@@ -30,7 +30,7 @@ const timeOf = line => Date.parse(line.timestamp);
 function weigh(usage) {
   if (!isCounted(usage)) throw new Error('a number cannot be read');
   const writes = usage.cache_creation_input_tokens ?? 0, long = usage.cache_creation?.ephemeral_1h_input_tokens ?? 0;
-  return (usage.input_tokens ?? 0) * WEIGHTS.input + (usage.output_tokens ?? 0) * WEIGHTS.output + (usage.cache_read_input_tokens ?? 0) * WEIGHTS.read
+  return (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0) * WEIGHTS.output + (usage.cache_read_input_tokens ?? 0) * WEIGHTS.read
     + (writes - long) * WEIGHTS.write5m + long * WEIGHTS.write1h;
 }
 /** A message stands on many lines with the same usage: it counts one time. A line with no message id counts alone. */

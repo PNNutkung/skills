@@ -39,7 +39,7 @@ describe('a candidate after a fix that came back', () => {
 describe('a problem with 2 failed fixes', () => {
   // Replace / edge
   it('should name only the lines of the last fix when Nut asks again after 2 failed ones', () => {
-    const fx = merged({ again: true }), page = 'docs/wiki/experiments/slow-ci-2.md', pr = `${URL}/pull/9`;
+    const fx = merged({ again: true }), page = 'docs/wiki/experiments/slow-ci-0.md', pr = `${URL}/pull/9`;
     fx.onMain({ [page]: pageText('slow-ci', { id: 'slow-ci-2', pr }), 'docs/wiki/experiments/cut-alpha-1.md': pageText('cut-alpha', { turn: 'cut', text: 'x', date: '2026-02-02' }), [ALPHA]: `${get(fx.repo, ALPHA)}Split it.\n` });
     const asked = signal({ date: '2099-01-02', work: 'asked', finding: '#5', proof: `${URL}/issues/5`, asked: true }), base = git(fx.repo, 'rev-parse', 'origin/main');
     fx.onMain({ [SIGNALS]: file(...TWICE, fx.back, { ...fx.back, finding: 'F2', work: 'nut/again', base }, asked), [LOG]: `${get(fx.repo, LOG)}${row('2099-01-01', 'nut/again', 1)}` });

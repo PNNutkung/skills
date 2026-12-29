@@ -41,6 +41,8 @@ describe('the minutes and the tokens between 2 lines', () => {
   it('should leave out a pause when it is longer than 30 minutes', () => {
     assert.equal(costOf([said(0), said(30), said(35)]).minutes, 35);
     assert.equal(costOf([said(0), said(30.01), said(35.01)]).minutes, 5);
+    assert.equal(costOf([said(0), said(40), said(20), said(60)]).minutes, 60, 'the times are put in order first');
+    assert.equal(costOf([said(0), said(29_999.5 / 60_000)]).minutes, 0, 'just under half a minute');
   });
 
   // CostRead / edge
@@ -180,7 +182,7 @@ describe('what goes into the public repo', () => {
     const { fx, add, last } = retro(), base = git(fx.repo, 'rev-parse', 'origin/main'), commits = own(fx);
     fx.onMain({ 'later.md': 'x' });
     git(fx.repo, 'merge', '-q', '--no-edit', 'main');
-    passed(add([entry('F1', 'unknown')], { commits: [...commits, { sha: fx.commit('after'), time: '2026-02-01T12:00:00+00:00' }] }));
+    passed(add([entry('F1', 'unknown')], { commits: [{ sha: fx.commit('after'), time: '2026-02-01T12:00:00+00:00' }, ...commits] }));
     assert.equal(last().base, base);
   });
 
@@ -201,7 +203,7 @@ describe('what goes into the public repo', () => {
 
   // Private / edge
   it('should save no commit when the retro run knows none of this repo', () => {
-    for (const commits of [undefined, [], [{ sha: 'a'.repeat(40), time: '2026-02-01T10:00:00Z' }], [{ time: 'x' }], 'x']) {
+    for (const commits of [undefined, [], [{ sha: 'a'.repeat(40), time: '2026-02-01T10:00:00Z' }], [{ time: 'x' }], [{ sha: 'a'.repeat(40), time: 'x' }], 'x']) {
       const { add, last } = retro();
       passed(add([entry('F1', 'unknown')], { commits }));
       assert.ok(!('base' in last()), JSON.stringify(commits));
