@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-6plet1
-written: "2026-12-29T14:40Z"
-commit: b137b2cdf
-code: f35b159e5c32
+written: "2026-12-29T14:57Z"
+commit: ae2eafbe8
+code: 7e565b63286b
 state: open
 lessons: ""
 ---
@@ -28,7 +28,7 @@ lessons: ""
 
 ## Left, and the next step
 
-1. PR 187: the 8 review findings are fixed. Next: mutation gate, verify file, retro (workflow run `decided-list`).
+1. PR 187: review findings fixed, mutation gate passed (209 of 209). Next: verify file, retro (workflow run `decided-list`).
 
 ## Skills to use
 
