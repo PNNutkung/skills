@@ -16,6 +16,15 @@ describe('a candidate after a fix that came back', () => {
   });
 
   // Replace / fail
+  it('should give a clear reason when the candidate deletes the skill', () => {
+    const fx = merged({ again: true });
+    passed(fx.improve('start'));
+    fx.session('s', { input_tokens: 1 });
+    git(fx.repo, 'rm', '-q', ALPHA);
+    assert.match(refused(fx.improveAt(LATER, 'candidate', '--commit', fx.commit('gone'))), /exactly one SKILL\.md/);
+  });
+
+  // Replace / fail
   it('should refuse the same rule when only its signs or its list mark changed, and accept headings', () => {
     const fx = merged({ again: true, rule: `## Limits\n\n\`\`\`bash\n${CAP_RULE}\`\`\`\n` });
     assert.deepEqual(passed(fx.improve('start')).replace.lines, [CAP_RULE.trim()]);

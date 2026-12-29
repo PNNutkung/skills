@@ -180,7 +180,7 @@ function replaceOf(root, { problem, skill }, { fixes }, merged) {
 /** Why a commit is one more rule and not a new one, or null. A simple check: the same rule in other words passes. */
 function replaceReason(root, { replace, skill }, commit) {
   if (!replace) return null;
-  const now = rulesOf(textAt(root, commit, skillFile(skill))), left = replace.lines.filter(l => [...rulesOf(l).keys()].some(words => now.has(words)));
+  const now = rulesOf(textAt(root, commit, skillFile(skill)) ?? ''), left = replace.lines.filter(l => [...rulesOf(l).keys()].some(words => now.has(words)));
   return left.length ? `the text still has ${left.length} line${left.length > 1 ? 's' : ''} of the fix that came back (${replace.pr}): replace it, do not add one more rule: "${shorten(left[0])}"` : null;
 }
 /** The round of a cut turn; text: what main has now, so a cut of the same text does not come again. */

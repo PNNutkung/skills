@@ -287,7 +287,7 @@ What this check cannot see:
 
 - A session uses the skill text that was installed when it began. That can be older than its branch.
 - A quiet work proves less when it had no chance to show the problem.
-- A branch that is used again on the day of its last retro, or a retro of the last days, can give a `base` that is too old. Then a case is missed, but never a wrong one found.
+- A branch that is used again on the day of its last retro, or a retro of the last days, can give a `base` that is too old. Then a case is missed. When main is merged in on the day of the last retro, a work that began with the old text can count as one with the fix.
 - A finished work with no finding has no `base`: there the day decides.
 - `replace` compares words. The same rule in other words passes. After a rebase merge with more than one commit of text, it knows only the lines of the last one; this repo merges with squash.
 - The agent of the retro names the problem. A wrong name hides a case.

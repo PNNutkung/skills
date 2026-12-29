@@ -139,6 +139,7 @@ describe('an entry of the retro', () => {
     passed(add(entries));
     const before = get(fx.repo, SIGNALS);
     fx.record('s', []);
+    assert.equal(passed(add([entry('F1')])).added, 0);
     assert.deepEqual([passed(add(entries)).added, passed(add(entries)).measured, get(fx.repo, SIGNALS)], [0, 0, before]);
     fx.record('s', [said(0), said(1), said(2)]);
     assert.match(refused(add([...entries, entry('F2', [`${path}:2`, `${path}:3`])])), /F1 and F2 share lines/);
@@ -188,10 +189,12 @@ describe('what goes into the public repo', () => {
     const { fx, add, last } = retro(), sha = fx.commit('old work'), old = git(fx.repo, 'rev-parse', 'origin/main');
     fx.onMain({ 'later.md': 'x' });
     git(fx.repo, 'merge', '-q', '--no-edit', 'main');
-    const base = git(fx.repo, 'rev-parse', 'origin/main'), next = fx.commit('new work'), at = day => [{ sha, time: '2026-01-20T10:00:00Z' }, { sha: next, time: `${day}T10:00:00Z` }];
+    const merge = git(fx.repo, 'rev-parse', 'HEAD'), base = git(fx.repo, 'rev-parse', 'origin/main'), next = fx.commit('new work'), at = day => [{ sha, time: '2026-01-20T10:00:00Z' }, { sha: next, time: `${day}T10:00:00Z` }];
     put(fx.repo, LOG, get(fx.repo, LOG).replace(row('2026-02-01', 'nut/new', 2), row('2026-01-20', 'nut/new', 0) + row('2026-02-01', 'nut/new', 2)));
     passed(add([entry('F1', 'unknown')], { id: 1, commits: at('2026-01-21') }));
     assert.equal(last().base, base);
+    passed(add([entry('F1', 'unknown')], { id: 3, commits: [...at('2026-01-22'), { sha: merge, time: '2026-01-21T10:00:00Z' }] }));
+    assert.equal(last().base, base, 'the merge of main is the first commit');
     passed(add([entry('F1', 'unknown')], { id: 2, commits: at('2026-01-20') }));
     assert.equal(last().base, old);
   });

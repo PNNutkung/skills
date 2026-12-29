@@ -60,8 +60,9 @@ function isCorrected(run, finding, id) {
 function baseOf(root, commits, lastDay) {
   const known = (Array.isArray(commits) ? commits : []).filter(c => /^[a-f\d]{40}$/.test(c?.sha) && !Number.isNaN(Date.parse(c.time)));
   const isNew = c => new Date(c.time).toISOString().slice(0, 10) > lastDay, sorted = known.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-  const first = sorted.find(isNew) ?? sorted[0], r = first ? gitTry(root, ['merge-base', `${first.sha}^`, MAIN]) : null;
-  return r?.ok ? r.out.trim() : null;
+  const first = sorted.find(isNew) ?? sorted[0], startOf = parent => gitTry(root, ['merge-base', `${first.sha}^${parent}`, MAIN]);
+  const r = first ? [startOf(2), startOf(1)].find(x => x.ok) : null; // a work that starts with a merge of main has the text of that main
+  return r ? r.out.trim() : null;
 }
 
 /** What each problem of the run cost; a saved one is not read again, but it still shares no line -> { costs: Map(finding, { minutes, tokens }), reasons } */
@@ -75,7 +76,7 @@ function readCosts(entries, cwd, saved) {
       if (!saved.has(finding)) costs.set(finding, costOf(range));
       for (const r of ranges.filter(o => isShared(o, range))) reasons.push(`${nameOf(r.finding)} and ${nameOf(finding)} share lines of the session record, or one is an agent of the other: a lost minute counts one time`);
       ranges.push({ ...range, finding });
-    } catch (e) { reasons.push(`${nameOf(finding)}: ${e.message}`); }
+    } catch (e) { if (!saved.has(finding)) reasons.push(`${nameOf(finding)}: ${e.message}`); }
   }
   return { costs, reasons };
 }
