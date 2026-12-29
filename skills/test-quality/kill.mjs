@@ -188,9 +188,9 @@ export async function loadMutation(dir) {
  * The default runners: {runFile, runOne, close}. Each worker slot gets its own HEAD tree (one git extract per runner, then a copy per slot), the mutant is
  * written to its line before the run and the line put back after it. runFile runs the whole file with a per-test report (blank.mjs reporterFor), runOne
  * one test by name (or its whole file, with a note). A mutant run gets the heap cap (capHeap). repo: the repo; testCmd: the command with {file};
- * mutation: loadMutation's modules; timeout: seconds per run. close() removes the trees.
+ * mutation: loadMutation's modules; timeout: seconds per run; signal: runShell's. close() removes the trees.
  */
-export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = process.env, timeout = 120 }) {
+export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = process.env, timeout = 120, signal }) {
   const cache = new Map(), trees = new Map(), lines = new Map();
   const temp = tempDir('tq-kill-'), scratch = realpathSync(temp); // V8 coverage names real paths (macOS: /var is /private/var)
   const { NODE_TEST_CONTEXT, ...base } = env;
@@ -215,7 +215,7 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
   const inTree = async (mutant, file, slot, cmd, more = {}) => {
     const tree = await treeOf(slot);
     if (!existsSync(join(tree, file))) throw new Error(`${file} is not in ${head}: commit it first`);
-    if (!mutant) return runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: { ...runEnv, ...more }, timeout });
+    if (!mutant) return runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: { ...runEnv, ...more }, timeout, signal });
     const path = join(tree, mutant.file);
     const text = readFileSync(path, 'utf8');
     const line = newLineOf(mutant, text);
@@ -224,7 +224,7 @@ export function makeRunner({ repo, testCmd, mutation, head = 'HEAD', env = proce
     next[mutant.line - 1] = line;
     writeFileSync(path, next.join('\n'));
     try {
-      return await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: mutation.proc.capHeap(runEnv), timeout });
+      return await runShell(cmd.replaceAll('{file}', () => shq(file)), { cwd: tree, env: mutation.proc.capHeap(runEnv), timeout, signal });
     } finally {
       writeFileSync(path, text);
     }

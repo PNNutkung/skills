@@ -36,17 +36,18 @@ export function snapshotRepo({ repo, head, dir, links = [], env = process.env })
 /**
  * tq: loadTestQuality's result; repo: the user's repo; base, head: the commits the change runs between (head a child of base); scratch: where the throwaway
  * repo goes; cmd: the plan's test command ({file}); cover: plan.cover ({out}, {files}); stages: the stages to run; branchMin: PTDD_BRANCH_COVERAGE_MIN;
- * mutation: the mutation Result file (stage kill); links: [[name, real target]]; env: the env of the commands.
+ * mutation: the mutation Result file (stage kill); links: [[name, real target]]; env: the env of the commands; signal (an AbortSignal):
+ * it ends the command that runs, and the caller must not use the result.
  * -> {ok, findings, skipped, notChecked, notes, branch, stages} or {error}
  */
-export async function checkQuality({ tq, repo, base, head, scratch, cmd, cover, stages, branchMin, mutation, links = [], env }) {
+export async function checkQuality({ tq, repo, base, head, scratch, cmd, cover, stages, branchMin, mutation, links = [], env, signal }) {
   if (tq.error) return { error: tq.error };
   const dir = mkdtempSync(join(scratch, 'tq-'));
   try {
     snapshotRepo({ repo, head, dir, links, env });
     const argv = ['check', '--repo', dir, '--base', base, '--stage', stages.join(','), '--test-cmd', cmd, '--branch-min', String(branchMin),
       ...(stages.includes('branch') ? ['--cover-cmd', cover ?? ''] : []), ...(mutation ? ['--mutation', mutation] : [])];
-    const r = await tq.main(argv, { cwd: dir, env });
+    const r = await tq.main(argv, { cwd: dir, env, signal });
     if (r.code === 2) return { error: `test-quality: ${r.out.error}` };
     return { ...r.out, stages };
   } finally { rmSync(dir, { recursive: true, force: true }); }

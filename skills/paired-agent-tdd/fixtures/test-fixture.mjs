@@ -2,9 +2,10 @@
 // tdd.cli.test.mjs is the one file that starts the real CLI (spawned tests, parity, fuzz); every other call goes through fx.tdd -> main.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { SPEED_ENV, SPEED_OFF_ENV } from '../speed.mjs';
 import { main } from '../tdd.mjs';
@@ -92,10 +93,21 @@ function baseRepo(files) {
   return templates.get(key);
 }
 
+// macOS CI once said ENOTEMPTY here (cause unknown), and rmSync's own maxRetries does not list a folder again on Node 22: so up to 5 tries, and the last error names what is left
+async function removeTree(dir) {
+  for (let i = 1; ; i++) {
+    try { rmSync(dir, { recursive: true, force: true }); return; } catch (e) {
+      if (e.code !== 'ENOTEMPTY') throw e;
+      if (i === 5) throw new Error(`${e.message}; left: ${readdirSync(dir, { recursive: true }).slice(0, 20).join(', ')}`);
+      await pause(i * 100);
+    }
+  }
+}
+
 // base: src/alpha.txt=old, tests/existing_alpha.sh (needs a file src/alpha.txt). Nothing in the user's repo is ever committed by the gates.
 export function fixture(t, { files = {}, plan = {}, fake = {} } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pat-')));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => removeTree(dir));
   const repo = join(dir, 'repo'), stub = join(dir, 'stub'), tmp = join(dir, 'tmp');
   for (const d of [stub, tmp]) mkdirSync(d); // TMPDIR=tmp: the per-user zt-review base (the only place the ledger tools approve a run folder) lives in the fixture
   const base = baseRepo({ 'src/alpha.txt': 'old\n', 'tests/existing_alpha.sh': 'test -f src/alpha.txt\n', ...files });

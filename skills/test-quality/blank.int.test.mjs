@@ -33,6 +33,14 @@ describe('a node --test file', () => {
     assert.equal(r.git('status', '--porcelain'), '');
   });
 
+  // Blank / edge
+  it('should stop a test after 120 seconds when no timeout is given', async t => {
+    const r = repo({ ...SRC, 'test/cart.test.mjs': JS_TEST }), delays = [], real = globalThis.setTimeout;
+    t.mock.method(globalThis, 'setTimeout', (fn, ms, ...rest) => { delays.push(ms); return real(fn, ms, ...rest); });
+    await blankRun({ repo: r.dir, file: 'test/cart.test.mjs', lang: 'mjs', testCmd: ': {file}' });
+    assert.ok(delays.includes(120_000), delays.join());
+  });
+
   // Blank / fail
   it('should give no finding when every test uses the code', async () => {
     const r = repo({ ...SRC, 'test/cart.test.mjs': JS_TEST.split('\n').slice(0, 5).join('\n') });

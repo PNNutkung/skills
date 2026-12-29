@@ -33,3 +33,9 @@ test('should arm no stop timer for 0 ms when the budget is not strict', async t 
   const { seen } = await delays(t, { budget: 0, budgetStrict: false });
   assert.ok(!seen.includes(0), `timer delays: ${JSON.stringify(seen)}`);
 });
+
+// Rounds / edge
+test('should arm the longest timer that a process can hold when the strict budget is longer than that', async t => {
+  const { seen } = await delays(t, { budget: 2 ** 31, budgetStrict: true });
+  assert.equal(Math.max(...seen), 2_147_483_647, 'a longer one fires at once');
+});

@@ -72,7 +72,8 @@ function procStub(fx, { node = false } = {}) {
 const common = (fx, stub, cmd) => ['--repo', fx.repo, '--base', fx.base, '--head', fx.head, '--cmd', cmd, '--runner', stub.runner, '--jobs', '2'];
 async function mutateProc(fx, { args = [], flags = {}, cmd = PY, node = false } = {}) {
   const stub = procStub(fx, { node }), t0 = performance.now();
-  const r = await inProc([...common(fx, stub, cmd), '--scratch', mkdtempSync(join(fx.dir, 'scr-')), ...args], { env: flagEnv(flags) });
+  // these flags act on the run that starts every given test file (ADR 0046); mutate.select.test.mjs has the coverage runs
+  const r = await inProc([...common(fx, stub, cmd), '--scratch', mkdtempSync(join(fx.dir, 'scr-')), ...args], { env: flagEnv({ ZT_MUTATION_SELECT_MODE: 'all', ...flags }) });
   return { ...r, out: parsed(r.stdout), ms: performance.now() - t0, stub };
 }
 function headRun(fx, { args = [], flags = {}, cmd = PY } = {}) {
