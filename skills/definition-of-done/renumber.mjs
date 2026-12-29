@@ -95,7 +95,7 @@ function follow(line, { from, to, oldName, newName }) {
   return moved.replace(new RegExp(`\\b(ADRs?[ -]#?)(0*${from})(?!\\d)`, 'g'), (_, head, n) => head + String(to).padStart(n.length, '0'));
 }
 
-/** The files with a changed mention: [[path, latin1 text]]. Only a line that is in none of the refs is the branch's own; skip: paths to leave alone. */
+/** The files of the branch with a mention: [[path, new latin1 text]]. Only a line that is in none of the refs is the branch's own; skip: paths to leave alone. */
 function mentions(repo, refs, skip, move) {
   const at = { ...move, oldName: latin1(move.oldName), newName: latin1(move.newName) }, since = refs.map(ref => [ref, changedSince(repo, ref)]);
   const [[, own]] = since;
@@ -105,8 +105,7 @@ function mentions(repo, refs, skip, move) {
     const lines = text.split('\n'), next = lines.map(l => follow(l, at));
     if (next.join('\n') === text) return [];
     const added = since.map(([ref, files]) => addedSince(repo, ref, files.get(path), path));
-    const kept = lines.map((l, i) => (added.every(a => a.has(i + 1)) ? next[i] : l)).join('\n');
-    return kept === text ? [] : [[path, kept]];
+    return [[path, lines.map((l, i) => (added.every(a => a.has(i + 1)) ? next[i] : l)).join('\n')]];
   });
 }
 
@@ -129,13 +128,16 @@ const LABEL = /^(<{7}|\|{7}|>{7}) .*$/gm;
 /** True when the file still holds the conflict as git wrote it. Git writes it again in a temp folder; a file that the user worked on is not the same. */
 function untouched(repo, path) {
   const dir = mkdtempSync(join(tmpdir(), 'renumber-')), index = join(dir, 'index'), work = join(dir, 'work');
+  let same = false;
   try {
     const gitDir = git(repo, ['rev-parse', '--absolute-git-dir']).trim();
     copyFileSync(join(gitDir, 'index'), index);
     mkdirSync(work);
     git(work, ['--git-dir', gitDir, '--work-tree', work, '--literal-pathspecs', '-c', 'core.hooksPath=/dev/null', 'checkout', '--merge', '--', path], { env: { ...process.env, GIT_INDEX_FILE: index } });
-    return readFileSync(join(work, path), 'latin1').replace(LABEL, '$1') === read(repo, path, 'latin1')?.replace(LABEL, '$1');
-  } catch { return false; } finally { rmSync(dir, { recursive: true, force: true }); }
+    same = readFileSync(join(work, path), 'latin1').replace(LABEL, '$1') === read(repo, path, 'latin1')?.replace(LABEL, '$1');
+  } catch { /* git could not write it: the file stays in conflict */ }
+  rmSync(dir, { recursive: true, force: true });
+  return same;
 }
 
 /** The index of a merge that stopped: their text, when our side changed only the row of our ADR; else null. */
