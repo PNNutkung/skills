@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-6plet1
-written: "2026-12-29T14:35Z"
-commit: 44af22dc7
-code: dffec7ba585b
+written: "2026-12-29T14:40Z"
+commit: b137b2cdf
+code: f35b159e5c32
 state: open
 lessons: ""
 ---
@@ -23,11 +23,12 @@ lessons: ""
 - `D` lines in `answers.md` → other readers of that file take them as part of the answer above. They have a file of their own.
 - A letter as the quote of an item → it proves nothing after a change. The quote must be words of the option in force.
 - A test of definition-of-done that imports a review-page module → the ratchet fails in CI. Call the CLI.
+- A note after `?` that starts with an option letter was saved as that option → it is saved with the `?`.
 - Question files in tests with no `matters:` → `dod.mjs questions` refuses them, also in dev-workflow's tests.
 
 ## Left, and the next step
 
-1. PR 187 is open. Review by another agent, mutation gate (a first run of 187 mutants left 7; tests added), verify file, retro (workflow run `decided-list`).
+1. PR 187: the 8 review findings are fixed. Next: mutation gate, verify file, retro (workflow run `decided-list`).
 
 ## Skills to use
 
