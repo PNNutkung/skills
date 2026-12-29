@@ -491,9 +491,10 @@ export const nextNumber = names => 1 + Math.max(0, ...names.map(n => /^(\d{4})-/
 export const adrFileName = (n, slug) => `${String(n).padStart(4, '0')}-${slug}.md`;
 
 const cell = s => norm(s).replace(/\|/g, '\\|');
+const rowOf = e => `| [${e.n}](${e.file}) | ${cell(e.title)} | ${cell(e.status)} | ${(e.touches ?? []).map(g => `\`${cell(g)}\``).join(', ')} |`;
 /** The index block for entries [{n, file, title, status, touches}], sorted by number. */
 function indexBlock(entries) {
-  const rows = [...entries].sort((a, b) => a.n - b.n).map(e => `| [${e.n}](${e.file}) | ${cell(e.title)} | ${cell(e.status)} | ${(e.touches ?? []).map(g => `\`${cell(g)}\``).join(', ')} |`);
+  const rows = [...entries].sort((a, b) => a.n - b.n).map(rowOf);
   return [INDEX_OPEN, '| # | Title | Status | Touches |', '|---|---|---|---|', ...rows, INDEX_CLOSE].join('\n');
 }
 
@@ -504,4 +505,33 @@ export function upsertIndex(readme, entries) {
   const a = readme.indexOf(INDEX_OPEN), b = readme.indexOf(INDEX_CLOSE);
   if (a >= 0 && b > a) return readme.slice(0, a) + block + readme.slice(b + INDEX_CLOSE.length);
   return `${readme}${readme.endsWith('\n') ? '' : '\n'}\n${block}\n`;
+}
+
+const ROW_RE = /^\| \[(\d+)\]\(([^)]*)\) \|/;
+/** The lines of a README and where its index is: { all, open, close }, or null when it has none. */
+function indexLines(readme) {
+  const all = String(readme ?? '').split('\n');
+  const open = all.findIndex(l => l.includes(INDEX_OPEN)), close = all.findIndex(l => l.includes(INDEX_CLOSE));
+  return open >= 0 && close > open ? { all, open, close } : null;
+}
+export const hasIndex = readme => indexLines(readme) !== null;
+
+/** The README with the row of one ADR written, in its place or in number order; every other byte stays. No index yet: a new one with this row. */
+export function upsertRow(readme, entry) {
+  const at = indexLines(readme);
+  if (!at) return upsertIndex(readme, [entry]);
+  const { all, open, close } = at;
+  const rows = all.slice(open, close).flatMap((l, i) => { const m = ROW_RE.exec(l); return m ? [{ i: open + i, n: Number(m[1]), file: m[2] }] : []; });
+  const mine = rows.find(r => r.file === entry.file);
+  if (mine) all[mine.i] = rowOf(entry) + (all[mine.i].endsWith('\r') ? '\r' : '');
+  else all.splice(rows.find(r => r.n > entry.n)?.i ?? close, 0, rowOf(entry) + (all[open].endsWith('\r') ? '\r' : ''));
+  return all.join('\n');
+}
+
+/** The README without the index row of one ADR file. */
+export function dropRow(readme, file) {
+  const at = indexLines(readme);
+  if (!at) return readme;
+  const { all, open, close } = at;
+  return [...all.slice(0, open), ...all.slice(open, close).filter(l => ROW_RE.exec(l)?.[2] !== file), ...all.slice(close)].join('\n');
 }

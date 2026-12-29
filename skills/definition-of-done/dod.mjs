@@ -30,8 +30,13 @@
 //   tools --system S                     which tool writes the ticket: official CLI, trusted third-party CLI, ask the user to trust, or MCP / the file
 //   export --dod FILE --to ptdd|qa --out DIR
 //                                        ptdd: DIR/dod.json (plan.json dod[]) + DIR/dod-source.md (plan.json ticket); qa: DIR/requirements.json, answers.md, ticket.md
-//   adr --dod FILE                       write the ADR draft (English) from the DoD, answers.md, questions.md and ticket.md: the repo's ADR folder,
-//                                        the next number or this slug's existing file; refresh the index; install the pre-commit hook ($DOD_ADR_PRECOMMIT_HOOK_ENABLED=false: no)
+//   numbers [--repo DIR]                 the next free ADR number and plugin version, and who holds which: the default branch, the local folder and the
+//                                        open pull requests (gh) or merge requests (glab); what it cannot read is in `unread` (no session needed;
+//                                        $DOD_FREE_NUMBERS_ENABLED=false: only the local folder, no network)
+//   renumber [--repo DIR] [--slug SLUG]  give the ADR and the plugin version of the branch free numbers after another pull request took them, also in a
+//                                        merge that stopped on conflicts; changes only what the branch wrote, never commits (no session needed)
+//   adr --dod FILE [--number N]          write the ADR draft (English) from the DoD, answers.md, questions.md and ticket.md: the repo's ADR folder,
+//                                        the next free number (as `numbers`), or N, or this slug's existing file; write its index row; install the pre-commit hook ($DOD_ADR_PRECOMMIT_HOOK_ENABLED=false: no)
 //   adr-check --dod FILE                 after you reorganized the draft: every quote, question, option, pro, con and answer kept; DoD section untouched
 //   adrs [--repo DIR] --touches FILE...  the active ADRs whose touches match these files (no session needed)
 //   adrs [--repo DIR] --sync [--staged]  follow staged renames in every ADR's touches and the index (--staged: git add them; the pre-commit hook)
@@ -51,20 +56,24 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkAdrSources, checkAnswersHaveQuestions, checkQuestions, renderAdr } from './adr.mjs';
 import { approval, codeOf, interfaceOf } from './approval.mjs';
+import { claims } from './claims.mjs';
 import { decisionProblems, decisionsOf, quoteProblem } from './decided.mjs';
 import { FlagError, enabled } from './flags.mjs';
 import { HOOK_ENV, adrTarget, findAdrsFor, installHook, repoFiles, stagedRenames, syncRepo, topLevel, writeIndex } from './adrio.mjs';
 import { checkDod, checkTimeFloors, checkWhy, exportPtdd, exportQa, renderMarkdown, renderPrTop, renderTicket, sectionsAvailable, ticketCheck, verifyStates } from './dodcheck.mjs';
+import { pick } from './numbers.mjs';
 import { PLAN_ASKED, PLAN_MD, planOf } from './plan.mjs';
+import { RenumberError, renumber } from './renumber.mjs';
 import { ResumeError, listRuns, pickRun, readOld } from './resume.mjs';
 import { IDLE_MS, RENDERED_FILE, approve, close, expiredRun, open, readActive, recordAdr, toolFor, touch, trust } from './session.mjs';
 
-const COMMANDS = ['open', 'questions', 'check', 'render', 'ticket-check', 'tools', 'export', 'adr', 'adr-check', 'plan', 'adrs', 'approve', 'approval', 'trust', 'close'];
+const COMMANDS = ['open', 'questions', 'check', 'render', 'ticket-check', 'tools', 'export', 'adr', 'adr-check', 'plan', 'adrs', 'numbers', 'renumber', 'approve', 'approval', 'trust', 'close'];
 const NEEDS_RUN = new Set(['questions', 'check', 'render', 'ticket-check', 'export', 'adr', 'adr-check', 'plan', 'approve', 'approval']);
 const DOD_MJS = fileURLToPath(import.meta.url);
 const QUESTIONS_ENV = 'DOD_QUESTIONS_CHECK_ENABLED';
 const TIME_FLOOR_ENV = 'DOD_TIME_FLOOR_CHECK_ENABLED';
 export const TICKET_WHY_ENV = 'DOD_TICKET_WHY_ENABLED';
+const FREE_NUMBERS_ENV = 'DOD_FREE_NUMBERS_ENABLED';
 const DECIDED_ENV = 'DOD_DECIDED_LIST_ENABLED';
 export const RESUME_ENV = 'DOD_RESUME_ENABLED';
 export const REVIEW_HTML_ENV = 'DOD_REVIEW_HTML_ENABLED';
@@ -123,6 +132,7 @@ export function run(cmd, v, env = process.env) {
   if (cmd === 'tools') { if (!v.system) throw new Usage('tools needs --system'); return toolFor({ system: v.system, env }); }
   if (cmd === 'trust') { if (!v.cli) throw new Usage('trust needs --cli NAME'); return trust({ cli: v.cli, env }); }
   if (cmd === 'adrs') return adrs(v, env);
+  if (cmd === 'numbers' || cmd === 'renumber') return numbersCmd(cmd, v, env);
   if (!session) throw new Usage('no session id: pass --session, or ask the user for it');
   if (cmd === 'open') return openCmd(v, session, env);
   if (cmd === 'close') return close({ session, env });
@@ -188,7 +198,7 @@ export function run(cmd, v, env = process.env) {
     return { ok: true, ...(v.posted ? {} : ticketPage(env, rendered, ctx.ticket, readOr(join(active.run, TICKET_LANG_FILE), 'en'))) };
   }
   if (cmd === 'plan') return planCmd(v, { dod, ctx, active, env, why });
-  if (cmd === 'adr') return writeAdr(dod, ctx, active, session, env, why);
+  if (cmd === 'adr') return writeAdr(dod, ctx, active, session, env, { why, number: v.number });
   if (cmd === 'adr-check') {
     const target = adrTarget(active.repo, dod.slug);
     if (!target.existing) return { ok: false, errors: ['no ADR for this DoD yet: run adr first'] };
@@ -346,10 +356,34 @@ function noRun(session, env) {
   return new Usage(`run expired (idle over ${IDLE_MS / 3600e3} h): dod.mjs open --repo ${q(old.repo)} --slug ${old.slug} --resume ${q(old.run)}`);
 }
 
-function writeAdr(dod, ctx, active, session, env, why = true) {
+const held = (repo, env) => claims({ repo, env, online: enabled(env, FREE_NUMBERS_ENV, true) });
+const unreadOf = c => (c.unread ? { unread: c.unread } : {});
+
+function numbersCmd(cmd, v, env) {
+  const repo = topLevel(resolve(v.repo ?? '.'));
+  if (!repo) throw new Usage('numbers and renumber need a git repository (--repo DIR)');
+  const c = held(repo, env);
+  if (cmd === 'renumber') return renumber({ repo, slug: v.slug, claims: c });
+  return { ok: true, ...pick(c), held: { adr: c.adr.map(({ n, by }) => ({ n, by })), version: c.version }, ...unreadOf(c) };
+}
+
+/** The file and number of this DoD's ADR: its own ones, the number the user gave, or the next free one. -> adrTarget's result with unread, or { errors } */
+function freeTarget(repo, slug, given, env) {
+  if (given !== undefined && !/^0*[1-9]\d{0,3}$/.test(given)) throw new Usage(`--number takes a whole number from 1 to 9999, not ${JSON.stringify(given)}`);
+  const online = enabled(env, FREE_NUMBERS_ENV, true), number = given && Number(given), own = adrTarget(repo, slug);
+  if (own.existing && (!number || number === own.n)) return own;
+  if (own.existing) return { errors: [`the ADR of ${slug} has the number ${own.n} already (${own.file}): leave --number out`] };
+  const c = claims({ repo, env, online }), free = pick(c).adr;
+  const taken = c.adr.find(h => h.n === number);
+  if (taken) return { errors: [`ADR number ${number} is taken by ${taken.by} (${taken.file}): take ${free}, or leave --number out`] };
+  return { ...adrTarget(repo, slug, { number: number ?? free }), ...unreadOf(c) };
+}
+
+function writeAdr(dod, ctx, active, session, env, { why, number }) {
   const problems = decisionProblems(ctx.questions, ctx.changes);
   if (problems.length) return { ok: false, errors: problems };
-  const target = adrTarget(active.repo, dod.slug);
+  const target = freeTarget(active.repo, dod.slug, number, env);
+  if (target.errors) return { ok: false, errors: target.errors };
   const file = join(active.repo, target.file);
   // ADR 0023: a rewrite keeps the filled Interface and extra sections of this slug's ADR
   const previous = target.existing ? readOr(file) : undefined;
@@ -357,10 +391,10 @@ function writeAdr(dod, ctx, active, session, env, why = true) {
   if (r.errors.length) return { ok: false, errors: r.errors };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, r.text);
-  const index = join(active.repo, writeIndex(active.repo).file);
+  const index = join(active.repo, writeIndex(active.repo, { only: [target.file] }).file);
   recordAdr({ session, env, files: [file, index] }); // DOD_GUARD_ENABLED lets the agent edit these two files, no other ADR
   const hook = !enabled(env, HOOK_ENV, true) ? { skipped: `${HOOK_ENV}=false` } : installHook({ repo: active.repo, dodMjs: DOD_MJS });
-  return { ok: true, adr: file, index, rewritten: target.existing, kept: r.kept, hook, ...page(env, file, { outDir: active.run }) };
+  return { ok: true, adr: file, number: target.n, ...unreadOf(target), index, rewritten: target.existing, kept: r.kept, hook, ...page(env, file, { outDir: active.run }) };
 }
 
 const say = line => process.stderr.write(`dod-adr: ${line}\n`);
@@ -385,7 +419,7 @@ function adrs(v, env) {
 function main(argv) {
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['session', 'repo', 'slug', 'dod', 'to', 'out', 'lang', 'posted', 'system', 'cli', 'ticket-url', 'line', 'board', 'not-counted'].map(k => [k, { type: 'string' }]).concat(['fallback', 'pr', 'touches', 'sync', 'staged', 'install-hook', 'resume', 'merge'].map(k => [k, { type: 'boolean' }]))) });
+    parsed = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['session', 'repo', 'slug', 'dod', 'to', 'out', 'lang', 'posted', 'system', 'cli', 'ticket-url', 'line', 'board', 'not-counted', 'number'].map(k => [k, { type: 'string' }]).concat(['fallback', 'pr', 'touches', 'sync', 'staged', 'install-hook', 'resume', 'merge'].map(k => [k, { type: 'boolean' }]))) });
   } catch (e) { process.stderr.write(`dod: ${e.message}\n${USAGE}\n`); process.exit(2); }
   try {
     const result = run(parsed.positionals[0], { ...parsed.values, files: parsed.positionals.slice(1) });
@@ -393,7 +427,7 @@ function main(argv) {
     process.exit(result.ok === false ? 1 : result.translate ? 3 : 0); // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)
   } catch (e) {
     process.stderr.write(`dod: ${e.message}\n`);
-    process.exit(e instanceof Usage || e instanceof FlagError || e instanceof ResumeError || /a run is active|bad session id|bad slug/.test(e.message) ? 2 : 1);
+    process.exit(e instanceof Usage || e instanceof FlagError || e instanceof ResumeError || e instanceof RenumberError || /a run is active|bad session id|bad slug/.test(e.message) ? 2 : 1);
   }
 }
 
