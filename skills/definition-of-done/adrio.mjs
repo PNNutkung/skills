@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, normalize, resolve } from 'node:path';
-import { checkAdr, matchGlob, nextNumber, parseAdr, parseFrontmatter, syncTouches, setTouches, upsertIndex } from './adr.mjs';
+import { checkAdr, hasIndex, matchGlob, nextNumber, parseAdr, parseFrontmatter, syncTouches, setTouches, upsertIndex, upsertRow } from './adr.mjs';
 
 export const ADR_DIRS = ['docs/adr', 'docs/decisions', 'doc/adr', 'docs/architecture/decisions'];
 export const DEFAULT_ADR_DIR = 'docs/adr';
@@ -12,9 +12,10 @@ const HOOK_TAG = 'dod-adr-sync (definition-of-done)';
 const ADR_FILE = /^\d{4}-.+\.md$/;
 const INACTIVE = /superseded|deprecated|rejected/i;
 
-const git = (repo, args) => execFileSync('git', ['-C', repo, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
-const tryGit = (repo, args) => { try { return git(repo, args); } catch { return null; } };
-const nul = text => String(text ?? '').split('\0').filter(Boolean);
+/** git in the repo; opts: more options of execFileSync. claims.mjs, renumber.mjs and rules/checks/numbers.mjs use these too. */
+export const git = (repo, args, opts = {}) => execFileSync('git', ['-C', repo, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: Infinity, ...opts });
+export const tryGit = (repo, args) => { try { return git(repo, args); } catch { return null; } };
+export const nul = text => String(text ?? '').split('\0').filter(Boolean);
 /** A normalized path inside the repo, or null. */
 export function relPath(p) {
   if (typeof p !== 'string' || !p || isAbsolute(p) || p.includes('\0')) return null;
@@ -29,7 +30,7 @@ const readWorking = (repo, path) => { try { return readFileSync(join(repo, path)
 /** The repo's ADR folder: `.adr-dir` (adr-tools) wins, then the first known folder that exists, else docs/adr. */
 export function adrDir(repo) {
   const custom = relPath((readWorking(repo, '.adr-dir') ?? '').trim());
-  if (custom) return custom;
+  if (custom) return custom.replace(/\/+$/, '');
   return ADR_DIRS.find(d => existsSync(join(repo, d))) ?? DEFAULT_ADR_DIR;
 }
 
@@ -45,22 +46,27 @@ export function listAdrs(repo, { rev = null } = {}) {
   }).filter(a => typeof a.text === 'string');
 }
 
-const entryOf = a => { const p = parseAdr(a.text); return { n: a.n, file: a.file.split('/').pop(), path: a.file, title: (p.title ?? '').replace(/^\d+\.\s*/, ''), status: p.status ?? '', touches: p.touches, slug: p.slug, hasDod: !!p.section }; };
+/** The index entry of an ADR { n, file, text }. */
+export const entryOf = a => { const p = parseAdr(a.text); return { n: a.n, file: a.file.split('/').pop(), path: a.file, title: (p.title ?? '').replace(/^\d+\.\s*/, ''), status: p.status ?? '', touches: p.touches, slug: p.slug, hasDod: !!p.section }; };
 
-/** Where the ADR of this DoD slug goes: its existing file (rewritten in place) or the next number. */
-export function adrTarget(repo, slug) {
+/** Where the ADR of this DoD slug goes: its existing file (rewritten in place), or a new one with the number given, else the next one of the folder. */
+export function adrTarget(repo, slug, { number } = {}) {
   const all = listAdrs(repo);
   const mine = all.find(a => parseFrontmatter(a.text).slug === slug);
   if (mine) return { n: mine.n, file: mine.file, existing: true };
-  const n = nextNumber(all.map(a => a.file.split('/').pop()));
+  const n = number ?? nextNumber(all.map(a => a.file.split('/').pop()));
   return { n, file: `${adrDir(repo)}/${String(n).padStart(4, '0')}-${slug}.md`, existing: false };
 }
 
-/** Rewrite the index in the ADR folder's README from the working tree. -> { file, changed } */
-export function writeIndex(repo) {
+/**
+ * Write the index in the ADR folder's README from the working tree. only: the paths of the ADRs whose rows are written; every other row stays as it is,
+ * so two branches do not change the same lines (a README with no index gets all rows). -> { file, changed }
+ */
+export function writeIndex(repo, { only } = {}) {
   const dir = adrDir(repo), file = `${dir}/README.md`;
   const before = readWorking(repo, file);
-  const after = upsertIndex(before, listAdrs(repo).map(entryOf));
+  const entries = listAdrs(repo).map(entryOf);
+  const after = only && hasIndex(before) ? entries.filter(e => only.includes(e.path)).reduce(upsertRow, before) : upsertIndex(before, entries);
   if (after === before) return { file, changed: false };
   mkdirSync(join(repo, dir), { recursive: true });
   writeFileSync(join(repo, file), after);
@@ -93,19 +99,20 @@ export function loadAdrDod({ repo, file, rev = 'HEAD' }) {
   return { ok: true, file: rel, parsed, blob: (tryGit(repo, ['rev-parse', `${rev}:${rel}`]) ?? '').trim(), warnings };
 }
 
-/** Renames staged in the index: [[old, new]]. */
+/** Renames staged in the index: [[old, new]]. In a merge, not the moves that the merged side brings: its own ADRs follow them already. */
 export function stagedRenames(repo) {
   const parts = nul(tryGit(repo, ['diff', '--cached', '-M', '--name-status', '-z']));
   const out = [];
   for (let i = 0; i < parts.length; i++) if (/^R\d*$/.test(parts[i])) { out.push([parts[i + 1], parts[i + 2]]); i += 2; } else if (/^[CR]/.test(parts[i])) i += 2; else i += 1;
-  return out;
+  const there = new Set(nul(tryGit(repo, ['ls-tree', '-r', '-z', '--name-only', 'MERGE_HEAD']))); // no merge: none
+  return out.filter(([from, to]) => there.has(from) || !there.has(to));
 }
 
 /** The repo's files: the index, plus untracked ones that are not ignored unless staged only. */
 export const repoFiles = (repo, { staged = false } = {}) => nul(tryGit(repo, ['ls-files', '-z', '--cached', ...(staged ? [] : ['--others', '--exclude-standard'])]));
 
 /**
- * Follow renames in every ADR's touches, then refresh the index. stage: git add what changed (the pre-commit hook).
+ * Follow renames in every ADR's touches, then write the index rows of the ADRs that changed. stage: git add what changed (the pre-commit hook).
  * -> { changed: [file], changes: [{adr, ...change}], warnings: [string] }
  */
 export function syncRepo({ repo, renames, files, stage = false }) {
@@ -122,7 +129,7 @@ export function syncRepo({ repo, renames, files, stage = false }) {
     changed.push(a.file);
     changes.push(...r.changes.map(c => ({ adr: a.file, ...c })));
   }
-  if (changed.length) { const idx = writeIndex(repo); if (idx.changed) changed.push(idx.file); }
+  if (changed.length) { const idx = writeIndex(repo, { only: changed }); if (idx.changed) changed.push(idx.file); }
   if (stage && changed.length) git(repo, ['add', '--', ...changed]);
   return { changed, changes, warnings };
 }

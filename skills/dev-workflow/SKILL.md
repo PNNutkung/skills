@@ -77,7 +77,7 @@ At least two variants, each with a pro and a con, one recommended; a mermaid dia
 
 ## 3. Lock
 
-Before `dod.mjs adr`, look at the open pull requests (`gh pr list`, then their files): take the next ADR number and plugin version none of them already claims. Once: `dod.mjs adr`, the ADR prose, the `## Interface` section (`dod.mjs adr` writes the empty heading): the names, inputs, outputs and errors of every new or changed module, CLI or API, and a mermaid diagram of how they connect; then `render` for the ticket and `dod.mjs plan --dod <dod.json> --merge`: one page with the DoD, the Interface, the ticket and the merge choice of this pull request (with the one-page flag off: `interface.html` from `adr-check`). The user approves it with one line before TDD (`dod.mjs approval --line 'Plan A #<code>, Merge B #<code>'`); then post the ticket and commit the ADR. `next` checks the ADR whose front matter says `dod: <slug>` against that approval: a later change of the DoD or the Interface needs a new one. Close the DoD session.
+`dod.mjs numbers` prints the free plugin version; `dod.mjs adr` takes the free ADR number (ADR 0051). Once: `dod.mjs adr`, the ADR prose, the `## Interface` section (`dod.mjs adr` writes the empty heading): the names, inputs, outputs and errors of every new or changed module, CLI or API, and a mermaid diagram of how they connect; then `render` for the ticket and `dod.mjs plan --dod <dod.json> --merge`: one page with the DoD, the Interface, the ticket and the merge choice of this pull request (with the one-page flag off: `interface.html` from `adr-check`). The user approves it with one line before TDD (`dod.mjs approval --line 'Plan A #<code>, Merge B #<code>'`); then post the ticket and commit the ADR. `next` checks the ADR whose front matter says `dod: <slug>` against that approval: a later change of the DoD or the Interface needs a new one. Close the DoD session.
 
 ## 4. TDD
 
@@ -122,7 +122,7 @@ Run the `retro` skill on the branch before merging; approved proposals go into t
 
 **Wiki** (`WORKFLOW_WIKI_CHECK_ENABLED`, default `true`; ADR 0038): put what the next agent needs into the topic pages with the [wiki](../wiki/SKILL.md) skill, then close the work note (`wiki.mjs note --close --lessons <page.md,...>`, or `--nothing "<reason>"`) and commit it. `next` refuses an open or old note and a failing `wiki.mjs check`. With no wiki it asks for one question to the user, once per repo: may agents keep a wiki in `docs/wiki/`? Yes: `wiki.mjs init`, then the note. No: `wiki.mjs decline`.
 
-`next` reaches `done`. Just before the merge, fetch the default branch: if another PR merged first with the same ADR number or plugin version, merge the default branch in and take the next free ones.
+`next` reaches `done`. Just before the merge, fetch the default branch: if another PR merged first, merge the default branch in. With the same ADR number or plugin version, or a conflict on them, `git add` new files, run `dod.mjs renumber`, resolve each file in its `conflicts`, then `git add -A`.
 
 **Merge** (`WORKFLOW_EARLY_MERGE_ENABLED`, default `true`; ADR 0044): run `node "$SK/workflow.mjs" merge-check` when CI is over. Exit 0: merge now, without a question. Exit 1: ask the user once with every reason it lists, save the answer in `RUN/answers.md`; after a yes, `merge-check --answer A<n>`: it holds for this commit and these reasons only. The choice is for one pull request only ([conditions](gates.md#merge-check)). Send open retro proposals after the merge.
 

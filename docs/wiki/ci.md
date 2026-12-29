@@ -3,8 +3,8 @@ type: topic
 title: CI and time caps
 summary: The CI jobs, the 30 s and 120 s caps, the 3 shards, the test order file, and what to do when a job is red or gets no runner.
 covers: [".github/workflows/test.yml", "rules/checks/run-tests.mjs", "rules/checks/test-time.mjs"]
-checked: 0f61e91d6
-hash: df00f6ba47d5
+checked: d8e6f8f52
+hash: 4798a7635f43
 ---
 
 ## How it works now
@@ -17,6 +17,8 @@ hash: df00f6ba47d5
 - The Linux job runs with `--linked-tmp`: the temp folder is a symlink, so a wrong path compare fails on Linux too, not only on macOS ([paths.md](../../rules/paths.md)).
 - `exam-lock` and `exam-gate` start by `workflow_run` with the code of main, because GitHub blocks `pull_request_target` in public repos ([ADR 36](../adr/0036-rsi-gate.md), [exam-lock.yml](../../.github/workflows/exam-lock.yml)).
 - `exam-gate` shows "not examined" (yellow) on a normal pull request that changes a skill. That is not a failure ([ADR 36 A6](../adr/0036-rsi-gate.md)).
+- `rules/checks/numbers.mjs` fails for two ADRs with one number, and for a change in `skills/`, `hooks/`, `lib/` or `rules/` with no higher plugin version ([ADR 51](../adr/0051-free-numbers.md)).
+- Two ADRs with one number that are both on main already: `renumber` changes nothing. Rename one of them on a branch of its own ([ADR 51](../adr/0051-free-numbers.md)).
 - The checks of test names, skill copies, the wiki, the retro signals, the exam cases (`bare-check`) and similar ones run on one job only: Node 24 on Ubuntu, shard 1 ([test.yml](../../.github/workflows/test.yml)).
 
 ## Tried, and it failed

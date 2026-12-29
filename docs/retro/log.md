@@ -52,3 +52,4 @@ One line per retro (the retro skill appends it).
 | 2026-12-28 | nut/project-thread-iiu91q | 8 | 115394163 | 2 | 2 | 0 | 0 |
 | 2026-12-29 | nut/project-thread-6plet1 | 1 | 35241840 | 2 | 2 | open 1 | 0 |
 | 2026-12-29 | nut/project-thread-3xvop3 | 4 | 382353855 | 4 | 4 | open 1 | 0 |
+| 2026-12-29 | nut/project-thread-8w1o2t | 1 | 44042976 | 2 | 2 | 0 | 0 |
