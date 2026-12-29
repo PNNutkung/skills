@@ -28,8 +28,8 @@ const DOD = {
   required: Object.fromEntries(['featureFlag', 'backwardCompat', 'nonGoals', 'verifyEnv', 'testTiers'].map(k => [k, { value: k === 'nonGoals' || k === 'testTiers' ? ['x'] : 'x', source: u(Q1) }])),
   unconfirmed: [],
 };
-const QUESTIONS = 'brief: export reports\n\nQ1: Which pages?\nsource: the ticket\n(A) both\n  + a\n  - b\n(B) sales\n  + c\n  - d\ndoing: d\nwhy: w\ngain: g\nrecommended: B, r\ntime: t\n';
-const BOARD_QUESTION = '\nQ2: Which design?\nsource: the board\n(A) stream it\n  + small\n  - new endpoint\n(B) in the browser\n  + no backend\n  - slow\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n';
+const QUESTIONS = 'brief: export reports\n\nQ1: Which pages?\nmatters: scope\nsource: the ticket\n(A) both\n  + a\n  - b\n(B) sales\n  + c\n  - d\ndoing: d\nwhy: w\ngain: g\nrecommended: B, r\ntime: t\n';
+const BOARD_QUESTION = '\nQ2: Which design?\nmatters: design\nsource: the board\n(A) stream it\n  + small\n  - new endpoint\n(B) in the browser\n  + no backend\n  - slow\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n';
 const BOARD = {
   slug: 'csv', question: 'Q2', concept: 'Export a report as **CSV** from sales', diagram: 'flowchart LR\n  button --> stream',
   variants: [{ id: 'A', title: 'stream it', pros: ['small'], cons: ['new endpoint'] }, { id: 'B', title: 'in the browser', pros: ['no backend'], cons: ['slow'] }],

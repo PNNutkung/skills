@@ -19,7 +19,7 @@ const OFF = { WORKFLOW_TEST_QUALITY_CHECK_ENABLED: 'false', WORKFLOW_WIKI_CHECK_
 /** the variables of the blank run of the test-quality check (ADR 0028), so the started commands load stubs as an import would */
 const STUB = Object.fromEntries(['NODE_OPTIONS', 'TQ_STUB_ROOT', 'TQ_STUB_FILES'].filter(k => process.env.TQ_STUB_ROOT && k in process.env).map(k => [k, process.env[k]]));
 
-const question = (id, title, options, recommended) => `${id}: ${title}\nsource: the ticket\n${options.map(([l, text]) => `(${l}) ${text}\n  + small\n  - no more than that\n`).join('')}doing: write it\nwhy: the code depends on it\ngain: a clear limit\nrecommended: ${recommended}, it is small\ntime: t\n\n`;
+const question = (id, title, options, recommended) => `${id}: ${title}\nmatters: design\nsource: the ticket\n${options.map(([l, text]) => `(${l}) ${text}\n  + small\n  - no more than that\n`).join('')}doing: write it\nwhy: the code depends on it\ngain: a clear limit\nrecommended: ${recommended}, it is small\ntime: t\n\n`;
 const BOARD = { slug: 'big', question: 'Q2', concept: 'One function says if a number is big', diagram: 'flowchart LR\n  number --> isBig --> answer', recommended: 'A',
   variants: [{ id: 'A', title: 'one compare', pros: ['small'], cons: ['no more than that'] }, { id: 'B', title: 'a table', pros: ['small'], cons: ['no more than that'] }] };
 const QUESTIONS = `brief: say if a number is big\n\n${question('Q1', 'From which number on?', [['A', 'ten'], ['B', 'a hundred']], 'A')}${question('Q2', 'Which design?', [['A', 'one compare'], ['B', 'a table']], 'A')}`;

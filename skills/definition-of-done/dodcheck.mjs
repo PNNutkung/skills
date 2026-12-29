@@ -1,6 +1,7 @@
 // Pure checks for the definition-of-done skill: no I/O, no model. checkDod is the gate, exportPtdd/exportQa feed the next skills, and
 // renderTicket/ticketCheck keep a rewritten ticket description honest (every original sentence kept, every DoD item on its checklist).
-// ctx = { answers: answers.md text, ticket: ticket.md text, show(path) -> file text at HEAD or null }.
+// ctx = { answers: answers.md text, ticket: ticket.md text, show(path) -> file text at HEAD or null,
+//   decided(ref, quote) -> why the quote is not in the choice of decision D<n> that is in force, or null (decided.mjs, ADR 0049) }.
 // checkWhy gates the why / outcomes / costOfInaction fields (ADR 0012); the 4 ticket sections come from skills/ticket-writer/why.mjs.
 // ticket-writer is a sibling skill (ADR 0012). Installed alone (npx skills add), this skill still runs, without the 4 ticket sections.
 /** The module at spec (relative to this file), or null when it is not installed (or does not load). */
@@ -19,22 +20,21 @@ export const REQUIRED = ['featureFlag', 'backwardCompat', 'nonGoals', 'verifyEnv
 export const KINDS = ['happy', 'fail', 'edge'];
 const DOD_ID = /^[A-Za-z][A-Za-z0-9]{0,11}$/; // the id rule of paired-agent-tdd gates.mjs: it goes into test names
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const ANSWER_REF = /^A(\d+)$/;
 const SPEC_REF = /^(.+):(\d+)$/;
 // "(A1)" or "(A1, T2)" at the end of an item text: adr.mjs writes the source ref there itself, so the ADR would show it twice
-const TRAILING_REF = /\([ATS]\d+(?:, [ATS]\d+)*\)$/;
+const TRAILING_REF = /\([ADTS]\d+(?:, [ADTS]\d+)*\)$/;
 const SPEC_TOLERANCE = 2; // lines of slack around a spec ref, as in qa-sweep findings.mjs
 const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 const has = (hay, quote) => norm(quote) !== '' && norm(hay).includes(norm(quote));
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The text of answer A<n> in answers.md (without the "A<n>: " prefix and its time line), or null. */
-export function answerText(answers, ref) {
-  const m = ANSWER_REF.exec(String(ref ?? ''));
-  if (!m || typeof answers !== 'string') return null;
-  const block = answers.split(/^(?=A\d+: )/m).find(b => b.startsWith(`A${m[1]}: `));
-  return block ? block.slice(m[0].length + 2).replace(/^time:.*$/m, '').replace(/^was: .*$/gm, '') : null; // was: an answer the user changed (ADR 0033)
+/** The text of answer A<n> in answers.md, or of D<n> in answers.decided.md with kind 'D' (without the "A<n>: " prefix and its time line), or null. */
+export function answerText(answers, ref, kind = 'A') {
+  const id = String(ref ?? '');
+  if (!(kind === 'D' ? /^D\d+$/ : /^A\d+$/).test(id) || typeof answers !== 'string') return null;
+  const block = answers.split(kind === 'D' ? /^(?=D\d+: )/m : /^(?=A\d+: )/m).find(b => b.startsWith(`${id}: `));
+  return block ? block.slice(id.length + 2).replace(/^time:.*$/m, '').replace(/^was: .*$/gm, '') : null; // was: an answer the user changed (ADR 0033)
 }
 
 /** -> null when the source checks out, else the reason. */
@@ -56,7 +56,8 @@ function sourceProblem(source, ctx) {
     const window = text.split('\n').slice(Math.max(1, line - SPEC_TOLERANCE) - 1, line + SPEC_TOLERANCE).join(' ');
     return has(window, quote) ? null : `quote not found within ${SPEC_TOLERANCE} lines of ${ref}`;
   }
-  return `unknown source kind ${JSON.stringify(kind)} (spec, ticket, user, or assumed with accepted)`;
+  if (kind === 'decided') return ctx.decided ? ctx.decided(ref, quote) : `${ref} is not a decision in questions.md`;
+  return `unknown source kind ${JSON.stringify(kind)} (spec, ticket, user, decided, or assumed with accepted)`;
 }
 
 function itemProblems(item, ctx) {
@@ -251,7 +252,7 @@ const mustPass = (dod, ctx) => {
 function provenance(item, ctx) {
   const s = item.source;
   if (s.kind === 'assumed') return `accepted ${item.accepted}: ${norm(answerText(ctx.answers, item.accepted))}`;
-  if (s.kind === 'user') return `${s.ref}: ${norm(s.quote)}`;
+  if (s.kind === 'user' || s.kind === 'decided') return `${s.ref}: ${norm(s.quote)}`;
   return norm(s.quote);
 }
 
@@ -265,22 +266,29 @@ export function exportPtdd(dod, ctx) {
   const parts = ['# DoD sources', '', '## ticket.md', '', ctx.ticket ?? '', '', '## answers (question, then answer)', ''];
   for (const i of dod.items) {
     if (i.source.kind === 'user') parts.push(`${norm(i.source.question)}`, `${i.source.ref}: ${norm(i.source.quote)}`, '');
-    if (i.source.kind === 'assumed') parts.push(provenance(i, ctx), '');
+    if (i.source.kind === 'assumed' || i.source.kind === 'decided') parts.push(provenance(i, ctx), '');
   }
   parts.push('## spec quotes', '', ...dod.items.filter(i => i.source.kind === 'spec').map(i => `${i.source.ref}: ${norm(i.source.quote)}`), '');
   return { dod: items, sourceText: parts.join('\n') };
 }
 
-/** qa-sweep: findings.json requirements[] (kinds spec, ticket, user) and answers.md as is. An accepted assumption becomes a user requirement. */
+/** qa-sweep: findings.json requirements[] (kinds spec, ticket, user) and answers.md as is. An accepted assumption becomes a user requirement.
+ * So does a decision made for the user, which gets an answer of its own that says so: qa-sweep looks each user quote up in answers.md. */
 export function exportQa(dod, ctx) {
   mustPass(dod, ctx);
+  const used = [...String(ctx.answers ?? '').matchAll(/^A(\d+): /gm)].map(m => Number(m[1]));
+  let next = Math.max(0, ...used), answers = ctx.answers ?? '';
+  const fromDecision = ({ ref, quote }) => {
+    answers += `\nA${++next}: (${ref}, decided for the user) ${norm(quote)}\n`;
+    return { kind: 'user', ref: `A${next}`, quote: norm(quote) };
+  };
   const requirements = dod.items.map(i => {
-    const s = i.source.kind === 'assumed'
+    const s = i.source.kind === 'decided' ? fromDecision(i.source) : i.source.kind === 'assumed'
       ? { kind: 'user', ref: i.accepted, quote: norm(answerText(ctx.answers, i.accepted)) }
       : { kind: i.source.kind, ref: i.source.ref, quote: i.source.quote };
     return { id: i.id, text: norm(i.text), source: s };
   });
-  return { requirements, answers: ctx.answers ?? '' };
+  return { requirements, answers };
 }
 
 // ---------- the ticket rewrite ----------

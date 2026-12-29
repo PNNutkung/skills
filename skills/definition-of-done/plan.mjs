@@ -13,12 +13,15 @@ export const dodOf = adr => splitSections(adr).sections.find(s => s.name === 'De
 /** The hashes of the ADR that an approval holds for. */
 export const adrHashes = adr => ({ dod: codeOf(dodOf(adr)), interface: codeOf(interfaceOf(adr)) });
 
-/** The plan of an ADR and a ticket ('' or null: no ticket): { text, code, dod, interface, ticket }; code names the exact text, the others name one part each. */
-export function planOf({ adr, ticket, notCounted = [], slug }) {
+/** The plan of an ADR and a ticket ('' or null: no ticket): { text, code, dod, interface, ticket }; code names the exact text, the others name one part each.
+ * decisions: decisionsOf's Map (ADR 0049), from the run folder: a change by the user gives another code at once. */
+export function planOf({ adr, ticket, notCounted = [], slug, decisions = new Map() }) {
+  const decided = [...decisions.values()].map(d => `- **${d.id}** ${d.title}\n  - ${d.first}${d.changed ? `\n  - Changed by the user: ${d.answer}` : ''}`);
   const text = [
     `# Plan: ${slug}`,
     `## Definition of done\n\n${dodOf(adr)}`,
     `## Interface\n\n${interfaceOf(adr)}`,
+    ...(decided.length ? [`## Decided for the user\n\n${decided.join('\n')}`] : []), // the user sees each one, also those made after the question page
     ...(ticket ? [`## Ticket\n\n${ticket.trim()}`] : []),
     ...(notCounted.length ? [`## Checks that may stay pending at the merge\n\n${notCounted.map(n => `- ${n}`).join('\n')}`] : []),
   ].join('\n\n').concat('\n');

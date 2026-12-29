@@ -216,7 +216,7 @@ test('should refuse a question in questions but not in check when it has no doin
     return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
   };
   const run = cli2({}, 'open', '--repo', repo, '--slug', 'questions-explained').json.run;
-  writeFileSync(join(run, 'questions.md'), 'Q1: Which pages?\nwhy: w\n(A) both\n  + consistent\n  - more work\n(B) sales\n  + small\n  - stock waits\nrecommended: A\ntime: t\n');
+  writeFileSync(join(run, 'questions.md'), 'Q1: Which pages?\nmatters: scope\nwhy: w\n(A) both\n  + consistent\n  - more work\n(B) sales\n  + small\n  - stock waits\nrecommended: A\ntime: t\n');
   const saved = cli2({}, 'questions');
   assert.equal(saved.code, 1);
   assert.deepEqual(saved.json.errors, ['brief is missing: say what the work is, why, and link the ticket or the request', 'Q1 needs source: where the question comes from', 'Q1 needs doing: what we will do', 'Q1 needs gain: what the user gets once it is answered', 'Q1 needs recommended: <letter>, <why this option>']);
@@ -235,7 +235,7 @@ test('should refuse questions.md with a missing pro, con or second option when t
     return { code: r.status, json: (() => { try { return JSON.parse(r.stdout); } catch { return null; } })() };
   };
   const run = cli2({}, 'open', '--repo', repo, '--slug', 'questions-check').json.run;
-  writeFileSync(join(run, 'questions.md'), 'brief: export reports\n\nQ1: Which pages?\nsource: chat\n(A) both\n  + consistent\n(B) sales\n  + small\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n\nQ2: Flag?\nsource: chat\n(A) yes\n  + safe\n  - one more flag\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n');
+  writeFileSync(join(run, 'questions.md'), 'brief: export reports\n\nQ1: Which pages?\nmatters: scope\nsource: chat\n(A) both\n  + consistent\n(B) sales\n  + small\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n\nQ2: Flag?\nmatters: scope\nsource: chat\n(A) yes\n  + safe\n  - one more flag\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n');
   const saved = cli2({}, 'questions');
   assert.equal(saved.code, 1);
   assert.deepEqual(saved.json.errors, ['Q1 (A) needs at least one pro and one con', 'Q1 (B) needs at least one pro and one con', 'Q2 needs at least two options']);
@@ -249,7 +249,7 @@ test('should refuse questions.md with a missing pro, con or second option when t
   assert.equal(cli2({ DOD_QUESTIONS_CHECK_ENABLED: 'false' }, 'check', '--dod', dodFile).code, 0, 'the flag turns the new check off');
   assert.equal(cli2({ DOD_QUESTIONS_CHECK_ENABLED: 'no' }, 'check', '--dod', dodFile).code, 2, 'a value outside true|false stops the tool');
 
-  writeFileSync(join(run, 'questions.md'), 'brief: export reports\n\nQ1: Which pages?\nsource: chat\n(A) both\n  + consistent\n  - more work\n(B) sales\n  + small\n  - stock waits\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n');
+  writeFileSync(join(run, 'questions.md'), 'brief: export reports\n\nQ1: Which pages?\nmatters: scope\nsource: chat\n(A) both\n  + consistent\n  - more work\n(B) sales\n  + small\n  - stock waits\ndoing: d\nwhy: w\ngain: g\nrecommended: A, r\ntime: t\n');
   const fixed = cli2({}, 'questions'); // the pros and cons are fixed; answers.md now also holds A2-A6, whose questions were never saved (P7 of the issue #19 retro)
   assert.deepEqual(fixed.json.errors, [2, 3, 4, 5, 6].map(n => `Q${n} is not in questions.md: save each question with its options, pros and cons when you ask it`));
   assert.equal(cli2({ DOD_QUESTIONS_CHECK_ENABLED: 'false' }, 'questions').code, 0, 'the flag turns the answers check off');

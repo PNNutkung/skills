@@ -63,3 +63,29 @@ test('should list DOD_RESUME_ENABLED with its default when the README flags tabl
   assert.match(readme, /^\| `DOD_RESUME_ENABLED` \| `true` \\\| `false` \| `true` \|[^\n]*--resume/m);
   assert.match(read('dod.mjs').split('\nimport ')[0], /open [^\n]*--resume/);
 });
+
+// Grill / happy
+// allow: Blank Grill
+test('should tell the agent what to ask and what to decide itself when SKILL.md describes the grill', () => {
+  const grill = skill.split(/^## /m).find(part => part.startsWith('3. '));
+  for (const re of [/Ask only[^\n]*looks[^\n]*design[^\n]*scope[^\n]*money[^\n]*cannot be undone/, /`matters:`/, /decide yourself[^\n]*`D<n>`/, /never hide a decision/i, /`D3 B`/, /DOD_DECIDED_LIST_ENABLED=false/]) assert.match(grill, re, String(re));
+  const block = /```\n {2}Q4: [\s\S]*?```/.exec(grill)?.[0] ?? '';
+  assert.match(block, /\n {2}matters: scope\n/);
+  assert.match(block, /\n {2}D1: [^\n]+\n[\s\S]*\n {2}decided: [A-Z], \S/);
+  assert.match(skill, /"kind": "decided", "ref": "D1"/);
+});
+
+// Grill / happy
+// allow: Blank Grill
+test('should give DOD_DECIDED_LIST_ENABLED its default when the README flags table lists it', () => {
+  assert.match(readFileSync(join(ROOT, 'README.md'), 'utf8'), /^\| `DOD_DECIDED_LIST_ENABLED` \| `true` \\\| `false` \| `true` \|/m);
+  assert.match(read('dod.mjs').split('\nimport ')[0], /DOD_DECIDED_LIST_ENABLED/);
+});
+
+// Grill / happy
+// allow: Blank Grill
+test('should point the rule at the list when ask-dont-assume says what to ask', () => {
+  const rule = readFileSync(join(ROOT, 'rules', 'ask-dont-assume.md'), 'utf8').split('\n').find(l => l.includes('ask-dont-assume/judgment-only'));
+  assert.match(rule, /looks[^\n]*design[^\n]*scope[^\n]*money[^\n]*undone/);
+  assert.match(rule, /D1/);
+});

@@ -3,8 +3,8 @@ type: topic
 title: Review pages and their language
 summary: How documents become HTML pages for the user, why a command exits 3, and the rules for questions and answers.
 covers: ["skills/review-page/SKILL.md", "skills/review-page/page.mjs"]
-checked: 2b41aac58
-hash: eb86d636ce7a
+checked: b137b2cdf
+hash: 5a42c0d0e3fd
 ---
 
 ## How it works now
@@ -17,6 +17,8 @@ hash: eb86d636ce7a
 - A question file needs a `brief:`, and each question needs source, doing, why, gain, 2 options or more with a pro and a con, and a recommended letter with a reason ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
 - An option is a short title, then Kigou lines for its details; the box and the reason take details too. No line has more than 25 words, else `check` and `page` stop ([ADR 47](../adr/0047-kigou-options.md)).
 - The user copies one line (`Q1 A, Q2 B: note`). `review-page.mjs answers` saves it word for word, and keeps a changed answer as `was:` ([ADR 33](../adr/0033-question-loop.md)).
+- The agent asks only about looks, design, scope, money and steps that cannot be undone (`matters:`). Its other choices are `D1`, `D2`... in a list below the questions, and `D3 B` on the user's line changes one ([ADR 49](../adr/0049-decided-list.md)).
+- Changed decisions go to `answers.decided.md`, never to `answers.md`: older readers would take a `D` line as part of the answer above it ([ADR 49](../adr/0049-decided-list.md)).
 - On a page with new questions the answered ones are folded, and Copy takes only the open ones ([ADR 33 A13](../adr/0033-question-loop.md)).
 - A page uses no network, except one pinned mermaid file when it has a diagram ([ADR 25 A3](../adr/0025-review-html.md)).
 - Raw HTML in the Markdown shows as text, and only http and https links work ([ADR 25 A9](../adr/0025-review-html.md)).
