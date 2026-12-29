@@ -2,7 +2,9 @@
 // that the branch took, and no byte of other work changes (ADR 0050). Stopped merges are in renumber-conflict.test.mjs.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MANIFEST, OLD_ROW, README, adrText, baseRepo, claimsOf, cleanUp, copyRepo, index, manifest, printed, row } from './fixtures/renumber-kit.mjs';
+import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MANIFEST, OLD_ROW, README, adrText, baseRepo, claimsOf, cleanUp, copyRepo, index, manifest, printed, row, tempDir } from './fixtures/renumber-kit.mjs';
 import { renumber, setVersion } from './renumber.mjs';
 
 after(cleanUp);
@@ -172,6 +174,111 @@ describe('the branch added two ADRs', () => {
     const r = two(), before = r.files();
     assert.deepEqual(printed(await renumber({ repo: r.repo, slug: 'mine', claims })), { ok: true, adr: { from: 3, to: 5 }, version: null, files: movedFiles(5), conflicts: [] });
     assert.deepEqual(r.files(), { ...movedTo(before, 5), [README]: index(OLD_ROW, row(4, 'next'), row(5, 'mine')) });
+  });
+});
+
+describe('only the lines of the branch change', () => {
+  const taken = claimsOf({ main: { adr: { ...OLD_ADRS, other: 3 }, version: '2.4.1' }, local: { adr: { mine: 3 }, version: '2.4.1' } });
+  const run = async r => printed(await renumber({ repo: r.repo, claims: taken }));
+  /** Main at a base with these files; then the branch from it, with the ADR and what `change` does. */
+  function from(files, change) {
+    const r = copyRepo(BASE);
+    for (const [p, t] of Object.entries(files)) r.put(p, t);
+    if (Object.keys(files).length) r.commit('files');
+    r.fetched('HEAD');
+    r.g('checkout', '-qb', 'mine');
+    r.put('docs/adr/0003-mine.md', adrText(3, 'mine'));
+    change(r);
+    r.commit('mine');
+    return r;
+  }
+
+  // Renumber / edge
+  it('should change the right line of the next file when the branch turned a file into a link', async () => {
+    const r = from({ 'a/one.md': 'one\n', 'b/notes.md': 'ADR 3 is of Ann.\nx\ny\n' }, b => {
+      rmSync(join(b.repo, 'a/one.md'));
+      symlinkSync('../b/notes.md', join(b.repo, 'a/one.md'));
+      b.put('b/notes.md', 'ADR 3 is of Ann.\nx\ny\nSee ADR 3\n');
+    });
+    assert.deepEqual((await run(r)).files, ['b/notes.md', 'docs/adr/0004-mine.md', README]);
+    assert.equal(r.read('b/notes.md'), 'ADR 3 is of Ann.\nx\ny\nSee ADR 4\n');
+  });
+
+  // Renumber / fail
+  it('should write through no link when the branch added a link to a file or a folder', async () => {
+    const out = tempDir('outside-');
+    writeFileSync(join(out, 'x.md'), 'ADR 3 outside\n');
+    const r = from({ 'docs/plan.md': 'ADR 3 is planned.\n' }, b => {
+      symlinkSync('docs/plan.md', join(b.repo, 'PLAN.md'));
+      symlinkSync(join(out, 'x.md'), join(b.repo, 'L.md'));
+      b.put('part/x.md', 'ADR 3 inside\n');
+    });
+    rmSync(join(r.repo, 'part'), { recursive: true });
+    symlinkSync(out, join(r.repo, 'part'));
+    assert.deepEqual((await run(r)).files, ['docs/adr/0004-mine.md', README]);
+    assert.deepEqual([readFileSync(join(out, 'x.md'), 'utf8'), r.read('docs/plan.md')], ['ADR 3 outside\n', 'ADR 3 is planned.\n']);
+  });
+
+  // Renumber / fail
+  it('should move no ADR when the ADR folder is a link', async () => {
+    const r = from({}, () => {}), out = join(tempDir('outside-'), 'adr');
+    renameSync(join(r.repo, 'docs/adr'), out);
+    symlinkSync(out, join(r.repo, 'docs/adr'));
+    assert.deepEqual(await run(r), NOTHING);
+    assert.equal(readFileSync(join(out, '0003-mine.md'), 'latin1'), adrText(3, 'mine'));
+  });
+
+  // Renumber / edge
+  it('should leave the lines around the own one when the git config joins hunks or shows submodules', async () => {
+    const r = from({ 'n.md': 'a1\nADR 3 of Ann\nb1\n' }, b => b.put('n.md', 'a2, ADR 3\nADR 3 of Ann\nb2\n'));
+    for (const [k, v] of [['diff.interHunkContext', '3'], ['diff.submodule', 'log'], ['diff.noprefix', 'true'], ['color.ui', 'always']]) r.g('config', k, v);
+    await run(r);
+    assert.equal(r.read('n.md'), 'a2, ADR 4\nADR 3 of Ann\nb2\n');
+  });
+
+  // Renumber / edge
+  it('should finish when an added line holds a carriage return and a diff header', async () => {
+    const r = from({}, b => { b.put('a.md', 'ADR 3\rdiff --git a b\r@@ -1 +1 @@\n'); b.put('b.md', 'x\rdiff --git a b\nADR 3\n'); });
+    assert.deepEqual((await run(r)).adr, { from: 3, to: 4 });
+    assert.deepEqual([r.read('a.md'), r.read('b.md')], ['ADR 4\rdiff --git a b\r@@ -1 +1 @@\n', 'x\rdiff --git a b\nADR 4\n']);
+  });
+
+  // Renumber / edge
+  it('should change only the new line when the branch also renamed the file', async () => {
+    const text = `ADR 3 is of Ann.\n${'same\n'.repeat(20)}`;
+    const r = from({ 'old.md': text }, b => { b.g('mv', 'old.md', 'new [a].md'); b.put('new [a].md', `${text}See ADR 3\n`); });
+    await run(r);
+    assert.equal(r.read('new [a].md'), `${text}See ADR 4\n`);
+  });
+
+  // Renumber / edge
+  it('should leave a mention when its line links another ADR with the same number', async () => {
+    const r = from({}, b => b.put('n.md', '[ADR 3](docs/adr/0003-other.md)\n[ADR 3](docs/adr/0003-mine.md) and 10003-x.md\n'));
+    await run(r);
+    assert.equal(r.read('n.md'), '[ADR 3](docs/adr/0003-other.md)\n[ADR 4](docs/adr/0004-mine.md) and 10003-x.md\n');
+  });
+
+  // Renumber / edge
+  it('should follow the file name when it has letters outside ASCII', async () => {
+    const r = copyRepo(BASE);
+    r.g('checkout', '-qb', 'mine');
+    mkdirSync(join(r.repo, 'docs/adr'), { recursive: true });
+    writeFileSync(join(r.repo, 'docs/adr/0003-café.md'), adrText(3, 'cafe'));
+    writeFileSync(join(r.repo, 'n.md'), 'docs/adr/0003-café.md\n');
+    r.commit('mine');
+    await run(r);
+    assert.equal(readFileSync(join(r.repo, 'n.md'), 'utf8'), 'docs/adr/0004-café.md\n');
+  });
+
+  // Renumber / edge
+  it('should keep the saved questions, answers and quotes of the ADR when they name the number', async () => {
+    const r = from({}, () => {}), file = 'docs/adr/0003-mine.md';
+    const text = r.read(file).replace('(no ticket or spec quotes)', 'T1: a button for ADR 3\nS1: ADR 3 says so (a.md:1)').replace('### A1: Which pages?', '### A1: Which pages of ADR 3?').replace('- pro: consistent', '- pro: ADR 3 is consistent')
+      .replace('Trade-offs we accepted:', 'ADR 3 costs this:').replace('- A1: two pages to test', '- A1: two pages of ADR 3 to test').replace('## Interface\n', '### Later\n\nADR 3 again.\n\n## Interface\n');
+    r.put(file, text);
+    r.commit('text');
+    await run(r);
+    assert.equal(r.read('docs/adr/0004-mine.md'), text.replace('# 3. Mine', '# 4. Mine').replace('ADR 3 costs this:', 'ADR 4 costs this:').replace('ADR 3 again.', 'ADR 4 again.'));
   });
 });
 

@@ -142,6 +142,18 @@ describe('a branch changes a shipped file', () => {
   });
 
   // Red / edge
+  it('should fail when the version of the branch is missing or not x.y.z', () => {
+    for (const [v, shown] of [['v2.45.1', 'v2.45.1'], [undefined, '(none)']]) assert.deepEqual(check(work({ 'skills/x/SKILL.md': 'y\n', ...plugin(v) }).root), red(`the plugin version ${shown} is not x.y.z: take 2.45.1 or higher`));
+  });
+
+  // Red / edge
+  it('should print one line for each error when a file name holds a line break', () => {
+    const { root } = work({ 'skills/\n::error::hi\n.md': 'y\n' });
+    const r = spawnSync(process.execPath, [CHECK, '--root', root], { encoding: 'utf8', env: GIT_ENV });
+    assert.deepEqual([r.status, r.stderr.split('\n').length, /^::/m.test(r.stderr)], [1, 2, false]);
+  });
+
+  // Red / edge
   it('should give both errors when a number is doubled too', () => {
     const r = work({ 'docs/adr/0008-b.md': 'b\n', 'skills/x/SKILL.md': 'y\n' });
     const [code, out] = check(r.root);

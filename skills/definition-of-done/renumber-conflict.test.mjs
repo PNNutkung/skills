@@ -165,6 +165,86 @@ describe('a merge of main stopped on more than the row and the version', () => {
   });
 });
 
+describe('what a stopped merge must not change', () => {
+  // Conflict / edge
+  it('should leave each line that the merged side or the base has when the merge stopped', async () => {
+    const from = copyRepo(MAIN);
+    from.put('docs/theirs.md', 'ADR 3 is 0003-other\n');
+    from.put('docs/both.md', 'ADR 3 of main\n');
+    from.commit('more');
+    from.fetched();
+    const r = stopped({ ...ADR, 'docs/own.md': 'ADR 3\n', 'docs/both.md': 'ADR 3 of main\n' }, [README], from);
+    const got = printed(await renumber({ repo: r.repo, claims: claims('2.4.1') }));
+    assert.deepEqual(got.files.filter(f => !f.startsWith('docs/adr/') && f !== MANIFEST), ['docs/own.md']);
+    assert.deepEqual([r.read('docs/own.md'), r.read('docs/theirs.md'), r.read('docs/both.md')], ['ADR 4\n', 'ADR 3 is 0003-other\n', 'ADR 3 of main\n']);
+  });
+
+  // Conflict / edge
+  it('should leave the lines and the ADR of main when the merged branch is not main', async () => {
+    const r = copyRepo(MAIN);
+    r.g('checkout', '-qb', 'sibling', 'main');
+    r.put(README, index(OLD_ROW, row(3, 'other'), row(5, 'sib')));
+    r.put('docs/adr/0005-sib.md', adrText(5, 'sib'));
+    r.put('docs/sib.md', 'ADR 3 by the sibling\n');
+    r.commit('sibling');
+    r.g('checkout', '-q', 'main');
+    r.put('docs/late.md', 'ADR 3 of main\n');
+    r.commit('late');
+    r.fetched();
+    r.g('checkout', '-qb', 'mine', 'fork');
+    for (const [p, t] of Object.entries(ADR)) r.put(p, t);
+    r.commit('mine');
+    r.g('merge', '-q', '--no-edit', '-X', 'ours', 'main');
+    assert.throws(() => r.g('merge', '-q', '--no-edit', 'sibling'), { status: 1 });
+    const got = printed(await renumber({ repo: r.repo, claims: claims('2.5.0') }));
+    assert.deepEqual(got.adr, { from: 3, to: 4 });
+    assert.deepEqual([r.read('docs/late.md'), r.read('docs/sib.md'), r.read('docs/adr/0005-sib.md')], ['ADR 3 of main\n', 'ADR 3 by the sibling\n', adrText(5, 'sib')]);
+  });
+
+  // Conflict / fail
+  it('should leave a file in conflict byte for byte when a line of the base in it names the number', async () => {
+    const from = copyRepo(MAIN);
+    from.put(NOTES, 'top of main\n');
+    from.commit('notes');
+    from.fetched();
+    const r = stopped({ ...ADR, [NOTES]: 'top of mine\nADR 3 is planned.\n\nmiddle one\n\nmiddle two\n\nlast\nADR 3 is mine\n' }, [README, NOTES], from), before = r.read(NOTES);
+    assert.deepEqual(printed(await renumber({ repo: r.repo, claims: claims('2.4.1') })).conflicts, [NOTES]);
+    assert.equal(r.read(NOTES), before);
+  });
+
+  // Conflict / fail
+  it('should leave the index and the manifest when the user already worked on them', async () => {
+    const r = stopped({ ...ADR, [MANIFEST]: manifest('2.4.2') }, [MANIFEST, README]);
+    const texts = [manifest('3.0.0', 'By hand'), `${r.read(README)}A new last line.\n`];
+    r.put(MANIFEST, texts[0]);
+    r.put(README, texts[1]);
+    const got = printed(await renumber({ repo: r.repo, claims: claims('2.4.2') }));
+    assert.deepEqual([got.version, got.conflicts, r.unmerged()], [null, [MANIFEST, README], [MANIFEST, README]]);
+    assert.deepEqual([r.read(MANIFEST), r.read(README)], texts);
+  });
+
+  // Conflict / edge
+  it('should resolve both files when the git config shows the base in a conflict', async () => {
+    const from = copyRepo(MAIN);
+    from.g('config', 'merge.conflictStyle', 'diff3');
+    const r = stopped({ ...ADR, [MANIFEST]: manifest('2.4.2') }, [MANIFEST, README], from);
+    assert.match(r.read(README), /^\|{7} /m);
+    assert.deepEqual(printed(await renumber({ repo: r.repo, claims: claims('2.4.2') })).conflicts, []);
+  });
+
+  // Conflict / fail
+  it('should say what to do and change nothing when a rebase stopped', async () => {
+    const r = copyRepo(MAIN);
+    r.g('checkout', '-qb', 'mine', 'fork');
+    for (const [p, t] of Object.entries({ ...ADR, [MANIFEST]: manifest('2.4.2') })) r.put(p, t);
+    r.commit('mine');
+    assert.throws(() => r.g('rebase', '-q', 'main'));
+    const before = r.files();
+    await assert.rejects(async () => renumber({ repo: r.repo, claims: claims('2.4.2') }), { name: 'Error', message: `${MANIFEST}, ${README}: in conflict with no merge open (a rebase or a cherry-pick?): finish that first, then run renumber` });
+    assert.deepEqual([r.files(), r.unmerged()], [before, [MANIFEST, README]]);
+  });
+});
+
 describe('dod.mjs renumber', () => {
   // gh and glab as executables: they answer `api <path>` from answers.json (page 1; a later page is empty) and fail on any other path
   const FAKE = `#!/usr/bin/env node
@@ -185,7 +265,7 @@ process.stdout.write(Number(url.searchParams.get('page') ?? 1) > 1 ? '[]' : answ
     r.g('config', 'maintenance.auto', 'false');
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, 'answers.json'), JSON.stringify({
-      '/repos/acme/web/pulls': JSON.stringify([{ number: 9, head: { sha, ref: 'third', repo: { full_name: 'acme/web' } } }]),
+      '/repos/acme/web/pulls': JSON.stringify([{ number: 9, head: { sha, ref: 'third', repo: { full_name: 'acme/web' } }, base: { repo: { full_name: 'acme/web' } } }]),
       '/repos/acme/web/pulls/9/files': JSON.stringify([{ filename: 'docs/adr/0004-third.md', status: 'added' }, { filename: MANIFEST, status: 'modified' }]),
       '/repos/acme/web/contents/.claude-plugin/plugin.json': manifest('2.6.0'),
     }));

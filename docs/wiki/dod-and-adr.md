@@ -3,7 +3,7 @@ type: topic
 title: Definition of done and ADRs
 summary: How dod.mjs makes the DoD, the ticket and the ADR, who approves what, and how to change them later without a loss.
 covers: ["skills/definition-of-done/SKILL.md", "skills/definition-of-done/dod.mjs", "hooks/dod-guard.mjs"]
-checked: 1cc04ffd8
+checked: 180f4d27e
 hash: 308ef8218456
 ---
 
@@ -39,7 +39,7 @@ hash: 308ef8218456
 - Never write an approval line yourself ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - `page.mjs` and `adr.mjs` each read `questions.md` with their own code. Change both, and test that they give the same options: 3 of 8 review findings of PR 187 came from a difference ([PR 187](https://github.com/PNNutkung/skills/pull/187)).
 - Two sessions that pick a number before either has pushed can still get the same one. CI fails on the second pull request, and `dod.mjs renumber` repairs it ([ADR 50](../adr/0050-free-numbers.md)).
-- `renumber` in a stopped merge stages only the index and the manifest. Run `git add -A` before the merge commit, else the moved ADR is left out ([ADR 50](../adr/0050-free-numbers.md)).
+- `renumber` in a stopped merge stages only the index and the manifest. Resolve the files in `conflicts`, then `git add -A`, else the merge commit lacks the moved ADR ([ADR 50](../adr/0050-free-numbers.md)).
 - `dod.mjs questions` stops when the review-page skill is not installed ([ADR 33 A19](../adr/0033-question-loop.md)).
 - For each state that the change reads, ask: what if it is empty, and what if 2 sessions use it at once? Review found both late in PR 70 ([definition-of-done/SKILL.md](../../skills/definition-of-done/SKILL.md)).
 - For a command that can run twice, ask what run 1 leaves: a folder, a port, a process. A run stops only the processes that it started; another one can belong to the user ([PR 156](https://github.com/PNNutkung/skills/pull/156)).

@@ -5,7 +5,7 @@ import { compareVersions, doubles, isShipped, judge, nextVersion, pick, stepOf }
 import { seeded } from './fixtures/numbers-kit.mjs';
 
 const RUN = 'Run: node skills/definition-of-done/dod.mjs renumber';
-const ODD = [undefined, null, '', '2.45', 'v2.45.0', '2.45.0-rc.1', '2.45.0.1', '2.x.0', ' 2.45.0x', 'next', 7, {}];
+const ODD = [undefined, null, '', '2.45', 'v2.45.0', '2.45.0-rc.1', '2.45.0.1', '2.x.0', ' 2.45.0x', 'next', 7, {}, { toString: 1, valueOf: 1 }, '1.0.9999999999', '9999999999.0.0', '1.9999999999.0'];
 
 describe('compareVersions, stepOf and nextVersion', () => {
   // Version / happy
@@ -62,6 +62,12 @@ describe('pick', () => {
   // Next / edge
   it('should start at 1 with no version when nobody holds anything', () => {
     assert.deepEqual(pick({ adr: [], version: [] }), { adr: 1, version: null });
+  });
+
+  // Next / edge
+  it('should take the highest free number below 10000 when a request holds the last ones', () => {
+    const free = (...ns) => pick({ adr: ns.map(n => ({ n })), version: [] }).adr;
+    assert.deepEqual([free(1, 50, 9999), free(50, 9998, 9999, 9999), free(9998), free(9999)], [51, 51, 9999, 1]);
   });
 
   // Version / edge
@@ -156,6 +162,12 @@ describe('judge', () => {
   // Version / edge
   it('should say nothing on the version when no shipped file changed or one side has no version', () => {
     assert.deepEqual([judged({ now: '2.45.0', changed: ['docs/a.md', 'skills/x/a.test.mjs'] }), judged({ now: '2.44.0', changed: ['docs/a.md'] }), judged({ base: null }), judged({ now: null }), judged({ base: null, now: null })], [[], [], [], [], []]);
+  });
+
+  // Version / fail
+  it('should fail when a shipped file changed and the version is no longer x.y.z', () => {
+    for (const now of ['v2.45.1', '2.45.1-rc.1', '(none)']) assert.deepEqual(judged({ now }), [`the plugin version ${now} is not x.y.z: take 2.45.1 or higher`]);
+    assert.deepEqual([judged({ now: 'next', base: 'next' }), judged({ now: 'next', changed: ['docs/a.md'] })], [[], []]);
   });
 
   // Next / fail

@@ -8,7 +8,9 @@ const RENUMBER = 'Run: node skills/definition-of-done/dod.mjs renumber';
 const SHIPPED = /^(?:skills|hooks|lib|rules)\//;
 const NOT_SHIPPED = /^rules\/checks\/|\.test\.mjs$/;
 
-const parts = v => /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? ''))?.slice(1).map(Number) ?? null;
+const MAX_ADR = 9999; // an ADR file name has four digits
+
+const parts = v => (typeof v === 'string' && /^(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/.exec(v)?.slice(1).map(Number)) || null;
 
 /** -1, 0 or 1; null when one of them is not x.y.z. */
 export function compareVersions(a, b) {
@@ -37,10 +39,14 @@ export function nextVersion(version, step) {
 /** The highest x.y.z of a list, or null. */
 export const highest = versions => versions.filter(parts).sort(compareVersions).at(-1) ?? null;
 
-/** The free numbers above all held ones. held: { adr: [{ n }], version: [{ version }] } -> { adr, version: { patch, minor, major } | null } */
+/**
+ * The free numbers above all held ones; with 9999 held (a typo in one pull request), the highest ADR number that is free above a held one.
+ * held: { adr: [{ n }], version: [{ version }] } -> { adr, version: { patch, minor, major } | null }
+ */
 export function pick(held) {
   const top = highest(held.version.map(h => h.version));
-  const adr = 1 + Math.max(0, ...held.adr.map(h => h.n));
+  const taken = new Set([0, ...held.adr.map(h => h.n)]);
+  const adr = Math.max(...[...taken].map(n => n + 1).filter(n => n <= MAX_ADR && !taken.has(n)));
   return { adr, version: top && { patch: nextVersion(top, 'patch'), minor: nextVersion(top, 'minor'), major: nextVersion(top, 'major') } };
 }
 
@@ -59,11 +65,15 @@ export function doubles(names) {
 /** True for a file that users of the plugin get: a change of it needs a new version. */
 export const isShipped = path => path === MANIFEST || (SHIPPED.test(path) && !NOT_SHIPPED.test(path));
 
-/** The CI check. names: the ADR files; changed: the files of the pull request; base, now: the plugin version on the default branch and here. -> errors */
+/**
+ * The CI check. names: the ADR files; changed: the files of the pull request; base, now: the plugin version on the default branch and here (null: no
+ * manifest). -> errors
+ */
 export function judge({ names, changed, base, now }) {
   const errors = doubles(names).map(d => `ADR number ${d.n} is used ${d.names.length} times: ${d.names.join(', ')}. ${RENUMBER}`);
   const order = compareVersions(now, base), shipped = changed.filter(isShipped);
-  if (order === null || order === 1 || !shipped.length) return errors; // with no shipped file changed, a lower version only says that the branch is behind
+  if (!shipped.length || order === 1) return errors; // with no shipped file changed, a lower version only says that the branch is behind
+  if (order === null) return parts(base) && now !== null ? [...errors, `the plugin version ${now} is not x.y.z: take ${nextVersion(base, 'patch')} or higher`] : errors;
   const files = `, and this branch changes files that users get (${shipped[0]}${shipped.length > 1 ? `, ${shipped.length - 1} more` : ''})`;
   return [...errors, `the plugin version ${now} is not above ${base} of the default branch${files}: take ${nextVersion(base, 'patch')} or higher. ${RENUMBER}`];
 }

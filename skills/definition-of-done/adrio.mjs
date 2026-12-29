@@ -30,7 +30,7 @@ const readWorking = (repo, path) => { try { return readFileSync(join(repo, path)
 /** The repo's ADR folder: `.adr-dir` (adr-tools) wins, then the first known folder that exists, else docs/adr. */
 export function adrDir(repo) {
   const custom = relPath((readWorking(repo, '.adr-dir') ?? '').trim());
-  if (custom) return custom;
+  if (custom) return custom.replace(/\/+$/, '');
   return ADR_DIRS.find(d => existsSync(join(repo, d))) ?? DEFAULT_ADR_DIR;
 }
 

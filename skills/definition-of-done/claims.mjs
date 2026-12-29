@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { adrDir, git, listAdrs, nul, readAt, tryGit } from './adrio.mjs';
-import { MANIFEST } from './numbers.mjs';
+import { MANIFEST, compareVersions } from './numbers.mjs';
 
 const NET_TIMEOUT_MS = 30000;
 const PAGE = 100;
@@ -15,9 +15,9 @@ const tryLine = (repo, args) => tryGit(repo, args)?.trim() ?? null;
 const cli = (name, env) => (args, cwd) => execFileSync(name, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: NET_TIMEOUT_MS, maxBuffer: Infinity });
 const why = e => String(e.stderr || e.message).trim().split('\n').pop();
 
-/** The version in the text of a manifest, or null. */
+/** The version in the text of a manifest, or null. Any text can come from a pull request, so only a string counts. */
 export function versionIn(text) {
-  try { return JSON.parse(text).version ?? null; } catch { return null; }
+  try { const { version } = JSON.parse(text); return typeof version === 'string' ? version : null; } catch { return null; }
 }
 
 /** The default branch as it was last fetched: { name, ref }, or null. */
@@ -60,7 +60,7 @@ function github({ host, path }, repo, gh, here) {
   const at = host === 'github.com' ? [] : ['--hostname', host], get = (p, ...more) => gh(['api', ...at, ...more, p], repo);
   return pages(get, `repos/${path}/pulls?state=open`).map(p => ({
     by: `#${p.number}`,
-    own: p.head.sha === here.sha || (p.head.ref === here.branch && p.head.repo?.full_name?.toLowerCase() === path.toLowerCase()),
+    own: here.owns(p.head.sha, p.head.ref, p.head.repo?.full_name === p.base.repo.full_name), // not the path of origin: a renamed repo still answers to it
     files: () => pages(get, `repos/${path}/pulls/${p.number}/files`).filter(f => f.status !== 'removed').map(f => f.filename),
     manifest: () => get(`repos/${path}/contents/${MANIFEST}?ref=${p.head.sha}`, '-H', 'Accept: application/vnd.github.raw'),
   }));
@@ -69,24 +69,41 @@ function gitlab({ path }, repo, glab, here) {
   const project = encodeURIComponent(path), get = p => glab(['api', p], repo);
   return pages(get, `projects/${project}/merge_requests?state=opened`).map(m => ({
     by: `!${m.iid}`,
-    own: m.sha === here.sha || (m.source_branch === here.branch && m.source_project_id === m.target_project_id),
+    own: here.owns(m.sha, m.source_branch, m.source_project_id === m.target_project_id),
     files: () => pages(get, `projects/${project}/merge_requests/${m.iid}/diffs`).filter(f => !f.deleted_file).map(f => f.new_path),
     manifest: () => get(`projects/${m.source_project_id}/repository/files/${encodeURIComponent(MANIFEST)}/raw?ref=${m.sha}`),
   }));
 }
 
-/** What each open request but the own one holds. missed(text): one that cannot be read; the others still count. */
+/** This checkout: owns(sha, branch, same) says if an open request is its own. same: the request comes from the repo itself, not from a fork. */
+function checkout(repo) {
+  const head = tryLine(repo, ['rev-parse', 'HEAD']), branch = tryLine(repo, ['symbolic-ref', '-q', '--short', 'HEAD']);
+  const upstream = tryLine(repo, ['rev-parse', '--abbrev-ref', '@{upstream}'])?.replace(/^origin\//, '');
+  const under = sha => branch === null && tryGit(repo, ['merge-base', '--is-ancestor', sha, 'HEAD']) !== null; // a detached HEAD has no name to compare
+  return { owns: (sha, ref, same) => sha === head || (same && [branch, upstream].includes(ref)) || under(sha) };
+}
+
+/** What each open request but the own one holds. missed(text): what cannot be read; the others still count. */
 function openClaims(repo, dir, { gh, glab }, missed) {
-  const url = originOf(repo), remote = remoteOf(url);
+  const url = originOf(repo), remote = remoteOf(url), found = [];
   if (!remote) throw new Error(`origin (${url}) is not on GitHub or GitLab`);
-  const here = { sha: tryLine(repo, ['rev-parse', 'HEAD']), branch: tryLine(repo, ['symbolic-ref', '-q', '--short', 'HEAD']) };
-  const list = remote.host.includes('github') ? github(remote, repo, gh, here) : gitlab(remote, repo, glab, here);
-  return list.filter(p => !p.own).flatMap(p => {
+  const list = remote.host.includes('github') ? github(remote, repo, gh, checkout(repo)) : gitlab(remote, repo, glab, checkout(repo));
+  for (const p of list.filter(r => !r.own)) {
+    let part = 'the open pull request';
     try {
-      const files = p.files();
-      return [{ by: p.by, adr: adrsOf(dir, files), version: files.includes(MANIFEST) ? versionIn(p.manifest()) : null }];
-    } catch (e) { missed(`the open pull request ${p.by} could not be read (${why(e)})`); return []; }
-  });
+      const files = p.files(), held = { by: p.by, adr: adrsOf(dir, files), version: null };
+      found.push(held);
+      if (!files.includes(MANIFEST)) continue;
+      part = 'the plugin version of';
+      const version = versionIn(p.manifest());
+      if (compareVersions(version, version) === null) throw new Error('it is not x.y.z');
+      held.version = version;
+    } catch (e) {
+      missed(`${part} ${p.by} could not be read (${why(e)})`);
+      if (e.code === 'ETIMEDOUT') { missed('the host does not answer, so the requests after it were not read'); break; }
+    }
+  }
+  return found;
 }
 
 /**

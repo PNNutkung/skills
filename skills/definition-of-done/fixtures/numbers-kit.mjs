@@ -118,7 +118,7 @@ export function newRepo({ url = GITHUB, branch = 'main', version = '2.45.0', adr
 
 // ---------------------------------------------------------------- the fake hosts
 /**
- * What the host answers. state: { requests: [request], text?, listError? }
+ * What the host answers. state: { requests: [request], text?, listError?, name? (the repo's name now) }
  * request: { number, files: [path or { path, removed }], version?, sha?, ref?, repo? (GitHub: full name, null = deleted fork),
  *            project? (GitLab: source project id; the target is 1), filesError?, manifestText? }
  * A request with a version changed the manifest, so the manifest is among its files, as on the real hosts.
@@ -138,8 +138,8 @@ export function answer(host, state, args) {
   const listed = open => { if (state.listError) throw new Error(state.listError); if (q.get('state') !== open) throw new Error('HTTP 422: state'); };
   const filesOf = (number, shape) => {
     const r = requests.find(x => x.number === Number(number)) ?? missing();
-    if (r.filesError) throw new Error(r.filesError);
-    return paged([...(r.files ?? []), ...(r.version === undefined ? [] : ['.claude-plugin/plugin.json'])].map(f => (typeof f === 'string' ? { path: f, removed: false } : f)).map(shape));
+    if (r.filesError) throw r.filesError instanceof Error ? r.filesError : new Error(r.filesError);
+    return paged([...(r.files ?? []), ...(r.version === undefined && r.manifestText === undefined ? [] : ['.claude-plugin/plugin.json'])].map(f => (typeof f === 'string' ? { path: f, removed: false } : f)).map(shape));
   };
   const manifestOf = found => {
     if (!found || (found.version === undefined && found.manifestText === undefined)) return missing();
@@ -149,7 +149,7 @@ export function answer(host, state, args) {
   if (host === 'gh') {
     if (path === 'repos/acme/web/pulls') {
       listed('open');
-      return paged(requests.map(r => ({ number: r.number, head: { sha: shaOf(r), ref: r.ref ?? `branch-${r.number}`, repo: r.repo === null ? null : { full_name: r.repo ?? 'acme/web' } } })));
+      return paged(requests.map(r => ({ number: r.number, head: { sha: shaOf(r), ref: r.ref ?? `branch-${r.number}`, repo: r.repo === null ? null : { full_name: r.repo ?? state.name ?? 'acme/web' } }, base: { repo: { full_name: state.name ?? 'acme/web' } } })));
     }
     if ((m = /^repos\/acme\/web\/pulls\/(\d+)\/files$/.exec(path))) return filesOf(m[1], f => ({ filename: f.path, status: f.removed ? 'removed' : 'added' }));
     if (path === 'repos/acme/web/contents/.claude-plugin/plugin.json') {

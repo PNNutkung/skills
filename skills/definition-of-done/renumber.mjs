@@ -1,7 +1,8 @@
 // `dod.mjs renumber`: gives the branch the next free ADR number and plugin version after another pull request took its ones, also inside a merge that
 // stopped on conflicts. It changes only what the branch wrote: its ADR file and index row, the lines that it added, and the version.
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { adrFileName, dropRow, upsertRow } from './adr.mjs';
 import { adrDir, entryOf, git, listAdrs, nul, readAt, tryGit } from './adrio.mjs';
 import { defaultBranch, versionIn } from './claims.mjs';
@@ -10,7 +11,12 @@ import { MANIFEST, compareVersions, highest, isShipped, kindOf, nextVersion, pic
 /** A wrong use of the command (exit 2). */
 export class RenumberError extends Error {}
 
-const read = (repo, path, encoding = 'utf8') => { try { return readFileSync(join(repo, path), encoding); } catch { return null; } };
+/** True for a file of the repo itself: no link, and no folder on its way is a link, so nothing outside the repo can change. */
+function plain(repo, path) {
+  const at = join(repo, path);
+  try { return lstatSync(at).isFile() && realpathSync(dirname(at)) === join(realpathSync(repo), dirname(path)); } catch { return false; }
+}
+const read = (repo, path, encoding = 'utf8') => (plain(repo, path) ? readFileSync(join(repo, path), encoding) : null);
 /** A side of a file in conflict: 1 the common base, 2 ours, 3 theirs. */
 const stage = (repo, n, path) => tryGit(repo, ['show', `:${n}:${path}`]);
 const unmerged = repo => nul(git(repo, ['diff', '--name-only', '--diff-filter=U', '-z']));
@@ -28,7 +34,7 @@ export function setVersion(text, to) {
 function ownAdr(repo, slug, refs) {
   const dir = adrDir(repo), theirs = new Set([...new Set(refs)].flatMap(r => nul(git(repo, ['ls-tree', '-r', '-z', '--name-only', r, '--', dir]))));
   const slugOf = a => a.file.split('/').pop().slice(5, -3);
-  const added = listAdrs(repo).filter(a => !theirs.has(a.file));
+  const added = listAdrs(repo).filter(a => !theirs.has(a.file) && plain(repo, a.file));
   if (slug) {
     const mine = added.find(a => slugOf(a) === slug);
     if (!mine) throw new RenumberError(`the branch added no ADR with the slug ${slug}`);
@@ -53,80 +59,118 @@ function ownVersion(repo, base) {
   return null;
 }
 
-/** The numbers (from 1) of the lines of each file that the branch added: Map path -> [n]. ref: what the branch is compared with. */
-function addedLines(repo, ref) {
-  const diff = (...more) => git(repo, ['diff', '--no-ext-diff', '--no-color', '--no-prefix', '-M', '--diff-filter=d', ...more, ref]);
-  // both lists have the files in one order; with -U0 no line of a file can start with "diff --git"
-  const names = nul(diff('--name-only', '-z')), parts = diff('-U0').split(/^diff --git .*$/m).slice(1);
-  const at = part => [...part.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)].flatMap(m => Array.from({ length: Number(m[2] ?? 1) }, (_, i) => Number(m[1]) + i));
-  return new Map(names.map((path, i) => [path, at(parts[i])]));
+/** The files that differ from ref: Map path -> its path there (null: a new file). */
+function changedSince(repo, ref) {
+  const parts = nul(git(repo, ['diff', '--no-ext-diff', '--name-status', '-z', '-M', '--diff-filter=d', ref])), found = new Map();
+  while (parts.length) {
+    const [kind, from] = parts.splice(0, 2);
+    found.set(kind.startsWith('R') ? parts.shift() : from, kind === 'A' ? null : from);
+  }
+  return found;
 }
 
-/** One line with the old file name and each `ADR 50` or `ADR 0050` changed. */
-function follow(line, from, to, oldName, newName) {
-  return line.split(oldName).join(newName)
-    .replace(new RegExp(`\\b(ADRs?[ -]#?)(0*${from})(?!\\d)`, 'g'), (_, head, n) => head + String(to).padStart(n.length, '0'));
+/** Does ref lack line n (from 1) of the file? was: its path at ref (null: not there). One file for each diff, so no text in it can look like another file. */
+function addedSince(repo, ref, was, path) {
+  if (was === null) return () => true;
+  const diff = git(repo, ['--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U0', '--inter-hunk-context=0', `${ref}:${was}`, '--', path]);
+  const hunks = diff.split('\n').flatMap(l => { const m = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(l); return m ? [[Number(m[1]), Number(m[2] ?? 1)]] : []; });
+  return n => hunks.some(([from, count]) => n >= from && n < from + count);
 }
 
-/** The ADR text with its new number in the title and in its prose. An approval covers the Definition of done and the Interface: they stay as they are. */
-function renumberText(text, from, to, oldName, newName) {
-  let kept = false, fence = false;
+const latin1 = text => Buffer.from(text, 'utf8').toString('latin1');
+
+/** One line with the old file name and each `ADR 50` or `ADR 0050` changed. A line that links another ADR with that number is about the other one. */
+function follow(line, { from, to, oldName, newName }) {
+  const moved = line.split(oldName).join(newName);
+  if (new RegExp(`(?<!\\d)${oldName.slice(0, 5)}[^\\s)]*\\.md`).test(moved)) return moved;
+  return moved.replace(new RegExp(`\\b(ADRs?[ -]#?)(0*${from})(?!\\d)`, 'g'), (_, head, n) => head + String(to).padStart(n.length, '0'));
+}
+
+/** The files with a changed mention: [[path, latin1 text]]. Only a line that is in none of the refs is the branch's own; skip: paths to leave alone. */
+function mentions(repo, refs, skip, move) {
+  const at = { ...move, oldName: latin1(move.oldName), newName: latin1(move.newName) }, since = refs.map(ref => [ref, changedSince(repo, ref)]);
+  return [...since[0][1].keys()].filter(path => !skip.includes(path) && since.every(([, files]) => files.has(path))).flatMap(path => {
+    const text = read(repo, path, 'latin1'); // every byte stays as it is, also in a file that is not UTF-8
+    if (text === null || text.includes('\0')) return [];
+    const lines = text.split('\n'), next = lines.map(l => follow(l, at));
+    if (next.join('\n') === text) return [];
+    const added = since.map(([ref, files]) => addedSince(repo, ref, files.get(path), path));
+    const kept = lines.map((l, i) => (added.every(is => is(i + 1)) ? next[i] : l)).join('\n');
+    return kept === text ? [] : [[path, kept]];
+  });
+}
+
+const QUOTE = /^(?:[TS]\d+|- A\d+): /;
+/**
+ * The ADR text with its new number in the title and in its prose. An approval covers the Definition of done and the Interface, and adr-check wants the
+ * questions, answers and quotes word for word: they stay as they are.
+ */
+function renumberText(text, move) {
+  let section = false, part = false, fence = false;
   return text.split('\n').map(line => {
     if (/^\s*(?:```|~~~)/.test(line)) fence = !fence;
-    if (!fence && /^## /.test(line)) kept = /^## (?:Definition of done|Interface)\s*$/.test(line);
-    return kept ? line : follow(line, from, to, oldName, newName);
-  }).join('\n').replace(/^# \d+\. /m, `# ${to}. `);
+    if (!fence && /^## /.test(line)) { section = /^## (?:Definition of done|Interface)\s*$/.test(line); part = false; }
+    if (!fence && /^### /.test(line)) part = /^### [AD]\d+: /.test(line);
+    return section || part || QUOTE.test(line) ? line : follow(line, move);
+  }).join('\n').replace(/^# \d+\. /m, `# ${move.to}. `);
+}
+
+const LABEL = /^(<{7}|\|{7}|>{7}) .*$/gm;
+/** True when the file still holds the conflict as git wrote it. Git writes it again in a temp folder; a file that the user worked on is not the same. */
+function untouched(repo, path) {
+  const dir = mkdtempSync(join(tmpdir(), 'renumber-')), index = join(dir, 'index'), work = join(dir, 'work');
+  try {
+    const gitDir = git(repo, ['rev-parse', '--absolute-git-dir']).trim();
+    copyFileSync(join(gitDir, 'index'), index);
+    mkdirSync(work);
+    git(work, ['--git-dir', gitDir, '--work-tree', work, '--literal-pathspecs', '-c', 'core.hooksPath=/dev/null', 'checkout', '--merge', '--', path], { env: { ...process.env, GIT_INDEX_FILE: index } });
+    return readFileSync(join(work, path), 'latin1').replace(LABEL, '$1') === read(repo, path, 'latin1')?.replace(LABEL, '$1');
+  } catch { return false; } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 /** The index of a merge that stopped: their text, when our side changed only the row of our ADR; else null. */
 function theirIndex(repo, path, name) {
   const [base, ours, theirs] = [1, 2, 3].map(n => stage(repo, n, path));
-  return base !== null && ours !== null && dropRow(ours, name) === dropRow(base, name) ? theirs : null;
+  return base !== null && ours !== null && dropRow(ours, name) === dropRow(base, name) && untouched(repo, path) ? theirs : null;
 }
 
 /** The manifest of a merge that stopped: their text, when our side changed only the version; else null. */
 function theirManifest(repo) {
   const [base, ours, theirs] = [1, 2, 3].map(n => stage(repo, n, MANIFEST));
-  return base !== null && ours !== null && versionIn(theirs) && setVersion(base, versionIn(ours)) === ours ? theirs : null;
+  return base !== null && ours !== null && versionIn(theirs) && setVersion(base, versionIn(ours)) === ours && untouched(repo, MANIFEST) ? theirs : null;
 }
 
 /**
  * claims: what claims.mjs found. -> { ok, adr: { from, to } | null, version: { from, to } | null, files, conflicts, unread? }
- * It stages only the two files that it takes out of a conflict, and never commits.
+ * It stages only the two files that it takes out of a conflict, and never commits. All texts are made before the first write.
  */
 export function renumber({ repo, slug, claims }) {
   const base = defaultBranch(repo)?.ref;
   const merging = tryGit(repo, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])?.trim();
   const fork = base && tryGit(repo, ['merge-base', base, 'HEAD'])?.trim();
   const mine = ownAdr(repo, slug, [fork, base, merging].filter(Boolean));
-  const files = new Set(), stuck = unmerged(repo), resolved = [];
-  const put = (path, text, encoding) => { if (text !== read(repo, path, encoding)) { writeFileSync(join(repo, path), text, encoding); files.add(path); } };
+  const stuck = unmerged(repo), resolved = [], texts = new Map();
+  if (stuck.length && !merging) throw new RenumberError(`${stuck.join(', ')}: in conflict with no merge open (a rebase or a cherry-pick?): finish that first, then run renumber`);
+  const put = (path, text, encoding = 'utf8') => { if (text !== read(repo, path, encoding)) texts.set(path, Buffer.from(text, encoding)); };
 
-  let adr = null;
+  let adr = null, moved = null;
   if (mine) {
     const dir = adrDir(repo), index = `${dir}/README.md`, oldName = mine.file.split('/').pop();
     const others = claims.adr.filter(h => h.file !== mine.file);
     const to = others.some(h => h.n === mine.n) ? pick({ adr: others, version: [] }).adr : mine.n;
-    const slugPart = oldName.slice(5, -3), newName = adrFileName(to, slugPart), file = `${dir}/${newName}`;
+    const newName = adrFileName(to, oldName.slice(5, -3)), file = `${dir}/${newName}`;
+    let { text } = mine;
     if (to !== mine.n) {
+      const move = { from: mine.n, to, oldName, newName };
       adr = { from: mine.n, to };
-      const ref = merging ?? fork;
-      const lines = ref ? addedLines(repo, ref) : new Map();
-      renameSync(join(repo, mine.file), join(repo, file));
-      writeFileSync(join(repo, file), renumberText(mine.text, mine.n, to, oldName, newName));
-      files.add(file);
-      for (const [path, at] of lines) {
-        if ([mine.file, index].includes(path)) continue;
-        const text = read(repo, path, 'latin1'); // every byte stays as it is, also in a file that is not UTF-8
-        if (text === null || text.includes('\0')) continue;
-        const all = text.split('\n');
-        for (const n of at) all[n - 1] = follow(all[n - 1], mine.n, to, oldName, newName);
-        put(path, all.join('\n'), 'latin1');
-      }
+      moved = file;
+      text = renumberText(text, move);
+      put(file, text);
+      if (fork) for (const [path, next] of mentions(repo, [...new Set([fork, base, merging].filter(Boolean))], [mine.file, index, ...stuck], move)) put(path, next, 'latin1');
     }
     const before = stuck.includes(index) ? theirIndex(repo, index, oldName) : read(repo, index);
     if (before !== null && (adr || stuck.includes(index))) {
-      put(index, upsertRow(dropRow(before, oldName), entryOf({ n: to, file, text: read(repo, file) })));
+      put(index, upsertRow(dropRow(before, oldName), entryOf({ n: to, file, text })));
       if (stuck.includes(index)) resolved.push(index);
     }
   }
@@ -144,6 +188,8 @@ export function renumber({ repo, slug, claims }) {
     if (version || inConflict) put(MANIFEST, setVersion(text, to));
     if (inConflict) resolved.push(MANIFEST);
   }
+  if (moved) renameSync(join(repo, mine.file), join(repo, moved));
+  for (const [path, bytes] of texts) writeFileSync(join(repo, path), bytes);
   if (resolved.length) git(repo, ['add', '--', ...resolved]);
-  return { ok: true, adr, version, files: [...files].sort(), conflicts: unmerged(repo), ...(claims.unread ? { unread: claims.unread } : {}) };
+  return { ok: true, adr, version, files: [...texts.keys()].sort(), conflicts: unmerged(repo), ...(claims.unread ? { unread: claims.unread } : {}) };
 }

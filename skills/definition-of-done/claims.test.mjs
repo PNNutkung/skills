@@ -1,7 +1,7 @@
 // Tests for claims.mjs (ADR 0050): who holds which ADR number and plugin version, on throwaway repos with an injected gh and glab.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { claims, remoteOf, versionIn } from './claims.mjs';
 import { GITLAB, adrFile, cleanup, fakeApi, manifest, newRepo } from './fixtures/numbers-kit.mjs';
@@ -98,9 +98,74 @@ describe('claims on GitHub', () => {
   it('should hold no version and miss nothing when the repo has no plugin manifest', async () => {
     assert.deepEqual(await github(branch({ version: null }), { requests: [{ number: 8, files: ['docs/adr/0050-a.md'] }] }), { adr: [...MAIN, { n: 50, by: '#8', file: 'docs/adr/0050-a.md' }, MINE], version: [] });
   });
+
+  // Next / edge
+  it('should leave out the own request when the local branch has another name, HEAD has no branch or the repo was renamed', async () => {
+    const files = ['docs/adr/0050-x.md'], none = { adr: [...MAIN, MINE], version: VERSIONS };
+    const up = branch();
+    up.git('push', '-q', up.bare, 'feat:refs/heads/theirs');
+    up.git('fetch', '-q', 'origin');
+    up.git('branch', '-q', '--set-upstream-to', 'origin/theirs');
+    assert.deepEqual(await github(up, { requests: [{ number: 2, ref: 'theirs', files, version: '2.50.2' }] }), none, 'upstream');
+
+    const loose = branch(), sha = loose.head();
+    loose.git('checkout', '-q', '--detach');
+    loose.git('commit', '-q', '--allow-empty', '-m', 'new');
+    assert.deepEqual(await github(loose, { requests: [{ number: 2, ref: 'theirs', sha, files, version: '2.50.2' }] }), none, 'detached');
+
+    assert.deepEqual(await github(branch(), { name: 'acme/site', requests: [{ number: 2, ref: 'feat', files, version: '2.50.2' }] }), none, 'renamed');
+  });
+
+  // Next / edge
+  it('should count a request below this branch when HEAD is on a branch of its own', async () => {
+    const w = branch(), sha = w.head();
+    w.git('commit', '-q', '--allow-empty', '-m', 'on top');
+    assert.deepEqual((await github(w, { requests: [{ number: 2, ref: 'below', sha, files: ['docs/adr/0050-x.md'] }] })).adr[2], { n: 50, by: '#2', file: 'docs/adr/0050-x.md' });
+  });
+
+  // Next / edge
+  it('should see the numbers of all when .adr-dir ends with a slash', async () => {
+    const w = branch();
+    w.put('.adr-dir', 'docs/adr//\n');
+    assert.deepEqual((await github(w, { requests: [{ number: 5, files: ['docs/adr/0050-a.md'] }] })).adr, [...MAIN, { n: 50, by: '#5', file: 'docs/adr/0050-a.md' }, MINE]);
+  });
+
+  // Next / edge
+  it('should fetch with no question for a password when the remote wants one', async () => {
+    const w = branch(), seen = join(w.dir, 'seen'), pack = join(w.dir, 'pack.sh');
+    writeFileSync(pack, `#!/bin/sh\nprintf %s "$GIT_TERMINAL_PROMPT" > "${seen}"\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
+    w.git('config', 'remote.origin.uploadpack', pack);
+    await github(w, { requests: [] });
+    assert.equal(existsSync(seen) && readFileSync(seen, 'utf8'), '0');
+  });
 });
 
 describe('claims when something cannot be read', () => {
+  // Offline / fail
+  it('should keep the ADR numbers of a request and say so when its version cannot be read', async () => {
+    const files = ['docs/adr/0050-a.md'], cases = [
+      ['{"version":{"toString":1,"valueOf":1}}', 'it is not x.y.z'], ['{"version":"999999999999999999999999.0.0"}', 'it is not x.y.z'], ['{"version":"2.46"}', 'it is not x.y.z'], ['<html>', 'it is not x.y.z'],
+    ];
+    for (const [manifestText, reason] of cases) {
+      assert.deepEqual(await github(branch(), { requests: [{ number: 12, files, manifestText }] }), {
+        adr: [...MAIN, { n: 50, by: '#12', file: files[0] }, MINE], version: VERSIONS, unread: `the plugin version of #12 could not be read (${reason})`,
+      }, manifestText);
+    }
+    const lost = await github(branch(), { requests: [{ number: 12, files: [...files, '.claude-plugin/plugin.json'] }] });
+    assert.equal(lost.adr[2].by, '#12');
+    assert.match(lost.unread, /^the plugin version of #12 could not be read \(HTTP 404/);
+  });
+
+  // Offline / fail
+  it('should stop asking and say so when the host does not answer in time', async () => {
+    const slow = Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT' });
+    const gh = fakeApi('gh', { requests: [{ number: 13, files: ['docs/adr/0050-a.md'] }, { number: 12, filesError: slow }, { number: 11, files: ['docs/adr/0051-b.md'] }] });
+    const got = await read(branch(), { gh });
+    assert.deepEqual(got.adr, [...MAIN, { n: 50, by: '#13', file: 'docs/adr/0050-a.md' }, MINE]);
+    assert.equal(got.unread, 'the open pull request #12 could not be read (spawnSync gh ETIMEDOUT); the host does not answer, so the requests after it were not read');
+    assert.equal(gh.calls.length, 3);
+  });
+
   // Offline / fail
   it('should keep the default branch and the folder and say so when the requests cannot be listed', async () => {
     for (const state of [{ listError: 'gh: To get started with GitHub CLI, please run: gh auth login' }, { listError: 'error connecting to api.github.com' }, { text: '<html>proxy</html>' }, { text: '' }, { text: '{"message":"Bad credentials"}' }, { text: 'null' }]) {
@@ -239,6 +304,6 @@ describe('the address of a remote', () => {
 
   // Version / edge
   it('should read no version when the manifest has none or is not JSON', () => {
-    assert.deepEqual([versionIn('{"version":"1.2.3"}'), versionIn('{"name":"web"}'), versionIn('<html>'), versionIn(null)], ['1.2.3', null, null, null]);
+    assert.deepEqual([versionIn('{"version":"1.2.3"}'), versionIn('{"name":"web"}'), versionIn('<html>'), versionIn(null), versionIn('{"version":7}')], ['1.2.3', null, null, null, null]);
   });
 });

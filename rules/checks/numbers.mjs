@@ -25,12 +25,12 @@ function main(argv) {
     changed = nul(git(root, ['diff', '--name-only', '--no-renames', '-z', fork, 'HEAD']));
   } catch { return { code: 2, errors: [`the base ${base} cannot be compared with HEAD: run git fetch origin, or name another one with --base`] }; }
   let now = null;
-  try { now = versionIn(readFileSync(join(root, MANIFEST), 'utf8')); } catch { /* not a plugin */ }
+  try { now = versionIn(readFileSync(join(root, MANIFEST), 'utf8')) ?? '(none)'; } catch { /* not a plugin */ }
   const errors = judge({ names: listAdrs(root).map(a => a.file), changed, base: versionIn(readAt(root, base, MANIFEST)), now });
   return { code: errors.length ? 1 : 0, errors };
 }
 
 const { code, errors } = main(process.argv.slice(2));
-for (const e of errors) process.stderr.write(`${e}\n`);
+for (const e of errors) process.stderr.write(`${e.replace(/[\r\n]+/g, ' ')}\n`); // a file name can hold a line break, and CI reads a line that starts with ::
 process.stdout.write(`${JSON.stringify({ ok: code === 0, errors })}\n`);
 process.exitCode = code;
