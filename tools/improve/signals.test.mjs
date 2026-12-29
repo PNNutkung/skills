@@ -8,7 +8,7 @@ import { lostRows, missingRows, parseLog, parseSignals, signalErrors } from './f
 import { LOG, SIGNALS, TWICE, URL, file, fixture, get, git, passed, put, refused, row, signal } from './fixtures/kit.mjs';
 
 const FINDINGS = [{ id: 'F1', title: 'the shard is slow' }, { id: 'F2', title: 'a rule is lost' }];
-const ENTRIES = [{ finding: 'F1', skill: 'none', problem: 'slow-ci', fix: 'code' }, { finding: 'F2', skill: 'beta', problem: 'lost-rule', fix: 'text', new: true, text: 'the rule stands too low' }];
+const ENTRIES = [{ finding: 'F1', skill: 'none', problem: 'slow-ci', fix: 'code', lost: 'unknown' }, { finding: 'F2', skill: 'beta', problem: 'lost-rule', fix: 'text', new: true, lost: 'unknown', text: 'the rule stands too low' }];
 /** A repo whose retro of nut/new is in the log, and its run folder. */
 function retro(run = {}) {
   const fx = fixture({ signals: TWICE });
@@ -21,7 +21,7 @@ describe('the lines of a retro', () => {
   // SigAdd / happy
   it('should write one line for each finding when the run names skill, problem and fix', () => {
     const { fx, add } = retro();
-    assert.deepEqual(passed(add()), { ok: true, file: SIGNALS, added: 2, total: 4 });
+    assert.deepEqual(passed(add()), { ok: true, file: SIGNALS, added: 2, measured: 0, total: 4 });
     const common = { date: '2026-02-01', work: 'nut/new', proof: `${URL}/pull/9` };
     const lines = added(fx);
     assert.match(lines[0].run, /^[a-f\d]{12}$/);

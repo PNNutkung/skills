@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // The problems that the retros found, one line each (ADR 0040).
-//   add --run DIR --pr N      the findings of a retro run, after `retro.mjs log`; DIR/signals.json names skill, problem and fix of each
+//   add --run DIR --pr N      the findings of a retro run, after `retro.mjs log`; DIR/signals.json names skill, problem and fix of each,
+//                             and the 2 lines of the session record between which the work was lost (ADR 0049)
 //   ask --issue N --skill S --problem P --text T   a problem that Nut named
 //   check [--base REF]        the CI check: the format, private text, and a line for each finding of a new row of the retro log
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { UsageError, git, lines } from '../exam/git.mjs';
-import { commitOf } from '../exam/change.mjs';
+import { UsageError, git, gitTry, lines } from '../exam/git.mjs';
+import { MAIN, commitOf } from '../exam/change.mjs';
 import { TEXT_FOLDERS, skillsIn } from '../exam/places.mjs';
 import { Refused } from '../exam/rounds.mjs';
 import { parseApprovals } from '../../skills/retro/approvals.mjs';
 import { answer, runWhenMain, textAt, wholeNumber } from './cli.mjs';
+import { CostError, costOf, isShared, rangeOf } from './cost.mjs';
 import { ASKED, LOG, NO_PROBLEM, NO_SKILL, REPO_URL, SIGNALS, keyOf, lineOf, lostRows, missingRows, parseLog, parseSignals } from './format.mjs';
 
 export const CORRECTED = 'Nut corrected this';
@@ -53,23 +55,50 @@ function isCorrected(run, finding, id) {
   return p?.finding === finding && String(p.text).startsWith(CORRECTED) && parseApprovals(read(join(run, 'answers.md')), proposals).get(id) === true;
 }
 
+/** The commit of main where the work began, or null: the text of the skills that it could have. commits: of collect.json. */
+function baseOf(root, commits) {
+  const known = (Array.isArray(commits) ? commits : []).filter(c => /^[a-f\d]{40}$/.test(c?.sha) && !Number.isNaN(Date.parse(c.time)));
+  const first = known.sort((a, b) => Date.parse(a.time) - Date.parse(b.time))[0], r = first ? gitTry(root, ['merge-base', `${first.sha}^`, MAIN]) : null;
+  return r?.ok ? r.out.trim() : null;
+}
+
+/** What each problem of the run cost -> { costs: Map(finding, { minutes, tokens }), reasons } */
+function readCosts(entries, cwd) {
+  const costs = new Map(), ranges = [], reasons = [];
+  for (const { finding, problem, lost } of entries) {
+    if (problem === NO_PROBLEM) continue;
+    try {
+      const range = rangeOf(lost, cwd);
+      if (!range) continue;
+      costs.set(finding, costOf(range));
+      for (const r of ranges.filter(o => isShared(o, range))) reasons.push(`${nameOf(r.finding)} and ${nameOf(finding)} share lines of the session record: a lost minute counts one time`);
+      ranges.push({ ...range, finding });
+    } catch (e) {
+      if (!(e instanceof CostError)) throw e;
+      reasons.push(`${nameOf(finding)}: ${e.message}`);
+    }
+  }
+  return { costs, reasons };
+}
+
 function add({ root, cwd, flags }) {
   const run = resolve(cwd, flags.run), pr = wholeNumber(flags.pr, 'pr'), findings = readList(run, 'findings.json'), entries = readList(run, 'signals.json');
   const collected = read(join(run, 'collect.json')), runId = createHash('sha256').update(collected).digest('hex').slice(0, 12);
-  let work;
-  try { work = JSON.parse(collected).work.label; } catch { throw new UsageError(`${basename(run)} is not the folder of a retro run: it has no collect.json`); }
+  let work, commits;
+  try { const data = JSON.parse(collected); work = data.work.label; commits = data.git?.commits; } catch { throw new UsageError(`${basename(run)} is not the folder of a retro run: it has no collect.json`); }
   const row = parseLog(read(join(root, LOG))).findLast(r => r.work === work);
   if (!row) throw new Refused(`${LOG} has no row for this work: run retro.mjs log first`);
-  const reasons = [], names = [];
+  const { costs, reasons } = readCosts(findings.map(f => entries.find(e => e.finding === f.id)).filter(Boolean), cwd), names = [], base = baseOf(root, commits);
   const found = findings.map(({ id, title }) => {
     const e = entries.find(x => x?.finding === id);
     if (!e) { reasons.push(`${nameOf(id)}: signals.json has no entry for it`); return null; }
     if (e.new === true) names.push(e.problem);
     if (e.corrected && !isCorrected(run, id, e.corrected)) reasons.push(`${nameOf(id)}: answers.md has no yes to a proposal "${CORRECTED}" for it`);
-    return { date: row.date, work, finding: id, skill: e.skill, problem: e.problem, fix: e.fix, text: e.text ?? title, proof: `${REPO_URL}/pull/${pr}`, run: runId, ...(e.corrected ? { corrected: true } : {}) };
+    return { date: row.date, work, finding: id, skill: e.skill, problem: e.problem, fix: e.fix, text: e.text ?? title, proof: `${REPO_URL}/pull/${pr}`, run: runId, ...costs.get(id), ...(base && { base }), ...(e.corrected ? { corrected: true } : {}) };
   });
   if (reasons.length) throw new Refused(...reasons);
-  return append(root, found, { names });
+  const { file, added, total } = append(root, found, { names });
+  return { file, added, measured: costs.size, total };
 }
 
 function ask({ root, now, flags }) {

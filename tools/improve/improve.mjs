@@ -2,7 +2,9 @@
 // A round of the proposer (ADR 0040): one problem, one SKILL.md, at most 3 candidates, one page in the wiki. It never calls a model and never merges.
 //   next [--skip refresh]                     { pick, needsCode, waiting, turn }: reads only origin/main, so a round cannot make its own proof
 //                                             turn (ADR 0048): a refresh of the exam cases, a cut of one skill, or the problem of pick
-//   start [--skip refresh]                    opens the round for that turn; for a problem, main must have a practice case that the skill fails
+//                                             fixes (ADR 0049): is each merged fix watched, solved, or did its problem come back in real work
+//   start [--skip refresh]                    opens the round for that turn; for a problem, main must have a practice case that the skill fails.
+//                                             After a fix that came back, `replace` holds the lines that the new text must replace
 //   candidate --commit SHA [--cut-case S/C]   before each exam: the tokens, the number of candidates, the limits of the gate, and in a cut round its size and case
 //   report --result FILE [--pr N]             the page of the round; FILE is what gate.mjs printed, or the result that it posted
 //   report --stopped "<reason>" [--cost USD]  the page of a round that ends with no exam result; with no open round, of the problem that next picks,
@@ -22,8 +24,9 @@ import { LIMITS, parsePage, writePage } from '../../skills/wiki/format.mjs';
 import { findPrivate } from '../../skills/wiki/private.mjs';
 import { main as wiki } from '../../skills/wiki/wiki.mjs';
 import { choose } from './choose.mjs';
-import { answer, onMain, runWhenMain, wholeNumber } from './cli.mjs';
-import { REPO_URL, SIGNALS, parseSignals } from './format.mjs';
+import { answer, onMain, runWhenMain, textAt, wholeNumber } from './cli.mjs';
+import { CAME_BACK, fixStates } from './fixes.mjs';
+import { LOG, REPO_URL, SIGNALS, parseLog, parseSignals } from './format.mjs';
 import { tokensSince } from './tokens.mjs';
 import { CUT, cutMax, readUntested, turnOf, untestedOf, untestedSection } from './turn.mjs';
 
@@ -83,22 +86,42 @@ const skillFile = skill => `${folderOf(skill)}/SKILL.md`;
 /** The git id of a SKILL.md: a cut is about this file only, so an edit of a linked rule does not count as a new text. */
 const textId = (root, commit, skill) => git(root, 'rev-parse', `${commit}:${skillFile(skill)}`).trim();
 
+/** The commit that brought a page to main. */
+const mergeOf = (root, path) => git(root, 'log', '-1', '--first-parent', '-m', '--no-renames', '--diff-filter=A', '--format=%H', MAIN, '--', path).trim();
+const dayOf = (root, commit) => new Date(git(root, 'show', '-s', '--format=%cI', commit).trim()).toISOString().slice(0, 10);
+
+/** The rounds that solved a problem in the exam and are on main, the oldest first: [{ problem, skill, pr, commit, day }]. */
+const fixesOnMain = (root, pages) => pages.filter(p => p.verdict === 'pass' && p.turn !== CUT)
+  .map(p => { const commit = mergeOf(root, p.path); return { problem: p.case, skill: p.skill, pr: p.pr, commit, day: dayOf(root, commit), order: Number(git(root, 'rev-list', '--count', commit)) }; })
+  .sort((a, b) => a.order - b.order).map(({ order, ...fix }) => fix);
+
+/** -> hasFix(base, commit): is the fix in the history of the commit of main where a work began? null when main does not know that commit. */
+function historyOf(root) {
+  const list = range => new Set(git(root, 'rev-list', ...range).split('\n').filter(Boolean)), all = list([MAIN]), later = new Map();
+  return (base, commit) => {
+    if (!all.has(base)) return null;
+    if (!later.has(commit)) later.set(commit, list(['--ancestry-path', `${commit}..${MAIN}`]).add(commit));
+    return later.get(commit).has(base);
+  };
+}
+
 /** Main of today: what choose() says of the problems, and turn(): the kind of turn that comes next. */
 function readMain(root, { now, flags }) {
   if (![undefined, 'refresh'].includes(flags.skip)) throw new UsageError('--skip takes only the value refresh');
   fetchMain(root);
   const { signals, errors } = parseSignals(onMain(root, SIGNALS) ?? '');
   if (errors.length) throw new Refused(...errors.map(e => `${SIGNALS}:${e.line} on main: ${e.why}`));
-  const pages = pagesOnMain(root), choice = choose({ signals, pages });
+  const pages = pagesOnMain(root), merged = fixesOnMain(root, pages), log = parseLog(onMain(root, LOG) ?? '');
+  const fixes = fixStates({ fixes: merged, log, signals, hasFix: historyOf(root) }), choice = { ...choose({ signals, pages, fixes }), fixes };
   const turn = () => turnOf({ pick: choice.pick, pages, signals, now, days: daysOnMain(root), skills: skillsOnMain(root), hashOf: name => textId(root, MAIN, name),
     roomBytes: capOf(root, settingsOf(root)) - textBytes(root, MAIN), skipRefresh: flags.skip !== undefined });
-  return { choice, turn };
+  return { choice, turn, merged };
 }
 
 const settingsOf = root => parseSettings(onMain(root, SETTINGS) ?? '', SETTINGS);
 /** The cap of the gate: each merged loop change that made the text smaller lowers it. The gate finds them on GitHub; here the page of a passed round names the commit. */
 function capOf(root, settings) {
-  const merged = pagesOnMain(root).filter(p => p.verdict === 'pass').map(p => git(root, 'log', '-1', '--first-parent', '-m', '--no-renames', '--diff-filter=A', '--format=%H', MAIN, '--', p.path).trim());
+  const merged = pagesOnMain(root).filter(p => p.verdict === 'pass').map(p => mergeOf(root, p.path));
   return capNow(root, settings, merged);
 }
 
@@ -134,7 +157,22 @@ function caseReason(root, { skill, problem }) {
   return score < 1 ? null : `${skill} passes ${path}/ on main: either ${todo}, with a case that shows the problem, or report --stopped puts the problem aside`;
 }
 
-const newRound = ({ problem, skill, seen }, now) => ({ problem, skill, seen, startedAt: now.toISOString(), candidates: [] });
+const newRound = ({ problem, skill, seen, cost }, now) => ({ problem, skill, seen, ...(cost && { lost: { ...cost, times: new Set(seen.map(s => s.proof)).size } }), startedAt: now.toISOString(), candidates: [] });
+
+const wordsOf = text => text.split('\n').map(l => l.trim()).filter(l => /\p{L}/u.test(l));
+/** The lines that the last fix of the problem added to this skill and that main still has: a fix that came back is replaced, not made longer. */
+function replaceOf(root, { problem, skill }, { fixes }, merged) {
+  const at = fixes.findLastIndex(f => f.problem === problem);
+  if (fixes[at]?.state !== CAME_BACK || fixes[at].skill !== skill) return null;
+  const { commit, pr } = merged[at], file = skillFile(skill), textOf = name => new Set(wordsOf(textAt(root, name, file) ?? ''));
+  const old = textOf(`${commit}^`), now = textOf(MAIN), added = [...textOf(commit)].filter(l => !old.has(l) && now.has(l));
+  return added.length ? { pr, lines: added } : null;
+}
+/** Why a commit is one more rule and not a new one, or null. */
+function replaceReason(root, { replace, skill }, commit) {
+  const text = replace ? wordsOf(textAt(root, commit, skillFile(skill)) ?? '') : [], left = replace?.lines.filter(l => text.includes(l)) ?? [];
+  return left.length ? `the text still has ${left.length} line${left.length > 1 ? 's' : ''} of the fix that came back (${replace.pr}): replace it, do not add one more rule: "${shorten(left[0])}"` : null;
+}
 /** The round of a cut turn; text: what main has now, so a cut of the same text does not come again. */
 const cutRound = (root, { why, skill }, now) => ({ ...newRound({ problem: `cut-${skill}`, skill, seen: [{ text: why, proof: `${REPO_URL}/commit/${git(root, 'rev-parse', MAIN).trim()}` }] }, now), turn: CUT, text: textId(root, MAIN, skill) });
 
@@ -150,15 +188,15 @@ function startCut(root, turn, now) {
 function start({ root, now, flags }) {
   const open = openRound(root);
   if (open) throw new Refused(`the round for ${open.problem} is open: go on with candidate, or end it with report`);
-  const { choice: { pick }, turn: readTurn } = readMain(root, { now, flags }), turn = readTurn();
+  const { choice, turn: readTurn, merged } = readMain(root, { now, flags }), { pick } = choice, turn = readTurn();
   if (!turn) throw new Refused('no problem counts: there is nothing to do');
   if (turn.kind === 'refresh') throw new Refused('a refresh is due: the exam session does it (tools/improve/weekly.md); when Nut says no to it, give --skip refresh');
   if (turn.kind === CUT) return startCut(root, turn, now);
   const reason = caseReason(root, pick);
   if (reason) throw new Refused(reason);
-  const round = newRound(pick, now), { problem, skill } = round;
+  const replace = replaceOf(root, pick, choice, merged), round = { ...newRound(pick, now), ...(replace && { replace }) }, { problem, skill } = round;
   saveRound(root, round);
-  return { round, edit: skillFile(skill), case: `evals/${skill}/${problem}` };
+  return { round, edit: skillFile(skill), case: `evals/${skill}/${problem}`, ...(replace && { replace }) };
 }
 
 const tokensOf = (root, round, { env, now }) => tokensSince({ root, env, from: round.startedAt, now });
@@ -192,6 +230,7 @@ function candidate({ root, env, now, flags }) {
     ...limitReasons({ ...change, candidates: candidates.length }, settings.loop, capOf(root, settings)), // the gate knows the cost
     change.skill && change.skill !== round.skill ? `the round is for ${round.skill}, this commit changes ${change.skill}` : null,
     change.stale,
+    replaceReason(root, round, commit),
     ...(round.turn === CUT && change.skill === round.skill ? cutReasons(root, round, commit, change) : []),
   ].filter(Boolean);
   if (reasons.length) throw new Refused(...reasons);
@@ -274,10 +313,16 @@ const tableOf = (head, rows) => [head, head.map(() => '---'), ...rows].map(r => 
 
 const shorten = text => { const chars = [...text]; return chars.length > REASON_MAX ? `${chars.slice(0, REASON_MAX).join('')}...` : text; };
 
+/** What the problem cost before the round. */
+function lostText(lost) {
+  if (!lost || lost.notMeasured === lost.times) return NOT_MEASURED;
+  return `${lost.minutes} minutes, ${lost.tokens} weighted tokens${lost.notMeasured ? ` (${lost.notMeasured} of ${lost.times} cases not measured)` : ''}`;
+}
+
 function pageOf({ n, round, result, pr, tokens, needsCode, now, untested, text }) {
   const { verdict, kind, reasons, commit, practice, hidden, costUsd } = result, more = needsCode.length - CODE_MAX;
   const data = { type: 'experiment', date: now.toISOString().slice(0, 10), at: now.toISOString(), ...(round.turn === CUT && { turn: CUT, text }), skill: round.skill, kind, case: round.problem, commit, pr, verdict, reasons: shorten(reasons.join('; ')) || 'none', practice, hidden, costUsd };
-  const results = { try: `round ${n} for ${round.problem}`, verdict, change: kind, candidates: round.candidates.length, practice, 'hidden (total)': hidden, 'exam cost': `$${costUsd}`, 'tokens of the proposer': tokens ?? 'unknown' };
+  const results = { try: `round ${n} for ${round.problem}`, ...(round.turn !== CUT && { 'lost before the round': lostText(round.lost) }), verdict, change: kind, candidates: round.candidates.length, practice, 'hidden (total)': hidden, 'exam cost': `$${costUsd}`, 'tokens of the proposer': tokens ?? 'unknown' };
   const code = [...needsCode.slice(0, CODE_MAX).map(p => [p.problem, p.skill, p.times, `[proof](${p.proof})`]), ...(more > 0 ? [[`${more} more`, '', '', '`improve.mjs next` lists them']] : [])];
   const page = seen => writePage(data, [
     `## Problem\n\n${round.seen.slice(-seen).map(s => `- ${s.text} ([proof](${s.proof}))`).join('\n')}`,

@@ -90,6 +90,34 @@ describe('the weekly task', () => {
   });
 });
 
+describe('the steps after a merge', () => {
+  const README = read('tools', 'improve', 'README.md');
+
+  // allow: Blank Docs
+  // Docs / happy
+  it('should tell how to name the 2 lines and what each state means when the README is read', () => {
+    assert.match(README, /"lost": \["[^"]+\.jsonl:\d+", "[^"]+\.jsonl:\d+"\]/);
+    for (const state of ['watching', 'solved', 'came back', 'came back 2 times']) assert.ok(README.includes(`- **${state}**: `), state);
+  });
+
+  // allow: Blank Docs
+  // Docs / fail
+  it('should tell Nut about a problem with 2 failed fixes when the run could end with no message', () => {
+    const tells = WEEKLY.indexOf('has a `why`, 2 merged fixes came back: tell Nut'), ends = WEEKLY.indexOf('end with no message');
+    assert.ok(tells > 0 && ends > tells, `${tells}, ${ends}`);
+  });
+
+  // allow: Blank Docs
+  // Docs / edge
+  it('should name the numbers of the code when the README explains the cost', () => {
+    const cost = read('tools', 'improve', 'cost.mjs');
+    assert.match(cost, /PAUSE_MAX = 30 \* MINUTE/);
+    assert.match(cost, /WEIGHTS = \{ input: 1, output: 5, write5m: 1\.25, write1h: 2, read: 0\.05 \}/);
+    assert.match(README, /more than 30 minutes counts as 0/);
+    assert.match(README, /input 1, output 5, cache write 1\.25 or 2, cache read 0\.05/);
+  });
+});
+
 describe('what users get', () => {
   // allow: Blank NoShip
   // NoShip / happy
