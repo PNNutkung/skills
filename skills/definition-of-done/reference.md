@@ -2,7 +2,7 @@
 
 ## Board question
 
-`node "$SK/dod.mjs" questions --board <workflow run>/board.json` puts the design choice of [dev-workflow](../dev-workflow/SKILL.md) on the question page, so the user answers one time (ADR 0044). The last question of `questions.md` must be the board question: the same id, letters and recommended option as `board.json`. Each difference is an error, and no page is written. The page shows the concept and the diagram above that question. On exit 3 write the file that `translate` names (`questions.<lang>.md` or `board.<lang>.json`), then run it again.
+`node "$SK/dod.mjs" questions --board <workflow run>/board.json` puts the design choice of [dev-workflow](../dev-workflow/SKILL.md) on the question page, so the user answers one time (ADR 0044). The last question of `questions.md` must be the board question: the same id, letters and recommended option as `board.json`, with `matters: design` (or `looks`). Each difference is an error, and no page is written. The page shows the concept and the diagram above that question. On exit 3 write the file that `translate` names (`questions.<lang>.md` or `board.<lang>.json`), then run it again.
 
 ## One plan page
 
@@ -26,3 +26,11 @@ node "$SK/dod.mjs" approval --line 'Plan A #3f2a9c1b7d4e, Merge B #3f2a9c1b7d4e'
 | `Plan B #<code>: <what to change>` | takes back the approval of the plan and of the merge |
 
 The codes must be the code of the plan as it is now, else nothing is saved. A change of the DoD, the Interface or the ticket text gives a new code: run `plan` again. The approval is `<run>/plan.json`; `open --resume` does not copy it. After the post, a tick on the ticket does not change the plan: from then on the ADR counts.
+
+## Time floor
+
+An item with a wall-time target needs `timeFloor: {cpuSeconds, cores}` from one measured run (the shell's `time`: user+sys). Its largest target must be at least cpuSeconds / cores: no schedule can beat that. `timeFloor: {none: "<why>"}` is for a limit that is not a speed target, such as a timeout. `check` refuses the item otherwise; `DOD_TIME_FLOOR_CHECK_ENABLED=false` turns this off ([rules/performance.md](../../rules/performance.md)).
+
+## Export
+
+Without an ADR: `export --dod ... --to ptdd --out <run>/ptdd` (`dod.json` for `plan.json` `dod`, `dod-source.md` for `plan.json` `ticket`), or `--to qa --out <qa run>` (`answers.md`, `ticket.md`, `requirements.json`). Commit `docs/dod/<slug>.json` and `.md`.
