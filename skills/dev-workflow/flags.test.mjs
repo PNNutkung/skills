@@ -71,6 +71,7 @@ describe('the test-quality flags', () => {
     assert.equal(FLAG.branchMin, 'WORKFLOW_BRANCH_COVERAGE_MIN');
     assert.equal(readFlags({}).testQuality, true);
     assert.equal(readFlags({}).branchMin, 100);
+    assert.deepEqual([FLAG.condition, readFlags({}).condition, readFlags({ WORKFLOW_CONDITION_CHECK_ENABLED: 'False' }).condition], ['WORKFLOW_CONDITION_CHECK_ENABLED', true, false]);
     assert.equal(readFlags({ WORKFLOW_TEST_QUALITY_CHECK_ENABLED: ' ', WORKFLOW_BRANCH_COVERAGE_MIN: '' }).branchMin, 100);
   });
 

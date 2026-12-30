@@ -6,6 +6,8 @@
 //   run [--only ID,...]                         run the plan and write docs/verify/<slug>.md sections from the real runs
 //   record --id ID --from HOW --exit N [--file F]   a remote entry's output (stdin or --file), judged like a local run
 //   seen --id ID --text TEXT                    an image item: what the image shows, after this session read it (ADR 0027); writes result: pass
+//   find --id T1 --none|--bug TEXT|--use-case TEXT [--issue URL] [--issue-body FILE]   the verdict of a try outside the DoD (ADR 0052)
+//   find --id ID --bug TEXT|--plan-mistake TEXT   the verdict of an item that failed before it passed; a bug has its tests in the plan
 //   status                                      each item's written result and whether its section is intact; a changed image goes back to waiting
 //   close                                       end the run (deletes the session marker)
 // Exit 0 ok, 1 refused or an item failed, 2 usage or flag error. Node 22+, no dependencies.
@@ -17,7 +19,7 @@ import { adrItems, adrNumber, adrOutcomes, bookedEnvs, flagNames, newFlags, pars
 import { ciCheck } from './ci.mjs';
 import { candidatesFromDiff, claimItems } from './claims.mjs';
 import { describeExpect, flagErrorShown, judge, presetOf } from './expect.mjs';
-import { FlagError, checkRemoved, factsCheckEnabled, guardEnabled, imageSeenEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, reviewHtmlEnabled, sharedRunEnabled, timeoutMax } from './flags.mjs';
+import { FlagError, bugTestsEnabled, casesCheckEnabled, checkRemoved, factsCheckEnabled, guardEnabled, imageSeenEnabled, perfCheckEnabled, perfPMax, perfRunsMin, presetTagEnabled, profileEnabled, realRunEnabled, reviewHtmlEnabled, sharedRunEnabled, timeoutMax } from './flags.mjs';
 import { tagMap } from './tagmap.mjs';
 import { FILES, SLUG_RE, findAdr, git, readJson, readOr, removeFile, repoRoot, verifyPath, writePrivateJson, writeText } from './io.mjs';
 import { duplicateMarked, markedSections, splitSections } from './marker.mjs';
@@ -27,7 +29,11 @@ import { CAP, capOutput, fileHeader, mergeSections, outcomesSection, placeOutcom
 import { readReads, sha256File } from './readlog.mjs';
 import { checkSeenText, readOk, seenFix } from './seen.mjs';
 import { acceptedLine } from '../../lib/outcome/outcome.mjs';
+import { errorWhy } from './real.mjs';
+import { caseRuns, caseTools, ciSection, countedIds, freshCi, historyLines, measure, noteFailures, openThings, runTries } from './realrun.mjs';
+import { find } from './find.mjs';
 import { runCommand } from './runner.mjs';
+import { withService } from './users.mjs';
 import { runGroups } from './shared.mjs';
 import { baselineLine, readBaseline } from './baseline.mjs';
 import { removeRunWorktrees, runPerf } from './perfrun.mjs';
@@ -51,8 +57,9 @@ function verifyPage(deps, file, run) {
 }
 
 class Usage extends Error {}
-const COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'seen', 'status', 'close'];
-const VALUE_OPTS = new Set(['--slug', '--repo', '--dod', '--base', '--only', '--id', '--from', '--exit', '--file', '--text']);
+const COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'seen', 'find', 'status', 'close'];
+const VALUE_OPTS = new Set(['--slug', '--repo', '--dod', '--base', '--only', '--id', '--from', '--exit', '--file', '--text', '--bug', '--use-case', '--plan-mistake', '--issue', '--issue-body']);
+const SWITCHES = new Set(['--none']);
 const VERIFY_MJS = fileURLToPath(import.meta.url);
 const WAITING = 'waiting';
 const INVALID_FLAG_VALUE = 'maybe';
@@ -65,6 +72,7 @@ function parse(argv) {
   const v = {};
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
+    if (SWITCHES.has(a)) { v[a.slice(2)] = true; continue; }
     if (!VALUE_OPTS.has(a) || rest[i + 1] === undefined) throw new Usage(`unknown or incomplete option ${a}`);
     v[a.slice(2)] = rest[++i];
   }
@@ -83,6 +91,8 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     const timeoutSec = timeoutMax(env);
     // tags and imageSeen ride along: plan writes the expect line with tags and checks image entries with imageSeen (ADR 0027)
     const perf = { perfCheck: perfCheckEnabled(env), runsMin: perfRunsMin(env), pMax: perfPMax(env), tags: presetTagEnabled(env), imageSeen: imageSeenEnabled(env) };
+    // ADR 0052: these four hold only for a run that `open` marked as the new kind
+    const added = { real: realRunEnabled(env), profile: profileEnabled(env), cases: casesCheckEnabled(env), bugs: bugTestsEnabled(env) };
     const { cmd, v } = parse(argv);
     const deps = { env, cwd, gh, stdin, home, timeoutSec, perf, sharedRun: sharedRunEnabled(env), reviewHtml: reviewHtmlEnabled(env), facts: factsCheckEnabled(env) ? facts : null };
     if (deps.reviewHtml && reviewPage) { // REVIEW_PAGE_LANGUAGE (ADR 0026): a bad value stops the command like this skill's own flags
@@ -91,21 +101,23 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     if (cmd === 'open') return open(v, deps);
     if (cmd === 'claims') return claims(v, deps);
     const ctx = locate(v, deps);
+    if (ctx.state.realRun) Object.assign(perf, added);
     if (cmd === 'close') {
       removeRunWorktrees(ctx.state.repo, ctx.run);
       if (ctx.marker) removeFile(ctx.marker);
       const { c } = checked(ctx, perf);
       const stale = perf.imageSeen ? staleSeen(ctx, c) : [];
-      const errors = [...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...stale.map(x => `${x.id}: image ${x.image} changed since seen: back to ${WAITING}; ${x.next}, Read it, then seen`)];
+      const errors = [...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...stale.map(x => `${x.id}: image ${x.image} changed since seen: back to ${WAITING}; ${x.next}, Read it, then seen`), ...openThings(readOr(verifyPath(ctx.state.repo, ctx.state.slug), ''), planOf(ctx), perf)];
       return { code: errors.length ? 1 : 0, out: { ok: !errors.length, closed: ctx.run, errors } };
     }
-    if (cmd === 'status') return status(ctx, perf);
+    if (cmd === 'status') return status(ctx, perf, deps);
     if (cmd === 'plan') return plan(ctx, perf);
     if (cmd === 'seen') return seen(v, ctx, deps);
+    if (cmd === 'find') return await verdict(v, ctx, deps);
     if (cmd === 'run') return await run(v, ctx, deps);
     return record(v, ctx, deps);
   } catch (e) {
-    if (e instanceof Usage || e instanceof FlagError) return { code: 2, out: { ok: false, errors: [e.message] } };
+    if (e instanceof Usage || e instanceof FlagError || e.usage) return { code: 2, out: { ok: false, errors: [e.message] } };
     throw e;
   }
 }
@@ -128,8 +140,8 @@ function open(v, { env, cwd, home, facts }) {
   if (old && old.run !== run) return { code: 1, out: { ok: false, errors: [`a verify run is open for ${old.slug} in this session: close it first (node verify.mjs close)`] } };
   const verifyFile = verifyPath(repo, v.slug);
   // a reopen of the open run keeps the first snapshot, so reopening never hides a change made since
-  const kept = old ? readJson(join(run, FILES.state))?.snapshot : null;
-  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}) });
+  const before = old ? readJson(join(run, FILES.state)) : null, kept = before?.snapshot;
+  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}), ...(!before || before.realRun ? { realRun: true } : {}) }); // realRun: the rules of ADR 0052; a run that is open since before keeps its own
   writePrivateJson(marker, { run, repo, slug: v.slug, verifyFile, started: new Date().toISOString() });
   const c = context({ run, state: { slug: v.slug, repo, adr: adr?.path ?? null } });
   return { code: 0, out: { ok: true, run, slug: v.slug, adr: adr?.path ?? null, items: c.items, booked: c.booked, newFlags: c.newFlags, errors: c.errors, verifyFile, files: Object.fromEntries(['plan', 'answers', 'claims'].map(k => [k, join(run, FILES[k])])) } };
@@ -178,6 +190,8 @@ function context({ run, state }) {
   const c = claimItems(list, answers);
   return { items: c.items, booked: [], newFlags: flagNames(c.items.map(i => i.text).join('\n')), answers, errors: c.errors, adrNo: null };
 }
+
+const planOf = ctx => readJson(join(ctx.run, FILES.plan));
 
 /** perf: { perfCheck, runsMin, pMax } from the flags (ADR 0014). */
 function checked(ctx, perf) {
@@ -255,15 +269,18 @@ function staleSeen(ctx, c) {
   return out;
 }
 
-function status(ctx, perf) {
-  const { c } = checked(ctx, perf);
+function status(ctx, perf, deps) {
+  const { c } = checked(ctx, perf), thePlan = planOf(ctx);
   const stale = perf.imageSeen ? staleSeen(ctx, c) : null;
   const file = verifyPath(ctx.state.repo, ctx.state.slug);
+  // a CI job can end after the run: read the jobs again while the section is not a pass
+  const ci = perf.real && existsSync(file) ? freshCi(readOr(file, ''), thePlan, { repo: ctx.state.repo, gh: deps.gh }) : null;
+  if (ci) writeSections(ctx, c, [ci]);
   const md = readOr(file, '');
   const marked = markedSections(md);
   const results = new Map(splitSections(md).filter(p => p.id).map(p => [p.id, /^result:\s*(.*)$/m.exec(p.text)?.[1].trim() ?? null]));
   const items = c.items.map(({ id }) => ({ id, result: results.get(id) ?? null, intact: marked.has(id) ? marked.get(id).intact : null }));
-  const errors = [...c.errors, ...duplicateErrors(md, file), ...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf)];
+  const errors = [...c.errors, ...duplicateErrors(md, file), ...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...openThings(md, thePlan, perf)];
   const bad = errors.length > c.errors.length || stale?.length > 0;
   return { code: bad ? 1 : 0, out: { ok: !bad, run: ctx.run, slug: ctx.state.slug, verifyFile: file, items, errors, ...(stale ? { staleSeen: stale } : {}) } };
 }
@@ -369,9 +386,10 @@ async function run(v, ctx, deps) {
   const { c, r } = checked(ctx, deps.perf);
   if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors, needsAsk: r.needsAsk } };
   let entries = r.entries;
-  if (v.only) {
-    const want = v.only.split(',').map(s => s.trim()).filter(Boolean);
-    const unknown = want.filter(id => !entries.some(e => e.id === id));
+  const flags = deps.perf, thePlan = planOf(ctx), tries = flags.real ? thePlan.tries.map(t => t.id) : [];
+  const want = v.only?.split(',').map(s => s.trim()).filter(Boolean);
+  if (want) {
+    const unknown = want.filter(id => !tries.includes(id) && !entries.some(e => e.id === id));
     if (unknown.length) throw new Usage(`--only: not in the plan: ${unknown.join(', ')}`);
     entries = entries.filter(e => want.includes(e.id));
   }
@@ -379,6 +397,8 @@ async function run(v, ctx, deps) {
   const images = new Set(r.entries.filter(e => e.image).map(e => normalize(e.image))), mine = ownFiles(ctx);
   const commit = commitNow(repo, p => p.startsWith('docs/verify/') || images.has(p) || mine(p)); // before the commands: what they start with
   const tags = presetTags(r.entries, repo, deps.perf.tags);
+  const cov = flags.cases ? caseRuns({ repo, runDir: ctx.run, tq: await caseTools(optionalModule) }) : null;
+  const counted = id => (cov ? cov.env(deps.env, id) : deps.env); // the run counts of the untimed runs say which cases a real run reached
   let sha = null;
   const imageCheck = (e, r2) => {
     if (!e.image) return;
@@ -394,22 +414,29 @@ async function run(v, ctx, deps) {
     if (e.kind === KIND.ci) {
       if (!sha) sha = git(repo, ['rev-parse', 'HEAD']).trim();
       const r2 = ciCheck(e.ci, { sha, cwd: repo, gh: deps.gh });
-      return { e, ...r2, env: `${e.env} (${HOW.ci})`, run: `gh api repos/{owner}/{repo}/commits/${sha}/check-runs (check "${e.ci}")` };
+      return { e, ...r2, ...(flags.real ? { extra: [`inside: ${e.inside}`] } : {}), env: `${e.env} (${HOW.ci})`, run: `gh api repos/{owner}/{repo}/commits/${sha}/check-runs (check "${e.ci}")` };
     }
-    const r2 = await runLocal(e, deps, repo, tags.titlesOf(e), ran);
+    const env = ran ? deps.env : counted(e.id);
+    let r2;
+    try { r2 = await withService(e.service, { cwd: repo, env }, () => runLocal(e, { env, timeoutSec: deps.timeoutSec }, repo, tags.titlesOf(e), ran)); } catch (err) { r2 = { pass: false, why: [err.message], output: '' }; }
+    if (flags.real) { r2.why = [...r2.why, ...errorWhy(e, r2.output)]; r2.pass = !r2.why.length; }
     imageCheck(e, r2);
     return { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
   };
   const byEntry = new Map();
-  await pool(groups, availableParallelism(), async group => {
+  const alone = g => g[0].service !== undefined; // a server has one port: its items run one after the other
+  const runGroup = async group => {
     if (group.length > 1) tags.titlesOf(group[0]); // reads (and keeps) the tags of the command before it starts: it may write or remove its test files
-    const ran = group.length > 1 ? await runCommand(group[0].run, { cwd: repo, env: deps.env, timeoutSec: deps.timeoutSec }) : undefined;
+    const ran = group.length > 1 ? await runCommand(group[0].run, { cwd: repo, env: counted(group[0].id), timeoutSec: deps.timeoutSec }) : undefined;
     for (const e of group) {
       const x = await one(e, ran);
       if (ran) x.extra = [`shared: one run for ${group.map(g => g.id).join(', ')}`, ...x.extra];
+      if (ran && e !== group[0]) cov?.copy(group[0].id, e.id);
       byEntry.set(e, x);
     }
-  });
+  };
+  await pool(groups.filter(g => !alone(g)), availableParallelism(), runGroup);
+  for (const g of groups.filter(alone)) await runGroup(g);
   const results = entries.map(e => byEntry.get(e));
   // perf entries run one at a time after every other entry ended, so no other work adds noise to the timings (ADR 0014 A9)
   for (const [i, e] of entries.entries()) {
@@ -418,7 +445,16 @@ async function run(v, ctx, deps) {
     imageCheck(e, r2);
     results[i] = { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
   }
+  if (flags.profile) await measure(results, { repo, runDir: ctx.run, env: deps.env, timeoutSec: deps.timeoutSec, runsMin: flags.runsMin, pMax: flags.pMax, cov });
+  const file = verifyPath(repo, ctx.state.slug);
+  const more = flags.real ? await runTries(thePlan, want, { md: readOr(file, ''), repo, env: deps.env, timeoutSec: deps.timeoutSec, cov, commit, envName: HOW.run }) : [];
+  if (flags.real && !want) more.push(ciSection(thePlan, { repo, gh: deps.gh }));
+  if (cov) more.push(cov.section({ ids: countedIds(r.entries, thePlan), commit, plan: thePlan }));
   const done = results.filter(Boolean);
+  if (flags.bugs) {
+    noteFailures(ctx.run, done.filter(x => !x.pass), commit);
+    for (const x of done) if (x.pass) x.extra = [...(x.extra ?? []), ...historyLines(ctx.run, x.e.id)];
+  }
   // the backstop for a guard bypass: a run that changed product code proves nothing about the code it started with
   const changed = done.length ? productChanges(ctx, p => images.has(p)) : [];
   if (changed.length) {
@@ -434,12 +470,25 @@ async function run(v, ctx, deps) {
       if (x.pass) x.result = WAITING;
     }
   }
-  const f = done.length ? writeSections(ctx, c, done.map(x => section(x.e, { ...x, commit }))) : verifyPath(repo, ctx.state.slug);
+  const f = done.length || more.length ? writeSections(ctx, c, [...done.map(x => section(x.e, { ...x, commit })), ...more]) : file;
   const failed = done.filter(x => !x.pass).map(x => ({ id: x.e.id, why: x.why }));
   const needsSeen = done.filter(x => x.result === WAITING).map(x => ({ id: x.e.id, image: x.e.image, want: x.e.want, next: `node "${VERIFY_MJS}" seen --id ${x.e.id} --text "<what the image shows>"` }));
   const errors = duplicateErrors(readOr(f, ''), f);
-  const bad = failed.length || errors.length || needsSeen.length;
-  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), ...(shared.length ? { shared: shared.map(g => ({ run: g[0].run, ids: g.map(e => e.id) })) } : {}), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
+  const open = openThings(readOr(f, ''), thePlan, flags); // an --only run names what is open but is not judged by it
+  const bad = failed.length || errors.length || needsSeen.length || (!want && open.length);
+  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), ...(open.length ? { open } : {}), ...(shared.length ? { shared: shared.map(g => ({ run: g[0].run, ids: g.map(e => e.id) })) } : {}), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
+}
+
+/** find --id ID ...: the verdict of a try or of an item that failed before (ADR 0052). */
+async function verdict(v, ctx, deps) {
+  if (!deps.perf.real && !deps.perf.bugs) return { code: 1, out: { ok: false, errors: ['find is for a run with VERIFY_REAL_RUN_ENABLED or VERIFY_BUG_TESTS_ENABLED on, opened by this version: close and open the run again'] } };
+  const { c, r } = checked(ctx, deps.perf);
+  if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors } };
+  const repo = ctx.state.repo, file = verifyPath(repo, ctx.state.slug), thePlan = planOf(ctx);
+  const f = await find(v, { md: readOr(file, ''), plan: thePlan, repo, runDir: ctx.run, answers: c.answers, env: deps.env, timeoutSec: deps.timeoutSec, gh: deps.gh, bugs: deps.perf.bugs });
+  if (f.errors) return { code: 1, out: { ok: false, id: v.id, errors: f.errors } };
+  writeSections(ctx, c, [f.section]);
+  return { code: 0, out: { ok: true, id: v.id, verifyFile: file, open: openThings(readOr(file, ''), thePlan, deps.perf), ...verifyPage(deps, file, ctx.run) } };
 }
 
 /** seen --id ID --text TEXT (ADR 0027 A3, A5, A6, A7): the item's section goes from waiting (or pass) to pass with seen: TEXT. */
@@ -486,8 +535,12 @@ function record(v, ctx, deps) {
   const tags = presetTags(r.entries, ctx.state.repo, deps.perf.tags);
   // a remote entry takes a number baseline only (ADR 0032 A26): no command runs here for another machine's output
   const j = judge(e, { code: Number(v.exit), output, timedOut: false }, { titles: tags.titlesOf(e) });
+  if (deps.perf.real) { j.why = [...j.why, ...errorWhy(e, output)]; j.pass = !j.why.length; }
   const base = typeof e.number?.baseline === 'number' ? { value: e.number.baseline, tries: [] } : undefined;
-  const f = writeSections(ctx, c, [section(e, { pass: j.pass, why: j.why, extra: numberLines(e, j, base), env: `${e.env} (relayed: ${v.from})`, run: e.run, output })]);
+  const repo = ctx.state.repo, commit = commitNow(repo, p => p.startsWith('docs/verify/'));
+  if (deps.perf.bugs && !j.pass) noteFailures(ctx.run, [{ e, why: j.why }], commit);
+  const extra = [...numberLines(e, j, base), ...(deps.perf.bugs && j.pass ? historyLines(ctx.run, e.id) : [])];
+  const f = writeSections(ctx, c, [section(e, { pass: j.pass, why: j.why, extra, env: `${e.env} (relayed: ${v.from})`, run: e.run, output })]);
   return { code: j.pass ? 0 : 1, out: { ok: j.pass, id: e.id, why: j.why, verifyFile: f, expect: describeExpect(e, { tags: deps.perf.tags }), ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
 }
 

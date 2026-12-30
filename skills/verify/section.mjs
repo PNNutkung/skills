@@ -18,7 +18,7 @@ export function capOutput(text, cap = CAP) {
 const fenceSafe = s => s.split('\n').map(l => (l.startsWith(FENCE) ? ` ${l}` : l)).join('\n');
 // a commit hook that strips trailing whitespace must find nothing to change here, or the section hash breaks; the lookbehind keeps a long run of spaces linear
 const trimEnds = s => s.replace(/(?<![ \t])[ \t]+(?=\r?$)/gm, '');
-const oneLine = s => String(s ?? '').replace(/\s*\n\s*/g, ' ').trim();
+export const oneLine = s => String(s ?? '').replace(/\s*\n\s*/g, ' ').trim();
 
 /** One section: heading, marker, env/run/result/commit/expect/image/want/image-sha256/seen/why lines, the extra lines (perf, ADR 0014) and the output
  *  block. Ends with a blank line. want, image-sha256 and seen (ADR 0027) sit right after image, inside the hashed body. */
@@ -50,8 +50,17 @@ export function sectionFields(text) {
   return out;
 }
 
+/** One field line above the output block, such as `issue: <url>`; null when it is missing. */
+export function fieldOf(text, name) {
+  for (const line of String(text ?? '').split('\n')) {
+    if (line.startsWith(FENCE)) return null;
+    if (line.startsWith(`${name}: `)) return line.slice(name.length + 2).trim();
+  }
+  return null;
+}
+
 /** text rebuilt with edit(headLines) applied to the field lines and a new marker; null unless text is one intact code-written section. */
-function rebuild(text, edit) {
+export function rebuild(text, edit) {
   const parts = splitSections(text ?? '');
   const marked = markedList(text ?? '');
   if (parts.length !== 1 || marked.length !== 1 || !marked[0].intact) return null;

@@ -2,7 +2,7 @@
 // right above a test or a line, or at the end of that line. It counts only when the id is a DoD item id or an answer id (A<n>) of the ADR that covers
 // the file; any other id is a finding AllowId. Pure, no I/O.
 
-export const CHECKS = Object.freeze(['Taut', 'Pin', 'Copy', 'NoAssert', 'Trivial', 'Skip', 'Swallow', 'SelfMock', 'Order', 'UiState', 'Smoke', 'Branch', 'NoData',
+export const CHECKS = Object.freeze(['Taut', 'Pin', 'Copy', 'NoAssert', 'Trivial', 'Skip', 'Swallow', 'SelfMock', 'Order', 'UiState', 'Smoke', 'Branch', 'Condition', 'NoData',
   'Ignore', 'Blank', 'Kill']);
 const BY_LOWER = new Map(CHECKS.map(c => [c.toLowerCase(), c]));
 const TAG = /^\s*\*?\s*allow:\s*([A-Za-z][\w-]*)\s+([A-Za-z][\w.-]*)\s*\*?\s*$/;

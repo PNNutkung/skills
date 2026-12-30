@@ -74,6 +74,7 @@
  "test-design/smoke": {"status": "enforced", "enforcers": ["skills/test-quality/static.mjs#checkStatic"], "reason": ""},
  "test-design/allow-tag": {"status": "enforced", "enforcers": ["skills/test-quality/allow.mjs#badTags"], "reason": ""},
  "test-design/branch": {"status": "enforced", "enforcers": ["skills/test-quality/branch.mjs#branchFindings"], "reason": ""},
+ "test-design/condition": {"status": "enforced", "enforcers": ["skills/test-quality/conditions.mjs#conditionFindings"], "reason": ""},
  "test-design/no-data": {"status": "enforced", "enforcers": ["skills/test-quality/branch.mjs#branchFindings"], "reason": ""},
  "test-design/ignore": {"status": "enforced", "enforcers": ["skills/test-quality/branch.mjs#branchFindings"], "reason": ""},
  "test-design/blank": {"status": "enforced", "enforcers": ["skills/test-quality/blank.mjs#blankRun"], "reason": ""},

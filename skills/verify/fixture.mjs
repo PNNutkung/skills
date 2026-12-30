@@ -7,6 +7,9 @@ import { dirname, join } from 'node:path';
 export const SLUG = 'demo';
 export const DEMO_FLAG = 'DEMO_X_ENABLED';
 
+/** The rules of a run from before ADR 0052: plans whose proof is a test, with no tries and no profile. realrun.e2e.test.mjs covers the defaults. */
+export const OLD_RULES = Object.fromEntries(['VERIFY_REAL_RUN_ENABLED', 'VERIFY_PROFILE_ENABLED', 'VERIFY_CASES_CHECK_ENABLED', 'VERIFY_BUG_TESTS_ENABLED'].map(f => [f, 'false']));
+
 const ADR = booked => `---
 dod: ${SLUG}
 ---

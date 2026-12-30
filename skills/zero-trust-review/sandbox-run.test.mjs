@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { HERE, RUN, run, mk, sh, lines, goneEverywhere, sleepToken, nodeRoot, probe, BACKEND, real, LT, mkRun, rows, yes, withMarker, mode, CLEAN_ENV } from './sandbox-run-fixture.mjs';
+import { HERE, RUN, run, mk, sh, lines, goneEverywhere, sleepToken, nodeRoot, probe, BACKEND, real, LT, mkRun, rows, yes, withMarker, mode, CLEAN_ENV } from './fixtures/sandbox-run.mjs';
 
 test('--check prints the backend and exits 0, or "none" to stderr and exits 86', () => {
   if (BACKEND === 'none') return assert.match(probe.stderr, /^none$/m);

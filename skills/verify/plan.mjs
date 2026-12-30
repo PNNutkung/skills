@@ -1,17 +1,19 @@
 // Pure check of plan.json against the items, the booked envs, the new flags and answers.md (ADR 0009 A1, A3, A5, A6, A8, A14), the perf entries (ADR 0014)
-// and, while imageSeen is true, the image entries (want, run kind only: ADR 0027); an accepted entry says missed: true or false (ADR 0029); the number check (ADR 0032).
+// and, while imageSeen is true, the image entries (want, run kind only: ADR 0027); an accepted entry says missed: true or false (ADR 0029); the number check (ADR 0032);
+// real runs, tries, users and profiles (ADR 0052).
 import { isAbsolute, normalize } from 'node:path';
 import { describeExpect, lintExpect } from './expect.mjs';
 import { FLAG, PERF_DEFAULT } from './flags.mjs';
 import { checkPerfEntry, timeTargets } from './perf.mjs';
 import { lintNumber } from './number.mjs';
+import { checkReal, checkTries, nonEmpty } from './real.mjs';
 import { checkImageEntry } from './seen.mjs';
+import { checkService, checkUse } from './users.mjs';
 
 export const KIND = { run: 'run', ci: 'ci', remote: 'remote', accept: 'accept' };
 const FLAG_RE = /^[A-Z][A-Z0-9]*_[A-Z0-9_]*(ENABLED|MODE|MAX|MIN)$/;
 const ANSWER_ID_RE = /^A\d+$/;
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const nonEmpty = v => typeof v === 'string' && v.trim() !== '';
 
 /** The value of the flipped run: true <-> false, or the plan's own flag.flipped for a non-boolean flag. */
 export function flipped(flag) {
@@ -26,7 +28,7 @@ const answerOk = (a, answers) => typeof a === 'string' && ANSWER_ID_RE.test(a) &
 
 /** -> { ok, errors, entries, needsAsk }; entries carry kind and expectLine. Never throws. */
 export function checkPlan(plan, {
-  items = [], booked = [], newFlags = [], answers = {}, perfCheck = true, runsMin = PERF_DEFAULT.runsMin, pMax = PERF_DEFAULT.pMax, tags = false, imageSeen = true,
+  items = [], booked = [], newFlags = [], answers = {}, perfCheck = true, runsMin = PERF_DEFAULT.runsMin, pMax = PERF_DEFAULT.pMax, tags = false, imageSeen = true, real = false, profile = false,
 } = {}) {
   const errors = [], entries = [], needsAsk = [];
   if (!isObject(plan) || !Array.isArray(plan.items)) return { ok: false, errors: ['plan.json must be an object with items: [{ id, env, run, expect }]'], entries, needsAsk };
@@ -55,6 +57,8 @@ export function checkPlan(plan, {
     if (e.exit !== undefined && !(Number.isInteger(e.exit) && e.exit >= 0 && e.exit <= 255)) errors.push(`${id}: exit must be a whole number from 0 to 255`);
     if (e.image !== undefined && (!nonEmpty(e.image) || isAbsolute(e.image) || normalize(e.image).startsWith('..'))) errors.push(`${id}: image must be a path inside the repo, relative to its root`);
     if (imageSeen) errors.push(...checkImageEntry(e, kind));
+    if (real) errors.push(...checkReal({ ...e, kind })); // ADR 0052: a real run is the proof, the tests run on CI
+    errors.push(...(profile ? checkUse({ ...e, kind }, { answers }) : checkService(e)));
     if (kind === KIND.run || kind === KIND.remote) errors.push(...lintExpect(e));
     errors.push(...lintNumber(e, kind)); // ADR 0032: run, remote and perf entries only
     if (e.flag !== undefined) {
@@ -65,6 +69,7 @@ export function checkPlan(plan, {
     if (e.perf !== undefined) errors.push(...checkPerfEntry({ ...e, kind }, { runsMin, pMax }));
     entries.push({ ...e, kind, expectLine: describeExpect(e, { tags }) });
   }
+  if (real) errors.push(...checkTries(plan), ...Object.entries(plan.ci?.notCounted ?? {}).filter(([, why]) => !nonEmpty(why)).map(([name]) => `ci.notCounted: ${name} needs a reason`));
   const envOf = e => String(e.env ?? '').trim().toLowerCase();
   // a local run's env is this session's machine: an entry there is run by verify.mjs, never relayed by hand through record
   for (const e of entries.filter(x => x.kind === KIND.remote)) {

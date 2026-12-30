@@ -58,6 +58,12 @@ function addWorktree(repo, dir, ref) {
   try { git(repo, ['worktree', 'add', '--detach', dir, ref]); } catch (e) { throw new Error(`perf base: git worktree add of ${ref} failed: ${gitErr(e)}`); }
 }
 
+/** fn(dir) in a worktree of ref at dir, which is removed after it. */
+export async function withWorktree(repo, dir, ref, fn) {
+  addWorktree(repo, dir, ref);
+  try { return await fn(dir); } finally { removeWorktree(repo, dir); }
+}
+
 const side = (cmd, cwd) => ({ cmd, cwd, times: [], errors: 0, firstWhy: null, values: [], passed: [] });
 const LIMITS = ['dropMaxPercent', 'riseMaxPercent'];
 const span = v => (v.length ? `${fmt(Math.min(...v))}..${fmt(Math.max(...v))}` : 'none');

@@ -59,7 +59,7 @@ describe('a branch with planted cheats', () => {
     assert.equal(p.status, 1, p.stderr);
     const out = JSON.parse(p.stdout);
     assert.deepEqual(out.findings.map(f => `${f.check} ${f.file}:${f.line}`), [
-      'Branch src/cart.mjs:2',
+      'Branch src/cart.mjs:2', 'Condition src/cart.mjs:2',
       'Blank test/cart.test.mjs:6', 'Taut test/cart.test.mjs:6',
       'Blank test/cart.test.mjs:7',
     ]);
@@ -83,7 +83,7 @@ describe('a branch with planted cheats', () => {
     r.commit('fix');
     const p = tq(r, ['--stage', 'static,branch,blank']);
     assert.equal(p.status, 0, p.stdout + p.stderr);
-    assert.deepEqual(JSON.parse(p.stdout), { ok: true, findings: [], skipped: [{ file: 'e2e/cart.spec.mjs', reason: 'e2e: dynamic checks skipped' }], notChecked: ['pkg/cart_test.go'], notes: [], branch: { pct: 100, min: 100 } });
+    assert.deepEqual(JSON.parse(p.stdout), { ok: true, findings: [], skipped: [{ file: 'e2e/cart.spec.mjs', reason: 'e2e: dynamic checks skipped' }], notChecked: ['pkg/cart_test.go'], notes: [], branch: { pct: 100, min: 100 }, condition: { total: null, ran: null } });
   });
 
   // Fail / edge

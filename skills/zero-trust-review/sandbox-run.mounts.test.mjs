@@ -7,13 +7,13 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { LAUNCHERS, LAUNCHER_PATH, buildEnv, buildPlan, checkMounts, dockerEnv, findGit, launcherBin, parseArgs, trustedBinary, validate, writableRoots } from './sandbox-run.mjs';
-import { HERE, RUN, ISO, run, made, mk, sh, lines, nodeRoot, BACKEND, real, LT, mkRun, rows, withMarker, CLEAN_ENV } from './sandbox-run-fixture.mjs';
+import { HERE, RUN, ISO, run, made, mk, sh, lines, nodeRoot, BACKEND, real, LT, mkRun, rows, withMarker, CLEAN_ENV } from './fixtures/sandbox-run.mjs';
 
 // --- --env: the caller's variables reach only the program inside the sandbox, never the launcher (sandbox-exec / bwrap / docker CLI), which runs unconfined ---
 const usageOf = fn => { try { fn(); } catch (e) { return e.message; } return null; };
 const DIR = mk();
 
-test('--env names that load code outside the confinement are refused (usage error, exit 64), the command never runs', async () => {
+test('should refuse with exit 64 and not run the command when --env names load code outside the confinement', async () => {
   const marker = join(DIR, 'ran');
   const refused = ['LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'NODE_OPTIONS', 'NODE_PATH', 'PERL5OPT', 'PERLLIB', 'RUBYOPT', 'RUBYLIB',
     'BASH_ENV', 'ENV', 'GCONV_PATH', 'IFS', 'PYTHONSTARTUP', 'PYTHONHOME', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS'];
@@ -29,7 +29,7 @@ test('--env names that load code outside the confinement are refused (usage erro
   }
 });
 
-test('--ledger and unknown flags are usage errors in parseArgs', () => {
+test('should give a usage error when parseArgs gets --ledger or an unknown flag', () => {
   assert.match(usageOf(() => parseArgs(['--ledger', 'x', '--', '/bin/true'])), /unknown argument --ledger/);
   assert.match(usageOf(() => parseArgs(['--bogus', '--', '/bin/true'])), /unknown argument --bogus/);
   assert.match(usageOf(() => parseArgs(['--env'])), /needs a value/);
@@ -44,7 +44,8 @@ const ctx = (userEnv, bin = BIN) => {
 };
 const USER = { FOO: 'bar', EQ: 'a=b', PYTHONPATH: '/x', HOME: '/user-home' };
 
-test('buildEnv: the launcher env has a FIXED PATH plus the allow-list and HOME/TMPDIR; the host PATH and user vars (even a user PATH or HOME) exist only for the inner program', () => {
+// allow: Pin Old
+test('should give the launcher a fixed PATH and keep the PATH and HOME of the user for the inner program when buildEnv runs', () => {
   const { launcherEnv, env } = buildEnv(USER, '/t', HOST);
   assert.equal(LAUNCHER_PATH, '/usr/bin:/bin');
   assert.deepEqual(launcherEnv, { PATH: LAUNCHER_PATH, LANG: 'C', HOME: '/t', TMPDIR: '/t' });
@@ -54,12 +55,12 @@ test('buildEnv: the launcher env has a FIXED PATH plus the allow-list and HOME/T
   assert.equal(buildEnv({ PATH: '/mine' }, '/t', HOST).launcherEnv.PATH, LAUNCHER_PATH);
 });
 
-test('dockerEnv: fixed PATH plus the host DOCKER_* vars, nothing else', () => {
+test('should give a fixed PATH and only the host DOCKER_* vars when dockerEnv runs', () => {
   assert.deepEqual(dockerEnv({ ...HOST, DOCKER_CONFIG: '/c', DOCKER_CONTEXT: 'x', DOCKERISH: 'no', docker_host: 'no' }), { PATH: LAUNCHER_PATH, DOCKER_HOST: 'unix:///d.sock', DOCKER_CONFIG: '/c', DOCKER_CONTEXT: 'x' });
   assert.deepEqual(dockerEnv({}), { PATH: LAUNCHER_PATH });
 });
 
-test('buildPlan seatbelt: sandbox-exec and env are the resolved absolute paths and get only the fixed env; the program inside is env -i with the full env as K=V, then the command; nothing is written by planning', () => {
+test('should use absolute paths, the fixed env and env -i for the program, and write nothing, when buildPlan plans seatbelt', () => {
   const c = ctx(USER, { ...BIN, 'sandbox-exec': '/abs/sbx', env: '/abs/env' }), p = buildPlan('seatbelt', c), profile = join(c.base, 'profile.sb');
   assert.deepEqual(p.argv.slice(0, 4), ['/abs/sbx', '-f', profile, '/abs/env']);
   assert.equal(p.argv[4], '-i');
@@ -73,7 +74,7 @@ test('buildPlan seatbelt: sandbox-exec and env are the resolved absolute paths a
   assert.equal(existsSync(c.base), false);
 });
 
-test('buildPlan bwrap: argv[0] is the resolved absolute path; --clearenv first, then --setenv K V for the full env, all before the command; bwrap itself gets only the fixed env', () => {
+test('should start with the absolute path, --clearenv and one --setenv per variable before the command when buildPlan plans bwrap', () => {
   const c = ctx(USER, { ...BIN, bwrap: '/abs/bwrap' }), p = buildPlan('bwrap', c), a = p.argv;
   assert.equal(a[0], '/abs/bwrap');
   assert.equal(a[1], '--clearenv');
@@ -86,7 +87,7 @@ test('buildPlan bwrap: argv[0] is the resolved absolute path; --clearenv first, 
   for (const k of ['FOO', 'PYTHONPATH', 'LD_PRELOAD', 'NODE_OPTIONS', 'SECRET']) assert.equal(k in p.env, false, k);
 });
 
-test('buildPlan docker: argv[0] is the resolved absolute path; variables are -e flags for the container (the host PATH only if the caller passes --env PATH=); the CLI gets fixed PATH + DOCKER_* only', () => {
+test('should pass the variables as -e flags and give the CLI only the fixed env when buildPlan plans docker', () => {
   const p = buildPlan('docker', ctx(USER, { ...BIN, docker: '/abs/docker' })), a = p.argv;
   assert.equal(a[0], '/abs/docker');
   for (const kv of ['FOO=bar', 'EQ=a=b', 'PYTHONPATH=/x']) assert.equal(a[a.indexOf(kv) - 1], '-e', kv);
@@ -97,7 +98,7 @@ test('buildPlan docker: argv[0] is the resolved absolute path; variables are -e 
   assert.equal(a[a.indexOf('--network') + 1], 'none');
 });
 
-test('docker stop runs the SAME resolved docker with the fixed env (a fake docker records how it was called)', () => {
+test('should call the same resolved docker with the fixed env when a container is stopped', () => {
   const d = mk(), rec = join(d, 'rec'), fake = join(d, 'docker');
   writeFileSync(fake, `#!/bin/sh\necho "$@" > "${rec}"\necho "$PATH" >> "${rec}"\nenv | grep -c '^FOO=' >> "${rec}"\n`, { mode: 0o755 });
   const p = buildPlan('docker', ctx(USER, { ...BIN, docker: fake }));
@@ -111,14 +112,15 @@ test('docker stop runs the SAME resolved docker with the fixed env (a fake docke
 // --- launchers are never found through PATH: fixed absolute candidates, each vetted (regular file, root/us, nothing writable by others on the way up) ---
 const exe = (dir, name = 'bin') => { const f = join(dir, name); writeFileSync(f, '#!/bin/sh\nexit 0\n', { mode: 0o755 }); chmodSync(f, 0o755); return f; };
 
-test('launcher candidates are fixed absolute paths per launcher', () => {
+// allow: Pin Old
+test('should give fixed absolute paths when the candidates of a launcher are listed', () => {
   assert.deepEqual(LAUNCHERS.bwrap, ['/usr/bin/bwrap', '/bin/bwrap']);
   assert.deepEqual(LAUNCHERS.docker, ['/usr/local/bin/docker', '/opt/homebrew/bin/docker', '/usr/bin/docker', '/Applications/OrbStack.app/Contents/MacOS/xbin/docker']);
   assert.deepEqual(LAUNCHERS['sandbox-exec'], ['/usr/bin/sandbox-exec']);
   assert.deepEqual(LAUNCHERS.env, ['/usr/bin/env']);
 });
 
-test('a fake bwrap or docker earlier on PATH is never chosen; only the fixed candidates can be', () => {
+test('should choose only the fixed candidates when a fake bwrap or docker is earlier on PATH', () => {
   const evil = mk();
   exe(evil, 'bwrap');
   exe(evil, 'docker');
@@ -134,12 +136,12 @@ test('a fake bwrap or docker earlier on PATH is never chosen; only the fixed can
   } finally { process.env.PATH = saved; }
 });
 
-test('trustedBinary accepts a root-owned system binary and walks the whole chain up to /', () => {
+test('should accept a root-owned system binary when trustedBinary walks the chain up to /', () => {
   assert.equal(trustedBinary(['/nonexistent/x', '/usr/bin/env']), '/usr/bin/env', 'first candidate that passes wins; missing ones are skipped');
   assert.equal(trustedBinary(['/bin/sh']), '/bin/sh');
 });
 
-test('trustedBinary rejects: a world- or group-writable dir anywhere up the chain, a writable file, another owner, a non-file, relative paths, symlinks into any of those', () => {
+test('should reject a binary when a folder above it, its owner, its mode, its type or a link on its path is not safe', () => {
   const me = process.getuid(), mkdirs = (...parts) => { const d = join(mk(), ...parts); mkdirSync(d, { recursive: true }); return d; };
   const cases = {};
   const wDir = mkdirs('w'); exe(wDir); chmodSync(wDir, 0o777); cases['file in a world-writable dir'] = join(wDir, 'bin');
@@ -162,12 +164,12 @@ test('trustedBinary rejects: a world- or group-writable dir anywhere up the chai
   assert.equal(trustedBinary(['/usr/bin/env'], { uid: me + 1 }), '/usr/bin/env');
 });
 
-test('probes use the vetted path and a fixed env: --check still works and never needs PATH', () => {
+test('should work with the vetted path and a fixed env when --check runs with no PATH', () => {
   const r = spawnSync(process.execPath, [RUN, '--check'], { encoding: 'utf8', env: { ...CLEAN_ENV, PATH: '/nonexistent-zt-path' } });
   assert.equal(r.stdout.trim() === BACKEND || BACKEND === 'none', true, `${r.stdout}${r.stderr}`);
 });
 
-test('PYTHONPATH works end to end inside the sandbox', real, async () => {
+test('should load the module when PYTHONPATH is given inside the sandbox', real, async () => {
   const py = spawnSync('python3', ['-c', 'import sys;print(sys.executable)'], { encoding: 'utf8' }).stdout.trim();
   if (!py) return;
   const d = mk();
@@ -188,7 +190,7 @@ const attempt = async (args, env = {}) => {
   return { r, ran: existsSync(marker) };
 };
 
-test('--ro/--rw/--cwd may not equal, contain or lie inside ANY run dir (the per-user base, other runs, the resolved run, the marker target) or the marker dir; the command never runs', async () => {
+test('should refuse a mount and not run the command when it equals, contains or lies inside a run dir or the marker dir', async () => {
   const runDir = mkRun(), otherRun = mkRun(), inside = join(runDir, 'ck'), target = mk(), marker = withMarker(target), mdir = marker.ZT_MARKER_DIR;
   mkdirSync(inside);
   mkdirSync(join(mdir, 'sub'));
@@ -221,7 +223,7 @@ test('--ro/--rw/--cwd may not equal, contain or lie inside ANY run dir (the per-
   assert.equal(ran, false);
 });
 
-test('--rw of an unrelated dir still works with a run dir active, and the ledger line is written', real, async () => {
+test('should mount an unrelated dir with --rw and write the ledger line when a run dir is active', real, async () => {
   const runDir = mkRun(), other = mk(), scratch = mk(), marker = join(other, 'ran');
   const r = await run(['--cwd', other, '--rw', other, '--ro', scratch, '--ro', HERE, '--run', runDir, ...sh('echo x > "$0"', marker)], LT);
   assert.equal(r.code, 0, r.stderr);
@@ -229,7 +231,7 @@ test('--rw of an unrelated dir still works with a run dir active, and the ledger
   assert.equal(rows(join(runDir, 'exec.jsonl')).length, 1);
 });
 
-test('--cwd/--ro/--rw may not equal or contain the home dir or /, nor equal, contain or lie inside a credential dir: validate refuses every one, wherever it exists', () => {
+test('should refuse a mount when it is the home dir, / or a credential dir, or contains or lies inside one', () => {
   const paths = {
     home: HOME, 'home with trailing slash': `${HOME}/`, 'home via ..': join(HOME, 'work', '..'), '/': '/', 'parent of home': dirname(HOME), '/etc/ssh': '/etc/ssh', 'inside /etc/ssh': '/etc/ssh/x',
     ...Object.fromEntries(CRED.flatMap(c => [[`~/${c}`, join(HOME, c)], [`inside ~/${c}`, join(HOME, c, 'deeper', 'x')]])),
@@ -243,7 +245,7 @@ test('--cwd/--ro/--rw may not equal or contain the home dir or /, nor equal, con
   }
 });
 
-test('credential and home mounts are refused at the CLI: exit 64 and the command never runs', async () => {
+test('should exit 64 and not run the command when the CLI gets a credential or home mount', async () => {
   for (const flag of ['--cwd', '--ro', '--rw']) {
     for (const p of [HOME, '/', join(HOME, '.ssh'), join(HOME, '.aws'), join(HOME, '.claude', 'projects'), '/etc/ssh', join(HOME, '.config'), join(HOME, 'Library')]) {
       const d = mk(), marker = join(d, 'ran');
@@ -255,7 +257,7 @@ test('credential and home mounts are refused at the CLI: exit 64 and the command
   }
 });
 
-test('a repo checkout, a venv and ~/.asdf inside home stay allowed for --ro; tmp scratch dirs are allowed for --rw', async () => {
+test('should allow --ro of a repo, a venv and ~/.asdf and --rw of a tmp dir when they are inside home or tmp', async () => {
   for (const [flag, p] of [['--ro', HERE], ['--ro', nodeRoot], ['--ro', homeToolDir()], ['--ro', mk()], ['--rw', mk()]]) {
     assert.doesNotThrow(() => validate(parseArgs(['--cwd', mk(), flag, p, '--', '/bin/true'])), `${flag} ${p}`);
   }
@@ -265,7 +267,7 @@ test('a repo checkout, a venv and ~/.asdf inside home stay allowed for --ro; tmp
 
 const TMPMSG = /writes are allowed only under the system temp dir/;
 
-test('--rw is an allow-list: only below the system temp dir (os.tmpdir(), /tmp, /private/tmp, by realpath); home, repos, rc files, LaunchAgents, /usr/local... are refused', () => {
+test('should allow --rw only below the system temp dir when validate checks the mounts', () => {
   const tmpRoot = realpathSync(tmpdir());
   const refused = {
     '~/anything': join(HOME, 'anything'), 'a repo checkout in home': HERE, '~/Library/LaunchAgents': join(HOME, 'Library', 'LaunchAgents'), '~/.local/bin': join(HOME, '.local', 'bin'), '~/bin': join(HOME, 'bin'),
@@ -280,7 +282,7 @@ test('--rw is an allow-list: only below the system temp dir (os.tmpdir(), /tmp, 
   assert.match(usageOf(() => validate(parseArgs(['--rw', join(HOME, 'anything'), '--', '/bin/true']))), TMPMSG);
 });
 
-test('--rw outside the temp dir is refused at the CLI: exit 64 and the command never runs; --ro of the same places is not affected by this rule', async () => {
+test('should exit 64 and not run the command when the CLI gets --rw outside the temp dir', async () => {
   for (const p of [join(HOME, 'anything'), HERE, join(HOME, 'Library', 'LaunchAgents'), '/usr/local']) {
     const { r, ran } = await attempt(['--rw', p]);
     assert.equal(r.code, 64, `${p}: ${r.stderr}`);
@@ -290,7 +292,7 @@ test('--rw outside the temp dir is refused at the CLI: exit 64 and the command n
   assert.doesNotThrow(() => validate(parseArgs(['--cwd', mk(), '--ro', HERE, '--ro', '/usr/local', '--', '/bin/true'])));
 });
 
-test('--rw: a symlink in tmp that points into home (or at a repo) is judged by where it lands: refused; one pointing at a tmp dir is fine', () => {
+test('should judge a symlink in tmp by where it lands when it is given to --rw', () => {
   const lnk = target => { const l = join(mk(), 'l'); symlinkSync(target, l); return l; };
   const tool = homeToolDir();
   for (const target of [tool, HERE, HOME, '/usr/local']) {
@@ -300,7 +302,7 @@ test('--rw: a symlink in tmp that points into home (or at a repo) is judged by w
   assert.doesNotThrow(() => validate(parseArgs(['--rw', lnk(mk()), '--', '/bin/true'])));
 });
 
-test('/tmp and /private/tmp count as the temp dir', () => {
+test('should count /tmp and /private/tmp as the temp dir when --rw is checked', () => {
   const d = mkdtempSync('/tmp/zt-test-'); // real /tmp, whatever TMPDIR says
   made.push(d);
   assert.doesNotThrow(() => validate(parseArgs(['--rw', d, '--', '/bin/true'])));
@@ -308,7 +310,7 @@ test('/tmp and /private/tmp count as the temp dir', () => {
   if (existsSync('/private/tmp')) assert.doesNotThrow(() => validate(parseArgs(['--rw', join('/private/tmp', d.split('/').pop()), '--', '/bin/true'])));
 });
 
-test('writableRoots: a TMPDIR the caller points into or over home (an agent can export it) is dropped; real temp dirs are kept', () => {
+test('should drop a TMPDIR that points into or over home and keep the real temp dirs when writableRoots runs', () => {
   const home = '/zt-fake-home/user'; // outside ISO, so the real temp dirs do not overlap it
   assert.ok(writableRoots(home, ISO).includes(realpathSync(ISO)));
   for (const evil of [home, join(home, 'work'), join(home, '.ssh'), dirname(home), '/']) {
@@ -317,7 +319,7 @@ test('writableRoots: a TMPDIR the caller points into or over home (an agent can 
   }
 });
 
-test('a TMPDIR pointing into home does not widen --rw: still refused, command never runs', async () => {
+test('should still refuse --rw and not run the command when TMPDIR points into home', async () => {
   for (const evil of [HOME, join(HOME, 'work')]) {
     const { r, ran } = await attempt(['--rw', join(HOME, 'work', 'zt-nonexistent-scratch')], { TMPDIR: evil });
     assert.equal(r.code, 64, `TMPDIR=${evil}: ${r.stderr}`);
@@ -343,7 +345,7 @@ function repos() {
   return { repo, parent, wt, copy };
 }
 
-test('--rw over a git checkout is refused: the repo, a subdir, its .git, a worktree (.git file), a parent that contains a repo; a git archive copy is allowed', async () => {
+test('should refuse --rw over a git checkout and allow a git archive copy when validate checks the mounts', async () => {
   const { repo, parent, wt, copy } = repos();
   assert.equal(existsSync(join(copy, 'src', 'a.txt')), true, 'the archive copy has the files');
   assert.equal(existsSync(join(copy, '.git')), false, 'and no .git');
@@ -362,7 +364,8 @@ test('--rw over a git checkout is refused: the repo, a subdir, its .git, a workt
   }
 });
 
-test('findGit: ancestors up to (not including) home, descendants within a limit; node_modules and symlinks are not walked; too big = unverifiable = refused', () => {
+// allow: Copy Old
+test('should find a repo above up to home and below within a limit, and refuse a tree that is too big, when findGit runs', () => {
   const NOHOME = { home: '/nonexistent-home' };
   const root = realpathSync(mk());
   assert.equal(findGit(root, NOHOME), '');
@@ -381,7 +384,7 @@ test('findGit: ancestors up to (not including) home, descendants within a limit;
   assert.match(usageOf(() => checkMounts({ cwd: mk(), rw: [big] }, { home: '/nonexistent-home', tmpRoots: [realpathSync(ISO)], gitScanMax: 3 })), /too many directories/);
 });
 
-test('checkMounts with a fake home: symlinks cannot dodge it; ro of repo/venv/.asdf passes, rw only below the temp roots; every run dir and the marker dir are off limits for ro and rw', () => {
+test('should not be dodged by symlinks and keep run dirs and the marker dir off limits when checkMounts runs with a fake home', () => {
   const home = realpathSync(mk()), base = realpathSync(mk()), runDir = join(base, 'run1'), otherRun = join(base, 'run2'), markerDir = realpathSync(mk()), markerTarget = realpathSync(mk());
   const scratch = realpathSync(mk()), tmpRoots = [scratch];
   mkdirSync(runDir);

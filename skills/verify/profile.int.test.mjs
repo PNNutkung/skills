@@ -1,0 +1,141 @@
+// Integration (ADR 0052): the meter of one command, and the profile line that the verify command writes against the code of main.
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { meter } from './meter.mjs';
+import { goodPlan, greet, makeRepo } from './fixtures/realrun.mjs';
+
+const ENV = { VERIFY_CASES_CHECK_ENABLED: 'false' };
+const at = { cwd: tmpdir(), env: { PATH: process.env.PATH }, timeoutSec: 30 };
+const SPIN = 'node -e "while (process.cpuUsage().user < 4e5);"';
+const HOLD = 'node -e "const b = Buffer.alloc(150 * 1024 * 1024, 1); setTimeout(() => b.length, 400);"';
+const IDLE = 'node -e "setTimeout(() => {}, 400);"';
+
+describe('meter', { concurrency: true }, () => {
+  // Measure / happy
+  test('should report far more CPU time when the command spins than when it waits', async () => {
+    const [busy, idle] = await Promise.all([meter(SPIN, at), meter(IDLE, at)]);
+    assert.equal(busy.code, 0);
+    assert.equal(idle.code, 0);
+    assert.ok(busy.cpuMs >= 300, `busy ${busy.cpuMs}`);
+    assert.ok(busy.cpuMs > idle.cpuMs + 150, `busy ${busy.cpuMs}, idle ${idle.cpuMs}`);
+  });
+
+  // Measure / edge
+  test('should report a peak above 150 MB when the command holds 150 MB', async () => {
+    const [big, idle] = await Promise.all([meter(HOLD, at), meter(IDLE, at)]);
+    assert.ok(big.peakMb >= 150, `big ${big.peakMb}`);
+    assert.ok(idle.peakMb > 0 && idle.peakMb < 120, `idle ${idle.peakMb}`);
+  });
+
+  // Measure / fail
+  test('should report no CPU time and the timeout when the command runs too long', async () => {
+    const r = await meter('echo started; sleep 20', { ...at, timeoutSec: 0.5 });
+    assert.equal(r.timedOut, true);
+    assert.equal(r.cpuMs, undefined);
+    assert.equal(r.output, 'started\n');
+  });
+});
+
+const spin = ms => `function crunch() { const end = Date.now() + ${ms}; while (Date.now() < end); }\ncrunch();\nconsole.log('work done');\n`;
+const SLOW = { files: { 'work.mjs': spin(0) }, branch: { 'work.mjs': spin(600) } };
+// 3 or 4 runs a side with one slow outlier still prove a gap of 600 ms
+const PROVEN = { env: { ...ENV, VERIFY_PERF_P_MAX: '0.2' } };
+const work = (more = {}) => greet('AC1', { run: 'node work.mjs', expect: 'work done', ...more });
+const SIDES = String.raw`cpu \d+ ms -> \d+ ms; memory \d+ MB -> \d+ MB; \d+ \+ \d+ runs`;
+const BOTH = new RegExp(String.raw`^profile: time \d+ ms -> \d+ ms \((no measurable difference|(faster|slower) by [^)]*)\); ${SIDES}$`, 'm');
+const ALONE_LINE = /^profile: time \d+ ms; cpu \d+ ms; memory \d+ MB; \d+ runs$/m;
+
+async function profiled(t, entry, opts = {}) {
+  const fx = makeRepo(t, { env: ENV, ...opts });
+  const r = await fx.verify(goodPlan([entry]));
+  return { fx, r };
+}
+
+describe('profile', { concurrency: true }, () => {
+  // Measure / happy
+  test('should pass and show both sides when the command is as fast as on main', async t => {
+    const { fx, r } = await profiled(t, greet(), { env: { ...ENV, VERIFY_PERF_P_MAX: '' } });
+    assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
+    assert.match(fx.section('AC1'), BOTH);
+    assert.match(fx.section('AC1'), /; 4 \+ 4 runs$/m);
+    assert.doesNotMatch(fx.section('AC1'), /^(before|slow functions|slower accepted):/m);
+  });
+
+  // Function / happy
+  test('should fail the item and name the slow function when the branch made it slower', async t => {
+    const { fx, r } = await profiled(t, work(), { ...SLOW, ...PROVEN });
+    assert.equal(r.code, 1);
+    assert.equal(r.out.failed[0].id, 'AC1');
+    const [, before, after] = /slower: (\d+) ms before, (\d+) ms now/.exec(r.out.failed[0].why.join('; '));
+    assert.ok(Number(after) - Number(before) > 400, `${before} -> ${after}`);
+    assert.match(fx.section('AC1'), /^result: fail$/m);
+    assert.match(fx.section('AC1'), /^slow functions: before .+; after crunch \d+ ms/m);
+  });
+
+  // Accept / happy
+  test('should pass and say that it was accepted when the user accepted the slower time', async t => {
+    const fx = makeRepo(t, { ...SLOW, ...PROVEN });
+    await fx.open();
+    fx.answers('A7: the slower time is fine\n');
+    fx.putPlan(goodPlan([work({ accept: { slower: 'A7' } })]));
+    const r = await fx.run();
+    assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
+    assert.match(fx.section('AC1'), /^slower accepted: A7$/m);
+    assert.match(fx.section('AC1'), /^result: pass$/m);
+  });
+
+  // Accept / fail
+  test('should refuse the plan when the accepted answer id is not in the answers', async t => {
+    const fx = makeRepo(t, { env: ENV });
+    await fx.open();
+    const r = await fx.plan(goodPlan([greet('AC1', { accept: { slower: 'A7' } })]));
+    assert.deepEqual(r.out.errors, ['AC1: accept.slower A7 is not in answers.md']);
+  });
+
+  // Function / edge
+  test('should say that no function can be named when the slower command is not Node', async t => {
+    const { fx, r } = await profiled(t, work({ run: 'sh work.sh' }), { files: { 'work.sh': 'echo work done\n' }, branch: { 'work.sh': 'sleep 0.6; echo work done\n' }, ...PROVEN });
+    assert.match(r.out.failed[0].why.join('; '), /slower: \d+ ms before, \d+ ms now/);
+    assert.match(fx.section('AC1'), /slow functions: none can be named: only a Node command writes them/);
+  });
+
+  // Once / happy
+  test('should run the command one time and show the reason when the profile says once', async t => {
+    const entry = greet('AC1', { run: 'echo x >> "$HOME/sent"; node tool.mjs greet', profile: { once: 'it sends a real mail' } });
+    const { fx, r } = await profiled(t, entry);
+    assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
+    assert.match(fx.section('AC1'), /^profile: ran once: it sends a real mail$/m);
+    assert.equal(readFileSync(join(fx.base, 'sent'), 'utf8'), 'x\n');
+  });
+
+  // Measure / edge
+  test('should measure the command alone and say why when the old code cannot run it', async t => {
+    const entry = work({ run: 'test -f work.mjs || { echo "no work.mjs here"; exit 1; }; node work.mjs' });
+    const { fx, r } = await profiled(t, entry, { branch: { 'work.mjs': spin(0) } });
+    assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
+    assert.match(fx.section('AC1'), ALONE_LINE);
+    assert.match(fx.section('AC1'), /^before: none \(no work\.mjs here\)$/m);
+  });
+
+  // Measure / edge
+  test('should compare with the before command when the old code has another form', async t => {
+    const entry = work({ profile: { before: 'node old.mjs' } });
+    const { fx, r } = await profiled(t, entry, { branch: { 'work.mjs': spin(0), 'old.mjs': spin(0) } });
+    assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
+    assert.match(fx.section('AC1'), BOTH);
+    assert.doesNotMatch(fx.section('AC1'), /^before:/m);
+  });
+
+  // Measure / edge
+  test('should run prepare in the old tree first when the profile names it', async t => {
+    const needs = "import { readFileSync } from 'node:fs';\nconsole.log(readFileSync('seed.txt', 'utf8').trim());\n";
+    const entry = work({ run: 'node needs.mjs', expect: 'seeded', profile: { prepare: 'echo seeded > seed.txt' } });
+    const { fx, r } = await profiled(t, entry, { files: { 'needs.mjs': needs }, branch: { 'seed.txt': 'seeded\n' } });
+    assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
+    assert.match(fx.section('AC1'), BOTH);
+    assert.doesNotMatch(fx.section('AC1'), /^before:/m);
+  });
+});

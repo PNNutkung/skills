@@ -330,14 +330,14 @@ async function tqStages(tq, { env, root, base, state, stages, branchMin, mutatio
   return { errors: r.lines, result: { ...r.out, stages } };
 }
 
-/** static, branch and blank, before the mutation gate: -> { errors, usage?, report (null when nothing ran) } */
-async function testQualityBefore({ env, root, state, branchMin }) {
+/** static, branch, condition (when on, ADR 0052) and blank, before the mutation gate: -> { errors, usage?, report (null when nothing ran) } */
+async function testQualityBefore({ env, root, state, branchMin, condition }) {
   const tq = await testQualitySkill(env);
   if (tq.error) return { errors: [tq.error], report: null };
   if (!state.testCmd) return { errors: ['the test-quality check needs the test command once: next --test-cmd \'<command with {file}>\' (kept in the run)'], report: null };
   const base = baseRef(root);
   if (!base) return { errors: [`test-quality: no default branch to take the merge base against: none of ${BASE_REF_NAMES} exists`], report: null };
-  const s = await tqStages(tq, { env, root, base, state, stages: ['static', 'branch', 'blank'], branchMin });
+  const s = await tqStages(tq, { env, root, base, state, stages: ['static', 'branch', ...(condition ? ['condition'] : []), 'blank'], branchMin });
   return { ...s, report: s.result ? { ...s.result, base } : null, tq, base };
 }
 
@@ -346,7 +346,7 @@ async function testQualityBefore({ env, root, state, branchMin }) {
  * tt: the test-time module (null: not installed). -> { errors, notes, tq (null: the check is off), usage?, quickSha? (the hash of the result just kept, for the run state) } */
 export async function quickChecks({ env, root, run, state, flags, tt = testTime }) {
   const on = flags.testQuality, base = baseRef(root);
-  const inputs = { testCmd: state.testCmd, on, env: envSha(env), caps: tt && capsOf(tt, env), ...(on && { coverCmd: state.coverCmd, branchMin: flags.branchMin }) };
+  const inputs = { testCmd: state.testCmd, on, env: envSha(env), caps: tt && capsOf(tt, env), ...(on && { coverCmd: state.coverCmd, branchMin: flags.branchMin, condition: flags.condition }) };
   const tools = [...(tt ? [fileURLToPath(TEST_TIME)] : []), ...(on ? [testQualityDir(env)] : [])];
   const keyNow = () => quickKey({ root, base, tools, inputs });
   const now = keyNow(), kept = readQuick(run, state.quickSha, now);
@@ -356,7 +356,7 @@ export async function quickChecks({ env, root, run, state, flags, tt = testTime 
   }
   const timed = await testTimeGate({ env, root, state, tt }); // the CI per-file cap before the push (retro P3)
   if (timed.errors.length) return { errors: [...timed.errors, ...(on ? [TQ_WAITS] : [])], notes: timed.notes, tq: null }; // the slow checks wait for a time error
-  const tq = on ? await testQualityBefore({ env, root, state, branchMin: flags.branchMin }) : null;
+  const tq = on ? await testQualityBefore({ env, root, state, branchMin: flags.branchMin, condition: flags.condition }) : null;
   const r = { errors: tq?.errors ?? [], notes: [...timed.notes, ...(on ? [] : [TQ_OFF])], tq, usage: tq?.usage };
   // a file changed while the checks ran: the result belongs to no commit
   if (r.errors.length || !now || keyNow()?.key !== now.key) return r;

@@ -1,5 +1,5 @@
 // The test-quality check of the paired-agent-tdd gates (ADR 0028 Callers, paired-agent-tdd row). The GREEN gate checks one group's snapshot (stages
-// static, branch, blank) and the final gate the whole plan's snapshot after the mutation run (stage kill). The check is the sibling test-quality skill
+// static, branch, condition, blank) and the final gate the whole plan's snapshot after the mutation run (stage kill). The check is the sibling test-quality skill
 // (TEST_QUALITY_DIR overrides; a missing one fails the gate with the install command, never a skip). It reads `git diff <base>...HEAD` plus a work tree,
 // so each call builds a throwaway git repo in the scratch folder: its objects come from the user's repo (alternates, nothing copied or written there),
 // HEAD is the snapshot, the work tree its files, and the plan's linked folders (node_modules ...) are links git ignores. The repo is removed after the call.

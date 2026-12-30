@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEMO_FLAG, SLUG, goodPlan, makeRepo } from './fixture.mjs';
+import { OLD_RULES, DEMO_FLAG, SLUG, goodPlan, makeRepo } from './fixture.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), CLI = join(HERE, 'verify.mjs'), FACTS = join(HERE, '..', 'gather-facts', 'facts.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
@@ -14,7 +14,7 @@ clean.REVIEW_PAGE_LANGUAGE = 'en'; // pages in English: this file is not about t
 
 function fixture() {
   const fx = makeRepo();
-  const env = { ...clean, XDG_CACHE_HOME: join(fx.base, 'xdg'), VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
+  const env = { ...clean, XDG_CACHE_HOME: join(fx.base, 'xdg'), ...OLD_RULES, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `e2e-${Math.random().toString(16).slice(2)}` };
   const cli = (args, extra = {}) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), stderr: r.stderr };

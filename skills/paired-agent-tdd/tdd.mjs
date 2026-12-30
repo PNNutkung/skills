@@ -6,7 +6,7 @@
 //   node tdd.mjs red    --run RUN --group G [--rewrite]   the group's NEW tests must FAIL now (class: assertion | load error | passes already); --rewrite: the test writer changed
 //                       the tests after RED, this run is the new RED reference (ADR 0011 A8)
 //   node tdd.mjs green  --run RUN --group G [--retest] [--quick] [--reuse]   the group's tests pass, exercise the change, did not change since RED, stay in scope; mutants
-//                       (survivors fail; score >= PTDD_MUTATION_SCORE_MIN; a changed code file no mutator covers needs plan.mutation.accept); coverage; test quality (ADR 0028: static, branch, blank of the test-quality skill; a finding is a gap). --retest is refused with the test writer on
+//                       (survivors fail; score >= PTDD_MUTATION_SCORE_MIN; a changed code file no mutator covers needs plan.mutation.accept); coverage; test quality (ADR 0028: static, branch, condition, blank of the test-quality skill; a finding is a gap). --retest is refused with the test writer on
 //                       --quick: no mutants (a driver's middle run); --reuse: the stored result of the last full run on byte-identical files (gatecache.mjs), flake check re-run
 //   node tdd.mjs dod    --run RUN --group G --stage red|green --row ID:kind:test:file ...   the group's DoD pairs from its gate file and the working tree (instant, no run)
 //   node tdd.mjs resume --run RUN [--ret return.json] [--group G] [--max-repairs N] [--retry G] [--hint G=text] [--escalate G]   where each group stands, from the gate files; writes RUN/continue.json (args.resume of the Workflow)
@@ -87,7 +87,7 @@ const readZt = cx => { try { return ztFlags.probeFlags(cx.env); } catch (e) { if
 // PTDD_MUTATION_SCORE_MIN, PTDD_MUTATION_MAX, PTDD_TEST_WRITER_ENABLED (ADR 0011): read by every command from its own env; a value that is not valid stops it with the fix
 const readDodTag = cx => { try { return dodTag(cx.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } };
 const readMut = cx => { try { return mutationFlags(cx.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } };
-// PTDD_TEST_QUALITY_CHECK_ENABLED, PTDD_BRANCH_COVERAGE_MIN (ADR 0028): read by plan and by every gate from its own env
+// PTDD_TEST_QUALITY_CHECK_ENABLED, PTDD_BRANCH_COVERAGE_MIN (ADR 0028), PTDD_CONDITION_CHECK_ENABLED (ADR 0052): read by plan and by every gate from its own env
 const readTq = cx => { try { return testQualityFlags(cx.env); } catch (e) { if (e instanceof FlagError) fail(2, e.message); throw e; } };
 const TQ_OFF = `test-quality: off (${TQ_FLAGS.enabled}=false)`;
 const writerMode = ctx => ctx.plan.mode === 'fast' && ctx.mut.testWriter; // fast mode with the test writer: only it changes a test after RED
@@ -428,7 +428,7 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
     () => child(ctx, 'testprobe.mjs', baseDeps, snap, g.tests, 'gp', ['--flake', String(FLAKE_RUNS), ...(g.src.some(f => !lib.isSource(f)) ? ['--src', g.src.join(',')] : []), ...(headRun ? ['--head-out', headRun] : [])], share.probe), // a config file the tests need is reverted too
     () => (mut.off ? { reason: 'switched off in the plan' } : quick ? { reason: QUICK_REASON } : child(ctx, 'mutate.mjs', baseDeps, snap, mutTests, 'gm', ['--max', String(mut.max ?? MUTATION.max), '--budget', String(mut.budget ?? MUTATION.budget), '--select', how.select === 'imports' ? 'all' : how.select, '--rounds', String(how.rounds), ...kill, ...(baselineFrom ? ['--baseline-from', baselineFrom] : [])], share.mutate)),
     () => coverage(ctx, g, snap, baseDeps),
-    () => (!ctx.tq.enabled ? { off: true } : quick ? { reason: QUICK_REASON } : quality(ctx, baseDeps, snap, ['static', 'branch', 'blank'])), // ADR 0028
+    () => (!ctx.tq.enabled ? { off: true } : quick ? { reason: QUICK_REASON } : quality(ctx, baseDeps, snap, ['static', 'branch', ...(ctx.tq.condition ? ['condition'] : []), 'blank'])), // ADR 0028
   ];
   const inTurn = async () => { const r = []; for (const p of parts) r.push(await p()); return r; }; // a cap too small to split: one part after the other, each within it
   const [probe, mutants, cover, tq] = hit ? [await reflake(ctx, snap, hit.probe), hit.mutants, hit.cover, hit.tq ?? await parts[3]()] : share.together ? await Promise.all(parts.map(p => p())) : await inTurn();
@@ -462,7 +462,7 @@ async function green(ctx, gid, retest, { quick = false, reuse = false } = {}) {
     ...qualityRows(tq)]);
 }
 
-// ---------------------------------------------------------------- the test-quality check (ADR 0028): GREEN runs static, branch, blank; final runs kill
+// ---------------------------------------------------------------- the test-quality check (ADR 0028): GREEN runs static, branch, condition, blank; final runs kill
 const TQ_SHOWN = 8;
 /** the check on the commit `head` against `base`, in a throwaway repo under the scratch folder (quality.mjs). The plan's env and links are the commands'. */
 async function quality(ctx, base, head, stages, mutation) { // the caller runs refuseStopped before it uses the result

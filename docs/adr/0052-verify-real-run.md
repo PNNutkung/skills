@@ -6,6 +6,8 @@ touches:
   - "skills/paired-agent-tdd/**"
   - "README.md"
   - "rules/checks/flag-defaults-e2e.mjs"
+  - "skills/zero-trust-review/sandbox-run*.test.mjs"
+  - "skills/zero-trust-review/fixtures/sandbox-run.mjs"
   - "docs/wiki/verify.md"
   - "docs/wiki/mutation-and-test-quality.md"
 dod: verify-real-run
@@ -492,6 +494,19 @@ flowchart LR
   issue --> casesList["test cases in the issue"]
   file --> close["status, close"]
 ```
+
+## Changes while building
+
+Small differences from the Interface, found while the code was written on 2026-12-30:
+
+- The headings are `## Try:T1`, `## Tests:` and `## Cases:`. A DoD id can never hold a colon, so no item can have the same name, and the parser of dev-workflow does not read their lines as lines of the item above.
+- When `&&` and `||` are mixed, the ranges of V8 still give exact numbers for each part, so no case is judged as "ran or skipped". Only one case can stay open: a loop that had rounds may also have been skipped, and the counts do not always show it. The section says `cannot be told`, and this does not block.
+- `// allow: Condition <id>` leaves one case out in the test-quality check, like the other checks. verify uses `cases` in the plan.
+- A try can have a `service` too, because a try of a server needs the server.
+- `service` works with every flag, also when `VERIFY_PROFILE_ENABLED` is `false`: the command of the item cannot run without its server. A run of `ready` proves no case, because it is not a use of the product.
+- A try that gives the same result again keeps its verdict, so a second `run` does not ask again.
+- `realrun.mjs`, `find.mjs` and `flush.mjs` are three more modules: the glue around the runs, the command `find`, and the preload that lets a stopped server write its counts.
+- `sandbox-run.test.mjs` was split in two files first: it crossed the time cap of CI on its own and made each pull request red. The moved tests check the same as before, so their pinned paths carry `// allow: Pin Old`.
 
 ## Consequences
 

@@ -8,7 +8,7 @@ import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
+import { OLD_RULES, SLUG, goodPlan, makeRepo } from './fixture.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
@@ -16,7 +16,7 @@ const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.
 function fixture(cliPath = CLI, extra = {}) {
   const fx = makeRepo({});
   // English pages unless a test drops REVIEW_PAGE_LANGUAGE (undefined: the default th) or sets it
-  const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}`, REVIEW_PAGE_LANGUAGE: 'en', ...extra };
+  const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', ...OLD_RULES, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `html-${Math.random().toString(16).slice(2)}`, REVIEW_PAGE_LANGUAGE: 'en', ...extra };
   const cli = (args, extra = {}) => {
     const all = Object.fromEntries(Object.entries({ ...env, ...extra }).filter(([, v]) => v !== undefined));
     const r = spawnSync(process.execPath, [cliPath, ...args], { cwd: fx.repo, env: all, encoding: 'utf8' });

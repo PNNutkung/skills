@@ -1,0 +1,96 @@
+// The profile of a real run (ADR 0052): the same command on the code before the change and on this code, in ABBA order with a warm-up. Only the time can fail an item:
+// slower by the statistics and by more than 20% and more than 50 ms. CPU time and memory are shown next to it. A slower Node command names its functions.
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { judge } from './expect.mjs';
+import { meter } from './meter.mjs';
+import { DIRECTION, median, runsNeeded, uTest } from './perf.mjs';
+import { baseRef, withWorktree } from './perfrun.mjs';
+import { runCommand } from './runner.mjs';
+import { withService } from './users.mjs';
+
+const RATIO = 1.2, GAP_MS = 50, TOP = 3;
+const NOT_CODE = new Set(['(idle)', '(program)', '(garbage collector)', '(root)']);
+
+/** Times in ms of both sides -> { slow, p, direction }. */
+export function slower(before, after, pMax) {
+  const p = uTest(before, after, DIRECTION.slower).p, faster = uTest(before, after, DIRECTION.faster).p;
+  const b = median(before), a = median(after);
+  const direction = p < pMax && p < faster ? DIRECTION.slower : faster < pMax && faster < p ? DIRECTION.faster : null;
+  return { slow: direction === DIRECTION.slower && a > b * RATIO && a - b > GAP_MS, p, direction };
+}
+
+/** The functions with the most time of their own in .cpuprofile objects: [{ name, ms }], largest first. */
+export function hotFunctions(profiles, top = TOP) {
+  const sum = new Map();
+  for (const p of profiles) {
+    const nodes = new Map(p.nodes.map(n => [n.id, n.callFrame]));
+    p.samples.forEach((id, i) => {
+      const f = nodes.get(id);
+      if (!f || NOT_CODE.has(f.functionName)) return;
+      const key = `${f.url}\n${f.functionName}`;
+      sum.set(key, (sum.get(key) ?? 0) + p.timeDeltas[i] / 1000);
+    });
+  }
+  return [...sum].map(([k, ms]) => ({ name: k.split('\n')[1] || '(anonymous)', ms })).sort((a, b) => b.ms - a.ms).slice(0, top);
+}
+
+const shown = list => list.map(f => `${f.name} ${Math.round(f.ms)} ms`).join(', ') || 'none';
+
+/** The hot functions of one more run of a side with --cpu-prof; [] when no Node process wrote a profile. */
+async function functionsOf(side, dir, opts) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const env = { ...opts.env, NODE_OPTIONS: `${opts.env.NODE_OPTIONS ?? ''} --cpu-prof --cpu-prof-dir=${JSON.stringify(dir)}`.trim() };
+  await side.once(cmd => runCommand(cmd, { cwd: side.cwd, env, timeoutSec: opts.timeoutSec }));
+  const read = f => { try { return [JSON.parse(readFileSync(join(dir, f), 'utf8'))]; } catch { return []; } };
+  return hotFunctions(readdirSync(dir).flatMap(read));
+}
+
+const firstLine = text => String(text).trim().split('\n')[0];
+const span = (label, unit, before, after) => `${label} ${before ? `${Math.round(median(before))} ${unit} -> ` : ''}${Math.round(median(after))} ${unit}`;
+
+/** -> { pass, why, extra } for one local run entry. deps: { repo, runDir, env, timeoutSec, runsMin, pMax }. */
+export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pMax }) {
+  if (e.profile?.once) return { pass: true, why: [], extra: [`profile: ran once: ${e.profile.once}`] };
+  const runs = Math.max(runsMin, runsNeeded(pMax));
+  const makeSide = (cmd, cwd) => {
+    const s = { cwd, ms: [], cpu: [], mem: [], bad: [] };
+    s.once = run => withService(e.service, { cwd, env }, () => run(cmd));
+    s.measure = async count => {
+      let r, why;
+      try { r = await s.once(c => meter(c, { cwd, env, timeoutSec })); why = judge(e, r).why; } catch (err) { r = { output: err.message }; why = [err.message]; }
+      if (why.length) s.bad.push(firstLine(r.output) || why[0]);
+      else if (count) { s.ms.push(r.ms); s.mem.push(r.peakMb); s.cpu.push(r.cpuMs); }
+    };
+    return s;
+  };
+  const compare = async (before, none) => {
+    const after = makeSide(e.run, repo);
+    if (before) { await before.measure(false); if (before.bad.length) { none = before.bad[0]; before = null; } }
+    await after.measure(false);
+    for (let i = 0; i < runs; i++) for (const s of i % 2 ? [after, before] : [before, after]) await s?.measure(true);
+    if (before?.bad.length) { none = before.bad[0]; before = null; }
+    if (after.bad.length) return { pass: false, why: [`the command fails when it runs again: ${after.bad[0]} (${after.bad.length} of ${runs + 1} runs): profile: { "once": "<why it cannot run again>" } when that is right`], extra: [] };
+    const v = before && slower(before.ms, after.ms, pMax);
+    const how = !v ? '' : ` (${v.direction ?? 'no measurable difference'})`;
+    const extra = [`profile: ${span('time', 'ms', before?.ms, after.ms)}${how}; ${span('cpu', 'ms', before?.cpu, after.cpu)}; ${span('memory', 'MB', before?.mem, after.mem)}; ${before ? `${runs} + ` : ''}${runs} runs`];
+    if (!before) extra.push(`before: none (${none})`);
+    if (!v?.slow) return { pass: true, why: [], extra };
+    const [was, now] = [await functionsOf(before, join(runDir, `prof-${e.id}-before`), { env, timeoutSec }), await functionsOf(after, join(runDir, `prof-${e.id}-after`), { env, timeoutSec })];
+    extra.push(now.length ? `slow functions: before ${shown(was)}; after ${shown(now)}` : 'slow functions: none can be named: only a Node command writes them');
+    const gap = `slower: ${Math.round(median(before.ms))} ms before, ${Math.round(median(after.ms))} ms now`;
+    if (e.accept?.slower) return { pass: true, why: [], extra: [...extra, `slower accepted: ${e.accept.slower}`] };
+    return { pass: false, why: [gap], extra };
+  };
+  if (e.profile?.before) return compare(makeSide(e.profile.before, repo));
+  try {
+    return await withWorktree(repo, join(runDir, `profile-${e.id}-base`), baseRef(repo, {}), async dir => {
+      if (e.profile?.prepare) {
+        const r = await runCommand(e.profile.prepare, { cwd: dir, env, timeoutSec });
+        if (r.code !== 0) return compare(null, `prepare failed: ${firstLine(r.output)}`);
+      }
+      return compare(makeSide(e.run, dir));
+    });
+  } catch (err) { return compare(null, err.message); }
+}

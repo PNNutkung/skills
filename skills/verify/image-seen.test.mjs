@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { IMAGE, SHOT, SLUG, WANT, imagePlan, makeRepo } from './fixture.mjs';
+import { OLD_RULES, IMAGE, SHOT, SLUG, WANT, imagePlan, makeRepo } from './fixture.mjs';
 import { markedSections } from './marker.mjs';
 import { appendRead, sha256File } from './readlog.mjs';
 import { sectionFields } from './section.mjs';
@@ -23,7 +23,7 @@ const main = async (argv, deps) => {
 
 async function opened({ flags = {}, plan = imagePlan() } = {}) {
   const fx = makeRepo({ files: { 'shot.mjs': SHOT } });
-  const env = { PATH: process.env.PATH, VERIFY_FACTS_CHECK_ENABLED: 'false', HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', VERIFY_REVIEW_HTML_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, ...flags };
+  const env = { PATH: process.env.PATH, VERIFY_FACTS_CHECK_ENABLED: 'false', HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', VERIFY_REVIEW_HTML_ENABLED: 'false', ...OLD_RULES, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION, ...flags };
   const cli = (argv, extra = {}) => main(argv, { env: { ...env, ...extra }, cwd: fx.repo });
   const o = await cli(['open', '--slug', SLUG]);
   assert.equal(o.code, 0, JSON.stringify(o.out));

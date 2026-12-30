@@ -5,8 +5,9 @@ import { spawn } from 'node:child_process';
 const DROP_ENV = ['NODE_TEST_CONTEXT'];
 const NS_PER_MS = 1e6;
 
-/** -> Promise<{ code, output, timedOut, seconds, ms }>; never rejects. ms is the measured wall time (perf entries, ADR 0014). */
-export function runCommand(cmd, { cwd, env, timeoutSec = Infinity }) {
+/** -> Promise<{ code, output, timedOut, seconds, ms }>; never rejects. ms is the measured wall time (perf entries, ADR 0014).
+ * onStart(pid) gets the process group of the command (ADR 0052). */
+export function runCommand(cmd, { cwd, env, timeoutSec = Infinity, onStart }) {
   return new Promise(done => {
     const childEnv = { ...env };
     for (const k of DROP_ENV) delete childEnv[k];
@@ -19,6 +20,7 @@ export function runCommand(cmd, { cwd, env, timeoutSec = Infinity }) {
     try {
       child = spawn('bash', ['-c', cmd], { cwd, env: childEnv, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) { finish({ code: null, extra: String(e.message) }); return; }
+    if (child.pid) onStart?.(child.pid);
     child.stdout.on('data', c => chunks.push(c));
     child.stderr.on('data', c => chunks.push(c));
     child.on('error', e => finish({ code: null, extra: `${e.message}\n` }));
