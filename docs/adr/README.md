@@ -53,4 +53,5 @@
 | [49](0049-decided-list.md) | Question pages ask only what matters and list the other decisions | Accepted | `skills/review-page/**`, `skills/definition-of-done/**`, `rules/ask-dont-assume.md` |
 | [50](0050-rsi-real-use.md) | The loop checks a merged fix in real work, and ranks problems by cost | Accepted | `tools/improve/**`, `docs/retro/**`, `docs/adr/**` |
 | [51](0051-free-numbers.md) | Free ADR numbers and plugin versions, and a CI check for a clash | Accepted | `skills/definition-of-done/**`, `skills/dev-workflow/SKILL.md`, `hooks/dod-adr-sync.mjs`, `rules/checks/numbers*.mjs`, `.github/workflows/test.yml` |
+| [52](0052-verify-real-run.md) | Verify runs the product for real, reads tests from CI and profiles each run | Accepted | `skills/verify/**`, `skills/dev-workflow/SKILL.md`, `README.md`, `rules/checks/flag-defaults-e2e.mjs`, `docs/wiki/verify.md` |
 <!-- /adr-index -->
