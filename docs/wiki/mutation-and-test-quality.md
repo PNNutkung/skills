@@ -3,7 +3,7 @@ type: topic
 title: Mutation and test-quality gates
 summary: What each gate checks, when it runs, how the score works, and what to do with a mutant that survives.
 covers: ["skills/mutation/SKILL.md", "skills/test-quality/SKILL.md", "skills/dev-workflow/gates.md"]
-checked: 8b905d155
+checked: 7b3ffbbb0
 hash: 54062739b430
 ---
 
@@ -34,6 +34,7 @@ hash: 54062739b430
 ## Traps
 
 - Run `mutation/cli.mjs` on each new source file while you write its tests. The first full gate of PR 152 took 118 minutes for 60 live mutants ([ADR 42](../adr/0042-mutation-speed.md)).
+- Kill runs the tests in a copy below the temp dir. A test that needs the repo outside the temp dir fails there with no mutant ([kill.mjs](../../skills/test-quality/kill.mjs)).
 - A test file must work in a `git archive` copy with no `.git`. If it does not, all its mutants survive ([gates.md](../../skills/dev-workflow/gates.md)).
 - Do not change the behaviour of the code only to remove a mutant: that made a real bug once. Add a test that kills it. If no test can, a judge that is not the author marks it equivalent with a reason ([#137](https://github.com/PNNutkung/skills/issues/137), [gates.md](../../skills/dev-workflow/gates.md)).
 - `// allow: <check> <id>` must end after the id. Put the reason on the line above. The id must be in the ADR that covers the file ([test-design.md](../../rules/test-design.md)).
