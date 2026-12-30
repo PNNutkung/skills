@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-yj6y21
-written: "2026-12-30T08:23Z"
-commit: 3213a9fcc
-code: 8084aa512fce
+written: "2026-12-30T08:51Z"
+commit: 1fba0bb2a
+code: a0751bf6774c
 state: open
 lessons: ""
 ---
@@ -22,11 +22,12 @@ lessons: ""
 ## Tried, and it failed
 
 - To run `sandbox-run` tests in a cloud container → the container has no bwrap, so 26 of 56 tests are skipped there. Only CI proves them.
+- To read the V8 count at the condition itself → after a `return` the range ends at the next `||`, `??` or `?`, so full tests looked red and gaps green. The counts are now read where the flow splits, and random programs check them.
 - lcov to see if a condition ran both ways → Node writes no record for an `if` that was only ever true. The run counts of V8 show it.
 
 ## Left, and the next step
 
-- `next` out of tdd (quick checks), an independent review, the mutation gate, then verify with these new rules on this branch, retro, merge with `merge-check`.
+- Two reviews found 23 points, all fixed. Left: `next` out of tdd (quick checks), the mutation gate, then verify with these new rules on this branch, retro, merge with `merge-check`.
 
 ## Skills to use
 
