@@ -1,10 +1,13 @@
 ---
 touches:
   - "skills/verify/**"
-  - "skills/dev-workflow/SKILL.md"
+  - "skills/test-quality/**"
+  - "skills/dev-workflow/**"
+  - "skills/paired-agent-tdd/**"
   - "README.md"
   - "rules/checks/flag-defaults-e2e.mjs"
   - "docs/wiki/verify.md"
+  - "docs/wiki/mutation-and-test-quality.md"
 dod: verify-real-run
 ---
 # 52. Verify runs the product for real, reads tests from CI and profiles each run
@@ -25,6 +28,7 @@ the verify step mostly runs the tests again (555 of 692 proofs) and never shows 
 | items that a user can see, proved by a test run | 80% of all proofs are test runs | 0 in a new verify run | Real, Inside |
 | local real runs with time, CPU and memory next to the old code | 0 | all, or a written reason | Measure, Once, Slower |
 | shared flows tried with 1, 5 and 20 users at once | 0 | all | Users, Down, Alone |
+| new condition cases that neither a test nor a real run shows | not counted: an `if` that was only ever true passes at 100% | 0 without a test; 0 without a real run or a written reason | Cases, RealCases, Unreached |
 
 ### If we do nothing
 
@@ -35,6 +39,7 @@ a slower flow or a crash with many users can reach main, and verify keeps repeat
 - O1 (items that a user can see, proved by a test run): Real, Inside in docs/verify/verify-real-run.md
 - O2 (local real runs with time, CPU and memory next to the old code): Measure, Once, Slower in docs/verify/verify-real-run.md
 - O3 (shared flows tried with 1, 5 and 20 users at once): Users, Down, Alone in docs/verify/verify-real-run.md
+- O4 (new condition cases that neither a test nor a real run shows): Cases, RealCases, Unreached in docs/verify/verify-real-run.md
 
 Quoted verbatim from the ticket and the specs this decision rests on:
 
@@ -48,7 +53,8 @@ In short:
 - Each real run is measured against the code before the change. Flows that people share also run with 1, 5 and 20 users at once (A2, D1, D2).
 - A slower time and a failure with many users stop the work until a fix or the user's answer (A3, D3, D13).
 - Finds outside the DoD become issues, bugs of this change too. An item of the DoD that fails is still fixed in the same pull request (A4, D15).
-- It is part of `verify`, with no outside tool (A5).
+- Each condition that the branch adds or changes runs as true and as false, in the tests and in the real runs. A case that no real run can reach needs a reason and a test (A6, D17, D18).
+- It is part of `verify`, with no outside tool (A5). The check of cases lives in `test-quality`, so TDD and verify count the same way.
 
 ### A1: How strict is the rule that proof comes from a real run?
 
@@ -144,6 +150,20 @@ Options considered (the agent's analysis when the question was asked):
 Recommended: A, the real run is measured where it happens, so no step can be forgotten
 Answer: A (Extend the `verify` skill)
 Trade-off accepted: `verify` gets larger, so details move to a second file
+
+### A6: Do you approve the plan of 07:10 (code 88eb93862df2)?
+
+Context: source: the first plan page, sent on 2026-12-30 at 07:10 UTC
+Options considered (the agent's analysis when the question was asked):
+- (A) Approve it as it is
+  - pro: the code can start
+  - con: what is missing comes later as other work
+- (B) Change it, with a note
+  - pro: the plan holds what you need
+  - con: one more page to approve
+Recommended: A, the plan followed the answers Q1 to Q5
+Answer: B: อยากให้ verify กับทำ TDD แบบ coverage ทุก condition case ที่เพิ่มเข้ามาใหม่ (Change it, with a note)
+Trade-off accepted: one more page to approve
 
 ### D1: How many users at once?
 
@@ -257,6 +277,27 @@ Options considered:
 - (B) Python and others in this work too
 Decided for the user: A (Node now; another language gets the numbers and a note), Node needs nothing extra, and each other language needs its own tool
 
+### D17: What if a real run cannot reach a case?
+
+Options considered:
+- (A) A written reason on the page, and a test must still cover it
+- (B) No exception: the work stops until a real run reaches it
+Decided for the user: A (A written reason on the page, and a test must still cover it), some cases protect against things that nobody can cause on purpose
+
+### D18: For which languages is each condition case counted?
+
+Options considered:
+- (A) JavaScript for Node; others use the branches of their own coverage tool
+- (B) Python in full too, in this work
+Decided for the user: A (JavaScript for Node; others use the branches of their own coverage tool), Node gives the counts with no extra tool
+
+### D19: How do we turn off the check of cases?
+
+Options considered:
+- (A) One flag for each skill, on by default
+- (B) No flag
+Decided for the user: A (One flag for each skill, on by default), each skill owns its flags, and false gives today
+
 ## Interface
 
 **Plan fields.** `plan.json` keeps its form. With the two flags on, it takes these new fields.
@@ -291,6 +332,24 @@ Decided for the user: A (Node now; another language gets the numbers and a note)
 
 Each user gets `VERIFY_USER` (1, 2, ...) and `VERIFY_USERS` (how many at once) in the environment.
 
+**Cases of a condition.** Today `if (a) x()` that only ever ran with `a` true counts as 100% branch coverage: the coverage data of Node has no record for the path that skips the block (measured on 2026-12-30 with Node 22.24). The new check reads the run counts that Node writes (`NODE_V8_COVERAGE`) and works out both sides.
+
+| Code on a changed line | Cases that must run |
+|---|---|
+| `if (a)`, `a ? x : y` | `a` true, `a` false |
+| `a && b`, `a \|\| b`, `a ?? b` | the right side ran, the right side was skipped |
+| `if (a && b)`, `if (a \|\| b)` | each part true and false |
+| `while (a)`, `for (...; a; ...)` | the body ran, the body never ran |
+| `switch` | each `case`, and `default` when it is there |
+
+- It asks for each condition as true and as false. It does not ask for every combination.
+- When `&&` and `||` are mixed in one condition, a part whose two sides cannot be told apart from the counts is judged as ran or skipped, and the finding says so.
+- **TDD**: a new stage `condition` of test-quality, in the quick checks of dev-workflow and in the GREEN gate of paired-agent-tdd. It reads the counts of the same cover command, so no extra test run. Finding: `TQ Condition src/a.mjs:12 "a" was never false; fix: add a test that runs this case and asserts its result`.
+- **verify**: the normal run of each item, each user and each try writes the counts; the timed runs do not, so the times stay clean. The `Cases` section has one line for a case: `src/a.mjs:12 "a" false: T1` or `src/a.mjs:30 "disk full" true: no real run (reason)`.
+- **No real run can reach it**: `"cases": [{"at": "src/a.mjs:30", "case": "true", "why": "the disk of this machine cannot be made full"}]` in the plan. An entry that names a case that did run is refused.
+- **Services**: a server that verify stops writes its counts first, through a small preload that acts only when the server has no handler of its own for the stop signal.
+- **Other languages**: the branch records of an lcov file (`"cover": "out.lcov"` in the plan) are used, and the page says that single conditions were not counted.
+
 **Commands.** The ones of today stay. New or changed:
 
 | Command | What it does |
@@ -298,7 +357,7 @@ Each user gets `VERIFY_USER` (1, 2, ...) and `VERIFY_USERS` (how many at once) i
 | `plan` | refuses what the table above calls needed, a test runner as `run`, and `users` in an environment named `production`, `prod` or `live` |
 | `run` | order: normal entries, then profiles one at a time, then users, then tries, then the `Tests` section from the check runs of HEAD |
 | `find --id T1 --none \| --bug TEXT \| --use-case TEXT [--issue URL]` | the verdict of a try, written into its section |
-| `status`, `close` | exit 1 also while a CI job is red or not done, a try has no verdict, or a find has no issue. `close` still closes |
+| `status`, `close` | exit 1 also while a CI job is red or not done, a try has no verdict, a find has no issue, or a new case has neither a run nor a reason. `close` still closes |
 
 **Sections in `docs/verify/<slug>.md`**, all inside the hashed body:
 
@@ -318,7 +377,7 @@ An item that fails has `why: 20 users: 4 of 20 got an error: another session is 
 - Function names: a Node command that is slower runs once more on each side with `--cpu-prof`.
 - An entry with `flag` or `perf` keeps its own runs and gets no profile. A `remote` entry is not measured.
 
-**Modules** (all in `skills/verify/`)
+**Modules** (in `skills/verify/`, unless the name has a folder)
 
 | Module | New or changed | Input and output |
 |---|---|---|
@@ -327,10 +386,13 @@ An item that fails has `why: 20 users: 4 of 20 got an error: another session is 
 | `profile.mjs` | new | `runProfile(entry, deps)` -> `{ pass, why, extra }`; `slower(before, after, pMax)`; `hotFunctions(cpuprofile)` |
 | `users.mjs` | new | `runUsers(entry, deps)` -> `{ pass, why, extra }`; `withService(entry, fn)` |
 | `tries.mjs` | new | `trySection(try, result)`, `withVerdict(text, verdict)`, `openTries(md)` |
+| `test-quality/conditions.mjs` | new, pure | `conditionsOf(source, lines)` -> the cases; `caseCounts(cases, v8 json files)` -> how often each ran |
+| `test-quality/cli.mjs`, `dev-workflow/quick.mjs`, `paired-agent-tdd/tdd.mjs` | changed | the stage `condition` and its flags |
+| `cases.mjs` | new | `casesSection(cases, counts by run, reasons)`, `openCases(md)`; needs the test-quality skill next to verify, else the section says that it is missing |
 | `ci.mjs` | changed | `ciAll({ sha, notCounted })` -> every check run and what is open |
 | `perfrun.mjs`, `plan.mjs`, `expect.mjs`, `flags.mjs`, `verify.mjs` | changed | the worktree helper is shared; the checks and the flags are wired in |
 
-**Flags.** `VERIFY_REAL_RUN_ENABLED` (default `true`): real runs, `inside`, `next`, tries, finds and the `Tests` section. `VERIFY_PROFILE_ENABLED` (default `true`): profile, `alone` and `users`. `open` saves that the run is of the new kind; a run without that mark keeps the old rules.
+**Flags.** `VERIFY_REAL_RUN_ENABLED` (default `true`): real runs, `inside`, `next`, tries, finds and the `Tests` section. `VERIFY_PROFILE_ENABLED` (default `true`): profile, `alone` and `users`. `VERIFY_CASES_CHECK_ENABLED` (default `true`): the `Cases` section. `WORKFLOW_CONDITION_CHECK_ENABLED` and `PTDD_CONDITION_CHECK_ENABLED` (default `true`): the stage `condition` in these two skills. `open` saves that the run is of the new kind; a run without that mark keeps the old rules.
 
 **Errors**
 
@@ -348,7 +410,8 @@ flowchart LR
   items --> profile["profile: old code and new code"]
   profile --> users["users: 1, 5, 20 at once"]
   users --> tries["tries outside the DoD"]
-  tries --> file["docs/verify/slug.md"]
+  tries --> cases["cases: each new condition true and false"]
+  cases --> file["docs/verify/slug.md"]
   ci["check runs of HEAD"] --> file
   tries -->|"bug or use case"| issue["issue"]
   file --> close["status, close"]
@@ -363,10 +426,11 @@ Trade-offs we accepted:
 - A3: you can get a question about a slowdown that is worth its price
 - A4: a known bug goes into main
 - A5: `verify` gets larger, so details move to a second file
+- A6: one more page to approve
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:1d11e03efaba1dd2 -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:9feb5c93aa6662a4 -->
 
 - [ ] Real (happy, fail, edge): `verify.mjs plan` refuses an item whose command starts a test runner or a test script, and names the two ways on: a real command, or a CI job with a reason (A1)
 - [ ] Inside (happy, fail, edge): an item may point to a CI job only with `inside`: one sentence that says why no user can see it; the sentence is in the section of the item (A1)
@@ -386,10 +450,15 @@ Trade-offs we accepted:
 - [ ] Finds (happy, fail, edge): each try gets a verdict: nothing found, a bug or a use case; a bug or a use case needs the link of its issue, and `status` and `close` exit 1 until every try has a verdict and every find has its issue (A4)
 - [ ] Off (happy, fail, edge): `VERIFY_REAL_RUN_ENABLED=false` and `VERIFY_PROFILE_ENABLED=false` each give the plan rules and the sections of today for their part; a value that is not true or false stops the command with the fix (D8)
 - [ ] Old (happy, fail, edge): an old verify file still passes the gate of dev-workflow, and a verify run that an older version opened goes on with the old rules (D9)
-- [ ] Docs (happy, fail, edge): the verify skill, its reference, the README and the wiki page describe the new plan fields, and SKILL.md stays under its size cap (A5)
+- [ ] Cases (happy, fail, edge): TDD: each condition on a changed line must run as true and as false in the tests, and so must each part of `&&`, `||` and `??`; the gate names the file, the line and the case that never ran (A6)
+- [ ] RealCases (happy, fail, edge): verify: the same cases are counted over the real runs and the tries; the `Cases` section says which run reached each case, and a case with no run and no reason makes `status` and `close` exit 1 (A6)
+- [ ] Unreached (happy, fail, edge): a case that no real run can reach needs a written reason in the plan; the reason is in the section, and the TDD gate still needs a test for the case (D17)
+- [ ] Langs (happy, fail, edge): a changed file in another language than JavaScript is judged by the branch records of its coverage tool, and the page says that single conditions were not counted (D18)
+- [ ] CaseFlags (happy, fail, edge): `WORKFLOW_CONDITION_CHECK_ENABLED`, `PTDD_CONDITION_CHECK_ENABLED` and `VERIFY_CASES_CHECK_ENABLED` are true by default; false gives the gate of today; another value stops the command with the fix (D19)
+- [ ] Docs (happy, fail, edge): the verify and test-quality skills, their references, the README and the wiki pages describe the new plan fields and the check of cases, and each SKILL.md stays under its size cap (A5)
 
-- feature flag: VERIFY_REAL_RUN_ENABLED, default true; VERIFY_PROFILE_ENABLED, default true; false gives the behaviour of today (D8)
-- backward compat: old verify files stay valid; a run opened by an older version goes on; with both flags false every plan of today works; the plugin gets the next minor version (T1)
-- non-goals: a load run on production, names of slow functions for languages other than Node, a fix of the finds outside the DoD (they become issues), an outside load tool, timing of remote and flag entries (D5)
+- feature flag: VERIFY_REAL_RUN_ENABLED, VERIFY_PROFILE_ENABLED, VERIFY_CASES_CHECK_ENABLED, WORKFLOW_CONDITION_CHECK_ENABLED and PTDD_CONDITION_CHECK_ENABLED, all default true; false gives the behaviour of today for that part (D8)
+- backward compat: old verify files stay valid; a run opened by an older version goes on; with the flags false every plan and gate of today works; the plugin gets the next minor version (T1)
+- non-goals: a load run on production, names of slow functions for languages other than Node, single conditions for languages other than JavaScript, every combination of conditions (only each one as true and as false), old code that the branch does not change, the gate of qa-sweep, a fix of the finds outside the DoD (they become issues), an outside load tool, timing of remote and flag entries (D5)
 - verify env: [cloud] this container: a sample server that goes down with 20 users, and the real tools of this repo; [ci] GitHub Actions on Ubuntu and macOS (D11)
 - test tiers: unit, fuzz, integration, e2e (D11)
