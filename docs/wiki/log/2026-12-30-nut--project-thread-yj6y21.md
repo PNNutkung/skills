@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-yj6y21
-written: "2026-12-30T09:03Z"
-commit: 7bb35ef8a
-code: 25b6e5746b92
+written: "2026-12-30T09:12Z"
+commit: e690c5113
+code: 5a5aae67d26b
 state: open
 lessons: ""
 ---
@@ -25,9 +25,11 @@ lessons: ""
 - To read the V8 count at the condition itself → after a `return` the range ends at the next `||`, `??` or `?`, so full tests looked red and gaps green. The counts are now read where the flow splits, and random programs check them.
 - lcov to see if a condition ran both ways → Node writes no record for an `if` that was only ever true. The run counts of V8 show it.
 
+- 3 CI shards → the new tests brought one to 130 s against the cap of 120 s, so the job has 4 shards now.
+
 ## Left, and the next step
 
-- Two reviews found 23 points, all fixed. Left: `next` out of tdd (quick checks), the mutation gate, then verify with these new rules on this branch, retro, merge with `merge-check`.
+- Two reviews found 23 points, all fixed. The quick checks pass. Left: the mutation gate, then verify with these new rules on this branch, retro, merge with `merge-check`.
 
 ## Skills to use
 
