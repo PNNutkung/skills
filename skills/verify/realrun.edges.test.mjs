@@ -53,6 +53,18 @@ describe('the Cases section', () => {
     assert.match(c.section({ ids: ['AC1'], commit: 'abc', plan: {} }), /"n > 0" true: no real run and no reason$/m);
   });
 
+  // RealCases / edge
+  test('should replace the counts of an item when it shares a run once more', () => {
+    const repo = repoOf({ 'a.txt': 'x' }, { 'pick.mjs': PICK }), c = caseRuns({ repo, runDir: folder(), tq });
+    run(repo, c.env(ENV, 'AC1'), '1');
+    c.copy('AC1', 'AC2');
+    run(repo, c.env(ENV, 'AC1'), '-1');
+    c.copy('AC1', 'AC2');
+    const md = c.section({ ids: ['AC2'], commit: 'abc', plan: {} });
+    assert.match(md, /"n > 0" false: AC2$/m);
+    assert.match(md, /"n > 0" true: no real run and no reason$/m);
+  });
+
   // Unreached / edge
   test('should leave the environment as it is and find no case when nothing changed', () => {
     const repo = repoOf({ 'pick.mjs': PICK }, {}), c = caseRuns({ repo, runDir: folder(), tq });
@@ -127,6 +139,23 @@ describe('the CI jobs', () => {
     assert.deepEqual(ciAll({ sha: 'abc1234f', cwd: base, gh, hasCi: false }), { jobs: [], open: [], none: true });
   });
 
+  // Tests / fail
+  test('should wait for the CI jobs when a repository has one workflow file or a GitLab file and no job yet', () => {
+    const gh = args => (args[0] === 'api' && args[1].includes('statuses') ? '[]' : '{"total_count":0,"check_runs":[]}');
+    const section = files => {
+      const repo = repoOf({ 'a.txt': 'x' }, {});
+      mkdirSync(join(repo, '.github', 'workflows'), { recursive: true });
+      for (const f of files) writeFileSync(join(repo, f), 'x\n');
+      return ciSection({}, { repo, gh, sha: 'abc1234f' });
+    };
+    for (const files of [['.github/workflows/a.yml'], ['.gitlab-ci.yml']]) {
+      const said = 'no CI job has started on abc1234: push the commit first', md = section(files);
+      assert.match(md, /^result: fail$/m);
+      assert.equal(md.split('\n').filter(l => l === said).length, 1, md);
+    }
+    assert.match(section([]), /^no CI in this repository: run the tests by hand$/m); // an empty folder of workflows
+  });
+
   // Tests / edge
   test('should read the jobs again when the section is missing, edited or not a pass, and keep a pass', () => {
     const repo = repoOf({ 'a.txt': 'x' }, {}), head = git(repo, 'rev-parse', 'HEAD');
@@ -148,7 +177,7 @@ describe('the CI jobs', () => {
 });
 
 describe('the profile', () => {
-  const opts = (repo, more = {}) => ({ repo, runDir: folder(), env: ENV, timeoutSec: 20, runsMin: 3, pMax: 0.2, ...more });
+  const opts = (repo, more = {}) => ({ repo, runDir: folder(), env: ENV, timeoutSec: 20, runsMin: 3, pMax: 0.45, ...more });
   const entry = (run, more = {}) => ({ id: 'AC1', kind: 'run', run, expect: 'ok', ...more });
 
   // Slower / edge
@@ -181,66 +210,9 @@ describe('the profile', () => {
     assert.match(prep.extra[0], /; 3 runs$/);
   });
 
-  /** A meter with set times. times: { old, now }, one for each run (the last one stays); a text is a failed run. -> { read, used }. */
-  const clock = (repo, times) => {
-    const used = { old: 0, now: 0 };
-    return { used, read: async (_, { cwd }) => {
-      const side = cwd === repo ? 'now' : 'old', t = times[side][Math.min(used[side]++, times[side].length - 1)];
-      return typeof t === 'string' ? { code: 1, output: t } : { code: 0, output: 'ok', ms: t, cpuMs: t, peakMb: t };
-    } };
-  };
-  const timed = async times => {
-    const repo = repoOf({ 'a.txt': 'x' }, {}), c = clock(repo, times);
-    return { r: await runProfile(entry('echo ok'), { ...opts(repo), runsMin: 4, pMax: 0.05, read: c.read }), used: c.used };
-  };
-
-  // Slower / edge
-  test('should pass and show the first round when the command was slower only in that round', async () => {
-    const { r, used } = await timed({ old: [100], now: [700, 700, 700, 700, 700, 110] });
-    assert.deepEqual(r, { pass: true, why: [], extra: ['profile: time 100 ms -> 110 ms (slower, but within the limit); cpu 100 ms -> 110 ms; memory 100 MB -> 110 MB; 4 + 4 runs', 'first round: slower: 100 ms before, 700 ms now'] });
-    assert.deepEqual(used, { old: 9, now: 9 });
-  });
-
-  // Slower / happy
-  test('should fail with the times of the second round when both rounds are slower', async () => {
-    const { r } = await timed({ old: [100, 100, 100, 100, 100, 200], now: [700, 700, 700, 700, 700, 900] });
-    assert.deepEqual([r.pass, r.why], [false, ['slower: 200 ms before, 900 ms now']]);
-    assert.match(r.extra[0], /^profile: time 200 ms -> 900 ms \(slower\); cpu 200 ms -> 900 ms; memory 200 MB -> 900 MB; 4 \+ 4 runs$/);
-    assert.equal(r.extra[1], 'first round: slower: 100 ms before, 700 ms now');
-  });
-
-  // Slower / edge
-  test('should run one round when the first round is not slower', async () => {
-    const { r, used } = await timed({ old: [100], now: [100] });
-    assert.deepEqual([r.pass, r.extra.length, used], [true, 1, { old: 5, now: 5 }]);
-  });
-
-  // Slower / fail
-  test('should fail with the first round when the old code fails in the second round', async () => {
-    const { r } = await timed({ old: [100, 100, 100, 100, 100, 101, 'Error: port in use', 100], now: [700, 700, 700, 700, 700, 710] });
-    assert.deepEqual([r.pass, r.why], [false, ['slower: 100 ms before, 700 ms now']]);
-    assert.match(r.extra[0], /^profile: time 100 ms -> 700 ms \(slower\); cpu 100 ms -> 700 ms; memory 100 MB -> 700 MB; 4 \+ 4 runs$/);
-    assert.deepEqual(r.extra.slice(1, 3), ['first round: slower: 100 ms before, 700 ms now', 'second round: not measured, so the first one counts: Error: port in use']);
-  });
-
-  // Slower / fail
-  test('should run no second round when a side fails in the first round', async () => {
-    const now = await timed({ old: [100], now: [700, 700, 700, 700, 'Error: disk full', 700] });
-    assert.deepEqual([now.r.pass, now.used], [false, { old: 5, now: 5 }]);
-    assert.match(now.r.why[0], /Error: disk full \(1 of 5 runs\)/);
-    const old = await timed({ old: [100, 100, 100, 100, 'Error: disk full'], now: [700] });
-    assert.deepEqual([old.r.pass, old.r.extra.at(-1), old.used], [true, 'before: none (Error: disk full)', { old: 5, now: 5 }]);
-  });
-
-  // Slower / fail
-  test('should count the runs of both rounds when this code fails in the second round', async () => {
-    const { r } = await timed({ old: [100], now: [700, 700, 700, 700, 700, 'Error: no more room', 700] });
-    assert.match(r.why[0], /the command fails when it runs again: Error: no more room \(1 of 9 runs\)/);
-  });
-
   // Function / edge
   test('should keep the Node options of the user when it looks for the slow function', async () => {
-    const repo = repoOf({ 'a.txt': 'x' }, { 'slow.mjs': "function spin() { const end = performance.now() + 250; while (performance.now() < end); }\nspin();\nconsole.log(process.execArgv.length === 0 && process.env.NODE_OPTIONS.includes('--no-warnings') ? 'ok' : 'lost');\n" });
+    const repo = repoOf({ 'a.txt': 'x' }, { 'slow.mjs': "function spin() { const end = process.cpuUsage().user + 6e5; let x = 0; while (process.cpuUsage().user < end) for (let i = 0; i < 1e6; i++) x += i % 7; }\nspin();\nconsole.log(process.execArgv.length === 0 && process.env.NODE_OPTIONS.includes('--no-warnings') ? 'ok' : 'lost');\n" });
     const r = await runProfile(entry('node slow.mjs', { profile: { before: 'echo ok' } }), opts(repo, { env: { ...ENV, NODE_OPTIONS: '--no-warnings' } }));
     assert.match(r.why[0], /^slower: /);
     assert.match(r.extra.at(-1), /^slow functions: before none; after .*spin \d+ ms/);

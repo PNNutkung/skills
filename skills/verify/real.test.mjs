@@ -2,7 +2,7 @@
 // output of a must-fail check tell the user what to do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReal, checkTries, errorWhy, isTestRun, stackTrace } from './real.mjs';
+import { checkReal, checkTries, errorWhy, isTestRun, sentence, stackTrace } from './real.mjs';
 
 const testRunError = run => `AC1: "${run}" runs tests, and CI runs them already: give the command that a user runs, or ci with inside: "<why no user can see it>"`;
 const INSIDE_ERROR = 'AC1: an item proved by CI needs inside: "<why no user can see it>" (one sentence)';
@@ -156,4 +156,10 @@ test('should give each reason when the words are missing or a trace is shown', (
 // Errors / edge
 test('should give no reason when the check must pass, even with a trace in the output', () => {
   for (const exit of [undefined, 0]) assert.deepEqual(errorWhy({ ...mustFail, exit }, '    at main (/x/cli.mjs:12:3)'), [], String(exit));
+});
+
+// Inside / edge
+test('should count a text with no spaces as a sentence when it has 12 characters or more', () => {
+  assert.equal(sentence('ก'.repeat(12)), true);
+  assert.equal(sentence('ก'.repeat(11)), false);
 });

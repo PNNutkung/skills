@@ -102,3 +102,8 @@ test('should ask for no verdict when the user accepted the failure with many use
 test('should report nothing when the item that failed has not passed yet', () => {
   assert.deepEqual(openBugs(item('AC3', 'fail', [FAILED])), []);
 });
+
+// BugCases / edge
+test('should name every level when a heading stands right under the test cases', () => {
+  assert.deepEqual(issueCases(`## Test cases\n## Steps\n${UNIT}\n${INT}\n${E2E}`).missing, ALL);
+});

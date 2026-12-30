@@ -78,4 +78,11 @@ describe('the tests of a bug', () => {
     assert.deepEqual(r.errors, []);
     assert.equal(r.lines.length, 3);
   });
+
+  // BugRed / edge
+  test('should run on the old code with the helper of a test and with a test of any name when both are new', async () => {
+    write({ 'test/help.sh': `echo "${NAME}"\n`, 'test/uses.test.sh': `# ${NAME}\nsh test/help.sh || exit 1\ngrep -q fixed value.txt\n`, 'checks.sh': script() });
+    const r = await check({ tests: { ...all(at('test/uses.test.sh')), integration: at('checks.sh') } });
+    assert.deepEqual(r, { errors: [], lines: [line('unit', 'test/uses.test.sh'), line('integration', 'checks.sh'), line('e2e', 'e2e/ui.test.sh')] });
+  });
 });

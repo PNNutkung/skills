@@ -113,4 +113,12 @@ describe('the verdicts that find refuses', () => {
       assert.deepEqual(r.errors.map(e => /has no (\w+) test/.exec(e)?.[1]), ['unit', 'integration', 'e2e']);
     }
   });
+
+  // BugTests / edge
+  test('should replace the earlier verdict and keep the rest when a second one is given', async () => {
+    const dir = runDir(), first = await ask({ id: 'AC1', 'plan-mistake': 'the wrong sum' }, { runDir: dir });
+    const again = await ask({ id: 'AC1', 'plan-mistake': 'the wrong folder' }, { runDir: dir, md: first.section });
+    assert.equal(again.section.includes('the wrong sum'), false);
+    assert.match(again.section, /^result: pass$[^]*^plan-mistake: the wrong folder$/m);
+  });
 });

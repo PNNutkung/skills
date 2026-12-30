@@ -1,5 +1,6 @@
-// The known limits of conditions.mjs (issue #193): `tokenize` reads a regular expression that starts a statement after a } as code. These results are wrong; the test
-// keeps them so that a change of the parser shows what it does to them. Change the rows together with the fix.
+// The known limits of conditions.mjs (issue #193): `tokenize` reads a regular expression that starts a statement after a } as code, and a condition in the name of a
+// method or before a body that starts with an arrow function takes the count of that function. These results are wrong; the test keeps them so that a change of the
+// parser shows what it does to them. Change the rows together with the fix.
 //   node --test skills/test-quality/conditions.limits.test.mjs
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,26 +33,47 @@ const ROWS = [
   ['cjs', ['static', '{ }', "/'/; var static; class K {", 'static a;', 'b = v(1, 0) || v(2, 1);', '}'],
     ['5 truth v(1, 0) true = 0', '5 truth v(1, 0) false = 0']],
 ];
+const FUNCTION_ROWS = [ // the true numbers: b true = 2, b false = 0; a true = 1, a false = 1
+  ['mjs', ['function f(a, b) {', '  if (b) q => 1, a && 1;', '}', 't(() => f(1, 1));', 't(() => f(0, 1));'],
+    ['2 truth b true = 0', '2 truth b false = 2', '2 truth a true = 1', '2 truth a false = 1']],
+  ['mjs', ['function f(a, k) {', '  return class { [a && k]() { } };', '}', "t(() => f(1, 'm'));", "t(() => f(0, 'm'));"],
+    ['2 truth a true = 1', '2 truth a false = 0']],
+  ['mts', ['function f(a: any, k: any) {', '  return class { r = 3; static [a && k](q: string): void; static [a && k](q: any) { } s = 2; static q = 1; };', '}', "t(() => { const C = f(1, 'm'); new C(); new C(); new C(); });", "t(() => f(0, 'm'));"],
+    ['2 truth a true = 3', '2 truth a false = 0', '2 truth a true = 1', '2 truth a false = 0']],
+];
 const RUNNER = files => `globalThis.v = (n, x) => x; globalThis.t = fn => fn();\nfor (const f of ${JSON.stringify(files)}) await import(f);`;
 
 let dir;
 before(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'tq-limits-'))); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-describe('a regular expression that starts a statement', () => {
+/** Runs the rows in one process; the cases and counts of each row must be the listed ones. */
+function keep(rows, name) {
+  const files = rows.map(([lang], i) => join(dir, `${name}${i}.${lang}`)), main = join(dir, `${name}.mjs`), cov = join(dir, `cov-${name}`);
+  rows.forEach(([, lines], i) => writeFileSync(files[i], lines.join('\n')));
+  writeFileSync(main, RUNNER(files));
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  void NODE_TEST_CONTEXT;
+  const p = spawnSync(process.execPath, [main], { env: { ...env, NODE_V8_COVERAGE: cov }, encoding: 'utf8' });
+  assert.equal(p.status, 0, p.stderr);
+  const reports = readReports(cov, files);
+  rows.forEach(([lang, lines, want], i) => {
+    const cases = conditionsOf(lines.join('\n'), null, lang.slice(1)), counts = caseCounts(cases, reports.get(files[i]));
+    assert.deepEqual(cases.map((c, k) => `${c.line} ${c.kind} ${c.text} ${c.case} = ${counts[k] ?? 'open'}`), want, lines.join('\n'));
+  });
+}
+
+describe('the known limits of the condition check', () => {
   // Cases / edge
-  it('should keep the known results of issue 193 when a regular expression follows a closing brace', () => {
-    const files = ROWS.map(([lang], i) => join(dir, `limit${i}.${lang}`)), main = join(dir, 'main.mjs'), cov = join(dir, 'cov');
-    ROWS.forEach(([, lines], i) => writeFileSync(files[i], lines.join('\n')));
-    writeFileSync(main, RUNNER(files));
-    const { NODE_TEST_CONTEXT, ...env } = process.env;
-    void NODE_TEST_CONTEXT;
-    const p = spawnSync(process.execPath, [main], { env: { ...env, NODE_V8_COVERAGE: cov }, encoding: 'utf8' });
-    assert.equal(p.status, 0, p.stderr);
-    const reports = readReports(cov, files);
-    ROWS.forEach(([, lines, want], i) => {
-      const cases = conditionsOf(lines.join('\n'), null), counts = caseCounts(cases, reports.get(files[i]));
-      assert.deepEqual(cases.map((c, k) => `${c.line} ${c.kind} ${c.text} ${c.case} = ${counts[k] ?? 'open'}`), want, lines.join('\n'));
-    });
+  it('should keep the known results of issue 193 when a regular expression follows a closing brace', () => keep(ROWS, 'regex'));
+
+  // Cases / edge
+  it('should keep the known results of issue 193 when a condition stands next to the start of another function', () => keep(FUNCTION_ROWS, 'function'));
+
+  // Cases / edge
+  it('should cut the text in the same places when a regular expression with operators follows a closing brace', () => {
+    const read = regex => conditionsOf(`function f(a) {\n  if (a) { a++; }\n  ${regex}.test('a');\n}`, null).map(c => c.text);
+    assert.deepEqual(read('/(||{}||b)/'), ['a', 'a', '{}', '{}']);
+    assert.equal(read(`/${'a||'.repeat(63)};/`).length, 1986); // each `a` and each chain before an operator
   });
 });

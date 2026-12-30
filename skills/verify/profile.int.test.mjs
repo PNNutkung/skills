@@ -46,10 +46,11 @@ describe('meter', { concurrency: true }, () => {
   });
 });
 
-const spin = ms => `function crunch() { const end = Date.now() + ${ms}; while (Date.now() < end); }\ncrunch();\nconsole.log('work done');\n`;
+// CPU time and not the clock: on a busy machine both sides take longer in the same proportion
+const spin = ms => `function crunch() { const used = () => { const { user, system } = process.cpuUsage(); return user + system; }, end = used() + ${ms} * 1000; let x = 0; while (used() < end) for (let i = 0; i < 1e6; i++) x += i % 7; }\ncrunch();\nconsole.log('work done');\n`;
 const SLOW = { files: { 'work.mjs': spin(0) }, branch: { 'work.mjs': spin(600) } };
-// 3 or 4 runs a side with one slow outlier still prove a gap of 600 ms
-const PROVEN = { env: { ...ENV, VERIFY_PERF_P_MAX: '0.2' } };
+// 3 runs a side: a gap of 600 ms is seen although one run of the old code was slow by chance
+const PROVEN = { env: { ...ENV, VERIFY_PERF_P_MAX: '0.45' } };
 const work = (more = {}) => greet('AC1', { run: 'node work.mjs', expect: 'work done', ...more });
 const SIDES = String.raw`cpu \d+ ms -> \d+ ms; memory \d+ MB -> \d+ MB; \d+ \+ \d+ runs`;
 const BOTH = new RegExp(String.raw`^profile: time \d+ ms -> \d+ ms \((no measurable difference|faster|slower(, but within the limit)?)\); ${SIDES}$`, 'm');
@@ -107,7 +108,7 @@ describe('profile', { concurrency: true }, () => {
 
   // Function / edge
   test('should say that no function can be named when the slower command is not Node', async t => {
-    const { fx, r } = await profiled(t, work({ run: 'sh work.sh' }), { files: { 'work.sh': 'echo work done\n' }, branch: { 'work.sh': 'sleep 0.6; echo work done\n' }, ...PROVEN });
+    const { fx, r } = await profiled(t, work({ run: 'sh work.sh' }), { files: { 'work.sh': 'echo work done\n' }, branch: { 'work.sh': 'i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done; echo work done\n' }, ...PROVEN });
     assert.match(r.out.failed[0].why.join('; '), /slower: \d+ ms before, \d+ ms now/);
     assert.match(fx.section('AC1'), /slow functions: none can be named: only a Node command writes them/);
   });

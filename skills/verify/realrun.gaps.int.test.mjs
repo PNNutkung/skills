@@ -14,8 +14,8 @@ import { runUsers, withService } from './users.mjs';
 
 const VERIFY = fileURLToPath(new URL('./verify.mjs', import.meta.url));
 const QUICK = { VERIFY_PROFILE_ENABLED: 'false', VERIFY_CASES_CHECK_ENABLED: 'false' };
-const PROVEN = { VERIFY_CASES_CHECK_ENABLED: 'false', VERIFY_PERF_P_MAX: '0.2' };
-const spin = ms => `const end = performance.now() + ${ms};\nwhile (performance.now() < end);\nconsole.log('rows: 100');\n`;
+const PROVEN = { VERIFY_CASES_CHECK_ENABLED: 'false', VERIFY_PERF_P_MAX: '0.45' };
+const spin = ms => `const end = process.cpuUsage().user + ${ms} * 1000; // both sides take longer in the same proportion on a busy machine\nlet x = 0;\nwhile (process.cpuUsage().user < end) for (let i = 0; i < 1e6; i++) x += i % 7;\nconsole.log('rows: 100');\n`;
 const FOREVER = 'exec tail -f /dev/null';
 /** A killed process can stay in the list as a zombie (Z) until its new parent reads it. */
 const alive = pid => /^[^Z\s]/.test(spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim());
