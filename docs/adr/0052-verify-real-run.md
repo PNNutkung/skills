@@ -29,6 +29,7 @@ the verify step mostly runs the tests again (555 of 692 proofs) and never shows 
 | local real runs with time, CPU and memory next to the old code | 0 | all, or a written reason | Measure, Once, Slower |
 | shared flows tried with 1, 5 and 20 users at once | 0 | all | Users, Down, Alone |
 | new condition cases that neither a test nor a real run shows | not counted: an `if` that was only ever true passes at 100% | 0 without a test; 0 without a real run or a written reason | Cases, RealCases, Unreached |
+| bugs found by a real run and fixed with no test at each level | not checked | 0, or the answer of the user | BugTests, BugUi, BugRed, BugIssue, BugLevel |
 
 ### If we do nothing
 
@@ -40,6 +41,7 @@ a slower flow or a crash with many users can reach main, and verify keeps repeat
 - O2 (local real runs with time, CPU and memory next to the old code): Measure, Once, Slower in docs/verify/verify-real-run.md
 - O3 (shared flows tried with 1, 5 and 20 users at once): Users, Down, Alone in docs/verify/verify-real-run.md
 - O4 (new condition cases that neither a test nor a real run shows): Cases, RealCases, Unreached in docs/verify/verify-real-run.md
+- O5 (bugs found by a real run and fixed with no test at each level): BugTests, BugUi, BugRed, BugIssue, BugLevel in docs/verify/verify-real-run.md
 
 Quoted verbatim from the ticket and the specs this decision rests on:
 
@@ -54,6 +56,7 @@ In short:
 - A slower time and a failure with many users stop the work until a fix or the user's answer (A3, D3, D13).
 - Finds outside the DoD become issues, bugs of this change too. An item of the DoD that fails is still fixed in the same pull request (A4, D15).
 - Each condition that the branch adds or changes runs as true and as false, in the tests and in the real runs. A case that no real run can reach needs a reason and a test (A6, D17, D18).
+- A bug that a real run finds becomes a unit, an integration and an e2e test. The e2e test of a UI bug uses a UI test tool. Each test fails on the code with the bug. For a bug outside the DoD, the issue lists these test cases (A7, D20, D21, D22).
 - It is part of `verify`, with no outside tool (A5). The check of cases lives in `test-quality`, so TDD and verify count the same way.
 
 ### A1: How strict is the rule that proof comes from a real run?
@@ -163,6 +166,20 @@ Options considered (the agent's analysis when the question was asked):
   - con: one more page to approve
 Recommended: A, the plan followed the answers Q1 to Q5
 Answer: B: อยากให้ verify กับทำ TDD แบบ coverage ทุก condition case ที่เพิ่มเข้ามาใหม่ (Change it, with a note)
+Trade-off accepted: one more page to approve
+
+### A7: Do you approve the plan of 07:18 (code 54bc3f08996b)?
+
+Context: source: the second plan page, sent on 2026-12-30 at 07:18 UTC
+Options considered (the agent's analysis when the question was asked):
+- (A) Approve it as it is
+  - pro: the code can start
+  - con: what is missing comes later as other work
+- (B) Change it, with a note
+  - pro: the plan holds what you need
+  - con: one more page to approve
+Recommended: A, the plan holds the check of cases that you asked for
+Answer: B: ถ้าเกิด run จริงแล้วเจอ bug จริง ถ้าเป็น UI ให้เพิ่มเป็น testcase ใน playwright หรือ tool test UI อื่น ๆ ถ้าเป็น backend ให้เพิ่ม testcase ทั้ง 2 กรณีให้เพิ่ม unit/integration/E2E ด้วย (Change it, with a note)
 Trade-off accepted: one more page to approve
 
 ### D1: How many users at once?
@@ -298,6 +315,34 @@ Options considered:
 - (B) No flag
 Decided for the user: A (One flag for each skill, on by default), each skill owns its flags, and false gives today
 
+### D20: Where do the tests go for a bug outside the DoD?
+
+Options considered:
+- (A) The issue lists the test cases, and the pull request that fixes the bug adds them
+- (B) Add them now, marked as known to fail
+Decided for the user: A (The issue lists the test cases, and the pull request that fixes the bug adds them), a test of a bug that is still there is red, and a red or skipped test hides others
+
+### D21: What if a bug cannot have a test at one of the three levels?
+
+Options considered:
+- (A) Only the user's answer lets that level out
+- (B) A written reason is enough
+Decided for the user: A (Only the user's answer lets that level out), you asked for all three levels
+
+### D22: Which tool tests a bug in a UI?
+
+Options considered:
+- (A) The UI test tool that the project has; Playwright when it has none
+- (B) Always Playwright
+Decided for the user: A (The UI test tool that the project has; Playwright when it has none), two UI tools in one project cost more upkeep
+
+### D23: How do we turn off the check of tests for bugs?
+
+Options considered:
+- (A) One flag of its own, on by default
+- (B) Part of `VERIFY_REAL_RUN_ENABLED`
+Decided for the user: A (One flag of its own, on by default), a project with no test tool can turn off only this part
+
 ## Interface
 
 **Plan fields.** `plan.json` keeps its form. With the two flags on, it takes these new fields.
@@ -350,14 +395,39 @@ Each user gets `VERIFY_USER` (1, 2, ...) and `VERIFY_USERS` (how many at once) i
 - **Services**: a server that verify stops writes its counts first, through a small preload that acts only when the server has no handler of its own for the stop signal.
 - **Other languages**: the branch records of an lcov file (`"cover": "out.lcov"` in the plan) are used, and the page says that single conditions were not counted.
 
+**Tests of a bug.** When an item fails in a real run, the run keeps the commit and the first line of the reason. After the item passes, `find` gives it a verdict. A bug needs its tests in `plan.json`:
+
+```json
+{"testCmd": "node --test {file}",
+ "bugs": [
+  {"id": "AC3", "where": "ui", "tests": {
+    "unit": {"file": "src/total.test.mjs", "name": "should keep the total when two users save"},
+    "integration": {"file": "test/save.int.test.mjs", "name": "should keep both rows when two saves meet"},
+    "e2e": {"file": "e2e/save.spec.ts", "name": "should show both rows when two users press Save", "cmd": "npx playwright test {file}"}}},
+  {"id": "AC5", "where": "backend", "tests": {"integration": {}, "e2e": {}}, "without": {"unit": "A9"}}]}
+```
+
+| Rule | How code checks it |
+|---|---|
+| three levels | `unit`, `integration` and `e2e` each name a file and a test, or `without` names the user's answer |
+| new | the file is added or changed on the branch, and the test name is in it |
+| red, then green | the test file runs on a worktree of the commit that failed (must fail and print the test name) and on HEAD (must pass) |
+| `where: "ui"` | the e2e file uses a UI test tool: Playwright, Cypress, Puppeteer, Selenium, WebdriverIO, TestCafe, Detox, Appium or Maestro; for another one, `"uiTool": "<name>"` |
+| `where: "backend"` | the e2e test calls the real API or command; the agent chooses it, code cannot judge it |
+
+- **Outside the DoD**: the bug is an issue and is not fixed here. Its `## Test cases` section has the lines `- unit:`, `- integration:` and `- e2e:`, each with a test name. The pull request that fixes the bug adds these tests. `find` reads the issue with `gh` or `glab`, or from `--issue-body FILE`.
+- **A slower time** is not a bug of this kind: the comparison with the old code is its check. A failure with many users is one.
+- **A use case** needs an issue and no test, because it is not built yet.
+
 **Commands.** The ones of today stay. New or changed:
 
 | Command | What it does |
 |---|---|
 | `plan` | refuses what the table above calls needed, a test runner as `run`, and `users` in an environment named `production`, `prod` or `live` |
 | `run` | order: normal entries, then profiles one at a time, then users, then tries, then the `Tests` section from the check runs of HEAD |
-| `find --id T1 --none \| --bug TEXT \| --use-case TEXT [--issue URL]` | the verdict of a try, written into its section |
-| `status`, `close` | exit 1 also while a CI job is red or not done, a try has no verdict, a find has no issue, or a new case has neither a run nor a reason. `close` still closes |
+| `find --id T1 --none \| --bug TEXT \| --use-case TEXT [--issue URL] [--issue-body FILE]` | the verdict of a try, written into its section; for a bug it checks the test cases of the issue |
+| `find --id AC3 --bug TEXT \| --plan-mistake TEXT` | the verdict of an item that failed before it passed; for a bug it checks its tests |
+| `status`, `close` | exit 1 also while a CI job is red or not done, a try has no verdict, a find has no issue, a new case has neither a run nor a reason, an item that failed has no verdict, or a bug has no test at one level. `close` still closes |
 
 **Sections in `docs/verify/<slug>.md`**, all inside the hashed body:
 
@@ -367,7 +437,7 @@ slow functions: before parse 12 ms, read 8 ms; after parse 340 ms, read 8 ms
 users: 1: p50 58 ms, p95 63 ms, 47 MB, errors 0 | 5: ... | 20: ..., errors 4
 ```
 
-An item that fails has `why: 20 users: 4 of 20 got an error: another session is saving ...`. `## Tests` lists the CI jobs. `## Try T1` holds `want:`, `verdict:` and `issue:`. These headings are not DoD items, so the gate of dev-workflow reads the file as today.
+An item that fails has `why: 20 users: 4 of 20 got an error: another session is saving ...`. `## Tests` lists the CI jobs. An item that was a bug gets `bug:` and one `test:` line for each level. `## Try T1` holds `want:`, `verdict:` and `issue:`. These headings are not DoD items, so the gate of dev-workflow reads the file as today.
 
 **Rules of the measurement**
 
@@ -389,10 +459,11 @@ An item that fails has `why: 20 users: 4 of 20 got an error: another session is 
 | `test-quality/conditions.mjs` | new, pure | `conditionsOf(source, lines)` -> the cases; `caseCounts(cases, v8 json files)` -> how often each ran |
 | `test-quality/cli.mjs`, `dev-workflow/quick.mjs`, `paired-agent-tdd/tdd.mjs` | changed | the stage `condition` and its flags |
 | `cases.mjs` | new | `casesSection(cases, counts by run, reasons)`, `openCases(md)`; needs the test-quality skill next to verify, else the section says that it is missing |
+| `bugs.mjs` | new | `checkBug(bug, { failedAt, head })` -> errors by level; `issueCases(body)`; `usesUiTool(source)`; `openBugs(md)` |
 | `ci.mjs` | changed | `ciAll({ sha, notCounted })` -> every check run and what is open |
 | `perfrun.mjs`, `plan.mjs`, `expect.mjs`, `flags.mjs`, `verify.mjs` | changed | the worktree helper is shared; the checks and the flags are wired in |
 
-**Flags.** `VERIFY_REAL_RUN_ENABLED` (default `true`): real runs, `inside`, `next`, tries, finds and the `Tests` section. `VERIFY_PROFILE_ENABLED` (default `true`): profile, `alone` and `users`. `VERIFY_CASES_CHECK_ENABLED` (default `true`): the `Cases` section. `WORKFLOW_CONDITION_CHECK_ENABLED` and `PTDD_CONDITION_CHECK_ENABLED` (default `true`): the stage `condition` in these two skills. `open` saves that the run is of the new kind; a run without that mark keeps the old rules.
+**Flags.** `VERIFY_REAL_RUN_ENABLED` (default `true`): real runs, `inside`, `next`, tries, finds and the `Tests` section. `VERIFY_PROFILE_ENABLED` (default `true`): profile, `alone` and `users`. `VERIFY_CASES_CHECK_ENABLED` (default `true`): the `Cases` section. `VERIFY_BUG_TESTS_ENABLED` (default `true`): the tests of a bug. `WORKFLOW_CONDITION_CHECK_ENABLED` and `PTDD_CONDITION_CHECK_ENABLED` (default `true`): the stage `condition` in these two skills. `open` saves that the run is of the new kind; a run without that mark keeps the old rules.
 
 **Errors**
 
@@ -400,8 +471,10 @@ An item that fails has `why: 20 users: 4 of 20 got an error: another session is 
 - `AC1: say who uses it: users: { check } when people share a file, a database or a server, or alone: "<why one person at a time>"`
 - `AC2: the message does not tell the user what to do: "choose a folder that exists" is not in the output`
 - `AC2: the user would see a stack trace: "at main (/x/cli.mjs:12:3)"`
+- `AC3: this bug has no integration test: add one that fails on 1a2b3c4 and passes now, or without: { "integration": "A<n>" } with the user's answer`
+- `AC3: e2e/save.spec.ts passes on 1a2b3c4, where the real run failed: the test does not show the bug`
 
-**Known limits.** A script that hides a test runner inside is not seen. Code checks that the message holds the words of `next`; the user judges on the page if they are clear. In a repo with no CI, `Tests` says so and does not block.
+**Known limits.** A script that hides a test runner inside is not seen. Code checks that the message holds the words of `next`; the user judges on the page if they are clear. Red and green are judged for the whole test file, so a file that fails on the old commit for another reason counts as red. In a repo with no CI, `Tests` says so and does not block.
 
 ```mermaid
 flowchart LR
@@ -414,6 +487,9 @@ flowchart LR
   cases --> file["docs/verify/slug.md"]
   ci["check runs of HEAD"] --> file
   tries -->|"bug or use case"| issue["issue"]
+  items -->|"failed, then fixed"| bug["bug: unit, integration, e2e test"]
+  bug --> file
+  issue --> casesList["test cases in the issue"]
   file --> close["status, close"]
 ```
 
@@ -427,10 +503,11 @@ Trade-offs we accepted:
 - A4: a known bug goes into main
 - A5: `verify` gets larger, so details move to a second file
 - A6: one more page to approve
+- A7: one more page to approve
 
 ## Definition of done
 
-<!-- dod: written by dod.mjs adr; do not edit; sha256:9feb5c93aa6662a4 -->
+<!-- dod: written by dod.mjs adr; do not edit; sha256:e7c00f262cc7bbf6 -->
 
 - [ ] Real (happy, fail, edge): `verify.mjs plan` refuses an item whose command starts a test runner or a test script, and names the two ways on: a real command, or a CI job with a reason (A1)
 - [ ] Inside (happy, fail, edge): an item may point to a CI job only with `inside`: one sentence that says why no user can see it; the sentence is in the section of the item (A1)
@@ -455,9 +532,15 @@ Trade-offs we accepted:
 - [ ] Unreached (happy, fail, edge): a case that no real run can reach needs a written reason in the plan; the reason is in the section, and the TDD gate still needs a test for the case (D17)
 - [ ] Langs (happy, fail, edge): a changed file in another language than JavaScript is judged by the branch records of its coverage tool, and the page says that single conditions were not counted (D18)
 - [ ] CaseFlags (happy, fail, edge): `WORKFLOW_CONDITION_CHECK_ENABLED`, `PTDD_CONDITION_CHECK_ENABLED` and `VERIFY_CASES_CHECK_ENABLED` are true by default; false gives the gate of today; another value stops the command with the fix (D19)
-- [ ] Docs (happy, fail, edge): the verify and test-quality skills, their references, the README and the wiki pages describe the new plan fields and the check of cases, and each SKILL.md stays under its size cap (A5)
+- [ ] BugTests (happy, fail, edge): an item that failed in a real run and passes later needs a verdict: a mistake in the plan, or a bug; a bug needs one new test at each level (unit, integration, e2e), and `status` and `close` exit 1 and name the level that is missing (A7)
+- [ ] BugUi (happy, fail, edge): the e2e test of a UI bug drives the UI with a UI test tool: the one that the project has, or Playwright when it has none; the e2e test of a backend bug calls the real API or command (A7)
+- [ ] BugRed (happy, fail, edge): each new test of a bug fails on the commit where the real run failed and passes on the fixed code; a test that passes on both is refused, because it does not show the bug (A7)
+- [ ] BugIssue (happy, fail, edge): the issue of a bug outside the DoD has a `Test cases` section with a unit, an integration and an e2e case; `find` prints the section to fill in and refuses an issue without it (D20)
+- [ ] BugLevel (happy, fail, edge): a level with no test passes only with the answer id of the user, and the verify file says that it was left out (D21)
+- [ ] BugFlag (happy, fail, edge): `VERIFY_BUG_TESTS_ENABLED` is true by default; false asks for no tests of a bug; another value stops the command with the fix (D23)
+- [ ] Docs (happy, fail, edge): the verify and test-quality skills, their references, the README and the wiki pages describe the new plan fields, the check of cases and the tests of a bug, and each SKILL.md stays under its size cap (A5)
 
-- feature flag: VERIFY_REAL_RUN_ENABLED, VERIFY_PROFILE_ENABLED, VERIFY_CASES_CHECK_ENABLED, WORKFLOW_CONDITION_CHECK_ENABLED and PTDD_CONDITION_CHECK_ENABLED, all default true; false gives the behaviour of today for that part (D8)
+- feature flag: VERIFY_REAL_RUN_ENABLED, VERIFY_PROFILE_ENABLED, VERIFY_CASES_CHECK_ENABLED, VERIFY_BUG_TESTS_ENABLED, WORKFLOW_CONDITION_CHECK_ENABLED and PTDD_CONDITION_CHECK_ENABLED, all default true; false gives the behaviour of today for that part (D8)
 - backward compat: old verify files stay valid; a run opened by an older version goes on; with the flags false every plan and gate of today works; the plugin gets the next minor version (T1)
 - non-goals: a load run on production, names of slow functions for languages other than Node, single conditions for languages other than JavaScript, every combination of conditions (only each one as true and as false), old code that the branch does not change, the gate of qa-sweep, a fix of the finds outside the DoD (they become issues), an outside load tool, timing of remote and flag entries (D5)
 - verify env: [cloud] this container: a sample server that goes down with 20 users, and the real tools of this repo; [ci] GitHub Actions on Ubuntu and macOS (D11)
