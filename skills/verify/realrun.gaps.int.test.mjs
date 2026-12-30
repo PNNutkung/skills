@@ -29,7 +29,7 @@ async function fileMade(dir, name) {
 describe('a pass needs the proof', { concurrency: true }, () => {
   // Slower / fail
   test('should fail a slower item when its users all got their answer', async t => {
-    const fx = makeRepo(t, { files: { 'work.mjs': spin(0) }, branch: { 'work.mjs': spin(1000) }, env: PROVEN });
+    const fx = makeRepo(t, { files: { 'work.mjs': spin(0) }, branch: { 'work.mjs': spin(300) }, env: PROVEN });
     const r = await fx.verify(goodPlan([greet('AC1', { run: 'node work.mjs', expect: 'rows', alone: undefined, users: { levels: [1], check: 'true' } })]));
     assert.match(r.out.failed[0]?.why.join('; ') ?? fx.md(), /^slower: /);
     assert.match(fx.section('AC1'), /^result: fail$/m);
