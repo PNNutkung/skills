@@ -72,6 +72,17 @@ describe('the condition stage', () => {
     assert.ok(got.out.notes.includes('src/b.mjs: single conditions were not counted (only Node gives the counts); its branch records are checked'), JSON.stringify(got.out.notes));
   });
 
+  // Langs / fail
+  it('should note the file and give no finding when a tool changed the code before it ran', () => {
+    const report = { result: [{ url: 'FILE', functions: [{ ranges: [{ startOffset: 0, endOffset: 900, count: 1 }] }] }] };
+    const tool = `import { mkdirSync, writeFileSync } from 'node:fs';\nimport { resolve } from 'node:path';\nimport { pathToFileURL } from 'node:url';\nconst dir = process.env.NODE_V8_COVERAGE;\ndelete process.env.NODE_V8_COVERAGE;\nmkdirSync(dir, { recursive: true });\nwriteFileSync(dir + '/a.json', ${JSON.stringify(JSON.stringify(report))}.replace('FILE', pathToFileURL(resolve('src/a.mjs')).href));\n`;
+    const r = repo({ 'src/a.mjs': sourceOf(), 'test/a.test.mjs': testOf(true) }, { 'tool.mjs': tool });
+    const got = tq(r, '--stage', 'condition', '--cover-cmd', 'node tool.mjs && : > {out}');
+    assert.equal(got.code, 0, got.stderr);
+    assert.deepEqual(got.out.notes.filter(n => n.startsWith('src/a.mjs')), ['src/a.mjs: single conditions were not counted (a tool changed the code before it ran, so the counts do not fit the file); its branch records are checked']);
+    assert.deepEqual(got.out.condition, { total: 0, ran: 0 });
+  });
+
   // Langs / happy
   it('should note that single conditions were not counted when a Python file changed', () => {
     const got = condition(repo({ 'src/a.py': 'def f(a):\n    return 1 if a else 2\n' }, { 'test/a.test.mjs': "import { test } from 'node:test';\ntest('should pass when run', () => {});\n" }));

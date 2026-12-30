@@ -131,6 +131,7 @@ function conditionStage({ repo, texts, changed, allow, dir }) {
   const out = { findings: [], notes: [], total: 0, ran: 0 };
   for (const { file, text, lang } of texts) {
     const got = reports.get(join(repo, file)) ?? [];
+    if (got.length && got.every(r => r === null)) { out.notes.push(`${file}: single conditions were not counted (a tool changed the code before it ran, so the counts do not fit the file); its branch records are checked`); continue; }
     if (!got.length) { out.notes.push(`${file}: single conditions were not counted (only Node gives the counts); its branch records are checked`); continue; }
     const cases = conditionsOf(text, changed.get(file), lang), counts = caseCounts(cases, got), parsed = tokenize(text, lang);
     const tags = [...new Set(cases.map(c => c.line))].flatMap(line => tagsAt(parsed, line).map(t => ({ ...t, line })));

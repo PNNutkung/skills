@@ -3,8 +3,8 @@ type: topic
 title: verify by real runs
 summary: Real runs in place of test runs, tries, profile, users at once, condition cases and the tests of a bug.
 covers: ["skills/verify/real.mjs", "skills/verify/realrun.mjs", "skills/verify/tries.mjs", "skills/verify/profile.mjs", "skills/verify/users.mjs", "skills/verify/cases.mjs", "skills/verify/bugs.mjs", "skills/test-quality/conditions.mjs"]
-checked: 2e2cd784a
-hash: f76226258cec
+checked: 8c9d936c1
+hash: 02cd3dbb6ae5
 ---
 
 ## How it works now
@@ -29,3 +29,5 @@ hash: f76226258cec
 ## Open work
 
 - The condition check reads JS and TS only ([ADR 52](../adr/0052-verify-real-run.md)).
+- V8 ends the range after a `return` at the next `||`, `??` or `?`: take the count of the place where the flow split, never of the text itself ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
+- Code that jest, vitest or tsx translated is not counted ([conditions.mjs](../../skills/test-quality/conditions.mjs)).

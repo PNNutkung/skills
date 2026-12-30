@@ -61,6 +61,15 @@ describe('cases of a condition', { concurrency: true }, () => {
     assert.equal(status.code, 0, JSON.stringify(status.out));
   });
 
+  // Langs / fail
+  test('should say that the counts do not fit the file when a tool changed the code before it ran', async t => {
+    const load = "import { registerHooks } from 'node:module';\nregisterHooks({ load(url, context, next) {\n  const r = next(url, context);\n  return url.endsWith('/src/a.mjs') ? { ...r, source: `// built\\n${r.source}` } : r;\n} });\nconst { sign } = await import('./src/a.mjs');\nconsole.log(sign(Number(process.argv[2])));\n";
+    const fx = makeRepo(t, { files: { ...FILES, 'built.mjs': load }, branch, env: ENV });
+    await fx.verify({ items: [greet('AC1', { run: 'node built.mjs 1', expect: 'plus' })], tries: tries('node built.mjs -1', 'node built.mjs 1') });
+    assert.match(fx.section('Cases:'), /src\/a\.mjs: a tool changed the code before it ran in AC1, so these counts do not fit the file/);
+    assert.match(fx.section('Cases:'), /"n > 0" true: cannot be told/);
+  });
+
   // RealCases / edge
   test('should count the runs of a server when it has no SIGTERM handler', async t => {
     const { fx, r } = await viaService(t, '');

@@ -67,6 +67,7 @@ export async function withService(service, { cwd, env, readySec = READY_SEC }, f
   try {
     const until = Date.now() + readySec * 1000;
     while (!(await isReady())) {
+      if (ended && await isReady()) break; // it left something that answers: named below
       if (ended) throw new Error(`the service ended before it was ready: ${lastLine(output)}`);
       if (Date.now() > until) throw new Error(`the service was not ready in ${readySec} s: ${service.ready}`);
       await new Promise(done => { setTimeout(done, READY_EVERY_MS); });

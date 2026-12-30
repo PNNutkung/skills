@@ -8,6 +8,7 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { program } from './fixtures/programs.mjs';
 import { caseCounts, conditionsOf, readReports } from './conditions.mjs';
 
 const dirs = [];
@@ -90,6 +91,49 @@ describe('random conditions run for real', () => {
         assert.deepEqual(got, atoms.map(a => [a.v, !!seen.get(a)?.has(side)]), `${side}: ${text}`);
       }
     });
+  });
+});
+
+/** Runs a random program; -> how often each judgement of a condition came: ok, never (it ran, the check says never), ran (the reverse) and open (null). */
+function judge(seed, throws) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tq-cond-prog-'))), file = join(dir, 'a.mjs'), cov = join(dir, 'cov'), out = join(dir, 'seen.json');
+  dirs.push(dir);
+  const source = program(random(seed), { throws, functions: 250 });
+  writeFileSync(file, source);
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  void NODE_TEST_CONTEXT;
+  const p = spawnSync(process.execPath, [file, out], { env: { ...env, NODE_V8_COVERAGE: cov }, encoding: 'utf8' });
+  assert.equal(p.status, 0, p.stderr);
+  const seen = JSON.parse(readFileSync(out, 'utf8')), cases = conditionsOf(source, null), counts = caseCounts(cases, readReports(cov, [file]).get(file));
+  const got = { ok: 0, never: [], ran: [], open: 0 };
+  cases.forEach((c, i) => {
+    const m = /^(?:o\()?v\((\d+)\)\)?$/.exec(c.text);
+    if (!m || c.kind === 'loop') return;
+    const side = c.kind === 'nullish' ? String(c.case === 'null') : c.case, real = seen[`${m[1]} ${side}`] ?? 0, n = counts[i];
+    if (n === null) got.open++;
+    else if (!n === !real) got.ok++;
+    else got[n ? 'ran' : 'never'].push(`seed ${seed} line ${c.line}: ${c.text} ${c.case}`);
+  });
+  return got;
+}
+
+describe('random programs run for real', () => {
+  // Cases / fuzz
+  it('should judge each condition as it ran when loops, returns and functions are mixed', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const got = judge(seed, false);
+      assert.deepEqual([got.never, got.ran], [[], []]);
+      assert.ok(got.ok > 5000 && got.open < got.ok / 100, JSON.stringify(got));
+    }
+  });
+
+  // Cases / fuzz
+  it('should never say that a side did not run when it ran and some calls threw', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const got = judge(seed, true);
+      assert.deepEqual(got.never, []);
+      assert.ok(got.ok > 5000 && got.open < got.ok / 50, `${got.ok} ${got.open}`);
+    }
   });
 });
 

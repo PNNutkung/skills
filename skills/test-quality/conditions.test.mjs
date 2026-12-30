@@ -4,9 +4,10 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { caseCounts, conditionFindings, conditionsOf, readReports } from './conditions.mjs';
 
 const dirs = [];
@@ -68,13 +69,14 @@ describe('the cases of a condition', () => {
   it('should give one loop pair for the whole condition when a while or for loop has one', () => {
     same('while (i < n) i++;', loop('i < n'));
     same('for (let i = 0; i < n; i++) x(i);', loop('i < n'));
-    same('while (i < n && ok) i++;', [...loop('i < n && ok'), ...truth('i < n')]);
+    same('while (i < n && ok) i++;', [...loop('i < n && ok'), ...truth('i < n', 'ok')]);
+    same('while (a ?? b) x();', [...loop('a ?? b'), ...nullish('a')]);
   });
 
   // Cases / happy
   it('should give the whole condition as true and false when a do loop ends on it', () => {
     same('do i++; while (i < n);', truth('i < n'));
-    same('do i++; while (i < n && ok);', truth('i < n && ok', 'i < n'));
+    same('do i++; while (i < n && ok);', truth('i < n', 'ok'));
   });
 
   // Cases / happy
@@ -84,7 +86,7 @@ describe('the cases of a condition', () => {
 
   // Cases / fail
   it('should give no case when there is no condition that can go two ways', () => {
-    const none = ['', 'if (true) x();', 'if (0) x();', 'const v = null ? 1 : 2;', 'while (true) { break; }', 'for (;;) { break; }', 'v = a?.b;', 'a &&= b;', 'a ||= b;', 'a ??= b;',
+    const none = ['', 'if (true) x();', 'if (0) x();', 'const v = null ? 1 : 2;', 'while (true) { break; }', 'for (;;) { break; }', 'v = a?.b;',
       '// if (a) x();', '/* a && b */', "const s = 'a && b ? 1 : 2';", 'const r = /a||b?/;', 'const t = `if (a) && ${x} ?? y`;'];
     for (const s of none) assert.deepEqual(conditionsOf(s, null), [], s);
   });
@@ -318,7 +320,7 @@ describe('counts from a real run of loops and switch', () => {
   // Cases / happy
   it('should tell the clauses that ran from the ones that did not when a switch ran', () => {
     const ran = [[8, 'case 1'], [9, 'case 2'], [10, 'case 3'], [11, 'default']].map(([l, t]) => m.get(l, t, 'ran') > 0);
-    assert.deepEqual(ran, [true, true, false, true]);
+    assert.deepEqual(ran, [true, false, false, true]); // case 2 was only entered from the empty clause above it
   });
 });
 
@@ -399,11 +401,13 @@ describe('code that is hard to read', () => {
   });
 
   // Counts / edge
-  it('should say that a part cannot be told when a loop can be left early', () => {
+  it('should tell the sides when a loop is left early, and say it cannot when a label hides the way', () => {
     const early = measure(src('const f = (a, b) => { while (a && b) { return 1; } return 0; };', 'f(1, 1);'));
-    assert.deepEqual(early.both(1, 'a'), [1, null]);
+    assert.deepEqual([early.both(1, 'a'), early.both(1, 'b')], [[1, 0], [1, 0]]);
     const more = measure(src('const f = (a, b) => { while (a && b) { return 1; } return 0; };', 'f(1, 1); f(0, 1); f(0, 1);'));
     assert.deepEqual(more.both(1, 'a'), [1, 2]);
+    const label = measure(src('const f = (n, x) => { o: for (let i = 0; i < n; i++) { for (let j = 0; j < 3 && x; j++) { if (i === j) continue o; } } return 0; };', 'f(2, 1);'));
+    assert.deepEqual([label.both(1, 'j < 3'), label.both(1, 'x')], [[3, null], [3, 0]]);
   });
 
   // Counts / edge
@@ -412,5 +416,175 @@ describe('code that is hard to read', () => {
     assert.deepEqual(caseCounts(cases, [[{ ranges: [] }]]), [0, 0]);
     const r = conditionFindings({ file: 'a.mjs', cases, counts: [0, 1], allow: ['A1'], tags: [{ line: 1, check: 'Branch', id: 'A1' }] });
     assert.deepEqual(r.findings.map(f => f.message), ['"a" was never true']);
+  });
+});
+
+describe('counts after the flow split', () => {
+  const run = (...lines) => measure(src(...lines));
+
+  // Counts / fail
+  it('should not mix up the sides when a ?? or || stands after an early return', () => {
+    const a = run('const f = (n, rate, vip, sale) => {', 'if (typeof n !== "number") return 0;', 'const r = rate ?? 2;', 'if (vip || sale) return n * r / 2;', 'return n * r; };',
+      'f("x"); f(4); f(4, 3); f(4, 2, true, false); f(4, 2, false, true);');
+    assert.deepEqual([a.both(4, 'vip'), a.both(4, 'sale')], [[1, 3], [1, 2]]);
+    const b = run('const f = (n, rate, vip) => {', 'if (n < 0) return 0;', 'let r = rate ?? 2;', 'if (vip) r = 1;', 'return r; };', 'f(-1); f(1, 1, true); f(1, undefined, true);');
+    assert.deepEqual(b.both(4, 'vip'), [2, 0]);
+  });
+
+  // Counts / fail
+  it('should count the choice and not the calls when a side is a function', () => {
+    const m = run('const f = up => (up ? (a, b) => a - b : (a, b) => b - a);', 'const g = cb => cb || function () { return 1; };', 'const s = [3, 1, 2]; s.sort(f(1)); f(0); g(1); g(0);');
+    assert.deepEqual([m.both(1, 'up'), m.both(2, 'cb')], [[1, 1], [1, 1]]);
+  });
+
+  // Counts / fail
+  it('should give no finding for a side that ran when a call before the condition threw', () => {
+    const m = run('const chk = a => { if (a < 0) throw new Error("x"); };', 'const f = (a, c, d) => { chk(a);', 'if (c || d) return 1;', 'return 0; };', 'try { f(-1); } catch { /* wanted */ }', 'f(1, 0, 1); f(1, 0, 0);');
+    assert.deepEqual([m.both(3, 'd'), m.both(3, 'c')], [[1, 1], [null, 2]]);
+  });
+
+  // Counts / edge
+  it('should count one clause and not the next one when two clauses share a body', () => {
+    const m = run('const f = n => { switch (n) {', 'case 3:', 'case 4: return 1;', 'default: return 0; } };', 'f(4); f(4); f(0);');
+    assert.deepEqual([[2, 'case 3'], [3, 'case 4'], [4, 'default']].map(([l, t]) => m.get(l, t, 'ran')), [0, 2, 1]);
+  });
+
+  // Counts / edge
+  it('should count 0 for the end of a do loop when its body always returns', () => {
+    const m = run('const f = a => { do { if (a) return 1; return 2; }', 'while (a > 0); };', 'f(1); f(0);');
+    assert.deepEqual(m.both(2, 'a > 0'), [0, 0]);
+  });
+
+  // Counts / edge
+  it('should count each part of a loop condition when a part ends the loop', () => {
+    const m = run('const f = (a, b) => { let n = 0;', 'while (a > n && b) { if (n === 1) { n++; continue; } n++; }', 'return n; };', 'f(3, 1);');
+    assert.deepEqual([m.both(2, 'a > n'), m.both(2, 'b')], [[3, 1], [3, 0]]);
+    const d = run('const f = (a, b) => { let n = 0;', 'do { if (n === 5) break; n++; } while (a > n && b);', 'return n; };', 'f(3, 1); f(1, 0); f(3, 0);');
+    assert.deepEqual([d.both(2, 'a > n'), d.both(2, 'b')], [[3, 2], [2, 1]]);
+  });
+
+  // Counts / edge
+  it('should use the entries of the loop when V8 has no counter after a for loop with a function in it', () => {
+    const m = run('const f = a => { for (let i = 0; i < 3; i++) { [1].map(() => i); }', 'if (a) return 1;', 'return 0; };', 'f(1); f(0);');
+    assert.deepEqual(m.both(2, 'a'), [1, 1]);
+  });
+
+  // Counts / edge
+  it('should count the code after try, else, switch and a block when each of them can return', () => {
+    const m = run('const f = (k, a) => {', 'try { if (k === 1) throw 1; } catch { if (a) return 1; } finally { k++; }', 'if (k === 9) return 2; else if (k === 8) k = a && 7; else k = 6;', 'switch (k) { case 7: return 3; default: k = 5; }', '{ if (!a) return 4; }',
+      'return a || k; };', 'f(1, 1); f(1, 0); f(8, 1); f(7, 0); f(7, 3); f(0, 2);');
+    assert.deepEqual([m.both(2, 'a'), m.both(3, 'k === 8'), m.both(3, 'a'), m.both(5, 'a'), m.both(6, 'a')], [[1, 1], [2, 2], [1, 1], [1, 2], [1, 0]]);
+  });
+
+  // Counts / edge
+  it('should say that it cannot be told when an operator assigns, and 0 when the code never ran', () => {
+    const m = run('const f = a => { a ??= 1; a &&= 2; a ||= 3; return a; };', 'const g = a => { a ??= 1; };', 'f(1); f();');
+    assert.deepEqual([m.get(1, 'a', 'null'), m.get(1, 'a', 'not null'), ...m.both(1, 'a'), m.get(2, 'a', 'null')], [null, null, null, null, 0]);
+  });
+
+  // Counts / edge
+  it('should count from the same place when the file starts with a byte order mark', () => {
+    const m = run('\uFEFFconst f = a => { if (a) return 1; return a ? 1 : 2; };', 'f(1); f(0);');
+    assert.deepEqual(m.counts, [1, 1, 0, 1]);
+  });
+});
+
+describe('counts around rare statements', () => {
+  const run = (...lines) => measure(src(...lines));
+
+  // Counts / edge
+  it('should count the later condition when an empty block, a label or a line without a semicolon stands before it', () => {
+    const m = run('const f = (a, b) => { let n = 0;', 'if (a) {} n++;', 'if (a) l: n++', 'if (a) n--', 'if (a) f()', '{ n++; }', 'if (b) return n;', 'return 0; };', 'f(1, 1); f(0, 1); f(0, 0);');
+    assert.deepEqual([m.both(2, 'a'), m.both(3, 'a'), m.both(4, 'a'), m.both(5, 'a'), m.both(7, 'b')], [[1, 3], [1, 3], [1, 3], [1, 3], [2, 2]]);
+  });
+
+  // Counts / edge
+  it('should say that a side cannot be told when a labelled break of an inner loop can leave the loop', () => {
+    const m = run('const f = (a, b) => { let n = 0;', 'o: while (a > n && b) { n++; for (;;) { if (n > 1) break o; break; } }', 'return n; };', 'f(5, 1);');
+    assert.deepEqual([m.both(2, 'a > n'), m.both(2, 'b')], [[2, null], [2, 0]]);
+    const d = run('const f = (a, b) => { let n = 0;', 'o: do { n++; for (;;) { if (n > 1) break o; break; } } while (a > n && b);', 'return n; };', 'f(5, 1);');
+    assert.equal(d.get(2, 'b', 'true'), 1);
+    assert.equal(d.get(2, 'b', 'false'), 0);
+    const c = run('const f = (a, b) => { let n = 0;', 'o: while (a > n && b) { n++; for (;;) { if (n > 1) continue o; break; } b++; }', 'return n; };', 'f(3, 1);');
+    assert.deepEqual([c.both(2, 'a > n'), c.both(2, 'b')], [[3, 1], [3, 0]]);
+  });
+
+  // Counts / edge
+  it('should use the entries of the loop when the function in a for loop is written with the word function', () => {
+    const m = run('const f = a => { for (let i = 0; i < 3; i++) { [1].map(function () { return i; }); }', 'if (a) return 1;', 'return 0; };', 'f(1); f(0);');
+    assert.deepEqual(m.both(2, 'a'), [1, 1]);
+  });
+
+  // Cases / fail
+  it('should give the cases that it can read when the code is broken or uses with', () => {
+    same('if (a) with (o) x(); y();', truth('a'));
+    same('if (a) { ]; } y();', truth('a'));
+    same('if (a) if b; y();', truth('a'));
+    same('if (a) x(); else', truth('a'));
+    same('try { x(); } catch', []);
+  });
+});
+
+describe('a report of other code than the file', () => {
+  const text = 'const f = a => (a ? 1 : 2);\nf(1);\n';
+  function reports(name, end, body = text) {
+    const dir = temp(), file = join(dir, name), cov = join(dir, 'cov');
+    writeFileSync(file, body);
+    mkdirSync(cov);
+    const url = pathToFileURL(file).href, length = end(url, file);
+    writeFileSync(join(cov, 'a.json'), JSON.stringify({ result: [{ url, functions: length === null ? [] : [{ ranges: [{ startOffset: 0, endOffset: length, count: 1 }] }] }] }));
+    return readReports(cov, [file]).get(file);
+  }
+
+  // Langs / fail
+  it('should give null for the report when a tool translated the code before it ran', () => {
+    assert.deepEqual([reports('a.mjs', () => text.length + 1000), reports('a.ts', () => text.length + 1000), reports('a.mjs', () => null)], [[null], [null], [null]]);
+    const dir = temp(), file = join(dir, 'a.mjs');
+    writeFileSync(file, text);
+    const url = pathToFileURL(file).href;
+    writeFileSync(join(dir, 'a.json'), JSON.stringify({ result: [{ url, functions: [{ ranges: [] }] }] }));
+    writeFileSync(join(dir, 'b.json'), JSON.stringify({ note: 'a.mjs' }));
+    assert.deepEqual(readReports(dir, [file]).get(file), [null]);
+  });
+
+  // Langs / happy
+  it('should keep the report when the length is the same or Node added its source name to TypeScript', () => {
+    const note = '\n\n//# sourceURL='.length;
+    const got = [reports('a.mjs', () => text.length), reports('a.ts', url => text.length + note + url.length), reports('a.cts', (url, file) => text.length + 2 * note + url.length + file.length), reports('a.mjs', () => text.length, `\uFEFF${text}`)];
+    assert.deepEqual(got.map(r => r[0]?.length), [1, 1, 1, 1]);
+  });
+
+  // Langs / fail
+  it('should give no finding when the only report is of other code', () => {
+    const cases = conditionsOf(text, null);
+    assert.deepEqual(caseCounts(cases, [null]), [null, null]);
+  });
+});
+
+describe('TypeScript marks', () => {
+  // Langs / edge
+  it('should give the condition when a ! follows a value or a bracket follows the ? in TypeScript', () => {
+    same('const f = x => (x! > 0 ? 1 : 2);', truth('x! > 0'), 'ts');
+    same('const f = z => z?(1):(2);', truth('z'), 'ts');
+    same('const g = (a: any): a is N<T>=>!!a && b;', truth('a'), 'ts');
+    same('interface A { m?(x: T): (y) }', [], 'ts');
+    same('interface A { n(): T; m?(x: T): (y) }', [], 'ts');
+    same('const h = f(a,\n  z?(1):(2));', truth('z'), 'ts');
+    same('interface A {\n  n: T\n  m?(x: T): (y)\n}', [], 'ts');
+  });
+});
+
+describe('long code', () => {
+  // Cases / edge
+  it('should give the cases and not fill the stack when a chain has 5000 parts', () => {
+    const c = conditionsOf(`v = ${Array(5000).fill('a').join(' || ')};`, null);
+    assert.equal(c.length, 2 * 4999);
+    assert.equal(conditionsOf(Array.from({ length: 2000 }, (_, i) => `if (a${i}) x();`).join(' else '), null).length, 4000);
+  });
+
+  // Counts / edge
+  it('should count when one report has 200000 ranges', () => {
+    const ranges = Array.from({ length: 200000 }, (_, i) => ({ startOffset: i, endOffset: i + 1, count: 1 }));
+    assert.deepEqual(caseCounts([{ count: at => at(5) }], [[{ ranges }]]), [1]);
   });
 });

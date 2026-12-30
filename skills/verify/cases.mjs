@@ -89,6 +89,7 @@ export function caseRuns({ repo, runDir, tq }) {
         const same = js.filter(f => at[f] === hash(abs(f)));
         const reports = tq.readReports(dir, same.map(abs));
         for (const f of same) {
+          if (reports.get(abs(f)).includes(null)) notes.push(`${f}: a tool changed the code before it ran in ${id}, so these counts do not fit the file`);
           const mine = list.filter(r => r.file === f);
           tq.caseCounts(cases.get(f), reports.get(abs(f))).forEach((n, i) => { if (n === null) mine[i].told = false; else if (n > 0) mine[i].runs.push(id); });
         }
