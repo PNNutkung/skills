@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-yj6y21
-written: "2026-12-30T13:05Z"
-commit: 8675596e1
-code: fcd5f6a77a0a
+written: "2026-12-30T13:10Z"
+commit: 567330f59
+code: 9e7cc48a5369
 state: open
 lessons: ""
 ---
@@ -29,7 +29,7 @@ lessons: ""
 
 ## Left, and the next step
 
-- Five reviews and a first real use found 63 points, all fixed. Left: the mutation gate, then verify with these new rules on this branch, retro, merge with `merge-check`.
+- Six reviews and a first real use found 67 points, all fixed (#193 is open). Left: the mutation gate, then verify with these new rules on this branch, retro, merge with `merge-check`.
 
 ## Skills to use
 
