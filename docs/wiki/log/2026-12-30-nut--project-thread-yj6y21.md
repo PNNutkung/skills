@@ -1,8 +1,8 @@
 ---
 type: note
 branch: nut/project-thread-yj6y21
-written: "2026-12-30T18:02Z"
-commit: 498447619
+written: "2026-12-30T19:51Z"
+commit: b47709013
 code: 3b1ee5cbb063
 state: open
 lessons: ""
@@ -29,7 +29,7 @@ lessons: ""
 
 ## Left, and the next step
 
-- Seven reviews and a first real use found 72 points, all fixed (#193 is open). Left: the mutation gate, then verify with these new rules on this branch, retro, merge with `merge-check`.
+- Nothing but the merge. Verify passed 30 of 30 items; its finds are #194 to #199. Two retro proposals wait for an answer.
 
 ## Skills to use
 

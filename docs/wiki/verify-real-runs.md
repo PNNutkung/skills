@@ -3,7 +3,7 @@ type: topic
 title: verify by real runs
 summary: Real runs in place of test runs, tries, profile, users at once, condition cases and the tests of a bug.
 covers: ["skills/verify/real.mjs", "skills/verify/realrun.mjs", "skills/verify/tries.mjs", "skills/verify/profile.mjs", "skills/verify/users.mjs", "skills/verify/cases.mjs", "skills/verify/bugs.mjs", "skills/test-quality/conditions.mjs"]
-checked: 7b3ffbbb0
+checked: b47709013
 hash: b9b52a81d55e
 ---
 
@@ -27,6 +27,8 @@ hash: b9b52a81d55e
 - The regular expressions that find a test runner must read a text in one way only: an option value that could also be a wrapper (`npx -y npx ...`) took more than 9 minutes on one long command ([real.mjs](../../skills/verify/real.mjs)).
 - One busy moment of the machine makes equal code look slower (290 → 619 ms on a macOS runner). A slower time must show in two rounds ([profile.mjs](../../skills/verify/profile.mjs)).
 - A test that needs a slow command must burn CPU time, not wait on the clock, and the exact paths use set times: with 20 processes on 4 cores, starting Node took longer than the 600 ms gap ([profile.rounds.test.mjs](../../skills/verify/profile.rounds.test.mjs)).
+- The old code comes from the local `main` when `origin/HEAD` is missing. Run `git remote set-head origin main` first ([#195](https://github.com/PNNutkung/skills/issues/195)).
+- `run --only <id>` writes the Cases section again from the kept counts of the other items, so new reasons need no full run ([cases.mjs](../../skills/verify/cases.mjs)).
 - Load runs with users never go to production ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 
 ## Open work
