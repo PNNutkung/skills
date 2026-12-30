@@ -1,5 +1,5 @@
 // The profile of a real run (ADR 0052): the same command on the code before the change and on this code, in ABBA order with a warm-up. Only the time can fail an item:
-// slower by the statistics and by more than 20% and more than 50 ms. CPU time and memory are shown next to it. A slower Node command names its functions.
+// slower by the statistics and by more than 20% and more than 50 ms, in two rounds one after the other. CPU time and memory are shown next to it. A slower Node command names its functions.
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { judgedBase, readBaseline } from './baseline.mjs';
@@ -60,9 +60,10 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
   // the old side shows only that its command works; the number is about the new code
   const old = { ...e, number: undefined, run: e.profile?.before ?? e.run };
   const makeSide = (entry, cwd) => {
-    const s = { cwd, ms: [], cpu: [], mem: [], bad: [] };
+    const s = { cwd, ms: [], cpu: [], mem: [], bad: [], count: 0 };
     s.once = run => withService(e.service, { cwd, env }, () => run(entry.run));
     s.measure = async count => {
+      s.count++;
       let r, why;
       try {
         let base;
@@ -81,9 +82,15 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
     const after = makeSide(e, repo);
     if (before) { await before.measure(false); if (before.bad.length) { none = before.bad[0]; before = null; } }
     await after.measure(false);
-    for (let i = 0; i < runs; i++) for (const s of i % 2 ? [after, before] : [before, after]) await s?.measure(true);
+    const round = async () => {
+      for (const s of [before, after]) if (s) Object.assign(s, { ms: [], cpu: [], mem: [] });
+      for (let i = 0; i < runs; i++) for (const s of i % 2 ? [after, before] : [before, after]) await s?.measure(true);
+    };
+    await round();
+    // other work on the machine can slow one side for a moment: only a second round that is slower too counts
+    if (before && !before.bad.length && !after.bad.length && slower(before.ms, after.ms, pMax).slow) await round();
     if (before?.bad.length) { none = before.bad[0]; before = null; }
-    if (after.bad.length) return { pass: false, why: [`the command fails when it runs again: ${after.bad[0]} (${after.bad.length} of ${runs + 1} runs): profile: { "once": "<why it cannot run again>" } when that is right`], extra: [] };
+    if (after.bad.length) return { pass: false, why: [`the command fails when it runs again: ${after.bad[0]} (${after.bad.length} of ${after.count} runs): profile: { "once": "<why it cannot run again>" } when that is right`], extra: [] };
     const v = before && slower(before.ms, after.ms, pMax);
     const how = !v ? '' : ` (${timeText(v)})`;
     const extra = [`profile: ${span('time', 'ms', before?.ms, after.ms)}${how}; ${span('cpu', 'ms', before?.cpu, after.cpu)}; ${span('memory', 'MB', before?.mem, after.mem)}; ${before ? `${runs} + ` : ''}${runs} runs`];
