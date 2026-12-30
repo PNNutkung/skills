@@ -123,7 +123,7 @@ describe('profile', { concurrency: true }, () => {
   // Measure / edge
   test('should compare with the before command when the old code has another form', async t => {
     const entry = work({ profile: { before: 'node old.mjs' } });
-    const { fx, r } = await profiled(t, entry, { branch: { 'work.mjs': spin(0), 'old.mjs': spin(0) } });
+    const { fx, r } = await profiled(t, entry, { files: { 'old.mjs': spin(0) }, branch: { 'work.mjs': spin(0), 'old.mjs': 'process.exit(1);\n' } }); // the old form works only in the old tree
     assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
     assert.match(fx.section('AC1'), BOTH);
     assert.doesNotMatch(fx.section('AC1'), /^before:/m);

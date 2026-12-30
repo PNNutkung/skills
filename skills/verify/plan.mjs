@@ -70,6 +70,13 @@ export function checkPlan(plan, {
     entries.push({ ...e, kind, expectLine: describeExpect(e, { tags }) });
   }
   if (real) errors.push(...checkTries(plan), ...Object.entries(plan.ci?.notCounted ?? {}).filter(([, why]) => !nonEmpty(why)).map(([name]) => `ci.notCounted: ${name} needs a reason`));
+  if (real) {
+    if (plan.bugs !== undefined && !(Array.isArray(plan.bugs) && plan.bugs.every(isObject))) errors.push('bugs must be a list: [{ id, where, tests }]');
+    for (const t of (Array.isArray(plan.tries) ? plan.tries : []).filter(isObject)) {
+      errors.push(...checkService(t));
+      if (ids.has(t.id)) errors.push(`${t.id}: a DoD item has this id too: give the try another number`);
+    }
+  }
   const envOf = e => String(e.env ?? '').trim().toLowerCase();
   // a local run's env is this session's machine: an entry there is run by verify.mjs, never relayed by hand through record
   for (const e of entries.filter(x => x.kind === KIND.remote)) {

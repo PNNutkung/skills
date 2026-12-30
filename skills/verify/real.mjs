@@ -9,12 +9,14 @@ export const nonEmpty = v => typeof v === 'string' && v.trim() !== '';
 /** A sentence, not a word: 3 words or more. Thai and other scripts with no spaces count by length. */
 export const sentence = v => nonEmpty(v) && (v.trim().split(/\s+/).length >= WORDS_MIN || /[^\x00-\x7f]{12,}/.test(v));
 
-const START = String.raw`(?:^|[;&|(]\s*|\bthen\s+|\bdo\s+)(?:[A-Za-z_]\w*=\S*\s+|(?:npx|bunx|exec|env|time|sudo)\s+(?:-\S+\s+)*|(?:pnpm|yarn)\s+(?:exec|dlx)\s+)*`;
+// where a command can start (also after `then`), what may stand before the tool (a wrapper with its options), and a path in front of the tool
+const OPTS = String.raw`(?:-\S+\s+(?:(?!-)\S+\s+)??)*?`, END = String.raw`(?=\s|$|[;&|)])`, DIR = String.raw`(?:[\w.@~-]*/)*`;
+const START = String.raw`(?:^|[;&|(\n]\s*|\bthen\s+|\bdo\s+)(?:[A-Za-z_]\w*=\S*\s+|${DIR}(?:npx|bunx|exec|env|time|sudo|nice|xvfb-run)\s+${OPTS}|timeout\s+${OPTS}[\d.]+\w?\s+|(?:uv|poetry|pipenv|pdm|hatch|rye|bundle|pnpm|yarn)\s+(?:run|exec|dlx)\s+${OPTS})*${DIR}`;
 const RUNNERS = [
-  String.raw`(?:python[\d.]*\s+-m\s+)?(?:pytest|unittest|tox)\b`, String.raw`(?:vitest|jest|mocha|ava|tap|rspec|phpunit)\b`,
-  String.raw`(?:playwright\s+test|cypress\s+run)\b`, String.raw`(?:go|cargo|dotnet|mvn|gradle|\./gradlew|make|deno|bun)\s+(?:-\S+\s+)*test\b`,
-  String.raw`(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*(?:t|test|e2e)(?::\S+)?(?=\s|$|[;&|)])`,
-  String.raw`(?:node|tsx|ts-node|bun|deno\s+run|python[\d.]*|bash|sh)\s+(?:-\S+\s+)*\S*(?:[._](?:test|spec)\.\w+|(?:^|/|\s)test_\w+\.py)(?=\s|$|[;&|)])`,
+  String.raw`(?:python[\d.]*\s+-m\s+)?(?:pytest|unittest|tox)\b`, String.raw`(?:vitest|jest|mocha|ava|tap|rspec|phpunit)${END}`,
+  String.raw`(?:playwright\s+test|cypress\s+run)\b`, String.raw`(?:go|cargo|dotnet|mvn|gradle|gradlew|mvnw|make|deno|bun|swift|flutter|mix)\s+${OPTS}test${END}`,
+  String.raw`(?:npm|pnpm|yarn|bun)\s+${OPTS}(?:workspace\s+\S+\s+)?(?:run\s+)?${OPTS}(?:t|test|e2e)(?::\S+)?${END}`,
+  String.raw`(?:node|tsx|ts-node|bun|deno\s+run|python[\d.]*|bash|sh)\s+(?:-\S+\s+)*\S*(?:[._](?:test|spec)\.\w+|(?:^|/|\s)test_\w+\.py)${END}`,
 ].map(r => new RegExp(START + r));
 
 /** true when the command starts a test runner or a test file. A script that hides one inside is not seen. */

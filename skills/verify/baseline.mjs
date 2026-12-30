@@ -13,6 +13,9 @@ function tryProblem(t, from, seconds) {
   return t.text === null ? `no match for ${from}` : null;
 }
 
+/** What judge() takes from a read baseline. */
+export const judgedBase = base => base && (base.error === undefined ? { value: base.value } : { error: base.error });
+
 /** -> Promise<{ value, tries } | { error, tries }>; tries: [{ exit, timedOut, text }] (text: the captured text, or null). Never rejects. */
 export async function readBaseline(spec, { run = runCommand, cwd, env, timeoutSec } = {}) {
   const b = spec?.baseline;

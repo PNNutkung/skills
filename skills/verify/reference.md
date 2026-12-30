@@ -71,16 +71,16 @@ Each section that `run` writes names the code it ran on: `commit: <sha>`, or `co
 - **`inside`** (a `ci` entry): one sentence of 3 words or more: why no user can see this item.
 - **`next`** (`exit` above 0): words of the message that tell the user what to do. The item fails when they are not in the output, or when the output has a stack trace of JavaScript, Python, Java or Go. Code checks the words; you and the user judge if they are clear.
 - **`tries`**: `id` `T<n>`, `kind`, `run`, `want`, and `service` when it needs a server. `## Try:T1` keeps the output and waits for `find`. A try that gives the same result again keeps its verdict.
-- **`## Tests:`** lists each CI job of HEAD. A job is fine when it is success, neutral or skipped. `"ci": {"notCounted": {"<job>": "<reason>"}}` leaves out a job that waits for a person; when it fails, it counts. GitLab is read with `glab`. A repo with no CI: the section says so and does not block.
+- **`## Tests:`** lists each CI job of HEAD; `status` reads them again after a new commit. A job is fine when it is success, neutral or skipped. `"ci": {"notCounted": {"<job>": "<reason>"}}` leaves out a job that waits for a person; when it fails, it counts. GitLab is read with `glab`. A repo with no CI: the section says so and does not block.
 
 ## Profile and users
 
 `VERIFY_PROFILE_ENABLED` (ADR 0052). For a `run` item with no `flag` and no `perf`, after it passed.
 
 - **Profile.** The same command in a git worktree of the merge base and here: one warm-up each, then `VERIFY_PERF_RUNS_MIN` runs each, in ABBA order. `slower` needs p below `VERIFY_PERF_P_MAX`, more than 20% and more than 50 ms on the medians; only the time can fail an item. CPU is the user and system time of the command and its children; memory is the highest sum of its process group, read every 50 ms, so a shorter peak can be missed. A slower Node command runs once more with `--cpu-prof` and names its functions.
-- **`profile`**: `{"before": "<command>"}` when the old code has another form of it; `{"prepare": "<command>"}` runs first in the old tree (an install); `{"once": "<reason>"}` for a command that cannot run again. A command that fails on the old code gives `before: none (<first line>)`.
+- **`profile`**: `{"before": "<command>"}` when the old code has another form of it (it runs in the old tree); `{"prepare": "<command>"}` runs first in the old tree (an install); `{"once": "<reason>"}` for a command that cannot run again. A command that fails on the old code gives `before: none (<first line>)`.
 - **`users`**: `check` (needed) shows that the data is right, `alive` (needed with `service`) that the system still answers, `reset` cleans up before each level, `levels` (default `[1, 5, 20]`, at most 200). Each user gets `VERIFY_USER` and `VERIFY_USERS`. It stops at the first level that fails. Never in an environment named `production`, `prod` or `live`.
-- **`service`**: `run` starts a server in its own process group, `ready` is tried until it exits 0 (at most 30 s). verify stops only that group.
+- **`service`**: `run` starts a server in its own process group, `ready` is tried until it exits 0 (at most 30 s). It must fail before the start: an answer then comes from another server, and the item fails. Start the server in the foreground (no `setsid`, no daemon option): verify stops only that group, also when verify itself is stopped.
 - **`accept`**: `{"slower": "A7", "users": "A8"}`: the user's answers. The numbers stay in the section.
 
 ## Cases

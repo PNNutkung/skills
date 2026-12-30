@@ -32,10 +32,10 @@ import { acceptedLine } from '../../lib/outcome/outcome.mjs';
 import { errorWhy } from './real.mjs';
 import { caseRuns, caseTools, ciSection, countedIds, freshCi, historyLines, measure, noteFailures, openThings, runTries } from './realrun.mjs';
 import { find } from './find.mjs';
-import { runCommand } from './runner.mjs';
+import { runCommand, stopWithGroups } from './runner.mjs';
 import { withService } from './users.mjs';
 import { runGroups } from './shared.mjs';
-import { baselineLine, readBaseline } from './baseline.mjs';
+import { baselineLine, judgedBase, readBaseline } from './baseline.mjs';
 import { removeRunWorktrees, runPerf } from './perfrun.mjs';
 import { changedSince, snapshot } from './snapshot.mjs';
 // The shared page renderer at the plugin root (ADR 0025); installed alone, verify writes no page and says so.
@@ -107,7 +107,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
       if (ctx.marker) removeFile(ctx.marker);
       const { c } = checked(ctx, perf);
       const stale = perf.imageSeen ? staleSeen(ctx, c) : [];
-      const errors = [...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...stale.map(x => `${x.id}: image ${x.image} changed since seen: back to ${WAITING}; ${x.next}, Read it, then seen`), ...openThings(readOr(verifyPath(ctx.state.repo, ctx.state.slug), ''), planOf(ctx), perf)];
+      const errors = [...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...stale.map(x => `${x.id}: image ${x.image} changed since seen: back to ${WAITING}; ${x.next}, Read it, then seen`), ...openThings(readOr(verifyPath(ctx.state.repo, ctx.state.slug), ''), planOf(ctx), perf, ctx.state.repo), ...planErrors(ctx, perf)];
       return { code: errors.length ? 1 : 0, out: { ok: !errors.length, closed: ctx.run, errors } };
     }
     if (cmd === 'status') return status(ctx, perf, deps);
@@ -269,6 +269,9 @@ function staleSeen(ctx, c) {
   return out;
 }
 
+/** A plan that lost an entry after the run no longer proves the item: its errors keep a new kind of run open. */
+const planErrors = (ctx, perf) => (perf.real ? checked(ctx, perf).r.errors : []);
+
 function status(ctx, perf, deps) {
   const { c } = checked(ctx, perf), thePlan = planOf(ctx);
   const stale = perf.imageSeen ? staleSeen(ctx, c) : null;
@@ -280,7 +283,7 @@ function status(ctx, perf, deps) {
   const marked = markedSections(md);
   const results = new Map(splitSections(md).filter(p => p.id).map(p => [p.id, /^result:\s*(.*)$/m.exec(p.text)?.[1].trim() ?? null]));
   const items = c.items.map(({ id }) => ({ id, result: results.get(id) ?? null, intact: marked.has(id) ? marked.get(id).intact : null }));
-  const errors = [...c.errors, ...duplicateErrors(md, file), ...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...openThings(md, thePlan, perf)];
+  const errors = [...c.errors, ...duplicateErrors(md, file), ...productErrors(ctx, imageSkip(ctx, perf)), ...unhashedErrors(ctx, perf), ...openThings(md, thePlan, perf, ctx.state.repo), ...planErrors(ctx, perf)];
   const bad = errors.length > c.errors.length || stale?.length > 0;
   return { code: bad ? 1 : 0, out: { ok: !bad, run: ctx.run, slug: ctx.state.slug, verifyFile: file, items, errors, ...(stale ? { staleSeen: stale } : {}) } };
 }
@@ -307,7 +310,7 @@ async function runLocal(e, { env, timeoutSec }, repo, titles, ran) {
   if (!e.flag) {
     const base = e.number?.baseline === undefined ? undefined : await readBaseline(e.number, { cwd: repo, env, timeoutSec });
     const r = ran ?? await runCommand(e.run, { cwd: repo, env, timeoutSec });
-    const j = judge(e, r, { titles, baseline: base && (base.error === undefined ? { value: base.value } : { error: base.error }) });
+    const j = judge(e, r, { titles, baseline: judgedBase(base) });
     return { pass: j.pass, why: j.why, output: r.output, extra: numberLines(e, j, base) };
   }
   const name = e.flag.name, flip = flipped(e.flag);
@@ -445,7 +448,7 @@ async function run(v, ctx, deps) {
     imageCheck(e, r2);
     results[i] = { e, ...r2, env: `${e.env} (${HOW.run})`, run: e.run };
   }
-  if (flags.profile) await measure(results, { repo, runDir: ctx.run, env: deps.env, timeoutSec: deps.timeoutSec, runsMin: flags.runsMin, pMax: flags.pMax, cov });
+  if (flags.profile) await measure(results, { repo, runDir: ctx.run, env: deps.env, timeoutSec: deps.timeoutSec, runsMin: flags.runsMin, pMax: flags.pMax, cov, titlesOf: tags.titlesOf });
   const file = verifyPath(repo, ctx.state.slug);
   const more = flags.real ? await runTries(thePlan, want, { md: readOr(file, ''), repo, env: deps.env, timeoutSec: deps.timeoutSec, cov, commit, envName: HOW.run }) : [];
   if (flags.real && !want) more.push(ciSection(thePlan, { repo, gh: deps.gh }));
@@ -474,7 +477,7 @@ async function run(v, ctx, deps) {
   const failed = done.filter(x => !x.pass).map(x => ({ id: x.e.id, why: x.why }));
   const needsSeen = done.filter(x => x.result === WAITING).map(x => ({ id: x.e.id, image: x.e.image, want: x.e.want, next: `node "${VERIFY_MJS}" seen --id ${x.e.id} --text "<what the image shows>"` }));
   const errors = duplicateErrors(readOr(f, ''), f);
-  const open = openThings(readOr(f, ''), thePlan, flags); // an --only run names what is open but is not judged by it
+  const open = openThings(readOr(f, ''), thePlan, flags, repo); // an --only run names what is open but is not judged by it
   const bad = failed.length || errors.length || needsSeen.length || (!want && open.length);
   return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), ...(open.length ? { open } : {}), ...(shared.length ? { shared: shared.map(g => ({ run: g[0].run, ids: g.map(e => e.id) })) } : {}), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
 }
@@ -488,7 +491,7 @@ async function verdict(v, ctx, deps) {
   const f = await find(v, { md: readOr(file, ''), plan: thePlan, repo, runDir: ctx.run, answers: c.answers, env: deps.env, timeoutSec: deps.timeoutSec, gh: deps.gh, bugs: deps.perf.bugs });
   if (f.errors) return { code: 1, out: { ok: false, id: v.id, errors: f.errors } };
   writeSections(ctx, c, [f.section]);
-  return { code: 0, out: { ok: true, id: v.id, verifyFile: file, open: openThings(readOr(file, ''), thePlan, deps.perf), ...verifyPage(deps, file, ctx.run) } };
+  return { code: 0, out: { ok: true, id: v.id, verifyFile: file, open: openThings(readOr(file, ''), thePlan, deps.perf, repo), ...verifyPage(deps, file, ctx.run) } };
 }
 
 /** seen --id ID --text TEXT (ADR 0027 A3, A5, A6, A7): the item's section goes from waiting (or pass) to pass with seen: TEXT. */
@@ -545,6 +548,7 @@ function record(v, ctx, deps) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  stopWithGroups();
   const { code, out } = await main(process.argv.slice(2));
   process.stdout.write(`${JSON.stringify(out)}\n`);
   process.exitCode = code === 0 && out.translate ? 3 : code; // exit 3: the review page waits for its copy in REVIEW_PAGE_LANGUAGE (ADR 0026)

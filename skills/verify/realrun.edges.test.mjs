@@ -141,7 +141,8 @@ describe('the CI jobs', () => {
     freshCi(old, plan, { repo, gh });
     freshCi(pass.replace('waiting', 'success'), plan, { repo, gh });
     freshCi('## Tests:\n<!-- none -->\nresult: fail\n', plan, { repo, gh });
-    assert.deepEqual(shas, [head, head, 'abcdef1', head, head]);
+    assert.equal(freshCi(pass.replace(head, 'abcdef1'), plan, { repo, gh }).includes(`commit: ${head}`), true);
+    assert.deepEqual(shas, Array(6).fill(head));
   });
 });
 
@@ -185,6 +186,14 @@ describe('the profile', () => {
     const r = await runProfile(entry('node slow.mjs', { profile: { before: 'echo ok' } }), opts(repo, { env: { ...ENV, NODE_OPTIONS: '--no-warnings' } }));
     assert.match(r.why[0], /^slower: /);
     assert.match(r.extra.at(-1), /^slow functions: before none; after .*spin \d+ ms/);
+  });
+
+  // Measure / fail
+  test('should fail when the baseline of a number cannot be read any more', async () => {
+    const number = { from: '/rows: (\\d+)/', baseline: { run: 'exit 1' }, dropMaxPercent: 5, why: 'one row may go' };
+    const r = await runProfile(entry('echo ok rows: 3', { number }), opts(repoOf({ 'a.txt': 'x' }, {})));
+    assert.equal(r.pass, false);
+    assert.match(r.why[0], /^the command fails when it runs again: /);
   });
 
   // Measure / edge
@@ -240,6 +249,13 @@ describe('many users', () => {
     assert.deepEqual(ready, [null, '--no-warnings']);
   });
 
+  // Service / edge
+  test('should end the server by force when it does not stop on its own', async () => {
+    const t0 = performance.now(), up = join(folder(), 'up');
+    assert.equal(await withService({ run: `trap '' TERM; touch ${up}; while :; do read -t 60 < <(tail -f /dev/null); done`, ready: `test -e ${up}` }, { cwd: base, env: ENV }, () => 'ran'), 'ran');
+    assert.ok(performance.now() - t0 >= 4900);
+  });
+
   // Users / edge
   test('should read no memory when ps is not on the machine', async () => {
     const old = process.env.PATH;
@@ -286,9 +302,10 @@ describe('the tries and the history', () => {
 
   // Tests / fail
   test('should name an edited Tests section when the run is about to close', () => {
-    const md = testsSection({ jobs: [], open: ['x: failure'], none: false }, { sha: 'abcdef1' }), on = { real: true };
-    assert.deepEqual(openThings(md, {}, on), ['Tests: x: failure']);
-    assert.ok(openThings(md.replace('x: failure', 'x: fine'), {}, on).includes('Tests: the section was edited by hand: run verify again'));
+    const repo = repoOf({ 'a.txt': 'x' }, {}), sha = git(repo, 'rev-parse', 'HEAD');
+    const md = testsSection({ jobs: [], open: ['x: failure'], none: false }, { sha }), on = { real: true };
+    assert.deepEqual(openThings(md, {}, on, repo), ['Tests: x: failure']);
+    assert.ok(openThings(md.replace(/x: failure/g, 'x: fine'), {}, on, repo).includes('Tests: the section was edited by hand: run verify again'));
   });
 
   // Errors / edge

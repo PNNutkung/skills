@@ -2,6 +2,7 @@
 // slower by the statistics and by more than 20% and more than 50 ms. CPU time and memory are shown next to it. A slower Node command names its functions.
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { judgedBase, readBaseline } from './baseline.mjs';
 import { judge } from './expect.mjs';
 import { meter } from './meter.mjs';
 import { DIRECTION, median, runsNeeded, uTest } from './perf.mjs';
@@ -51,22 +52,28 @@ const firstLine = text => String(text).trim().split('\n')[0];
 const span = (label, unit, before, after) => `${label} ${before ? `${Math.round(median(before))} ${unit} -> ` : ''}${Math.round(median(after))} ${unit}`;
 
 /** -> { pass, why, extra } for one local run entry. deps: { repo, runDir, env, timeoutSec, runsMin, pMax }. */
-export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pMax }) {
+export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pMax, titles }) {
   if (e.profile?.once) return { pass: true, why: [], extra: [`profile: ran once: ${e.profile.once}`] };
   const runs = Math.max(runsMin, runsNeeded(pMax));
-  const makeSide = (cmd, cwd) => {
+  // the old side shows only that its command works; the number is about the new code
+  const old = { ...e, number: undefined, run: e.profile?.before ?? e.run };
+  const makeSide = (entry, cwd) => {
     const s = { cwd, ms: [], cpu: [], mem: [], bad: [] };
-    s.once = run => withService(e.service, { cwd, env }, () => run(cmd));
+    s.once = run => withService(e.service, { cwd, env }, () => run(entry.run));
     s.measure = async count => {
       let r, why;
-      try { r = await s.once(c => meter(c, { cwd, env, timeoutSec })); why = judge(e, r).why; } catch (err) { r = { output: err.message }; why = [err.message]; }
+      try {
+        const base = entry.number?.baseline === undefined ? undefined : await readBaseline(entry.number, { cwd, env, timeoutSec });
+        r = await s.once(c => meter(c, { cwd, env, timeoutSec }));
+        why = judge(entry, r, { titles, baseline: judgedBase(base) }).why;
+      } catch (err) { r = { output: err.message }; why = [err.message]; }
       if (why.length) s.bad.push(firstLine(r.output) || why[0]);
       else if (count) { s.ms.push(r.ms); s.mem.push(r.peakMb); s.cpu.push(r.cpuMs); }
     };
     return s;
   };
   const compare = async (before, none) => {
-    const after = makeSide(e.run, repo);
+    const after = makeSide(e, repo);
     if (before) { await before.measure(false); if (before.bad.length) { none = before.bad[0]; before = null; } }
     await after.measure(false);
     for (let i = 0; i < runs; i++) for (const s of i % 2 ? [after, before] : [before, after]) await s?.measure(true);
@@ -83,14 +90,13 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
     if (e.accept?.slower) return { pass: true, why: [], extra: [...extra, `slower accepted: ${e.accept.slower}`] };
     return { pass: false, why: [gap], extra };
   };
-  if (e.profile?.before) return compare(makeSide(e.profile.before, repo));
   try {
     return await withWorktree(repo, join(runDir, `profile-${e.id}-base`), baseRef(repo, {}), async dir => {
       if (e.profile?.prepare) {
         const r = await runCommand(e.profile.prepare, { cwd: dir, env, timeoutSec });
         if (r.code !== 0) return compare(null, `prepare failed: ${firstLine(r.output)}`);
       }
-      return compare(makeSide(e.run, dir));
+      return compare(makeSide(old, dir));
     });
   } catch (err) { return compare(null, err.message); }
 }
