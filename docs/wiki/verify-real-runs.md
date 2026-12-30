@@ -10,7 +10,7 @@ hash: f4a935408dfa
 ## How it works now
 
 - A `run:` that starts a test runner is refused in a local env: the command must be the real use. The tests run on CI, and the section `## Tests:` shows that result ([ADR 52](../adr/0052-verify-real-run.md)).
-- Each item with `mustFail` needs a `why` sentence that a user can understand. A stack trace in its output fails it ([real.mjs](../../skills/verify/real.mjs)).
+- An item that must fail (`exit` above 0) needs `next`: the words of the message that tell the user what to do. A stack trace in its output fails it ([real.mjs](../../skills/verify/real.mjs)).
 - The plan needs 3 `tries` outside the DoD, a `profile` of each flow, and `users` (1, 5 and 20 at once) or a reason why nothing is shared ([reference.md](../../skills/verify/reference.md)).
 - `find` files what a real run found: an issue with the test cases to add. A bug that is fixed here needs a test at 3 levels, and a UI bug needs a UI test tool ([bugs.mjs](../../skills/verify/bugs.mjs)).
 - `## Cases:` lists each new condition with how often it was true and false in the real runs. `close` waits for a missing one ([cases.mjs](../../skills/verify/cases.mjs)).
@@ -24,6 +24,7 @@ hash: f4a935408dfa
 
 - A server that is stopped with SIGTERM writes no counts by itself. `flush.mjs` is preloaded for that ([flush.mjs](../../skills/verify/flush.mjs)).
 - A try that gives the same result again keeps its verdict; a changed result needs a new one ([realrun.mjs](../../skills/verify/realrun.mjs)).
+- The regular expressions that find a test runner must read a text in one way only: an option value that could also be a wrapper (`npx -y npx ...`) took more than 9 minutes on one long command ([real.mjs](../../skills/verify/real.mjs)).
 - Load runs with users never go to production ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 
 ## Open work

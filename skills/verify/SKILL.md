@@ -55,7 +55,7 @@ Write `<run>/plan.json`, one entry per item:
  "tries": [
   {"id": "T1", "kind": "wrong", "run": "node cli.mjs export --rows abc", "want": "a message that names --rows"},
   {"id": "T2", "kind": "twice", "run": "node cli.mjs export && node cli.mjs export", "want": "the second run changes nothing"},
-  {"id": "T3", "kind": "stop", "run": "timeout -s KILL 0.2 node cli.mjs export; node cli.mjs export", "want": "the second run is complete"}]}
+  {"id": "T3", "kind": "stop", "run": "node cli.mjs export & sleep .2; kill -9 $!; node cli.mjs export", "want": "the next run is complete"}]}
 ```
 
 - **Kinds.** `run` runs in the local shell (the env this session is in). `ci` reads the check run of that name on HEAD; one not completed fails and names `wait-for.mjs --ci <sha>` to run in the background (no sleep). `remote: true` runs elsewhere and is recorded; its env must not be a `run` entry's env (this machine). `accepted` is the user's answer, for a check with no command; it needs `missed: true` (`result: accepted A6 (target missed)`) or `missed: false`.

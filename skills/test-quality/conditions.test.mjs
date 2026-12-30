@@ -29,11 +29,11 @@ function runNode(file, covDir, args = []) {
 }
 
 /** Runs the source once for each argument list, all into one coverage folder; -> {get(line, text, case), cases, counts}. */
-function measure(source, runs = [[]]) {
-  const dir = temp(), file = join(dir, 'fixture.mjs'), cov = join(dir, 'cov');
+function measure(source, runs = [[]], lang = 'mjs') {
+  const dir = temp(), file = join(dir, `fixture.${lang}`), cov = join(dir, 'cov');
   writeFileSync(file, source);
   for (const args of runs) runNode(file, cov, args);
-  const cases = conditionsOf(source, null);
+  const cases = conditionsOf(source, null, lang);
   const counts = caseCounts(cases, readReports(cov, [file]).get(file) ?? []);
   const get = (line, text, which) => {
     const i = cases.findIndex(c => c.line === line && c.text === text && String(c.case) === which);
@@ -527,7 +527,7 @@ describe('counts around rare statements', () => {
 });
 
 describe('counts where V8 has none of its own', () => {
-  const run = (source, runs) => measure(source, runs);
+  const run = (source, runs, lang) => measure(source, runs, lang);
 
   // Counts / fail
   it('should count 0 for a method when its class has static and own fields and nobody made one', () => {
@@ -541,7 +541,7 @@ describe('counts where V8 has none of its own', () => {
   });
 
   // Counts / edge
-  it('should count a class inside a static block and read a static name with no value', () => {
+  it('should count both classes when one is inside a static block and a static name has no value', () => {
     const m = run(src('class A { static { class B { static q = process.argv[2] || 1; k = 1; } A.b = B; } static x; k = 1; static y }'));
     assert.deepEqual(m.both(1, 'process.argv[2]'), [0, 1]);
     same('if (a) b(); class A { static x', truth('a'));
@@ -572,6 +572,41 @@ describe('counts where V8 has none of its own', () => {
     assert.deepEqual([m.both(1, 'a'), m.both(2, 'f.y'), m.both(3, 'o.y'), m.both(4, 'l.y')], [[null, 0], [null, 0], [null, 0], [null, 0]]);
     const used = run(src("const f = (a, b = a || 'none') => b;", 'f(0); let v; { v = f(1) || 2; }', 'const o = { w: (v = process.argv[2] || 3) };', 'void o;'));
     assert.deepEqual([used.get(1, 'a', 'false'), used.both(2, 'f(1)'), used.both(3, 'process.argv[2]')], [1, [1, 0], [0, 1]]);
+  });
+
+  // Langs / edge
+  it('should count the right field when a static one has a type or stands on a line with no semicolon', () => {
+    const typed = run(src('const t = () => process.argv[2] ?? true;', 'class A { k = 1; static h: { [k: string]: any } = t() ? { a: 1 } : { b: 2 }; static g: (x: number) => number = t() ? x => x : x => 1; static m<T>(x: T) { return x ? 1 : 2; } }', 'new A(); new A();'), undefined, 'mts');
+    assert.deepEqual([typed.both(2, 't()'), typed.both(2, 'x')], [[1, 0], [0, 0]]);
+    const bare = run(src('const t = () => true;', 'class D {', '  static one', '  k = t() ? 1 : 2', '  static two = t() ? 1 : 2', '  j = t() ? 1 : 2', '}', 'new D(); new D();'));
+    assert.deepEqual([4, 5, 6].map(l => bare.both(l, 't()')), [[2, 0], [1, 0], [2, 0]]);
+  });
+
+  // Counts / edge
+  it('should count the own fields of an inner class when it stands in a static field', () => {
+    const m = run(src('const t = () => true;', 'class E { static s = 1; k = 1; static In = class { j = t() ? 1 : 2; }; }', 'new E.In();'));
+    assert.deepEqual(m.both(2, 't()'), [1, 0]);
+  });
+
+  // Langs / fail
+  it('should say that a default cannot be told when the function or the name has a type', () => {
+    const m = run(src('const no = () => { throw new Error("not needed"); };', 'function f(x: any = no() || 1): any { return x; }', 'const g = (x: any = no() || 1): { a: any } => ({ a: x });', 'class K { m(x: any = no() || 1): { a: any } { return { a: x }; } }',
+      'const { q = no() || 1 }: any = { q: 1 };', 'try { throw { code: 1 }; } catch ({ code = no() || 1 }) { void code; }', 'const h = (a: any, y = 1) => (a ? f(y = a || 2) : y);', 'f(1); g(1); new K().m(1); h(0); void q;'), undefined, 'mts');
+    assert.deepEqual([2, 3, 4, 5, 6].map(l => m.both(l, 'no()')), Array(5).fill([null, 0]));
+    assert.deepEqual(m.get(7, 'a', 'true'), 0); // a value that is set in a call is no default
+    const far = run(src('const no = () => { throw new Error("not needed"); };', 'function f(x: any = no() || 1): string | { a: 1 }', '{ return x; }', 'const g = (a: any, y = [0]) => (a ? [y[0] = a || 2] : y);', 'const h = (a: any, y = 1) => a ? String(y = a || 2) : y', 'f(1); g(0); h(0);'), undefined, 'mts');
+    assert.deepEqual([far.both(2, 'no()'), far.get(4, 'a', 'true'), far.get(5, 'a', 'true')], [[null, 0], 0, 0]);
+  });
+
+  // Cases / edge
+  it('should find the parts and not stop when a type or a bracket has no end', () => {
+    for (const text of ['(m?.a<b || c)', 'm?.a<b; c || d;', 'm?.a<b>; c || d;', 'm?.a<b', 'f(x = a || b): c', 'f(x = a || b):', 'default?(a || b', '?(', 'class A { static a: b']) assert.ok(Array.isArray(conditionsOf(text, null, 'ts')), text);
+  });
+
+  // Langs / fail
+  it('should count 0 for the arguments when a skipped optional call has type arguments', () => {
+    const m = run(src('const f = (m: any, a: any) => m?.foo<string>(a || 1);', 'const g = (m: any, a: any) => m?.<Map<string, Set<number>>>(a || 1);', 'const h = (m: any, a: any) => m?.n < 3 && (a || 1) > 0;', 'f(undefined, 1); g(undefined, 1); h({ n: 1 }, 1);'), undefined, 'mts');
+    assert.deepEqual([m.both(1, 'a'), m.both(2, 'a'), m.both(3, 'a')], [[0, 0], [0, 0], [1, 0]]);
   });
 
   // Cases / edge

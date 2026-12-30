@@ -6,13 +6,19 @@ import { git } from './io.mjs';
 import { markedSections } from './marker.mjs';
 import { baseRef, withWorktree } from './perfrun.mjs';
 import { nonEmpty, sentence } from './real.mjs';
-import { runCommand } from './runner.mjs';
+import { errorLine, runCommand } from './runner.mjs';
 import { fieldOf } from './section.mjs';
 
 export const LEVELS = ['unit', 'integration', 'e2e'];
 const WHERE = ['ui', 'backend'];
 const UI_TOOL = /\b(?:playwright|cypress|puppeteer|selenium|webdriverio|testcafe|detox|appium|maestro)\b|\bcy\.\w/i;
-const MANY_USERS = /^\S+ \d+ users: /; // <commit> 20 users: ...
+// 20 users: 3 of 20 got an error: ...; the data is wrong: ...
+const LEVEL = /^\d+ users: /, KINDS = ['got an error', 'does not answer', 'the data is wrong'];
+/** Is the failure one that the user took as it is: the same number of users, and nothing worse. */
+function accepted(failed, answer) {
+  const was = failed.replace(/^\S+ /, ''), taken = answer.replace(/^\S+ \((.*)\)$/, '$1'), n = LEVEL.exec(was)?.[0], kinds = KINDS.filter(k => was.includes(k));
+  return was === taken || Boolean(n && taken.startsWith(n) && kinds.length && kinds.every(k => taken.includes(k)));
+}
 const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|specs?|e2e|cypress|playwright|fixtures?)\/|(?:^|\/)(?:test_|conftest)[^/]*$|[._-](?:test|spec|fixture)\.\w+$|fixture/i;
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const short = sha => sha.slice(0, 7);
@@ -36,7 +42,7 @@ export function issueCases(body) {
 export function openBugs(md) {
   return [...markedSections(md)].flatMap(([id, m]) => {
     const f = name => fieldOf(m.body, name), failed = f('failed-before');
-    if (!failed || f('result') !== 'pass' || f('bug') || f('plan-mistake') || (f('users accepted') && MANY_USERS.test(failed))) return []; // the user took this failure as it is
+    if (!failed || f('result') !== 'pass' || f('bug') || f('plan-mistake') || accepted(failed, f('users accepted') ?? '')) return []; // the user took this failure as it is
     return [{ id, why: `${id}: it failed on ${short(failed)} before it passed: verify.mjs find --id ${id} --bug "<what was wrong>" or --plan-mistake "<what was wrong in the plan>"` }];
   });
 }
@@ -83,10 +89,10 @@ export async function checkBug(bug, { repo, runDir, failedAt, testCmd, uiTool, a
     if (existsSync(join(repo, 'node_modules')) && !existsSync(join(old, 'node_modules'))) symlinkSync(join(repo, 'node_modules'), join(old, 'node_modules'));
     for (const t of tests) {
       const now = await runCommand(t.cmd, { cwd: repo, ...opts });
-      if (now.code !== 0) { errors.push(`${bug.id}: ${t.file} does not pass now: ${lastLine(now.output)}`); continue; }
+      if (now.code !== 0) { errors.push(`${bug.id}: ${t.file} does not pass now: ${errorLine(now.output, lastLine)}`); continue; }
       const then = await runCommand(t.cmd, { cwd: old, ...opts });
       if (then.code === 0) errors.push(`${bug.id}: ${t.file} passes on ${short(failedAt)}, where the real run failed: the test does not show the bug`);
-      else if (!then.output.includes(t.name)) errors.push(`${bug.id}: ${t.file} fails on ${short(failedAt)} before it gets to "${t.name}": ${lastLine(then.output)}`);
+      else if (!then.output.includes(t.name)) errors.push(`${bug.id}: ${t.file} fails on ${short(failedAt)} before it gets to "${t.name}": ${errorLine(then.output, lastLine)}`);
       else lines.push(`test: ${t.level} ${t.file} "${t.name}" fails on ${short(failedAt)}, passes now`);
     }
   });

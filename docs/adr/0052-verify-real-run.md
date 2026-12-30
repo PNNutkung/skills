@@ -503,8 +503,9 @@ Small differences from the Interface, found while the code was written on 2026-1
 - When `&&` and `||` are mixed, the ranges of V8 still give the numbers for each part, so no case is judged as "ran or skipped". A case can stay open when the counts do not show it: a loop that had rounds may also have been skipped, V8 has no counter after a call that throws, none for `??=`, `||=` and `&&=`, none for how often the test of a later `case` was read, and none for how often a default value was needed. The section says `cannot be told`, and this does not block.
 - Two limits stay: when a call threw just before a condition, a side can count as ran although it did not; and code behind a loop body that always returns can count as reached.
 - A tool that translates the code before it runs (jest, vitest, tsx) gives offsets that do not fit the file. Such a report is not used, and a note says so. The TypeScript support of Node itself keeps the offsets.
-- A failure with many users that the user accepted needs no verdict and no tests: the answer of the user is the verdict.
+- A failure with many users that the user accepted needs no verdict and no tests: the answer of the user is the verdict. It covers the same number of users and the same kind of failure only.
 - Memory is read more often in the first 50 ms: a Node command of 30 ms showed the 3 MB of its shell.
+- With no main branch to compare with, `Cases` says `not checked`, not `pass`. A slower time that is too small to fail an item reads `slower, but within the limit`. A number of users that never started reads `not run`.
 - `// allow: Condition <id>` leaves one case out in the test-quality check, like the other checks. verify uses `cases` in the plan.
 - A try can have a `service` too, because a try of a server needs the server.
 - `service` works with every flag, also when `VERIFY_PROFILE_ENABLED` is `false`: the command of the item cannot run without its server. A run of `ready` proves no case, because it is not a use of the product.

@@ -2,10 +2,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { uTest } from './perf.mjs';
-import { hotFunctions, slower } from './profile.mjs';
+import { hotFunctions, slower, timeText } from './profile.mjs';
+import { errorLine } from './runner.mjs';
 
 const P_MAX = 0.05;
 const five = v => [v, v, v, v, v];
+
+// Slower / edge
+test('should say that the time is within the limit when a slower time is too small to fail the item', () => {
+  assert.deepEqual([{ slow: false, direction: 'slower' }, { slow: true, direction: 'slower' }, { slow: false, direction: 'faster' }, { slow: false, direction: null }].map(timeText), ['slower, but within the limit', 'slower', 'faster', 'no measurable difference']);
+});
+
+// Measure / edge
+test('should name the error in a short time when a line of the output is very long', () => {
+  const start = performance.now(), row = `{"rows": "${'word: x '.repeat(100000)}"}`;
+  assert.equal(errorLine(`${row}\nnode:internal/x:1\nError: no such table`), 'Error: no such table');
+  assert.ok(performance.now() - start < 1000);
+  assert.deepEqual([errorLine('one\ntwo'), errorLine('one\ntwo', t => t.split('\n').at(-1)), errorLine(''), errorLine(row).length], ['one', 'two', '', 500]);
+});
 
 // Slower / happy
 test('should say slow with the exact one-sided p when the new times are far above the old ones', () => {

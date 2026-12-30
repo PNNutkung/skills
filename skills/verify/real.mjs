@@ -10,10 +10,12 @@ export const nonEmpty = v => typeof v === 'string' && v.trim() !== '';
 export const sentence = v => nonEmpty(v) && (v.trim().split(/\s+/).length >= WORDS_MIN || /[^\x00-\x7f]{12,}/.test(v));
 
 // where a command can start (also after `then`), what may stand before the tool (a wrapper with its options), and a path in front of the tool
-// the value of an option is never a subcommand, a wrapper or a script; what stands after `--` belongs to the program
-const NOT_VALUE = String.raw`(?!-|(?:run|start|exec|x|dlx|npx|bunx|env|time|sudo|nice|timeout|uv|pnpm|yarn|npm)\s|\S+\.[cm]?[jt]sx?\s)`;
-const OPTS = String.raw`(?:-(?!-\s)\S+\s+(?:${NOT_VALUE}\S+\s+)??)*?`, END = String.raw`(?=\s|$|[;&|)])`, DIR = String.raw`(?:[\w.@~-]*/)*`;
-const START = String.raw`(?:^|[;&|(\n]\s*|\bthen\s+|\bdo\s+)(?:[A-Za-z_]\w*=\S*\s+|${DIR}(?:npx|bunx|exec|env|time|sudo|nice|xvfb-run)\s+${OPTS}|timeout\s+${OPTS}[\d.]+\w?\s+|(?:uv|poetry|pipenv|pdm|hatch|rye|bundle|npm|pnpm|yarn|bun)\s+(?:run|exec|dlx|x)\s+(?:--\s+)?${OPTS})*${DIR}`;
+// Each text must have one reading only, or a long command takes exponential time: so some options always have a value, some never, and for the others a value is
+// no subcommand and no wrapper. What stands after `--` belongs to the program, or is the command that a wrapper starts
+const NO_VALUE = String.raw`-(?:hot|watch|smol|silent)\s`, WITH_VALUE = String.raw`(?:[ugC]|-(?:prefix|filter|workspace|dir|cwd|extra|config|package))\s`, WORDS = 'run|start|exec|x|dlx|npx|bunx|env|time|sudo|nice|timeout|uv|pnpm|yarn|npm';
+const OPTS = String.raw`(?:-${NO_VALUE}\s*|-${WITH_VALUE}\s*\S+\s+|-(?!-\s|${NO_VALUE}|${WITH_VALUE})\S+\s+(?:(?!-|(?:${WORDS})\s)\S+\s+)??)*?`;
+const WRAP = String.raw`${OPTS}(?:--\s+)?`, END = String.raw`(?=\s|$|[;&|)])`, DIR = String.raw`(?:[\w.@~-]*/)*`;
+const START = String.raw`(?:^|[;&|(\n]\s*|\bthen\s+|\bdo\s+)(?:[A-Za-z_]\w*=\S*\s+|${DIR}(?:npx|bunx|exec|env|time|sudo|nice|xvfb-run)\s+${WRAP}|timeout\s+${WRAP}[\d.]+\w?\s+|(?:uv|poetry|pipenv|pdm|hatch|rye|bundle|npm|pnpm|yarn|bun)\s+(?:run|exec|dlx|x)\s+${WRAP})*${DIR}`;
 const RUNNERS = [
   String.raw`(?:python[\d.]*\s+-m\s+)?(?:pytest|unittest|tox)\b`, String.raw`(?:vitest|jest|mocha|ava|tap|rspec|phpunit)${END}`,
   String.raw`(?:playwright\s+test|cypress\s+run)\b`, String.raw`(?:go|cargo|dotnet|mvn|gradle|gradlew|mvnw|make|deno|bun|swift|flutter|mix)\s+${OPTS}test${END}`,

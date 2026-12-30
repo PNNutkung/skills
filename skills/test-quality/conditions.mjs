@@ -23,6 +23,7 @@ const LOOPS = new Set(['for', 'while', 'do']);
 const HEADS = new Set(['if', 'for', 'while', 'with', 'switch', 'catch', 'await']); // the words before a ( ) that no value follows
 const PREFIX_WORDS = new Set(['typeof', 'void', 'delete', 'await', 'new']);
 const ASSIGNS = { '??=': 'nullish', '||=': 'truth', '&&=': 'truth' };
+const PATTERN_AFTER = ['(', ',', '[', ':', '...'], DECLARES = ['const', 'let', 'var']; // what stands before the { of a pattern
 const SPLIT_FROM = 60; // a chain of more operators than this is cut in the middle, so that a very long one does not fill the stack
 
 /** The conditions of a source text on `lines` (a Set, or null for all) as [{line, text, case, kind, count(at)}]; at: one report, see counter(). Never throws. */
@@ -130,7 +131,7 @@ export function conditionsOf(source, lines, lang = 'js') {
     return close > 0 ? { open, close, body: close + 1 } : null;
   }
   const labelled = i => T[i + 1]?.t === 'id' && !newLine(i + 1); // break x, continue x
-  const newLine = i => src.slice(T[i - 1].endPos, T[i].pos).includes('\n');
+  const newLine = i => i < 1 || src.slice(T[i - 1].endPos, T[i].pos).includes('\n');
   /** The index after the last token of the statement that starts at i. */
   function stmtEnd(i) {
     for (;;) { // a chain of else if is a loop here, not a recursion
@@ -155,9 +156,10 @@ export function conditionsOf(source, lines, lang = 'js') {
   // the static fields and blocks of a class: V8 counts them in a function of their own, over the same range as the one for the other fields
   T.forEach((_, i) => {
     if (!word(i, 'static') || inStatic[i]) return;
-    let j = i + 1;
-    while (j < T.length && !(M[j] < j) && !['=', ';', '{', '('].some(v => is(j, v))) j = next(j);
-    const from = is(j, '=') ? j + 1 : is(j, '{') ? j : -1; // a method has its ( first
+    let j = i + 1, typed = false;
+    const ends = k => is(k, ';') || is(k, '=') || (!typed && (is(k, '(') || is(k, '<'))) || (k > i + 1 && newLine(k) && newStatement(k - 1, k)); // a method has its ( first; the next member starts on a line of its own
+    while (!is(i + 1, '{') && j < T.length && !(M[j] < j) && !ends(j)) { typed ||= is(j, ':'); j = next(j); }
+    const from = is(j, '=') ? j + 1 : is(i + 1, '{') ? j : -1;
     for (let k = from, e = from < 0 ? 0 : stmtEnd(from); k < e; k++) inStatic[k] = true;
   });
   const direct = new Set(); // the start of each statement that is a body: nothing of the block follows it
@@ -274,19 +276,39 @@ export function conditionsOf(source, lines, lang = 'js') {
   for (let i = 0, open = []; i < T.length; i++) { if (M[i] < i) open.pop(); closing[i] = open.length ? M[open.at(-1)] : T.length; if (closeOf(i) > i) open.push(i); }
   /** The end of the right side of a logical operator: && binds closer than || and ??. */
   const operandEnd = k => endOf(k, i => T[i].t === 'p' && LOGICAL.has(T[i].v) && (!is(i, '&&') || is(k, '&&')));
+  /** The index after the type arguments `<..>` at i when a call follows them, else i. */
+  function typeArgs(i) {
+    if (!isTs || !is(i, '<') || !joined(i)) return i;
+    let depth = 0, k = i;
+    for (; k < T.length && !(M[k] < k) && !is(k, ';'); k = next(k)) {
+      if (is(k, '<')) depth++; else if (T[k].t === 'p' && /^>+$/.test(T[k].v)) depth -= T[k].v.length;
+      if (depth <= 0) break;
+    }
+    return depth === 0 && is(k + 1, '(') ? k + 1 : i;
+  }
   /** The end of the part that `?.` at i skips when its left side is null: the calls and the names after it. */
   function chainEnd(i) {
-    let j = next(i + 1);
-    while (is(j, '.') || is(j, '?.') || is(j, '(') || is(j, '[') || (j < T.length && nonNull(j))) j = is(j, '.') || is(j, '?.') ? next(j + 1) : next(j);
+    let j = is(i + 1, '<') ? i + 1 : next(i + 1);
+    for (;;) {
+      j = typeArgs(j);
+      if (!(is(j, '.') || is(j, '?.') || is(j, '(') || is(j, '[') || (j < T.length && nonNull(j)))) break;
+      j = is(j, '.') || is(j, '?.') ? next(j + 1) : next(j);
+    }
     return Math.min(j, T.length);
+  }
+  /** The index after the type `: ..` at i: the `=>`, the `=` or the { of the body that follows it. */
+  function afterType(i) {
+    let j = i + 1;
+    while (j < T.length && !(M[j] < j) && ![';', ',', '=', '=>'].some(v => is(j, v)) && !(j > i + 1 && endsValue(j - 1) && (is(j, '{') || newLine(j)))) j = next(j);
+    return j;
   }
   /** Is the `=` at i the default value of a parameter or of a name in a pattern? */
   function isDefault(i) {
     for (let c = closing[i]; c < T.length; c = closing[c]) {
-      if (is(c, ')')) return is(c + 1, '=>') || (is(c + 1, '{') && isFunction(c + 1));
-      if (is(c, '}') && !is(c - 1, ';') && (is(c + 1, '=') || word(c + 1, 'of'))) return true;
-      if (is(c, ']') && (is(c + 1, '=') || word(c + 1, 'of'))) return true;
-      if (is(c, '}') && T.slice(M[c], c).some((_, k) => is(M[c] + k, ';') && closing[M[c] + k] === c)) return false; // a block, not a pattern
+      const after = isTs && is(c + 1, ':') ? afterType(c + 1) : c + 1, before = M[c] - 1;
+      if (is(c, ')')) return is(after, '=>') || (is(after, '{') && (after > c + 1 || isFunction(after) || word(before, 'catch')));
+      if (is(c, '}') && !PATTERN_AFTER.some(v => is(before, v)) && !DECLARES.some(v => word(before, v))) return false; // a block, not a pattern
+      if ((after === c + 1 || DECLARES.some(v => word(before, v))) && (is(after, '=') || word(after, 'of'))) return true;
     }
     return false;
   }
@@ -396,7 +418,7 @@ export function caseCounts(cases, reports) {
     if (!r) return null;
     const same = r.filter(f => f.functionName === '<static_initializer>' && r.some(o => o.functionName === '<instance_members_initializer>' && ['startOffset', 'endOffset'].every(k => o.ranges[0][k] === f.ranges[0][k])));
     if (!same.length) return counter(r);
-    const statics = r.filter(f => f.functionName !== '<instance_members_initializer>');
+    const statics = r.filter(f => f.functionName !== '<instance_members_initializer>' || !same.some(s => ['startOffset', 'endOffset'].every(k => s.ranges[0][k] === f.ranges[0][k])));
     return Object.assign(counter(r.filter(f => !same.includes(f))), { statics: counter(statics) });
   });
   return cases.map(c => {

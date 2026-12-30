@@ -30,7 +30,7 @@ export const greet = (id = 'AC1', more = {}) => ({ id, env: 'cloud', run: 'node 
 export const goodTries = () => [
   { id: 'T1', kind: 'wrong', run: 'node tool.mjs nope', want: 'a message that names the command' },
   { id: 'T2', kind: 'twice', run: 'node tool.mjs greet && node tool.mjs greet', want: 'the second run is the same' },
-  { id: 'T3', kind: 'stop', run: 'timeout -s KILL 5 node tool.mjs greet', want: 'the run is complete' },
+  { id: 'T3', kind: 'stop', run: 'node tool.mjs greet & wait $!', want: 'the run is complete' },
 ];
 export const goodPlan = (items = [greet()], more = {}) => ({ items, tries: goodTries(), ...more });
 

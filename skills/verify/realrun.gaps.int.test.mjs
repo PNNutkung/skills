@@ -141,7 +141,7 @@ describe('the server of an item', { concurrency: true }, () => {
   test('should refuse the service when it answers only after it ended', async t => {
     const { o } = opts(t);
     // the 1st check runs before the start, the 2nd one ends when the service is gone and says no, the 3rd one says yes
-    const ready = 'cd "$HOME"; echo x >> asked; case $(wc -l < asked) in 1) exit 1;; 2) until test -e pid; do :; done; while kill -0 "$(cat pid)" 2>/dev/null; do :; done; exit 1;; esac';
+    const ready = 'cd "$HOME"; echo x >> asked; case $(($(wc -l < asked))) in 1) exit 1;; 2) until test -e pid; do :; done; while kill -0 "$(cat pid)" 2>/dev/null; do :; done; exit 1;; esac';
     await assert.rejects(withService({ run: 'cd "$HOME"; echo $$ > new; mv new pid', ready }, o, () => 'ran'), /^Error: the service ended although it answers/);
   });
 

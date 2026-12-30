@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, writePrivateJson } from './io.mjs';
 import { markedSections, markerLine } from './marker.mjs';
-import { baseRef } from './perfrun.mjs';
+import { baseRef, noBase } from './perfrun.mjs';
 import { sentence } from './real.mjs';
 
 export const CASES_ID = 'Cases:';
@@ -51,7 +51,7 @@ const covDir = (runDir, id) => join(runDir, 'cov', id);
 const hash = p => createHash('sha256').update(readFileSync(p)).digest('hex');
 /** The changed source files of the branch: Map(file -> lines); { error } when there is no base to compare with. */
 function changes(tq, repo) {
-  try { return { sources: tq.selectChanges({ repo, base: baseRef(repo, {}) }).sources }; } catch (e) { return { sources: new Map(), error: e.message }; }
+  try { return { sources: tq.selectChanges({ repo, base: baseRef(repo, {}) }).sources }; } catch (e) { return { sources: new Map(), error: noBase(e) }; }
 }
 
 /** Counters for one verify run. tq: { selectChanges, langOf, conditionsOf, caseCounts, readReports, parseLcovBranches }, or null when that skill is missing. */
@@ -102,7 +102,7 @@ export function caseRuns({ repo, runDir, tq }) {
         for (const r of lcov?.get(f) ?? []) if (sources.get(f).has(r.line)) rows.push({ file: f, line: r.line, text: `branch ${r.branch}`, case: 'ran', runs: r.taken > 0 ? [plan.cover] : [], told: true });
       }
       const done = applyReasons(rows, plan.cases);
-      return casesSection(done.rows, { commit, notes, errors: done.errors });
+      return casesSection(done.rows, { commit, notes, errors: done.errors, ...(error && !done.errors.length ? { result: 'not checked' } : {}) });
     },
   };
 }

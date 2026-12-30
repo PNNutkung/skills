@@ -93,7 +93,7 @@ export async function withService(service, { cwd, env, readySec = READY_SEC }, f
 /** One number of users: every user at the same time, then the data check and the sign of life. -> { ms, peakMb, errors, why } */
 async function runLevel(e, n, { cwd, env, timeoutSec, titles }) {
   const all = { ...env, VERIFY_USERS: String(n) }, side = cmd => runCommand(cmd, { cwd, env: all, timeoutSec });
-  if (e.users.reset) { const r = await side(e.users.reset); if (r.code !== 0) return { ms: [0], peakMb: 0, errors: 0, why: `users.reset failed: ${lastLine(r.output)}` }; }
+  if (e.users.reset) { const r = await side(e.users.reset); if (r.code !== 0) return { why: `users.reset failed: ${lastLine(r.output)}` }; }
   return withService(e.service, { cwd, env: all }, async ({ pid }) => {
     const watch = memoryWatch();
     if (pid) watch.groups.add(pid);
@@ -117,8 +117,8 @@ export async function runUsers(e, { cwd, env, timeoutSec, titles }) {
   let why = [];
   for (const n of levels) {
     let r;
-    try { r = await runLevel(e, n, { cwd, env, timeoutSec, titles }); } catch (err) { r = { ms: [0], peakMb: 0, errors: n, why: err.message }; }
-    parts.push(`${n}: p50 ${ms(percentile(r.ms, 50))}, p95 ${ms(percentile(r.ms, 95))}, ${Math.round(r.peakMb)} MB, errors ${r.errors}`);
+    try { r = await runLevel(e, n, { cwd, env, timeoutSec, titles }); } catch (err) { r = { why: err.message }; }
+    parts.push(!r.ms ? `${n}: not run` : `${n}: p50 ${ms(percentile(r.ms, 50))}, p95 ${ms(percentile(r.ms, 95))}, ${Math.round(r.peakMb)} MB, errors ${r.errors}`);
     if (r.why) { why = [`${n} users: ${r.why}`]; break; }
   }
   const extra = [`users: ${parts.join(' | ')}`];

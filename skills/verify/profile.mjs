@@ -6,8 +6,8 @@ import { judgedBase, readBaseline } from './baseline.mjs';
 import { judge } from './expect.mjs';
 import { meter } from './meter.mjs';
 import { DIRECTION, median, runsNeeded, uTest } from './perf.mjs';
-import { baseRef, withWorktree } from './perfrun.mjs';
-import { runCommand } from './runner.mjs';
+import { baseRef, noBase, withWorktree } from './perfrun.mjs';
+import { errorLine, runCommand } from './runner.mjs';
 import { withService } from './users.mjs';
 
 const RATIO = 1.2, GAP_MS = 50, TOP = 3;
@@ -20,6 +20,9 @@ export function slower(before, after, pMax) {
   const direction = p < pMax && p < faster ? DIRECTION.slower : faster < pMax && faster < p ? DIRECTION.faster : null;
   return { slow: direction === DIRECTION.slower && a > b * RATIO && a - b > GAP_MS, p, direction };
 }
+
+/** What the section says about the time: a real difference can be under the limit that fails an item. */
+export const timeText = v => (v.direction === DIRECTION.slower && !v.slow ? 'slower, but within the limit' : v.direction ?? 'no measurable difference');
 
 /** The functions with the most time of their own in .cpuprofile objects: [{ name, ms }], largest first. */
 export function hotFunctions(profiles, top = TOP) {
@@ -48,8 +51,6 @@ async function functionsOf(side, dir, opts) {
   return hotFunctions(readdirSync(dir).flatMap(read));
 }
 
-/** The line that names the error; Node prints the place in its own code above it. */
-const errorLine = text => { const lines = String(text).trim().split('\n'); return lines.find(l => /\b\w*(?:error|exception)\b.*:|: .*\b(?:error|not found|no such)\b/i.test(l)) ?? lines[0]; };
 const span = (label, unit, before, after) => `${label} ${before ? `${Math.round(median(before))} ${unit} -> ` : ''}${Math.round(median(after))} ${unit}`;
 
 /** -> { pass, why, extra } for one local run entry. deps: { repo, runDir, env, timeoutSec, runsMin, pMax }. */
@@ -84,7 +85,7 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
     if (before?.bad.length) { none = before.bad[0]; before = null; }
     if (after.bad.length) return { pass: false, why: [`the command fails when it runs again: ${after.bad[0]} (${after.bad.length} of ${runs + 1} runs): profile: { "once": "<why it cannot run again>" } when that is right`], extra: [] };
     const v = before && slower(before.ms, after.ms, pMax);
-    const how = !v ? '' : ` (${v.direction ?? 'no measurable difference'})`;
+    const how = !v ? '' : ` (${timeText(v)})`;
     const extra = [`profile: ${span('time', 'ms', before?.ms, after.ms)}${how}; ${span('cpu', 'ms', before?.cpu, after.cpu)}; ${span('memory', 'MB', before?.mem, after.mem)}; ${before ? `${runs} + ` : ''}${runs} runs`];
     if (!before) extra.push(`before: none (${none})`);
     if (!v?.slow) return { pass: true, why: [], extra };
@@ -102,5 +103,5 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
       }
       return compare(makeSide(old, dir));
     });
-  } catch (err) { return compare(null, err.message); }
+  } catch (err) { return compare(null, noBase(err)); }
 }

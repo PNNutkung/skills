@@ -15,7 +15,7 @@ const item = () => greet('AC1', { run: 'node pick.mjs 1', expect: 'plus' });
 const tries = (first = 'node pick.mjs -1', other = 'node pick.mjs 1') => [
   { id: 'T1', kind: 'wrong', run: first, want: 'a clear answer' },
   { id: 'T2', kind: 'twice', run: `${other} && ${other}`, want: 'the same answer twice' },
-  { id: 'T3', kind: 'stop', run: `timeout -s KILL 5 ${other}`, want: 'a complete answer' },
+  { id: 'T3', kind: 'stop', run: `${other} & wait $!`, want: 'a complete answer' },
 ];
 const branch = { 'src/a.mjs': SIGN };
 const REASON = { at: 'src/a.mjs:2', case: 'false', why: 'no user can give a negative number' };

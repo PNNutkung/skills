@@ -35,6 +35,9 @@ export function baseRef(repo, perf) {
   try { return git(repo, ['merge-base', 'HEAD', branch]).trim(); } catch (e) { throw new Error(`perf base: git merge-base HEAD ${branch} failed: ${gitErr(e)}`); }
 }
 
+/** The message of baseRef for a comparison that no perf entry asked for. */
+export const noBase = e => e.message.replace(/^perf base: /, '').replace(/: set perf\.base$/, '');
+
 function removeWorktree(repo, dir) {
   try { git(repo, ['worktree', 'remove', '--force', dir]); } catch { /* not registered */ }
   rmSync(dir, { recursive: true, force: true });

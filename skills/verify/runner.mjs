@@ -17,6 +17,13 @@ export function stopWithGroups() {
   }
 }
 
+const LINE_MAX = 500; // the pattern below reads a line many times, so a very long one is cut
+/** The line of an output that names the error (Node prints the place in its own code above it), else other(text): its first line. */
+export function errorLine(text, other = t => t.split('\n')[0]) {
+  const all = String(text).trim();
+  return (all.split('\n').map(l => l.slice(0, LINE_MAX)).find(l => /\b\w*(?:error|exception)\b.*:|: .*\b(?:error|not found|no such)\b/i.test(l)) ?? other(all).slice(0, LINE_MAX)).trim();
+}
+
 /** -> Promise<{ code, output, timedOut, seconds, ms }>; never rejects. ms is the measured wall time (perf entries, ADR 0014).
  * onStart(pid) gets the process group of the command (ADR 0052). */
 export function runCommand(cmd, { cwd, env, timeoutSec = Infinity, onStart }) {

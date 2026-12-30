@@ -89,7 +89,8 @@ describe('the Cases section', () => {
     git(lone, 'init', '-q', '-b', 'work');
     git(lone, 'commit', '-q', '--allow-empty', '-m', 'init');
     const c = caseRuns({ repo: lone, runDir: folder(), tq });
-    assert.match(c.section({ ids: [], commit: 'abc', plan: {} }), /^note: no code to compare with: perf base: no origin\/HEAD, main or master/m);
+    assert.match(c.section({ ids: [], commit: 'abc', plan: {} }), /^result: not checked\ncommit: abc\nnote: no code to compare with: no origin\/HEAD, main or master to take the merge base with$/m);
+    assert.match(c.section({ ids: [], commit: 'abc', plan: { cases: [{ at: 'a.mjs:1', case: 'true', why: 'no user can do it' }] } }), /^result: fail\n.*\n.*\ncases: a\.mjs:1 true is not a case of this change$/m);
   });
 
   // Unreached / fail
@@ -213,6 +214,7 @@ describe('many users', () => {
   test('should name what failed when reset, alive, check or the command stops the level', async () => {
     const why = async e => { const r = await go(e); assert.equal(r.pass, false); return r.why; };
     assert.deepEqual(await why(users({ reset: 'echo no disk; exit 1' })), ['1 users: users.reset failed: no disk']);
+    assert.deepEqual((await go(users({ reset: 'exit 1' }))).extra, ['users: 1: not run']);
     assert.deepEqual(await why(users({ alive: 'exit 4' })), ['1 users: the system does not answer after the run: exit 4']);
     assert.deepEqual(await why(users({ alive: 'echo down; exit 4' })), ['1 users: the system does not answer after the run: down']);
     assert.deepEqual(await why(users({ check: 'exit 5' })), ['1 users: the data is wrong: exit 5']);

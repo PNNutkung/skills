@@ -37,6 +37,7 @@ hash: fd3a1ad36e9c
 - A new test file has no known time → it can put too much work in one shard ([#136](https://github.com/PNNutkung/skills/issues/136)).
 - Use `node --test 'glob'`, not a folder name: Node 22 does not take a bare folder ([performance.md](../../rules/performance.md)).
 - A macOS job can fail because GitHub has no free runner. Look at this before you look for a bug, and run the job again. In PR 130 a job got no runner in 4 runs, and the user accepted the item as missed ([llm-wiki.md](../verify/llm-wiki.md)).
+- macOS has no `timeout` command, and its `wc -l` puts spaces before the number: use `cmd & wait $!` and `$(($(wc -l < file)))` in a test ([#192](https://github.com/PNNutkung/skills/pull/192)).
 - The Node 26 macOS job once hung until the 20 minute limit and named no test file ([#51](https://github.com/PNNutkung/skills/issues/51)).
 - Run `node skills/retro/ratchet.mjs check` before a push: in PR 187 only CI found a test that imported a module of another skill. Call the other skill's CLI in a test ([.ratchet.json](../../.ratchet.json), [PR 187](https://github.com/PNNutkung/skills/pull/187)).
 - Never edit a skill and `evals/` or `tools/exam/` in one pull request: `exam-lock` turns red ([exam/README.md](../../tools/exam/README.md)).
