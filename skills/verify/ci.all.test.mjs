@@ -111,5 +111,7 @@ test('should write a failing section when a job is open', () => {
 test('should say to run the tests by hand and not block when the repository has no CI', () => {
   const s = testsSection({ jobs: [], open: [], none: true }, { sha: SHA, notCounted: {} });
   assert.ok(s.includes('no CI in this repository: run the tests by hand'), s);
+  assert.ok(lineWith(s, 'env: ci (gh check runs)'), s);
+  assert.ok(lineWith(s, `run: gh api repos/{owner}/{repo}/commits/${SHA}/check-runs`), s);
   assert.ok(s.split('\n').includes('result: pass'), s);
 });

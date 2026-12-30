@@ -110,7 +110,7 @@ describe('many users', { concurrency: true }, () => {
   });
 
   // Down / fail
-  test('should stop at 5 users and name the data when users lose each other\'s rows', async t => {
+  test('should stop at 5 users and name the data when users lose rows of each other', async t => {
     const { fx, r } = await verified(t, adding());
     assert.equal(r.code, 1);
     assert.match(r.out.failed[0].why.join('; '), /^5 users: the data is wrong: expected 5 rows, found [1-4]$/);

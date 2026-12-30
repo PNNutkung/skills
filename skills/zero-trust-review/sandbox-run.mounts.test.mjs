@@ -273,7 +273,7 @@ const TMPMSG = /writes are allowed only under the system temp dir/;
 test('should allow --rw only below the system temp dir when validate checks the mounts', () => {
   const tmpRoot = realpathSync(tmpdir());
   const refused = {
-    '~/anything': join(HOME, 'anything'), 'a repo checkout in home': HERE, '~/Library/LaunchAgents': join(HOME, 'Library', 'LaunchAgents'), '~/.local/bin': join(HOME, '.local', 'bin'), '~/bin': join(HOME, 'bin'),
+    '~/anything': join(HOME, 'anything'), 'a repo checkout in home': homeToolDir(), '~/Library/LaunchAgents': join(HOME, 'Library', 'LaunchAgents'), '~/.local/bin': join(HOME, '.local', 'bin'), '~/bin': join(HOME, 'bin'),
     '~/.zshrc': join(HOME, '.zshrc'), '~/.bashrc': join(HOME, '.bashrc'), '~/.gitconfig': join(HOME, '.gitconfig'), '~/.config/git': join(HOME, '.config', 'git'),
     '/usr/local': '/usr/local', '/opt/homebrew': '/opt/homebrew', '/etc': '/etc', 'the tmp root itself': tmpRoot, '/tmp itself': '/tmp', '/private': '/private',
   };
@@ -286,7 +286,7 @@ test('should allow --rw only below the system temp dir when validate checks the 
 });
 
 test('should exit 64 and not run the command when the CLI gets --rw outside the temp dir', async () => {
-  for (const p of [join(HOME, 'anything'), HERE, join(HOME, 'Library', 'LaunchAgents'), '/usr/local']) {
+  for (const p of [join(HOME, 'anything'), homeToolDir(), join(HOME, 'Library', 'LaunchAgents'), '/usr/local']) {
     const { r, ran } = await attempt(['--rw', p]);
     assert.equal(r.code, 64, `${p}: ${r.stderr}`);
     assert.match(r.stderr, TMPMSG);
@@ -298,7 +298,7 @@ test('should exit 64 and not run the command when the CLI gets --rw outside the 
 test('should judge a symlink in tmp by where it lands when it is given to --rw', () => {
   const lnk = target => { const l = join(mk(), 'l'); symlinkSync(target, l); return l; };
   const tool = homeToolDir();
-  for (const target of [tool, HERE, HOME, '/usr/local']) {
+  for (const target of [tool, HOME, '/usr/local']) {
     assert.match(usageOf(() => validate(parseArgs(['--rw', lnk(target), '--', '/bin/true']))) ?? 'not refused', /^--rw .* is refused/, target);
   }
   assert.match(usageOf(() => validate(parseArgs(['--rw', lnk(tool), '--', '/bin/true']))), TMPMSG);

@@ -153,7 +153,11 @@ describe('the CI jobs', () => {
       assert.match(md, /^result: fail$/m);
       assert.equal(md.split('\n').filter(l => l === said).length, 1, md);
     }
-    assert.match(section([]), /^no CI in this repository: run the tests by hand$/m); // an empty folder of workflows
+    const none = section([]); // an empty folder of workflows
+    assert.match(none, /^no CI in this repository: run the tests by hand$/m);
+    assert.match(none, /^env: ci \(gh check runs\)$/m);
+    assert.match(section(['.gitlab-ci.yml']), /^env: ci \(glab commit statuses\)$/m);
+    assert.match(section(['.github/workflows/a.yml', '.gitlab-ci.yml']), /^env: ci \(gh check runs\)$/m); // both files: GitHub runs the jobs
   });
 
   // Tests / edge
@@ -266,6 +270,12 @@ describe('many users', () => {
   test('should say that the service was not ready when it never answers', async () => {
     const wait = withService({ run: 'exec tail -f /dev/null', ready: 'exit 1' }, { cwd: base, env: ENV, readySec: 0.3 }, () => 'ran');
     await assert.rejects(wait, { message: 'the service was not ready in 0.3 s: exit 1' });
+  });
+
+  // Service / edge
+  test('should show the last 4000 characters when a server that ends writes one very long line', async () => {
+    const wait = withService({ run: "printf 'a%.0s' {1..4100}; printf 'b%.0s' {1..3999}; exit 1", ready: 'exit 1' }, { cwd: base, env: ENV }, () => 'ran');
+    await assert.rejects(wait, { message: `the service ended before it was ready: a${'b'.repeat(3999)}` });
   });
 
   // RealCases / edge
