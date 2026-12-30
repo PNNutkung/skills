@@ -55,9 +55,8 @@ export function conditionsOf(source, lines, lang = 'js') {
     const from = T[lo].line, to = T[hi - 1].line;
     if (lines && !Array.from({ length: to - from + 1 }, (_, k) => from + k).some(l => lines.has(l))) return;
     const text = src.slice(T[lo].pos, T[hi - 1].endPos).replace(/\s+/g, ' ');
-    found.push({ line: from, text: text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX)}...` : text, case: name, kind, count: inStatic[lo] ? at => count(at.statics ?? at) : count, pos: T[lo].pos });
+    found.push({ line: from, text: text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX)}...` : text, case: name, kind, count, pos: T[lo].pos });
   };
-  const inStatic = [];
   const told = x => at => { const n = x.est(at), hi = x.hi(at); return hi <= 0 ? 0 : n > 0 ? n : x.lo(at) > 0 ? x.lo(at) : null; };
   const pair = (lo, hi, kind, names, first, second) => { add(lo, hi, kind, names[0], told(first)); add(lo, hi, kind, names[1], told(second)); };
   const literal = (lo, hi) => hi - lo === 1 && (T[lo].t === 'num' || T[lo].t === 'str' || (T[lo].t === 'id' && LITERAL_WORDS.has(T[lo].v)));
@@ -153,15 +152,6 @@ export function conditionsOf(source, lines, lang = 'js') {
     }
     return j;
   }
-  // the static fields and blocks of a class: V8 counts them in a function of their own, over the same range as the one for the other fields
-  T.forEach((_, i) => {
-    if (!word(i, 'static') || inStatic[i]) return;
-    let j = i + 1, typed = false;
-    const ends = k => is(k, ';') || is(k, '=') || (!typed && (is(k, '(') || is(k, '<'))) || (k > i + 1 && newLine(k) && newStatement(k - 1, k)); // a method has its ( first; the next member starts on a line of its own
-    while (!is(i + 1, '{') && j < T.length && !(M[j] < j) && !ends(j)) { typed ||= is(j, ':'); j = next(j); }
-    const from = is(j, '=') ? j + 1 : is(i + 1, '{') ? j : -1;
-    for (let k = from, e = from < 0 ? 0 : stmtEnd(from); k < e; k++) inStatic[k] = true;
-  });
   const direct = new Set(); // the start of each statement that is a body: nothing of the block follows it
   const conts = new Map(); // the start of a statement -> the offset after it, where V8 counts how often it ended
   T.forEach((_, i) => {
@@ -274,18 +264,37 @@ export function conditionsOf(source, lines, lang = 'js') {
   const span = (from, to, node) => { if (from < to && from < T.length) spans[from].push([to, node]); };
   const closing = [];
   for (let i = 0, open = []; i < T.length; i++) { if (M[i] < i) open.pop(); closing[i] = open.length ? M[open.at(-1)] : T.length; if (closeOf(i) > i) open.push(i); }
-  /** The end of the right side of a logical operator: && binds closer than || and ??. */
-  const operandEnd = k => endOf(k, i => T[i].t === 'p' && LOGICAL.has(T[i].v) && (!is(i, '&&') || is(k, '&&')));
+  const closesType = i => T[i].t === 'p' && /^>+$/.test(T[i].v);
+  /** The index after the `<..>` at i, or i when it has no end. */
+  function angles(i) {
+    let depth = 0;
+    for (let k = i; k < T.length && !(M[k] < k) && !is(k, ';'); k = next(k)) {
+      if (is(k, '<')) depth++; else if (closesType(k)) depth -= T[k].v.length;
+      if (depth <= 0) return k + 1;
+    }
+    return i;
+  }
   /** The index after the type arguments `<..>` at i when a call follows them, else i. */
   function typeArgs(i) {
-    if (!isTs || !is(i, '<') || !joined(i)) return i;
-    let depth = 0, k = i;
-    for (; k < T.length && !(M[k] < k) && !is(k, ';'); k = next(k)) {
-      if (is(k, '<')) depth++; else if (T[k].t === 'p' && /^>+$/.test(T[k].v)) depth -= T[k].v.length;
-      if (depth <= 0) break;
-    }
-    return depth === 0 && is(k + 1, '(') ? k + 1 : i;
+    const j = isTs && is(i, '<') && joined(i) ? angles(i) : i;
+    return is(j, '(') ? j : i;
   }
+  const endsType = i => endsValue(i) || closesType(i) || word(i, 'void');
+  const nextInType = j => Math.max(next(j), is(j, '<') ? angles(j) : 0);
+  // a class -> the offsets of its static fields and blocks. V8 counts them in one function and the own fields in another, and the ranges of the two overlap
+  const statics = new Map();
+  T.forEach((_, i) => {
+    if (!word(i, 'static')) return;
+    let j = i + 1, typed = false;
+    const ends = k => is(k, ';') || is(k, '=') || (!typed && (is(k, '(') || is(k, '<'))) || (k > i + 1 && newLine(k) && endsType(k - 1) && startsValue(k)); // a method has its ( first; the next member starts on a line of its own
+    while (!is(i + 1, '{') && j < closing[i] && !ends(j)) { typed ||= is(j, ':'); j = nextInType(j); }
+    const from = is(j, '=') ? j + 1 : is(i + 1, '{') ? j : -1;
+    if (from > 0) statics.set(closing[i], [...(statics.get(closing[i]) ?? []), [T[i].pos, T[Math.max(from, stmtEnd(from)) - 1].endPos]]);
+  });
+  /** The static parts of a class, or undefined. Its function starts at the { of the class (Node 22) or at the first member that it runs (Node 24). */
+  const staticsAt = offset => { const i = T.findIndex(t => t.pos >= offset); return statics.get(is(i, '{') && !word(i - 1, 'static') ? closeOf(i) : closing[i]); };
+  /** The end of the right side of a logical operator: && binds closer than || and ??. */
+  const operandEnd = k => endOf(k, i => T[i].t === 'p' && LOGICAL.has(T[i].v) && (!is(i, '&&') || is(k, '&&')));
   /** The end of the part that `?.` at i skips when its left side is null: the calls and the names after it. */
   function chainEnd(i) {
     let j = is(i + 1, '<') ? i + 1 : next(i + 1);
@@ -299,7 +308,7 @@ export function conditionsOf(source, lines, lang = 'js') {
   /** The index after the type `: ..` at i: the `=>`, the `=` or the { of the body that follows it. */
   function afterType(i) {
     let j = i + 1;
-    while (j < T.length && !(M[j] < j) && ![';', ',', '=', '=>'].some(v => is(j, v)) && !(j > i + 1 && endsValue(j - 1) && (is(j, '{') || newLine(j)))) j = next(j);
+    while (j < T.length && !(M[j] < j) && ![';', ',', '=', '=>'].some(v => is(j, v)) && !(j > i + 1 && endsType(j - 1) && (is(j, '{') || newLine(j)))) j = nextInType(j);
     return j;
   }
   /** Is the `=` at i the default value of a parameter or of a name in a pattern? */
@@ -393,34 +402,44 @@ export function conditionsOf(source, lines, lang = 'js') {
     const lo = startOf(i), hi = endOf(i);
     if (lo < i && hi > i + 1) value(tree(lo, hi), flow(lo));
   }
-  return found.sort((a, b) => a.pos - b.pos).map(({ pos: _pos, ...c }) => c); // sort is stable: the two sides of one part keep their order
+  const out = found.sort((a, b) => a.pos - b.pos).map(({ pos: _pos, ...c }) => c); // sort is stable: the two sides of one part keep their order
+  return Object.defineProperty(out, 'staticsAt', { value: staticsAt }); // for caseCounts; not enumerable, so the list compares as a plain one
+}
+
+const OWN = '<instance_members_initializer>', STATIC = '<static_initializer>';
+/** partsOf(f, r): the parts of a range that count. The function for the static fields of a class covers its own fields too, and the other way round.
+ * When the static ones never ran, the class was never made: then nothing in the range ran. */
+function clipper(functions, staticsAt) {
+  const listOf = f => (staticsAt && [OWN, STATIC].includes(f.functionName) ? staticsAt(f.ranges[0].startOffset) : undefined);
+  const made = new Set(functions.filter(f => f.functionName === STATIC && f.ranges[0].count > 0).map(listOf));
+  return (f, r) => {
+    const list = listOf(f);
+    if (!list || !made.has(list)) return [[r.startOffset, r.endOffset]];
+    const cut = list.map(([a, b]) => [Math.max(a, r.startOffset), Math.min(b, r.endOffset)]).filter(([a, b]) => a < b);
+    return f.functionName === OWN ? [...cut, [r.endOffset]].map(([a], i) => [i ? cut[i - 1][1] : r.startOffset, a]) : cut;
+  };
 }
 
 /** A report (the functions of one script in one process) as at(offset): the count of the smallest range that holds the offset, 0 when none does.
  * at.flow(offset, node): the count of the nearest place before the offset where V8 counts, in the same function; a node is {pos, of(at)?, up?}. */
-function counter(functions) {
-  const byStart = (a, b) => (b.endOffset - b.startOffset) - (a.endOffset - a.startOffset) || a.count - b.count;
-  const ranges = functions.flatMap(f => f.ranges).sort(byStart), whole = functions.map(f => f.ranges[0]).filter(Boolean).sort(byStart);
-  const counts = new Int32Array(ranges.reduce((m, r) => Math.max(m, r.endOffset), 0)), inside = new Int32Array(counts.length).fill(-1);
-  for (const r of ranges) counts.fill(r.count, r.startOffset, r.endOffset);
-  whole.forEach((r, i) => inside.fill(i, r.startOffset, r.endOffset));
+function counter(functions, staticsAt) {
+  const byStart = (a, b) => (b.r.endOffset - b.r.startOffset) - (a.r.endOffset - a.r.startOffset) || a.r.count - b.r.count;
+  const ranges = functions.flatMap(f => f.ranges.map(r => ({ f, r }))).sort(byStart), whole = functions.filter(f => f.ranges[0]).map(f => ({ f, r: f.ranges[0] })).sort(byStart);
+  const partsOf = clipper(functions, staticsAt);
+  const counts = new Int32Array(ranges.reduce((m, { r }) => Math.max(m, r.endOffset), 0)), inside = new Int32Array(counts.length).fill(-1);
+  for (const { f, r } of ranges) for (const [a, b] of partsOf(f, r)) counts.fill(r.count, a, b);
+  whole.forEach(({ f, r }, i) => { for (const [a, b] of partsOf(f, r)) inside.fill(i, a, b); });
   const at = offset => counts[offset] ?? 0, fn = offset => inside[offset] ?? -1;
   at.flow = (offset, node) => {
     for (let n = node; n; n = n.up) if (fn(n.pos) === fn(offset)) return n.of ? n.of(at) : at(n.pos);
-    return whole[fn(offset)]?.count ?? 0;
+    return whole[fn(offset)]?.r.count ?? 0;
   };
   return at;
 }
 
 /** How often each case ran, summed over the reports (null: a report of other code); null: no report shows it and at least one cannot tell. */
 export function caseCounts(cases, reports) {
-  const ats = reports.map(r => {
-    if (!r) return null;
-    const same = r.filter(f => f.functionName === '<static_initializer>' && r.some(o => o.functionName === '<instance_members_initializer>' && ['startOffset', 'endOffset'].every(k => o.ranges[0][k] === f.ranges[0][k])));
-    if (!same.length) return counter(r);
-    const statics = r.filter(f => f.functionName !== '<instance_members_initializer>' || !same.some(s => ['startOffset', 'endOffset'].every(k => s.ranges[0][k] === f.ranges[0][k])));
-    return Object.assign(counter(r.filter(f => !same.includes(f))), { statics: counter(statics) });
-  });
+  const ats = reports.map(r => r && counter(r, cases.staticsAt));
   return cases.map(c => {
     const each = ats.map(at => at && c.count(at)), sum = each.reduce((s, n) => s + Math.max(0, n ?? 0), 0);
     return sum === 0 && each.includes(null) ? null : sum;

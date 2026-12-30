@@ -536,6 +536,8 @@ describe('counts where V8 has none of its own', () => {
     assert.deepEqual([none.both(1, 'process.argv[2]'), none.both(1, 'process.argv[3]'), none.both(2, 'x'), none.both(3, 'y')], [[1, 0], [0, 1], [0, 0], [0, 0]]);
     const used = run(text, [['1', '1', '1']]);
     assert.deepEqual([used.both(1, 'process.argv[3]'), used.both(2, 'x'), used.both(3, 'y')], [[1, 0], [1, 0], [0, 0]]);
+    const never = run(src('const t = () => true;', 'class E { static s = 1; k = t() ? 1 : 2; static u = 2; j = t() ? 1 : 2 }', 'if (process.argv[2]) { class F { static s = 1; k = 1; m(x) { return x ? 1 : 2; } } }'));
+    assert.deepEqual([never.both(2, 't()'), never.both(3, 'x')], [[0, 0], [0, 0]]);
     const alone = run(src('class B { static s = process.argv[2] || 5; }', 'class C { k = process.argv[2] || 5; }', 'new C();'));
     assert.deepEqual([alone.both(1, 'process.argv[2]'), alone.both(2, 'process.argv[2]')], [[0, 1], [0, 1]]);
   });
@@ -578,8 +580,22 @@ describe('counts where V8 has none of its own', () => {
   it('should count the right field when a static one has a type or stands on a line with no semicolon', () => {
     const typed = run(src('const t = () => process.argv[2] ?? true;', 'class A { k = 1; static h: { [k: string]: any } = t() ? { a: 1 } : { b: 2 }; static g: (x: number) => number = t() ? x => x : x => 1; static m<T>(x: T) { return x ? 1 : 2; } }', 'new A(); new A();'), undefined, 'mts');
     assert.deepEqual([typed.both(2, 't()'), typed.both(2, 'x')], [[1, 0], [0, 0]]);
+    for (const type of ['Map<string, Set<any>>', 'void', 'string', 'string |\n null']) {
+      const r = run(src('const t = () => true;', `class A { static cache: ${type}`, 'k = t() ? 1 : 2 }', 'new A(); new A();'), undefined, 'mts');
+      assert.deepEqual(r.both(type.includes('\n') ? 4 : 3, 't()'), [2, 0], type);
+    }
     const bare = run(src('const t = () => true;', 'class D {', '  static one', '  k = t() ? 1 : 2', '  static two = t() ? 1 : 2', '  j = t() ? 1 : 2', '}', 'new D(); new D();'));
     assert.deepEqual([4, 5, 6].map(l => bare.both(l, 't()')), [[2, 0], [1, 0], [2, 0]]);
+  });
+
+  // Counts / edge
+  it('should read both functions of a class when their ranges start at their own first member and overlap', () => {
+    const text = 'class D { static { x ? 1 : 2; } k = y ? 1 : 2; static z = w ? 1 : 2; }', at = (t, k = 0) => text.indexOf(t) + k; // as Node 24 writes it
+    const fn = (functionName, count, ...ranges) => ({ functionName, ranges: ranges.map(([startOffset, endOffset], i) => ({ startOffset, endOffset, count: i ? 0 : count })) });
+    const report = [fn('', 1, [0, text.length]), fn('<static_initializer>', 1, [at('{ x'), at('; }', 2)], [at(': 2; } k'), at('; } k')]), fn('<instance_members_initializer>', 4, [at('k ='), at('; static z')], [at(': 2; static'), at('; static z')])];
+    const cases = conditionsOf(text, null), counts = caseCounts(cases, [report]), of = t => cases.flatMap((c, i) => (c.text === t ? [counts[i]] : []));
+    assert.deepEqual([of('x'), of('y')], [[1, 0], [4, 0]]);
+    assert.deepEqual([cases.staticsAt(at('{ x')), cases.staticsAt(at('k =')), cases.staticsAt(at('{ static')), cases.staticsAt(text.length + 1)].map(v => v?.length), [2, 2, 2, undefined]);
   });
 
   // Counts / edge
@@ -594,6 +610,10 @@ describe('counts where V8 has none of its own', () => {
       'const { q = no() || 1 }: any = { q: 1 };', 'try { throw { code: 1 }; } catch ({ code = no() || 1 }) { void code; }', 'const h = (a: any, y = 1) => (a ? f(y = a || 2) : y);', 'f(1); g(1); new K().m(1); h(0); void q;'), undefined, 'mts');
     assert.deepEqual([2, 3, 4, 5, 6].map(l => m.both(l, 'no()')), Array(5).fill([null, 0]));
     assert.deepEqual(m.get(7, 'a', 'true'), 0); // a value that is set in a call is no default
+    for (const type of ['void', 'Promise<void>', 'Map<string, Set<any>>', 'any[]', '(a: 1) => void', '{ a: 1 } | null']) {
+      const r = run(src('const no = () => { throw new Error("not needed"); };', `function f(x: any = no() || 1): ${type} { return x; }`, `const { q = no() || 1 }: Record<string, ${type}> = { q: 1 } as any;`, 'f(1); void q;'), undefined, 'mts');
+      assert.deepEqual([r.both(2, 'no()'), r.both(3, 'no()')], [[null, 0], [null, 0]], type);
+    }
     const far = run(src('const no = () => { throw new Error("not needed"); };', 'function f(x: any = no() || 1): string | { a: 1 }', '{ return x; }', 'const g = (a: any, y = [0]) => (a ? [y[0] = a || 2] : y);', 'const h = (a: any, y = 1) => a ? String(y = a || 2) : y', 'f(1); g(0); h(0);'), undefined, 'mts');
     assert.deepEqual([far.both(2, 'no()'), far.get(4, 'a', 'true'), far.get(5, 'a', 'true')], [[null, 0], 0, 0]);
   });

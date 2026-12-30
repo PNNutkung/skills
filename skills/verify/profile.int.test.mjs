@@ -52,7 +52,7 @@ const SLOW = { files: { 'work.mjs': spin(0) }, branch: { 'work.mjs': spin(600) }
 const PROVEN = { env: { ...ENV, VERIFY_PERF_P_MAX: '0.2' } };
 const work = (more = {}) => greet('AC1', { run: 'node work.mjs', expect: 'work done', ...more });
 const SIDES = String.raw`cpu \d+ ms -> \d+ ms; memory \d+ MB -> \d+ MB; \d+ \+ \d+ runs`;
-const BOTH = new RegExp(String.raw`^profile: time \d+ ms -> \d+ ms \((no measurable difference|(faster|slower) by [^)]*)\); ${SIDES}$`, 'm');
+const BOTH = new RegExp(String.raw`^profile: time \d+ ms -> \d+ ms \((no measurable difference|faster|slower(, but within the limit)?)\); ${SIDES}$`, 'm');
 const ALONE_LINE = /^profile: time \d+ ms; cpu \d+ ms; memory \d+ MB; \d+ runs$/m;
 
 async function profiled(t, entry, opts = {}) {

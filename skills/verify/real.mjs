@@ -12,8 +12,8 @@ export const sentence = v => nonEmpty(v) && (v.trim().split(/\s+/).length >= WOR
 // where a command can start (also after `then`), what may stand before the tool (a wrapper with its options), and a path in front of the tool
 // Each text must have one reading only, or a long command takes exponential time: so some options always have a value, some never, and for the others a value is
 // no subcommand and no wrapper. What stands after `--` belongs to the program, or is the command that a wrapper starts
-const NO_VALUE = String.raw`-(?:hot|watch|smol|silent)\s`, WITH_VALUE = String.raw`(?:[ugC]|-(?:prefix|filter|workspace|dir|cwd|extra|config|package))\s`, WORDS = 'run|start|exec|x|dlx|npx|bunx|env|time|sudo|nice|timeout|uv|pnpm|yarn|npm';
-const OPTS = String.raw`(?:-${NO_VALUE}\s*|-${WITH_VALUE}\s*\S+\s+|-(?!-\s|${NO_VALUE}|${WITH_VALUE})\S+\s+(?:(?!-|(?:${WORDS})\s)\S+\s+)??)*?`;
+const NO_VALUE = String.raw`-(?:hot|watch|smol|silent)\s`, WITH_VALUE = String.raw`(?:[ugC]|-(?:prefix|filter|workspace|dir|cwd|extra|config|package))\s`, WORDS = 'run|start|exec|x|dlx|npx|bunx|env|time|sudo|nice|xvfb-run|timeout|uv|poetry|pipenv|pdm|hatch|rye|bundle|pnpm|yarn|npm|bun';
+const OPTS = String.raw`(?:-${NO_VALUE}\s*|-${WITH_VALUE}\s*\S+\s+|-(?!-\s|${NO_VALUE}|${WITH_VALUE})\S+\s+(?:(?!-|[A-Za-z_]\w*=|(?:[\w.@~-]*/)*(?:${WORDS})\s)\S+\s+)??)*?`;
 const WRAP = String.raw`${OPTS}(?:--\s+)?`, END = String.raw`(?=\s|$|[;&|)])`, DIR = String.raw`(?:[\w.@~-]*/)*`;
 const START = String.raw`(?:^|[;&|(\n]\s*|\bthen\s+|\bdo\s+)(?:[A-Za-z_]\w*=\S*\s+|${DIR}(?:npx|bunx|exec|env|time|sudo|nice|xvfb-run)\s+${WRAP}|timeout\s+${WRAP}[\d.]+\w?\s+|(?:uv|poetry|pipenv|pdm|hatch|rye|bundle|npm|pnpm|yarn|bun)\s+(?:run|exec|dlx|x)\s+${WRAP})*${DIR}`;
 const RUNNERS = [

@@ -57,7 +57,7 @@ describe('the tests of a bug', () => {
     assert.deepEqual((await check({ tests: all(at('test/red.test.sh')) })), { errors: ['AC1: test/red.test.sh does not pass now: still broken'], lines: [] });
     write({ 'test/early.test.sh': `test -f src2.txt || { echo no src2; exit 1; }\necho "${NAME}"\n` });
     assert.deepEqual((await check({ tests: all(at('test/early.test.sh')) })).errors, [`AC1: test/early.test.sh fails on ${failedAt.slice(0, 7)} before it gets to "${NAME}": no src2`]);
-    write({ 'test/node.test.mjs': `import { test } from 'node:test';\ntest('${NAME}', () => { throw new Error('the sum is 6'); });\n` });
+    write({ 'test/node.test.mjs': `import { test } from 'node:test';\ntest('should show an error: no name', () => {});\ntest('${NAME}', () => { throw new Error('the sum is 6'); });\n` });
     assert.match((await check({ tests: all(at('test/node.test.mjs', { cmd: 'node --test {file}' })) })).errors[0], /^AC1: test\/node\.test\.mjs does not pass now: .*the sum is 6/);
   });
 

@@ -24,7 +24,7 @@ test('should say it is a test run when the command starts a test runner or a tes
 test('should say it is no test run when the command only has the word test in a name or a text', () => {
   const runs = ['node cli.mjs check', 'node tools/test-data.mjs', 'curl localhost/test', 'git commit -m "add test"', 'make test-data', 'npm install jest', 'node jest-report.mjs', 'echo npm test',
     'cargo -q run -- test', 'npm -s start -- --env test', 'bun --hot server.ts --env test', 'gradle -q run --args test', 'npm --prefix test run build', 'pnpm --filter test build', 'sudo -u test node cli.mjs',
-    ...['yarn run -a npx ', 'npx -y ', 'sudo -u npx ', 'env -- ', 'uv run --extra b -- '].map(w => w.repeat(200))]; // a long text must not take long
+    ...['yarn run -a npx ', 'npx -y ', 'sudo -u npx ', 'env -- ', 'uv run --extra b -- ', '-a ./npx ', '-a bundle exec ', 'env -i A=1 ', '-a xvfb-run '].map(w => `npx ${w.repeat(200)}z`)]; // a long text must not take long
   for (const cmd of runs) assert.equal(isTestRun(cmd), false, cmd);
 });
 

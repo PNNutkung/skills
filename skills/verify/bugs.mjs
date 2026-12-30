@@ -24,6 +24,9 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const short = sha => sha.slice(0, 7);
 const lastLine = text => String(text).trim().split('\n').at(-1);
 
+/** The line of a test run that says what is wrong: not one of a test that passed. */
+const failLine = output => errorLine(String(output).split('\n').filter(l => !/^\s*(?:✔|ok\b|# Subtest)/.test(l)).join('\n'), lastLine);
+
 /** Does the test source use a UI test tool: a known one, or the one the plan names. */
 export const usesUiTool = (source, extra) => UI_TOOL.test(source) || (nonEmpty(extra) && new RegExp(`\\b${esc(extra)}\\b`, 'i').test(source));
 
@@ -89,10 +92,10 @@ export async function checkBug(bug, { repo, runDir, failedAt, testCmd, uiTool, a
     if (existsSync(join(repo, 'node_modules')) && !existsSync(join(old, 'node_modules'))) symlinkSync(join(repo, 'node_modules'), join(old, 'node_modules'));
     for (const t of tests) {
       const now = await runCommand(t.cmd, { cwd: repo, ...opts });
-      if (now.code !== 0) { errors.push(`${bug.id}: ${t.file} does not pass now: ${errorLine(now.output, lastLine)}`); continue; }
+      if (now.code !== 0) { errors.push(`${bug.id}: ${t.file} does not pass now: ${failLine(now.output)}`); continue; }
       const then = await runCommand(t.cmd, { cwd: old, ...opts });
       if (then.code === 0) errors.push(`${bug.id}: ${t.file} passes on ${short(failedAt)}, where the real run failed: the test does not show the bug`);
-      else if (!then.output.includes(t.name)) errors.push(`${bug.id}: ${t.file} fails on ${short(failedAt)} before it gets to "${t.name}": ${errorLine(then.output, lastLine)}`);
+      else if (!then.output.includes(t.name)) errors.push(`${bug.id}: ${t.file} fails on ${short(failedAt)} before it gets to "${t.name}": ${failLine(then.output)}`);
       else lines.push(`test: ${t.level} ${t.file} "${t.name}" fails on ${short(failedAt)}, passes now`);
     }
   });
