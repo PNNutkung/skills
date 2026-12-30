@@ -3,8 +3,8 @@ type: topic
 title: verify by real runs
 summary: Real runs in place of test runs, tries, profile, users at once, condition cases and the tests of a bug.
 covers: ["skills/verify/real.mjs", "skills/verify/realrun.mjs", "skills/verify/tries.mjs", "skills/verify/profile.mjs", "skills/verify/users.mjs", "skills/verify/cases.mjs", "skills/verify/bugs.mjs", "skills/test-quality/conditions.mjs"]
-checked: 567330f59
-hash: 9392ce191edc
+checked: 528d4184f
+hash: 7d4b44e4ae08
 ---
 
 ## How it works now
@@ -25,6 +25,7 @@ hash: 9392ce191edc
 - A server that is stopped with SIGTERM writes no counts by itself. `flush.mjs` is preloaded for that ([flush.mjs](../../skills/verify/flush.mjs)).
 - A try that gives the same result again keeps its verdict; a changed result needs a new one ([realrun.mjs](../../skills/verify/realrun.mjs)).
 - The regular expressions that find a test runner must read a text in one way only: an option value that could also be a wrapper (`npx -y npx ...`) took more than 9 minutes on one long command ([real.mjs](../../skills/verify/real.mjs)).
+- One busy moment of the machine makes equal code look slower (290 → 619 ms on a macOS runner). A slower time must show in two rounds ([profile.mjs](../../skills/verify/profile.mjs)).
 - Load runs with users never go to production ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 
 ## Open work
