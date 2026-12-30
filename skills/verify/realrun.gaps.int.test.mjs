@@ -172,6 +172,7 @@ describe('the server of an item', { concurrency: true }, () => {
   });
 
   // Service / edge
+  // allow: Blank Service
   test('should still end with the code of the signal when a group is gone already', () => {
     const code = `import { liveGroups, stopWithGroups } from ${JSON.stringify(new URL('./runner.mjs', import.meta.url).href)};\nstopWithGroups();\nliveGroups.add(2 ** 22 + 1);\nsetInterval(() => {}, 1000);\nprocess.kill(process.pid, 'SIGTERM');`;
     assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', code], { timeout: 20000 }).status, 128 + 15);
