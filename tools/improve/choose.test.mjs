@@ -70,11 +70,11 @@ describe('the problem that counts', () => {
 
 describe('a round with nothing to do', () => {
   // PickNone / happy
-  it('should pick nothing when there is no signal', () => assert.deepEqual(choose({ signals: [] }), { pick: null, needsCode: [], waiting: [] }));
+  it('should pick nothing when there is no signal', () => assert.deepEqual(choose({ signals: [] }), { pick: null, needsCode: [], waiting: [], rankBy: 'count' }));
 
   // PickNone / edge
   it('should leave out a finding when it says that there is no problem', () => {
-    assert.deepEqual(choose({ signals: [line('no-problem', 1), line('no-problem', 2, { skill: 'none', fix: 'code' })] }), { pick: null, needsCode: [], waiting: [] });
+    assert.deepEqual(choose({ signals: [line('no-problem', 1), line('no-problem', 2, { skill: 'none', fix: 'code' })] }), { pick: null, needsCode: [], waiting: [], rankBy: 'count' });
   });
 });
 

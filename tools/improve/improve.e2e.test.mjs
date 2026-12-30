@@ -22,7 +22,7 @@ describe('one whole round', () => {
   it('should go from a retro to a page when each program does its part', () => {
     const fx = fixture({ signals: TWICE.slice(0, 1) });
     put(fx.repo, LOG, get(fx.repo, LOG) + row('2026-02-01', 'nut/new', 1));
-    const run = fx.run({ findings: [{ id: 'F1', title: 'the shard is slow again' }], entries: [{ finding: 'F1', skill: 'alpha', problem: 'slow-ci', fix: 'text' }] });
+    const run = fx.run({ findings: [{ id: 'F1', title: 'the shard is slow again' }], entries: [{ finding: 'F1', skill: 'alpha', problem: 'slow-ci', fix: 'text', lost: 'unknown' }] });
     assert.equal(start(fx, 'signals.mjs', 'add', '--run', run, '--pr', '9').code, 0);
     assert.equal(start(fx, 'signals.mjs', 'check', '--base', 'origin/main').code, 0);
     fx.onMain({ [SIGNALS]: get(fx.repo, SIGNALS), [LOG]: get(fx.repo, LOG) });

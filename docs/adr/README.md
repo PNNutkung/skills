@@ -51,5 +51,6 @@
 | [47](0047-kigou-options.md) | Options on a question page follow the Kigou layout | Accepted | `skills/review-page/**`, `skills/definition-of-done/**`, `skills/ticket-writer/**`, `rules/checks/copies.mjs` |
 | [48](0048-rsi-cut-refresh.md) | The loop also cuts text, and the exam gets new cases (RSI loop, PR 4b) | Accepted | `tools/improve/**`, `tools/exam/**`, `evals/**`, `docs/adr/**` |
 | [49](0049-decided-list.md) | Question pages ask only what matters and list the other decisions | Accepted | `skills/review-page/**`, `skills/definition-of-done/**`, `rules/ask-dont-assume.md` |
+| [50](0050-rsi-real-use.md) | The loop checks a merged fix in real work, and ranks problems by cost | Accepted | `tools/improve/**`, `docs/retro/**`, `docs/adr/**` |
 | [51](0051-free-numbers.md) | Free ADR numbers and plugin versions, and a CI check for a clash | Accepted | `skills/definition-of-done/**`, `skills/dev-workflow/SKILL.md`, `hooks/dod-adr-sync.mjs`, `rules/checks/numbers*.mjs`, `.github/workflows/test.yml` |
 <!-- /adr-index -->

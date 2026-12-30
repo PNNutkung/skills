@@ -23,6 +23,8 @@ const FIELDS = {
   fix: [v => v === 'text' || v === 'code', '"text" or "code"'],
   text: [v => isFilled(v) && v.length <= TEXT_MAX, `one line of at most ${TEXT_MAX} characters`],
 };
+const isCount = v => Number.isSafeInteger(v) && v >= 0, isBase = v => typeof v === 'string' && /^[a-f\d]{40}$/.test(v);
+const OPTIONAL = ['run', 'minutes', 'tokens', 'base'];
 const MARKS = ['corrected', 'asked'], isRun = v => typeof v === 'string' && /^[a-f\d]{12}$/.test(v);
 
 /** Why one signal is not a good line: [reason]. */
@@ -34,8 +36,10 @@ export function signalErrors(s) {
     ...(isProof(kind, s.proof) ? [] : [`"proof" must be a link ${REPO_URL}/${kind}/<number>`]),
     ...MARKS.filter(key => key in s && s[key] !== true).map(key => `"${key}" is true or not there`),
     ...(!('run' in s) || isRun(s.run) ? [] : ['"run" must be the 12 characters that signals.mjs add writes']),
+    ...(!('minutes' in s || 'tokens' in s) || (isCount(s.minutes) && isCount(s.tokens)) ? [] : ['"minutes" and "tokens" must be 2 whole numbers, or both not there']),
+    ...(!('base' in s) || isBase(s.base) ? [] : ['"base" must be a commit of 40 characters, or not there']),
     ...((s.asked === true) === (s.work === ASKED) ? [] : [`"asked" and the work "${ASKED}" come together`]),
-    ...(Object.keys(s).every(key => key in FIELDS || key === 'proof' || key === 'run' || MARKS.includes(key)) ? [] : ['it has a field that is not known']), // no name: it could be private
+    ...(Object.keys(s).every(key => key in FIELDS || key === 'proof' || OPTIONAL.includes(key) || MARKS.includes(key)) ? [] : ['it has a field that is not known']), // no name: it could be private
   ];
 }
 

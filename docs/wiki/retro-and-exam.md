@@ -22,8 +22,8 @@ hash: 03ef55eed00f
 - A **cut** keeps all scores with less text, and names the practice case on main that tests the cut text ([ADR 36 A19](../adr/0036-rsi-gate.md)).
 - A loop round: at most 3 candidates, 60 changed lines, $20, and one `SKILL.md`. Only the best candidate takes the hidden exam, one time ([ADR 36 A4](../adr/0036-rsi-gate.md), [settings.json](../../tools/exam/settings.json)).
 - The gate must be green for a loop pull request. A normal one shows "not examined" ([ADR 36 A6](../adr/0036-rsi-gate.md)).
-- Each finding of a new retro needs a line in `docs/retro/signals.jsonl`, or CI is red. Write it with `signals.mjs add` after `retro.mjs log` ([improve/README.md](../../tools/improve/README.md)).
-- The **proposer** (the skill `improve`) takes one problem of that file, seen in 2 pull requests or corrected by the user, and works on one `SKILL.md`. One that the user named (`signals.mjs ask`) comes first, then the most frequent ([ADR 40](../adr/0040-rsi-propose.md)).
+- Each finding of a new retro needs a line in `docs/retro/signals.jsonl`, or CI is red. Write it with `signals.mjs add` after `retro.mjs log`, with the 2 lines of the lost work ([improve/README.md](../../tools/improve/README.md)).
+- The **proposer** (the skill `improve`) takes one problem of that file, seen in 2 pull requests or corrected by the user, and works on one `SKILL.md`. One that the user named (`signals.mjs ask`) comes first, then the most expensive or frequent ([ADR 40](../adr/0040-rsi-propose.md), [ADR 50](../adr/0050-rsi-real-use.md)).
 - Nothing merges by itself; the user approves each pull request ([ADR 35 A1](../adr/0035-rsi-loop.md)).
 
 ## Tried, and it failed
@@ -41,7 +41,7 @@ hash: 03ef55eed00f
 - The exam sees only `SKILL.md` and `rules/reply-style.md`. A loop change may edit one `SKILL.md` and the plugin version. In `docs/wiki/` it may add one experiment page, its index line and one work note, and confirm topic pages ([exam/README.md](../../tools/exam/README.md)).
 - An edit of a `SKILL.md`, or of a rule that it links to, makes the baseline of that skill old. An edit of a script does not ([ADR 36 A11](../adr/0036-rsi-gate.md)).
 - A round opens only when main has a practice case with the same name as the problem. First run `start` on a copy of main ([improve.mjs](../../tools/improve/improve.mjs)).
-- A normal pull request can grow the `.md` text over `textCapBytes`. Then the gate refuses each loop change that does not make the text smaller. Only an exam pull request can raise the cap ([ADR 36 A8](../adr/0036-rsi-gate.md), [verdict.mjs](../../tools/exam/verdict.mjs)).
+- A normal pull request can grow the `.md` text over `textCapBytes`. Then each loop change must make the text smaller. Only an exam pull request can raise the cap ([ADR 36 A8](../adr/0036-rsi-gate.md), [verdict.mjs](../../tools/exam/verdict.mjs)).
 - A text gets one exam only. A new try needs a new text: a commit that only adds wiki files does not count as one ([exam/README.md](../../tools/exam/README.md)).
 - Moved violations raise the count of the new file. Use `ratchet.mjs accept` with a reason ([retro/SKILL.md](../../skills/retro/SKILL.md)).
 - No text of a transcript goes into the repo. The report stays in the run folder ([retro/SKILL.md](../../skills/retro/SKILL.md)).
@@ -49,4 +49,3 @@ hash: 03ef55eed00f
 ## Open work
 
 - Make rules and extra files visible to the exam ([#127](https://github.com/PNNutkung/skills/issues/127)).
-- No round checks yet if its problem comes back. Cuts and new cases: [ADR 48](../adr/0048-rsi-cut-refresh.md).

@@ -83,6 +83,7 @@ export function fixture({ signals: given = [], files = {} } = {}) {
     improve: (...args) => improve(args, options),
     improveAt: (now, ...args) => improve(args, { ...options, now }),
     signals: (...args) => signals(args, options),
+    signalsAt: (now, ...args) => signals(args, { ...options, now }),
     /** A session of this repo folder that used so many tokens at that time. */
     session(name, usage, { at = '2026-03-04T12:30:00Z', cwd = repo } = {}) {
       put(claude, `projects/p/${name}.jsonl`, `${JSON.stringify({ type: 'assistant', sessionId: name, cwd, timestamp: at, message: { id: name, model: 'm', usage, content: [] } })}\n`);
@@ -97,15 +98,25 @@ export function fixture({ signals: given = [], files = {} } = {}) {
       git(repo, 'push', '-q', 'origin', 'main');
       git(repo, 'checkout', '-q', branch);
     },
+    /** The baseline gets a row of the text that main has now: the skill fails slow-ci. */
+    score(...skills) {
+      const row = name => table('b', { 'slow-ci': 0, fine: 1 }, { hash: hashAt(repo, 'origin/main', name) }).skills.alpha;
+      fx.onMain({ 'tools/exam/baseline.json': { ...table('b', { fine: 1 }), skills: Object.fromEntries(skills.map(name => [name, row(name)])) } });
+    },
     result(data) { put(base, 'result.json', data); return join(base, 'result.json'); },
     /** What `gate.mjs final` and the round file say of a commit that passes slow-ci. */
     whole: (sha, cases = { 'slow-ci': 1, fine: 1 }) => ({
       version: 1, round: 1, commit: sha, candidates: 1, spentUsd: 1.5, cutCase: null,
       before: table('b', { 'slow-ci': 0, fine: 1 }, { hash: hashAt(repo, 'origin/main', 'alpha') }), after: table(sha, cases, { hash: hashAt(repo, sha, 'alpha') }),
     }),
-    /** A retro run folder. */
-    run({ id = 1, work = 'nut/new', findings, entries, proposals = [], answers = '' }) {
-      put(base, 'run/collect.json', { work: { label: work }, collected: id });
+    /** A session record with these lines (objects or text) -> its path */
+    record(name, list) {
+      put(claude, `projects/p/${name}.jsonl`, list.map(l => `${typeof l === 'string' ? l : JSON.stringify(l)}\n`).join(''));
+      return join(claude, `projects/p/${name}.jsonl`);
+    },
+    /** A retro run folder; commits: of the work, as collect.json has them. */
+    run({ id = 1, work = 'nut/new', findings, entries, proposals = [], answers = '', commits }) {
+      put(base, 'run/collect.json', { work: { label: work }, collected: id, ...(commits && { git: { commits } }) });
       put(base, 'run/findings.json', findings);
       if (entries) put(base, 'run/signals.json', entries);
       put(base, 'run/proposals.json', proposals);
@@ -127,6 +138,11 @@ export function opened(options) {
 export const passed = r => { assert.equal(r.code, 0, JSON.stringify(r.out)); assert.equal(r.out.ok, true); return r.out; };
 /** The reasons of a refusal, one a line. */
 export const refused = (r, code = 1) => { assert.equal(r.code, code, JSON.stringify(r.out)); assert.equal(r.out.ok, false); return r.out.reasons.join('\n'); };
+
+/** One line of a session record, so many minutes after 10:00. */
+export const said = (minute, usage, id = `m${minute}`) => ({ type: 'assistant', timestamp: new Date(Date.UTC(2026, 1, 1, 10) + minute * 60_000).toISOString(), message: { id, model: 'm', ...(usage && { usage }), content: [] } });
+/** The page of a round on main. */
+export const pageText = (problem, over) => `---\n${Object.entries({ type: 'experiment', id: `${problem}-1`, date: '2026-02-01', skill: 'alpha', kind: 'add', case: problem, commit: 'none', pr: `${URL}/pull/7`, verdict: 'pass', reasons: 'x', practice: 'x', hidden: 'x', costUsd: 0, ...over }).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\nText.\n`;
 
 const CODE = [signal({ finding: 'F7', problem: 'bad-tool', skill: 'none', fix: 'code' })];
 /** An open round with one candidate, and a problem that needs code -> { fx, commit, report(result, ...more) } */
@@ -150,3 +166,22 @@ export function overCap(options) {
 export const takeBack = fx => { git(fx.repo, 'checkout', '-q', '-B', 'report/x', 'origin/main'); };
 /** The page of a round -> { data, body } */
 export const readPage = (fx, name) => parsePage(get(fx.repo, `docs/wiki/experiments/${name}.md`));
+
+const FIX_PAGE = 'docs/wiki/experiments/slow-ci-1.md';
+export const CAP_RULE = 'Give each shard a cap.\n', BACK = `${URL}/pull/8`;
+const rows = (from, n) => Array.from({ length: n }, (_, i) => row(`${from}-${String(i + 1).padStart(2, '0')}`, `nut/${from}-${i}`, 1)).join('');
+/** Main with a merged fix of slow-ci that added CAP_RULE; more: later works with the problem, quiet: later works without it; files: of main before the fix; isRebase: the page came in a commit after the rule. */
+export function merged({ again = false, quiet = 0, rule = CAP_RULE, extra = {}, files = {}, isRebase = false } = {}) {
+  const fx = fixture({ signals: TWICE, files });
+  const head = get(fx.repo, LOG) + row('2026-01-02', 'nut/one', 1) + row('2026-01-05', 'nut/two', 1);
+  if (isRebase) fx.onMain({ [ALPHA]: get(fx.repo, ALPHA) + rule });
+  fx.onMain({ [FIX_PAGE]: pageText('slow-ci'), ...(!isRebase && { [ALPHA]: get(fx.repo, ALPHA) + rule }) });
+  const fix = git(fx.repo, 'rev-parse', 'origin/main');
+  const back = signal({ date: '2099-01-01', work: 'nut/back', proof: BACK, base: fix });
+  const changed = { [LOG]: head + rows('2099-02', quiet) + (again ? row('2099-01-01', 'nut/back', 1) : ''), [SIGNALS]: file(...TWICE, ...(again ? [back] : [])), ...extra };
+  if (extra[ALPHA]) fx.onMain({ [ALPHA]: extra[ALPHA] });
+  fx.onMain(changed);
+  fx.score('alpha');
+  git(fx.repo, 'reset', '-q', '--hard', 'origin/main');
+  return Object.assign(fx, { fix, back });
+}

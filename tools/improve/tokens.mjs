@@ -4,7 +4,7 @@ import { listTranscripts, projectsRoot, selectSessions } from '../../skills/retr
 import { parseTranscript } from '../../skills/retro/transcript.mjs';
 
 const COUNTS = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
-const isCounted = usage => COUNTS.every(key => usage[key] === undefined || usage[key] === null || Number.isFinite(usage[key]));
+export const isCounted = usage => COUNTS.every(key => usage[key] === undefined || usage[key] === null || Number.isFinite(usage[key]));
 
 /** The tokens of one transcript since a time; throws when a line, its time or a number cannot be read. */
 function tokensOf(path, start) {
