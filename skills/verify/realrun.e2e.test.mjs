@@ -61,7 +61,8 @@ describe('the CLI with default flags', { concurrency: true }, () => {
   });
 
   // Off / fail
-  test(`should exit 2 and name the flag when one of the four has the value maybe`, async t => {
+  // allow: Blank Off
+  test('should exit 2 and name the flag when one of the four has the value maybe', async t => {
     const fx = makeRepo(t);
     const results = await Promise.all(FLAGS.map(flag => cliOf(fx, { ...fx.env, [flag]: 'maybe' })('open', '--slug', SLUG)));
     assert.deepEqual(results.map(r => [r.code, r.out.errors]), FLAGS.map(flag => [2, [`${flag}=maybe is not valid: use true or false`]]));

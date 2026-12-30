@@ -51,12 +51,14 @@ const short = sha => sha.slice(0, 7);
 
 function checkRuns(sha, cwd, gh) {
   const all = [];
-  for (let page = 1; ; page++) {
-    const { total_count: total, check_runs: list } = JSON.parse(gh(['api', `repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=${PER_PAGE}&page=${page}`], cwd));
+  let total, page = 0, list;
+  do {
+    page++;
+    ({ total_count: total, check_runs: list } = JSON.parse(gh(['api', `repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=${PER_PAGE}&page=${page}`], cwd)));
     if (!Array.isArray(list)) throw new Error('no check_runs in the answer');
     all.push(...list);
-    if (!list.length || all.length >= total) return all;
-  }
+  } while (list.length && all.length < total);
+  return all;
 }
 
 // GitLab has one word for the state and the result of a job

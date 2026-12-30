@@ -8,7 +8,9 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { goodPlan, goodTries, greet, job, makeRepo } from './fixtures/realrun.mjs';
-import { withService } from './users.mjs';
+import { runProfile } from './profile.mjs';
+import { runCommand } from './runner.mjs';
+import { runUsers, withService } from './users.mjs';
 
 const VERIFY = fileURLToPath(new URL('./verify.mjs', import.meta.url));
 const QUICK = { VERIFY_PROFILE_ENABLED: 'false', VERIFY_CASES_CHECK_ENABLED: 'false' };
@@ -141,6 +143,38 @@ describe('the server of an item', { concurrency: true }, () => {
     // the 1st check runs before the start, the 2nd one ends when the service is gone and says no, the 3rd one says yes
     const ready = 'cd "$HOME"; echo x >> asked; case $(wc -l < asked) in 1) exit 1;; 2) until test -e pid; do :; done; while kill -0 "$(cat pid)" 2>/dev/null; do :; done; exit 1;; esac';
     await assert.rejects(withService({ run: 'cd "$HOME"; echo $$ > new; mv new pid', ready }, o, () => 'ran'), /^Error: the service ended although it answers/);
+  });
+
+  // Service / fail
+  test('should fail the users and the profile with the reason when the service does not start', async t => {
+    const { fx, o } = opts(t), e = { id: 'AC1', run: 'echo hi', expect: 'hi', service: { run: 'echo no port; exit 3', ready: 'false' }, users: { levels: [1], check: 'true' } };
+    const users = await runUsers(e, { ...o, timeoutSec: 20 });
+    assert.deepEqual([users.pass, users.why], [false, ['1 users: the service ended before it was ready: no port']]);
+    const profile = await runProfile(e, { repo: fx.repo, runDir: fx.base, env: o.env, timeoutSec: 20, runsMin: 2, pMax: 0.5 });
+    assert.equal(profile.pass, false);
+    assert.match(profile.why[0], /^the command fails when it runs again: the service ended before it was ready: no port \(4 of 4 runs\)/);
+  });
+
+  // Measure / edge
+  test('should measure the command alone and say why when the folder is no git repo', async t => {
+    const { fx, o } = opts(t);
+    const r = await runProfile({ id: 'AC1', run: 'echo hi', expect: 'hi' }, { repo: fx.base, runDir: fx.base, env: o.env, timeoutSec: 20, runsMin: 2, pMax: 0.5 });
+    assert.equal(r.pass, true, JSON.stringify(r));
+    assert.match(r.extra[1], /^before: none \(.+\)$/);
+  });
+
+  // Service / edge
+  test('should give the error and name no process group when a command cannot start', async () => {
+    const started = [], r = await runCommand('echo hi', { cwd: '/no/such/dir/verify', env: process.env, timeoutSec: 20, onStart: g => started.push(g) });
+    assert.equal(r.code, null);
+    assert.match(r.output, /ENOENT/);
+    assert.deepEqual(started, []);
+  });
+
+  // Service / edge
+  test('should still end with the code of the signal when a group is gone already', () => {
+    const code = `import { liveGroups, stopWithGroups } from ${JSON.stringify(new URL('./runner.mjs', import.meta.url).href)};\nstopWithGroups();\nliveGroups.add(2 ** 22 + 1);\nsetInterval(() => {}, 1000);\nprocess.kill(process.pid, 'SIGTERM');`;
+    assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', code], { timeout: 20000 }).status, 128 + 15);
   });
 
   // Service / fail

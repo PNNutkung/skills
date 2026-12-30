@@ -164,6 +164,7 @@ test('should reject a binary when a folder above it, its owner, its mode, its ty
   assert.equal(trustedBinary(['/usr/bin/env'], { uid: me + 1 }), '/usr/bin/env');
 });
 
+// allow: Blank Old
 test('should work with the vetted path and a fixed env when --check runs with no PATH', () => {
   const r = spawnSync(process.execPath, [RUN, '--check'], { encoding: 'utf8', env: { ...CLEAN_ENV, PATH: '/nonexistent-zt-path' } });
   assert.equal(r.stdout.trim() === BACKEND || BACKEND === 'none', true, `${r.stdout}${r.stderr}`);
@@ -190,6 +191,7 @@ const attempt = async (args, env = {}) => {
   return { r, ran: existsSync(marker) };
 };
 
+// allow: Blank Old
 test('should refuse a mount and not run the command when it equals, contains or lies inside a run dir or the marker dir', async () => {
   const runDir = mkRun(), otherRun = mkRun(), inside = join(runDir, 'ck'), target = mk(), marker = withMarker(target), mdir = marker.ZT_MARKER_DIR;
   mkdirSync(inside);
@@ -245,6 +247,7 @@ test('should refuse a mount when it is the home dir, / or a credential dir, or c
   }
 });
 
+// allow: Blank Old
 test('should exit 64 and not run the command when the CLI gets a credential or home mount', async () => {
   for (const flag of ['--cwd', '--ro', '--rw']) {
     for (const p of [HOME, '/', join(HOME, '.ssh'), join(HOME, '.aws'), join(HOME, '.claude', 'projects'), '/etc/ssh', join(HOME, '.config'), join(HOME, 'Library')]) {
@@ -319,6 +322,7 @@ test('should drop a TMPDIR that points into or over home and keep the real temp 
   }
 });
 
+// allow: Blank Old
 test('should still refuse --rw and not run the command when TMPDIR points into home', async () => {
   for (const evil of [HOME, join(HOME, 'work')]) {
     const { r, ran } = await attempt(['--rw', join(HOME, 'work', 'zt-nonexistent-scratch')], { TMPDIR: evil });

@@ -14,12 +14,14 @@ const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
 
 describe('docs for tagged tests in scenario groups', () => {
   // Docs / happy
+  // allow: Blank Docs
   it('should show a describe group with a tagged should/when test when reference.md explains the presets', () => {
     assert.match(reference, /describe\('[^']+', \(\) => \{\n\s+\/\/ AC1 \/ happy\n\s+it\('should [^']+ when [^']+'/);
     assert.match(naming, /describe\('<scenario or flow>'/);
   });
 
   // Docs / fail
+  // allow: Blank Docs
   it('should not tell agents to put the id in the test name when the verify docs or the naming rule change', () => {
     assert.doesNotMatch(skill + reference, /Name tests with the id/);
     assert.doesNotMatch(skill + reference, /should export rows when asked \(AC1\)/);

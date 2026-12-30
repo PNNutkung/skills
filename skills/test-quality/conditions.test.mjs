@@ -200,6 +200,7 @@ describe('reading the coverage folder', () => {
   // Cases / fail
   it('should give no report when the folder does not exist', () => {
     assert.equal((readReports(join(dir, 'nope'), [file]).get(file) ?? []).length, 0);
+    assert.deepEqual(readReports(cov, [join(dir, 'gone.mjs')]).get(join(dir, 'gone.mjs')), []);
   });
 });
 
@@ -569,6 +570,7 @@ describe('TypeScript marks', () => {
     same('const g = (a: any): a is N<T>=>!!a && b;', truth('a'), 'ts');
     same('interface A { m?(x: T): (y) }', [], 'ts');
     same('interface A { n(): T; m?(x: T): (y) }', [], 'ts');
+    same('v = 1;\nz?(1):(2);', truth('z'), 'ts');
     same('const h = f(a,\n  z?(1):(2));', truth('z'), 'ts');
     same('interface A {\n  n: T\n  m?(x: T): (y)\n}', [], 'ts');
   });

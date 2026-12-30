@@ -77,13 +77,16 @@ describe('profile', { concurrency: true }, () => {
 
   // Accept / happy
   test('should pass and say that it was accepted when the user accepted the slower time', async t => {
-    const fx = makeRepo(t, { ...SLOW, ...PROVEN });
+    // a profile that was cut off must not stop the check
+    const cut = "import { writeFileSync } from 'node:fs';\nconst dir = /--cpu-prof-dir=(\"[^\"]*\")/.exec(process.env.NODE_OPTIONS ?? '');\nif (dir) writeFileSync(JSON.parse(dir[1]) + '/cut.cpuprofile', '{');\n";
+    const fx = makeRepo(t, { ...SLOW, files: { ...SLOW.files, 'cut.mjs': cut }, ...PROVEN });
     await fx.open();
     fx.answers('A7: the slower time is fine\n');
-    fx.putPlan(goodPlan([work({ accept: { slower: 'A7' } })]));
+    fx.putPlan(goodPlan([work({ run: 'node cut.mjs && node work.mjs', accept: { slower: 'A7' } })]));
     const r = await fx.run();
     assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
     assert.match(fx.section('AC1'), /^slower accepted: A7$/m);
+    assert.match(fx.section('AC1'), /^slow functions: before .+; after crunch \d+ ms/m);
     assert.match(fx.section('AC1'), /^result: pass$/m);
   });
 
