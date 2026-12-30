@@ -53,8 +53,8 @@ async function functionsOf(side, dir, opts) {
 
 const span = (label, unit, before, after) => `${label} ${before ? `${Math.round(median(before))} ${unit} -> ` : ''}${Math.round(median(after))} ${unit}`;
 
-/** -> { pass, why, extra } for one local run entry. deps: { repo, runDir, env, timeoutSec, runsMin, pMax }. */
-export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pMax, titles }) {
+/** -> { pass, why, extra } for one local run entry. deps: { repo, runDir, env, timeoutSec, runsMin, pMax, titles, read }. */
+export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pMax, titles, read = meter }) {
   if (e.profile?.once) return { pass: true, why: [], extra: [`profile: ran once: ${e.profile.once}`] };
   const runs = Math.max(runsMin, runsNeeded(pMax));
   // the old side shows only that its command works; the number is about the new code
@@ -69,7 +69,7 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
         let base;
         r = await s.once(async c => {
           if (entry.number?.baseline !== undefined) base = await readBaseline(entry.number, { cwd, env, timeoutSec }); // it can ask the service
-          return meter(c, { cwd, env, timeoutSec });
+          return read(c, { cwd, env, timeoutSec });
         });
         why = judge(entry, r, { titles, baseline: judgedBase(base) }).why;
       } catch (err) { r = { output: err.message }; why = [err.message]; }
@@ -86,21 +86,32 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
       for (const s of [before, after]) if (s) Object.assign(s, { ms: [], cpu: [], mem: [] });
       for (let i = 0; i < runs; i++) for (const s of i % 2 ? [after, before] : [before, after]) await s?.measure(true);
     };
+    const gap = () => `slower: ${Math.round(median(before.ms))} ms before, ${Math.round(median(after.ms))} ms now`;
+    const rounds = [];
     await round();
-    // other work on the machine can slow one side for a moment: only a second round that is slower too counts
-    if (before && !before.bad.length && !after.bad.length && slower(before.ms, after.ms, pMax).slow) await round();
+    // other work on the machine can slow one side for a moment: a slower round runs again, and the second one counts
+    if (before && !before.bad.length && !after.bad.length && slower(before.ms, after.ms, pMax).slow) {
+      const first = [before, after].map(({ ms, cpu, mem }) => ({ ms, cpu, mem }));
+      rounds.push(`first round: ${gap()}`);
+      await round();
+      if (before.bad.length) { // what the first round proved stays true
+        rounds.push(`second round: not measured, so the first one counts: ${before.bad[0]}`);
+        Object.assign(before, first[0], { bad: [] });
+        Object.assign(after, first[1]);
+      }
+    }
     if (before?.bad.length) { none = before.bad[0]; before = null; }
     if (after.bad.length) return { pass: false, why: [`the command fails when it runs again: ${after.bad[0]} (${after.bad.length} of ${after.count} runs): profile: { "once": "<why it cannot run again>" } when that is right`], extra: [] };
     const v = before && slower(before.ms, after.ms, pMax);
     const how = !v ? '' : ` (${timeText(v)})`;
     const extra = [`profile: ${span('time', 'ms', before?.ms, after.ms)}${how}; ${span('cpu', 'ms', before?.cpu, after.cpu)}; ${span('memory', 'MB', before?.mem, after.mem)}; ${before ? `${runs} + ` : ''}${runs} runs`];
+    extra.push(...rounds);
     if (!before) extra.push(`before: none (${none})`);
     if (!v?.slow) return { pass: true, why: [], extra };
     const [was, now] = [await functionsOf(before, join(runDir, `prof-${e.id}-before`), { env, timeoutSec }), await functionsOf(after, join(runDir, `prof-${e.id}-after`), { env, timeoutSec })];
     extra.push(now.length ? `slow functions: before ${shown(was)}; after ${shown(now)}` : 'slow functions: none can be named: only a Node command writes them');
-    const gap = `slower: ${Math.round(median(before.ms))} ms before, ${Math.round(median(after.ms))} ms now`;
     if (e.accept?.slower) return { pass: true, why: [], extra: [...extra, `slower accepted: ${e.accept.slower}`] };
-    return { pass: false, why: [gap], extra };
+    return { pass: false, why: [gap()], extra };
   };
   try {
     return await withWorktree(repo, join(runDir, `profile-${e.id}-base`), baseRef(repo, {}), async dir => {

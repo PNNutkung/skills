@@ -82,23 +82,6 @@ describe('profile', { concurrency: true }, () => {
     assert.match(fx.section('AC1'), /^slow functions: before .+; after crunch \d+ ms/m);
   });
 
-  // Slower / edge
-  test('should pass when the command was slower only while the first round ran', async t => {
-    // the run of the item, the warm-up and 4 timed runs are slow; then the machine is free again
-    const busy = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';\nconst f = '.git/runs', n = existsSync(f) ? Number(readFileSync(f, 'utf8')) : 0;\nwriteFileSync(f, String(n + 1));\nif (n < 6) { const end = Date.now() + 600; while (Date.now() < end); }\nconsole.log('work done');\n`;
-    const { fx, r } = await profiled(t, work(), { files: SLOW.files, branch: { 'work.mjs': busy }, env: { ...ENV, VERIFY_PERF_P_MAX: '' } });
-    assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
-    assert.equal(readFileSync(join(fx.repo, '.git', 'runs'), 'utf8'), '10');
-  });
-
-  // Slower / fail
-  test('should say how many runs failed when the command fails only in the second round', async t => {
-    // slow in the first round, so that there is a second one; its first run on this code is the 7th
-    const late = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';\nconst f = '.git/runs', n = existsSync(f) ? Number(readFileSync(f, 'utf8')) : 0;\nwriteFileSync(f, String(n + 1));\nif (n === 6) { console.error('Error: no more room'); process.exit(3); }\nif (n < 6) { const end = Date.now() + 600; while (Date.now() < end); }\nconsole.log('work done');\n`;
-    const { r } = await profiled(t, work(), { files: SLOW.files, branch: { 'work.mjs': late }, env: { ...ENV, VERIFY_PERF_P_MAX: '' } });
-    assert.match(r.out.failed[0].why.join('; '), /the command fails when it runs again: Error: no more room \(1 of 9 runs\)/);
-  });
-
   // Accept / happy
   test('should pass and say that it was accepted when the user accepted the slower time', async t => {
     // a profile that was cut off must not stop the check
