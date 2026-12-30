@@ -227,6 +227,16 @@ describe('main in this process', () => {
     assert.deepEqual([out.code, out.out.branch], [0, { pct: 100, min: 100 }]);
   });
 
+  // Branch / edge
+  it('should stop the cover command after 600 seconds when it does not end', async t => {
+    const r = repo({ 'src/a.mjs': 'export const a = 1;\n' }), delays = [], real = globalThis.setTimeout;
+    r.branch('feat');
+    r.write({ 'src/a.mjs': 'export const a = 2;\n' });
+    t.mock.method(globalThis, 'setTimeout', (fn, ms, ...rest) => { delays.push(ms); return real(fn, ms, ...rest); });
+    await main([...base, '--stage', 'branch', '--cover-cmd', ': > {out}'], { cwd: r.dir });
+    assert.ok(delays.includes(600_000), delays.join());
+  });
+
   // Allow / happy
   it('should pass an allow tag only when its id is in the ADR that covers the file', async () => {
     const tagged = TAUT.replace("test('should", "// allow: Taut Taut\ntest('should");

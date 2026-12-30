@@ -284,12 +284,12 @@ export function conditionsOf(source, lines, lang = 'js') {
   // a class -> the offsets of its static fields and blocks. V8 counts them in one function and the own fields in another, and the ranges of the two overlap
   const statics = new Map();
   T.forEach((_, i) => {
-    if (!word(i, 'static')) return;
+    if (!word(i, 'static') || is(i + 1, '=')) return; // static = 1 is a field with this name
     let j = i + 1, typed = false;
     const ends = k => is(k, ';') || is(k, '=') || (!typed && (is(k, '(') || is(k, '<'))) || (k > i + 1 && newLine(k) && endsType(k - 1) && startsValue(k)); // a method has its ( first; the next member starts on a line of its own
     while (!is(i + 1, '{') && j < closing[i] && !ends(j)) { typed ||= is(j, ':'); j = nextInType(j); }
-    const from = is(j, '=') ? j + 1 : is(i + 1, '{') ? j : -1;
-    if (from > 0) statics.set(closing[i], [...(statics.get(closing[i]) ?? []), [T[i].pos, T[Math.max(from, stmtEnd(from)) - 1].endPos]]);
+    if (is(j, '(') || is(j, '<')) return; // a method
+    statics.set(closing[i], [...(statics.get(closing[i]) ?? []), [T[i].pos, T[(is(j, '=') ? Math.max(j + 1, stmtEnd(j + 1)) : is(i + 1, '{') ? next(j) : j) - 1].endPos]]);
   });
   /** The static parts of a class, or undefined. Its function starts at the { of the class (Node 22) or at the first member that it runs (Node 24). */
   const staticsAt = offset => { const i = T.findIndex(t => t.pos >= offset); return statics.get(is(i, '{') && !word(i - 1, 'static') ? closeOf(i) : closing[i]); };
@@ -423,7 +423,7 @@ function clipper(functions, staticsAt) {
 /** A report (the functions of one script in one process) as at(offset): the count of the smallest range that holds the offset, 0 when none does.
  * at.flow(offset, node): the count of the nearest place before the offset where V8 counts, in the same function; a node is {pos, of(at)?, up?}. */
 function counter(functions, staticsAt) {
-  const byStart = (a, b) => (b.r.endOffset - b.r.startOffset) - (a.r.endOffset - a.r.startOffset) || a.r.count - b.r.count;
+  const byStart = (a, b) => (b.r.endOffset - b.r.startOffset) - (a.r.endOffset - a.r.startOffset); // the same range twice: the inner function comes later in the report, and the last one counts
   const ranges = functions.flatMap(f => f.ranges.map(r => ({ f, r }))).sort(byStart), whole = functions.filter(f => f.ranges[0]).map(f => ({ f, r: f.ranges[0] })).sort(byStart);
   const partsOf = clipper(functions, staticsAt);
   const counts = new Int32Array(ranges.reduce((m, { r }) => Math.max(m, r.endOffset), 0)), inside = new Int32Array(counts.length).fill(-1);

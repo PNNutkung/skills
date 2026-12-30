@@ -1,5 +1,5 @@
-// Integration tests for conditions.mjs (ADR 0052 DoD Cases): code of rare shapes runs for real in one process. Each condition writes down what it gave, and the
-// counts that the check works out of the V8 ranges must be the same numbers.
+// Integration tests for conditions.mjs (ADR 0052 DoD Cases): code of rare shapes runs for real in one process. Each condition that is one
+// v(n, x) writes down what it gave, and the counts that the check works out of the V8 ranges must be the same numbers. Of the other cases only the names are compared.
 //   node --test skills/test-quality/conditions.shapes.test.mjs
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,6 +83,14 @@ const SHAPES = {
       ['1 truth v(1, a)?.(v(2, b) && 1)?.x < (v(3, b) && 1) true', '1 truth v(1, a)?.(v(2, b) && 1)?.x < (v(3, b) && 1) false', '1 truth v(2, b) true', '1 truth v(2, b) false', '1 truth v(3, b) true', '1 truth v(3, b) false']],
   ],
   classes: [
+    ['mjs', ['class A { static = v(1, 1) ? 1 : 2; static b = 1 }', 'new A(); new A();'],
+      ['1 truth v(1, 1) true', '1 truth v(1, 1) false']],
+    ['mjs', ['class A { static a; k = v(1, 1) ? 1 : 2 }'],
+      ['1 truth v(1, 1) true', '1 truth v(1, 1) false']],
+    ['mjs', ['class A { static a', 'k = v(1, 1) ? 1 : 2', 'static b', 'j = v(2, 0) ? 1 : 2; static c; }', 'new A(); new A();'],
+      ['2 truth v(1, 1) true', '2 truth v(1, 1) false', '4 truth v(2, 0) true', '4 truth v(2, 0) false']],
+    ['mts', ['class A { static a?: Map<string, number>; k = v(1, 1) ? 1 : 2; static m<T>(q: T) { return q; } j = v(2, 0) ? 1 : 2 }'],
+      ['1 truth v(1, 1) true', '1 truth v(1, 1) false', '1 truth v(2, 0) true', '1 truth v(2, 0) false']],
     ['mjs', ['function f(a, b) { class K { static s = v(1, a) && 1; static t = v(2, b) && 1', ' p = v(3, a) && 1; static { v(4, a) && 1; } q = v(5, b) && 1; static m() { v(6, a) && 1; } r = v(7, a) || 2 } new K(); new K(); K.m(); }', 't(() => f(2, 1));', 't(() => f(0, 0));'],
       ['1 truth v(1, a) true', '1 truth v(1, a) false', '1 truth v(2, b) true', '1 truth v(2, b) false', '2 truth v(3, a) true', '2 truth v(3, a) false', '2 truth v(4, a) true', '2 truth v(4, a) false', '2 truth v(5, b) true', '2 truth v(5, b) false', '2 truth v(6, a) true', '2 truth v(6, a) false', '2 truth v(7, a) true', '2 truth v(7, a) false']],
     ['mjs', ['function f(a, b) { class K { static s = v(1, a) && 1', ' p = v(3, a) && 1; static async m() { v(6, a) && 1; }', ' static #z = v(8, b) && 1', ' static', ' y = v(9, a) && 1', ' static q', ' r = v(7, a) || 2; static get w() { return v(10, a) && 1; } } if (a) new K(); K.m(); }', 't(() => f(2, 1));', 't(() => f(0, 0));'],
@@ -105,6 +113,8 @@ const SHAPES = {
       ['2 truth foo true', '2 truth foo false']],
   ],
   'ends of lines and files': [
+    ['mjs', ['function f(a) { if (v(1, a)) a++; }'],
+      ['1 truth v(1, a) true', '1 truth v(1, a) false']],
     ['mjs', ['let i = 0;', 'while (v(1, i++ < 3) && v(2, 1)) if (v(3, i === 2)) o.g(1); else continue'],
       ['2 loop v(1, i++ < 3) && v(2, 1) some rounds', '2 loop v(1, i++ < 3) && v(2, 1) no round = open', '2 truth v(1, i++ < 3) true', '2 truth v(1, i++ < 3) false', '2 truth v(2, 1) true', '2 truth v(2, 1) false', '2 truth v(3, i === 2) true', '2 truth v(3, i === 2) false']],
     ['mjs', ['function f(a) {', '  let i = 0, x = 0;', '  while (v(1, i++ < 3) && v(2, a)) {', '    switch (i) {', '      case 1: continue', '      case 2: x++;', '    }', '    x++;', '  }', '}', 't(() => f(1));', 't(() => f(0));'],
