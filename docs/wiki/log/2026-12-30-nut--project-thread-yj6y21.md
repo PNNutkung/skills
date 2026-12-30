@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-yj6y21
-written: "2026-12-30T10:22Z"
-commit: 34def14bd
-code: 603e5fafb930
+written: "2026-12-30T12:58Z"
+commit: 9e005aac8
+code: 0d2119114018
 state: open
 lessons: ""
 ---
@@ -24,7 +24,8 @@ lessons: ""
 - To run `sandbox-run` tests in a cloud container → the container has no bwrap, so 26 of 56 tests are skipped there. Only CI proves them.
 - To read the V8 count at the condition itself → after a `return` the range ends at the next `||`, `??` or `?`, so full tests looked red and gaps green. The counts are now read where the flow splits, and random programs check them.
 - lcov to see if a condition ran both ways → Node writes no record for an `if` that was only ever true. The run counts of V8 show it.
-- 3 CI shards → the new tests brought one to 130 s against the cap of 120 s, so the job has 4 shards now.
+- 3 CI shards → one took 130 s against the cap of 120 s: now 4.
+- The mutation gate as a background task → stopped after 2 hours. Start it with `setsid nohup`.
 
 ## Left, and the next step
 
