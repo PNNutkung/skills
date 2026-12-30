@@ -3,8 +3,8 @@ type: topic
 title: verify by real runs
 summary: Real runs in place of test runs, tries, profile, users at once, condition cases and the tests of a bug.
 covers: ["skills/verify/real.mjs", "skills/verify/realrun.mjs", "skills/verify/tries.mjs", "skills/verify/profile.mjs", "skills/verify/users.mjs", "skills/verify/cases.mjs", "skills/verify/bugs.mjs", "skills/test-quality/conditions.mjs"]
-checked: 528d4184f
-hash: 7d4b44e4ae08
+checked: 8279c93f2
+hash: b9b52a81d55e
 ---
 
 ## How it works now
