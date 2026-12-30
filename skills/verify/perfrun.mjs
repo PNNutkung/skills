@@ -35,6 +35,9 @@ export function baseRef(repo, perf) {
   try { return git(repo, ['merge-base', 'HEAD', branch]).trim(); } catch (e) { throw new Error(`perf base: git merge-base HEAD ${branch} failed: ${gitErr(e)}`); }
 }
 
+/** The message of baseRef for a comparison that no perf entry asked for. */
+export const noBase = e => e.message.replace(/^perf base: /, '').replace(/: set perf\.base$/, '');
+
 function removeWorktree(repo, dir) {
   try { git(repo, ['worktree', 'remove', '--force', dir]); } catch { /* not registered */ }
   rmSync(dir, { recursive: true, force: true });
@@ -56,6 +59,12 @@ export function removeRunWorktrees(repo, runDir) {
 function addWorktree(repo, dir, ref) {
   removeWorktree(repo, dir); // left over from a run that was killed
   try { git(repo, ['worktree', 'add', '--detach', dir, ref]); } catch (e) { throw new Error(`perf base: git worktree add of ${ref} failed: ${gitErr(e)}`); }
+}
+
+/** fn(dir) in a worktree of ref at dir, which is removed after it. */
+export async function withWorktree(repo, dir, ref, fn) {
+  addWorktree(repo, dir, ref);
+  try { return await fn(dir); } finally { removeWorktree(repo, dir); }
 }
 
 const side = (cmd, cwd) => ({ cmd, cwd, times: [], errors: 0, firstWhy: null, values: [], passed: [] });

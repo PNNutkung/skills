@@ -79,7 +79,7 @@ describe('the GREEN gate details', () => {
     const fx = await greenReady(t, e2e);
     const r = await fx.tdd('green', ['--group', 'a'], ON);
     assert.deepEqual(fx.gate('a.green.json').testQuality.skipped, [{ file: TEST, reason: 'e2e: dynamic checks skipped' }]);
-    assert.match(r.out, /test-quality \(static, branch, blank\): 1 finding\(s\); branches on changed lines 100%, min 100%; skipped tests\/sign\.test\.mjs \(e2e: dynamic checks skipped\)$/m);
+    assert.match(r.out, /test-quality \(static, branch, condition, blank\): 1 finding\(s\); branches on changed lines 100%, min 100%; skipped tests\/sign\.test\.mjs \(e2e: dynamic checks skipped\)$/m);
   });
 
   // BranchMin / edge

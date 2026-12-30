@@ -6,7 +6,7 @@ import { existsSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fr
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEMO_FLAG, SLUG, TOOL, goodPlan, makeRepo, writeFiles } from './fixture.mjs';
+import { OLD_RULES, DEMO_FLAG, SLUG, TOOL, goodPlan, makeRepo, writeFiles } from './fixture.mjs';
 import { markedSections, markerLine } from './marker.mjs';
 import { main as cliMain, optionalModule } from './verify.mjs';
 
@@ -20,7 +20,7 @@ const main = async (argv, deps) => {
 const SESSION = 'sess-1';
 const setup = (opts) => {
   const fx = makeRepo(opts);
-  const env = { PATH: process.env.PATH, VERIFY_FACTS_CHECK_ENABLED: 'false', HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION };
+  const env = { PATH: process.env.PATH, VERIFY_FACTS_CHECK_ENABLED: 'false', HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', ...OLD_RULES, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: SESSION };
   const cli = (argv, deps = {}) => main(argv, { env, cwd: fx.repo, ...deps });
   return { ...fx, env, cli };
 };

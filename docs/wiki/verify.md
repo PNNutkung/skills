@@ -3,14 +3,14 @@ type: topic
 title: verify
 summary: How verify.mjs plans, runs and records evidence, what it refuses, and the mistakes that make every item fail.
 covers: ["skills/verify/SKILL.md", "skills/verify/verify.mjs", "hooks/verify-guard.mjs"]
-checked: dfb885625
-hash: 3bccfbccbaca
+checked: 7b3ffbbb0
+hash: 8285dae86390
 ---
 
 ## How it works now
 
 - The agent writes `plan.json`; code runs each command and writes `docs/verify/<slug>.md`. No result is typed by hand ([ADR 9](../adr/0009-verify-skill.md)).
-- Commands: `open`, `claims` (no ADR: lists what the branch adds), `plan`, `run`, `seen`, `record`, `status`, `close` ([verify/SKILL.md](../../skills/verify/SKILL.md)).
+- Commands: `open`, `claims` (no ADR: lists what the branch adds), `plan`, `run`, `seen`, `find`, `record`, `status`, `close` ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 - `run` refuses until the `verify` part of the facts is saved: how to reach each environment, the flags, the commands ([ADR 41](../adr/0041-gather-facts.md)).
 - Items with the exact same command share one run, and each is judged alone. Flag, perf, number and image items always run alone. 16 items took 24.4 s before and 4.8 s after ([ADR 43](../adr/0043-verify-shared-run.md), [trial](../verify/verify-shared-run.md)).
 - For known test runners (`node --test`, pytest, vitest, jest, `go test -v`) code fills in the expect. A passing test credits an item by the tag `// <Id> / <kind>` above it, or by the id in its name ([ADR 24](../adr/0024-verify-preset-tags.md)).
@@ -23,6 +23,7 @@ hash: 3bccfbccbaca
 - An accepted item says `missed: true` or `false`. With `true` the outcome reads `not met (accepted)` ([ADR 29](../adr/0029-verify-accepted-missed.md)).
 - CI is read from the check runs. A check that is not complete fails and names `wait-for.mjs --ci <sha>` ([ADR 30 A5](../adr/0030-no-sleep-wait.md)).
 - A run on the user's machine or another remote system needs the user's approval first ([ADR 9 A8](../adr/0009-verify-skill.md)).
+- Real runs, tries, users, cases, bug tests: [verify-real-runs](verify-real-runs.md).
 
 ## Tried, and it failed
 

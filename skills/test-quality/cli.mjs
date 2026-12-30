@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // The test-quality CLI (ADR 0028 Interface): `check` runs the stages on the tests a branch adds or edits and on its changed source lines, and prints one
-// JSON line {ok, findings, skipped, notChecked, notes, branch: {pct, min}}. stderr lists each finding as `TQ <check> <file>:<line> <message>; fix: <fix>`.
+// JSON line {ok, findings, skipped, notChecked, notes, branch: {pct, min}, condition: {total, ran}}. stderr lists each finding as `TQ <check> <file>:<line> <message>; fix: <fix>`.
 // Exit 0 pass, 1 findings, 2 usage error.
 //   node skills/test-quality/tq.mjs check --repo <dir> --base <ref> --test-cmd '<cmd with {file}>' --cover-cmd '<cmd writing {out}>'
-//     [--stage static,branch,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...
-// The cover command runs once in the repo with {out} = a temp lcov path and {files} = the changed test files. The ADRs are the --adr files, else every
+//     [--stage static,branch,condition,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...
+// The cover command runs once (for branch and condition, ADR 0052) in the repo with {out} = a temp lcov path and {files} = the changed test files. The ADRs are the --adr files, else every
 // docs/adr/*.md whose front-matter `touches` globs match a changed file; their DoD item ids and answer ids are the valid allow ids.
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -13,16 +13,17 @@ import { fileURLToPath } from 'node:url';
 import { tagsAt, validIds } from './allow.mjs';
 import { branchFindings, ignoreComments, noDataTags } from './branch.mjs';
 import { blankRun, dropTemp, inScope, isE2e, runShell, shq, tempDir } from './blank.mjs';
+import { caseCounts, conditionFindings, conditionsOf, readReports } from './conditions.mjs';
 import { keptTests } from './kept.mjs';
 import { killCheck, loadMutation, makeRunner } from './kill.mjs';
-import { parseTests } from './parse.mjs';
+import { parseTests, tokenize } from './parse.mjs';
 import { baseTexts, editedLines, isSourceFile, langOf, selectChanges } from './select.mjs';
 import { checkStatic } from './static.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const STAGES = ['static', 'branch', 'blank', 'kill'];
+export const STAGES = ['static', 'branch', 'condition', 'blank', 'kill'];
 const VALUE_FLAGS = { '--repo': 'repo', '--base': 'base', '--test-cmd': 'testCmd', '--cover-cmd': 'coverCmd', '--stage': 'stage', '--mutation': 'mutation', '--branch-min': 'branchMin' };
-const USAGE = "usage: tq.mjs check --repo <dir> --base <ref> --test-cmd '<cmd {file}>' --cover-cmd '<cmd {out}>' [--stage static,branch,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...";
+const USAGE = "usage: tq.mjs check --repo <dir> --base <ref> --test-cmd '<cmd {file}>' --cover-cmd '<cmd {out}>' [--stage static,branch,condition,blank,kill] [--mutation <mutation.json>] [--branch-min N] [--adr <file>]...";
 const SKIP_REASON = { e2e: 'e2e: dynamic checks skipped' };
 const JS_TRY = ['', '.mjs', '.js', '.cjs', '.ts', '.tsx', '.jsx', '.mts', '.cts', '/index.mjs', '/index.js', '/index.ts'];
 
@@ -43,11 +44,12 @@ export function parseArgs(argv) {
     if (flag === '--adr') o.adr.push(v); else o[VALUE_FLAGS[flag]] = v;
   }
   if (!o.base) usage('--base <ref> is required');
-  const stages = o.stage === undefined ? ['static', 'branch', 'blank', ...(o.mutation ? ['kill'] : [])] : o.stage.split(',').filter(Boolean);
+  const stages = o.stage === undefined ? ['static', 'branch', 'condition', 'blank', ...(o.mutation ? ['kill'] : [])] : o.stage.split(',').filter(Boolean);
   delete o.stage;
   for (const s of stages) if (!STAGES.includes(s)) usage(`unknown stage ${s} (stages: ${STAGES.join(', ')})`);
   o.stages = new Set(stages);
-  if (o.stages.has('branch') && !o.coverCmd?.includes('{out}')) usage(o.coverCmd ? 'the --cover-cmd command must write lcov to {out}' : 'the branch stage needs --cover-cmd \'<cmd writing {out}>\'');
+  const covers = ['branch', 'condition'].find(s => o.stages.has(s));
+  if (covers && !o.coverCmd?.includes('{out}')) usage(o.coverCmd ? 'the --cover-cmd command must write lcov to {out}' : `the ${covers} stage needs --cover-cmd '<cmd writing {out}>'`);
   if ((o.stages.has('blank') || o.stages.has('kill')) && !o.testCmd?.includes('{file}')) usage(o.testCmd ? 'the --test-cmd command must contain {file}' : 'the blank and kill stages need --test-cmd \'<cmd with {file}>\'');
   if (o.stages.has('kill') && !o.mutation) usage('the kill stage needs --mutation <mutation.json> (the mutation gate result)');
   if (o.branchMin === undefined) o.branchMin = 100;
@@ -123,18 +125,42 @@ async function pool(items, n, fn) {
   return out;
 }
 
-async function branchStage({ repo, o, sel, allow, env, signal }) {
-  if (!sel.sources.size) return { pct: 100, findings: [] };
+/** The cases of the changed conditions (ADR 0052) from the run counts of the cover command in dir: -> { findings, notes, total, ran }. */
+function conditionStage({ repo, texts, changed, allow, dir }) {
+  const isJs = t => t.lang !== 'py', reports = readReports(dir, texts.filter(isJs).map(t => join(repo, t.file)));
+  const out = { findings: [], notes: [], total: 0, ran: 0 };
+  for (const { file, text, lang } of texts) {
+    const got = reports.get(join(repo, file)) ?? [];
+    if (got.length && got.every(r => r === null)) { out.notes.push(`${file}: single conditions were not counted (a tool changed the code before it ran, so the counts do not fit the file); its branch records are checked`); continue; }
+    if (!got.length) { out.notes.push(`${file}: single conditions were not counted (only Node gives the counts); its branch records are checked`); continue; }
+    const cases = conditionsOf(text, changed.get(file), lang), counts = caseCounts(cases, got), parsed = tokenize(text, lang);
+    const tags = [...new Set(cases.map(c => c.line))].flatMap(line => tagsAt(parsed, line).map(t => ({ ...t, line })));
+    const r = conditionFindings({ file, cases, counts, allow, tags });
+    out.findings.push(...r.findings);
+    out.notes.push(...r.notes);
+    out.total += cases.length;
+    out.ran += counts.filter(n => n > 0).length;
+  }
+  return out;
+}
+
+/** The stages that read the one run of the cover command: -> { branch, condition }, each only when its stage is on. */
+async function coverStages({ repo, o, sel, allow, env, signal }) {
+  const on = s => o.stages.has(s);
+  if (!sel.sources.size) return { ...(on('branch') && { branch: { pct: 100, findings: [] } }), ...(on('condition') && { condition: { findings: [], notes: [], total: 0, ran: 0 } }) };
   const tmp = tempDir('tq-cover-');
   try {
-    const out = join(tmp, 'lcov.info');
+    const out = join(tmp, 'lcov.info'), counts = join(tmp, 'v8');
     const cmd = o.coverCmd.replaceAll('{out}', () => shq(out)).replaceAll('{files}', () => sel.tests.map(t => shq(t.file)).join(' '));
-    await runShell(cmd, { cwd: repo, env, timeout: 600, signal });
+    await runShell(cmd, { cwd: repo, env: on('condition') ? { ...env, NODE_V8_COVERAGE: counts } : env, timeout: 600, signal });
     const lcov = existsSync(out) ? readFileSync(out, 'utf8') : '';
     const texts = [...sel.sources.keys()].map(file => ({ file, text: readFileSync(join(repo, file), 'utf8'), lang: langOf(file) }));
     const ignores = texts.flatMap(({ file, text, lang }) => ignoreComments(text, lang).map(ig => ({ ...ig, file })));
     const noData = texts.flatMap(({ file, text, lang }) => noDataTags(text, lang).map(t => ({ ...t, file })));
-    return branchFindings({ lcov, changed: sel.sources, min: o.branchMin, ignores, noData, allow });
+    return {
+      ...(on('branch') && { branch: branchFindings({ lcov, changed: sel.sources, min: o.branchMin, ignores, noData, allow }) }),
+      ...(on('condition') && { condition: conditionStage({ repo, texts, changed: sel.sources, allow, dir: counts }) }),
+    };
   } finally {
     dropTemp(tmp);
   }
@@ -201,11 +227,11 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, signa
     if (o.stages.has('static')) {
       for (const f of files) findings.push(...checkStatic({ file: f.file, parsed: f.parsed, changed: f.lines, sourceConsts: sourceConstsOf(repo, f.file, f.parsed), allow }));
     }
-    let branch = { pct: null, min: o.branchMin };
-    if (o.stages.has('branch')) {
-      const b = await branchStage({ repo, o, sel, allow, env: runEnv, signal });
-      branch = { pct: b.pct, min: o.branchMin };
-      findings.push(...b.findings);
+    let branch = { pct: null, min: o.branchMin }, condition = { total: null, ran: null };
+    if (o.stages.has('branch') || o.stages.has('condition')) {
+      const c = await coverStages({ repo, o, sel, allow, env: runEnv, signal });
+      if (c.branch) { branch = { pct: c.branch.pct, min: o.branchMin }; findings.push(...c.branch.findings); }
+      if (c.condition) { condition = { total: c.condition.total, ran: c.condition.ran }; findings.push(...c.condition.findings); notes.push(...c.condition.notes); }
     }
     const runnable = files.filter(f => !(isE2e(f.parsed) && skipped.push({ file: f.file, reason: SKIP_REASON.e2e }))); // listed with any stage: e2e files never take the dynamic ones
     if (o.stages.has('blank')) {
@@ -221,7 +247,7 @@ export async function main(argv, { cwd = process.cwd(), env = process.env, signa
       notes.push(...k.notes);
     }
     findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.check.localeCompare(b.check));
-    const out = { ok: !findings.length, findings, skipped, notChecked: sel.notChecked, notes, branch };
+    const out = { ok: !findings.length, findings, skipped, notChecked: sel.notChecked, notes, branch, condition };
     const lines = findings.map(f => `TQ ${f.check} ${f.file}:${f.line} ${f.message}; fix: ${f.fix}`);
     return { code: findings.length ? 1 : 0, out, lines };
   } catch (e) {

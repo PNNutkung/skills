@@ -15,8 +15,8 @@ describe('the GREEN gate', () => {
     assert.equal(r.status, 0, r.err);
     const g = fx.gate('a.green.json');
     assert.equal(g.ok, true, JSON.stringify(g.reasons));
-    assert.deepEqual([g.testQuality.stages, g.testQuality.findings], [['static', 'branch', 'blank'], []]);
-    assert.match(r.out, /test-quality \(static, branch, blank\): 0 finding\(s\); branches on changed lines 100%, min 100%/);
+    assert.deepEqual([g.testQuality.stages, g.testQuality.findings], [['static', 'branch', 'condition', 'blank'], []]);
+    assert.match(r.out, /test-quality \(static, branch, condition, blank\): 0 finding\(s\); branches on changed lines 100%, min 100%/);
   });
 
   // Fail / fail
@@ -34,9 +34,17 @@ describe('the GREEN gate', () => {
   it('should pass an uncovered branch when PTDD_BRANCH_COVERAGE_MIN lowers the target', async t => {
     const fx = await greenReady(t, `${head}// AC1 / happy\ntest('should give 1 when n is above 0', () => { assert.equal(sign(5), 1); });\n`);
     await fx.tdd('green', ['--group', 'a'], ON);
-    assert.deepEqual(fx.gate('a.green.json').testQuality.findings.map(f => f.check), ['Branch']);
-    await fx.tdd('green', ['--group', 'a'], { ...ON, PTDD_BRANCH_COVERAGE_MIN: '0' });
+    assert.deepEqual(fx.gate('a.green.json').testQuality.findings.map(f => f.check), ['Branch', 'Condition']);
+    await fx.tdd('green', ['--group', 'a'], { ...ON, PTDD_BRANCH_COVERAGE_MIN: '0', PTDD_CONDITION_CHECK_ENABLED: 'false' });
     assert.deepEqual(fx.gate('a.green.json').testQuality.findings, []);
+  });
+
+  // CaseFlags / fail
+  it('should keep only the condition finding when just the branch target is lowered', async t => {
+    const fx = await greenReady(t, `${head}// AC1 / happy\ntest('should give 1 when n is above 0', () => { assert.equal(sign(5), 1); });\n`);
+    await fx.tdd('green', ['--group', 'a'], { ...ON, PTDD_BRANCH_COVERAGE_MIN: '0' });
+    const { testQuality } = fx.gate('a.green.json');
+    assert.deepEqual([testQuality.stages, testQuality.findings.map(f => f.check)], [['static', 'branch', 'condition', 'blank'], ['Condition']]);
   });
 
   // Where / edge

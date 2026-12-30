@@ -116,7 +116,7 @@ test('should use the result of tdd again out of review when no file changed, and
   assert.deepEqual([second.out.step, reused(second)], ['verify', true], JSON.stringify(second.out));
   assert.deepEqual(fx.calls(), ['quick', 'kill']);
   const report = testQualityJson(fx.run);
-  assert.deepEqual([report.stages, report.ok, report.notes], [['static', 'branch', 'blank', 'kill'], true, []]);
+  assert.deepEqual([report.stages, report.ok, report.notes], [['static', 'branch', 'condition', 'blank', 'kill'], true, []]);
 }));
 
 // Quick / fail

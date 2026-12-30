@@ -5,6 +5,7 @@
 //   VERIFY_REVIEW_HTML_ENABLED=true|false (default true)   VERIFY_IMAGE_SEEN_ENABLED=true|false (default true; ADR 0027)
 //   VERIFY_SHARED_RUN_ENABLED=true|false (default true; ADR 0043)
 //   VERIFY_FACTS_CHECK_ENABLED=true|false (default true; ADR 0041)
+//   VERIFY_REAL_RUN_ENABLED, VERIFY_PROFILE_ENABLED, VERIFY_CASES_CHECK_ENABLED, VERIFY_BUG_TESTS_ENABLED=true|false (default true; ADR 0052)
 // Unset or empty keeps the default. This skill reads only its own flags.
 export class FlagError extends Error {}
 
@@ -16,6 +17,7 @@ export const FLAG = {
   imageSeen: 'VERIFY_IMAGE_SEEN_ENABLED',
   sharedRun: 'VERIFY_SHARED_RUN_ENABLED',
   factsCheck: 'VERIFY_FACTS_CHECK_ENABLED',
+  realRun: 'VERIFY_REAL_RUN_ENABLED', profile: 'VERIFY_PROFILE_ENABLED', casesCheck: 'VERIFY_CASES_CHECK_ENABLED', bugTests: 'VERIFY_BUG_TESTS_ENABLED',
 };
 export const PERF_DEFAULT = { runsMin: 5, pMax: 0.05 };
 // the exact test cannot say anything useful with fewer runs per side (ADR 0014 A3)
@@ -62,6 +64,18 @@ export const sharedRunEnabled = (env = process.env) => toggle(env, FLAG.sharedRu
 
 /** VERIFY_FACTS_CHECK_ENABLED: true unless set to false; run needs the verify part of the branch's facts (ADR 0041). */
 export const factsCheckEnabled = (env = process.env) => toggle(env, FLAG.factsCheck);
+
+/** VERIFY_REAL_RUN_ENABLED: true unless set to false; proof comes from real runs, with tries outside the DoD, and the tests run on CI (ADR 0052). */
+export const realRunEnabled = (env = process.env) => toggle(env, FLAG.realRun);
+
+/** VERIFY_PROFILE_ENABLED: true unless set to false; each real run is compared with the old code and, where people share something, run by many users at once. */
+export const profileEnabled = (env = process.env) => toggle(env, FLAG.profile);
+
+/** VERIFY_CASES_CHECK_ENABLED: true unless set to false; the Cases section says which real run reached each case of a new condition. */
+export const casesCheckEnabled = (env = process.env) => toggle(env, FLAG.casesCheck);
+
+/** VERIFY_BUG_TESTS_ENABLED: true unless set to false; a bug that a real run found needs a unit, an integration and an e2e test. */
+export const bugTestsEnabled = (env = process.env) => toggle(env, FLAG.bugTests);
 
 /** VERIFY_PERF_RUNS_MIN: counted runs per side, at least 3. */
 export function perfRunsMin(env = process.env) {

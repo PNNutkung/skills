@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FAST_SEC, PERF_SLUG, makePerfRepo, perfEntry } from './perf-fixture.mjs';
+import { OLD_RULES } from './fixture.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VERIFY_') && k !== 'NODE_TEST_CONTEXT'));
@@ -16,7 +17,7 @@ const STRICT = { VERIFY_PERF_RUNS_MIN: '7', VERIFY_PERF_P_MAX: '0.001' };
 
 function fixture(id, repoOpts) {
   const fx = makePerfRepo([{ id, text: `${id} holds for the tool` }], repoOpts);
-  const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `perf-e2e-${Math.random().toString(16).slice(2)}` };
+  const env = { ...clean, VERIFY_FACTS_CHECK_ENABLED: 'false', ...OLD_RULES, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: `perf-e2e-${Math.random().toString(16).slice(2)}` };
   const cli = (args, extra = {}) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout.trim().split('\n').pop() || '{}'), stderr: r.stderr };

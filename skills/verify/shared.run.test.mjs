@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SLUG, makeRepo } from './fixture.mjs';
+import { OLD_RULES, SLUG, makeRepo } from './fixture.mjs';
 import { markerLine, splitSections } from './marker.mjs';
 import { main } from './verify.mjs';
 
@@ -53,7 +53,7 @@ function setup(t, ids, { said = 'tool ran\n', files = {} } = {}) {
   t.after(() => rmSync(fx.base, { recursive: true, force: true }));
   const log = join(fx.base, 'starts.log'), saidFile = join(fx.base, 'said.txt');
   writeFileSync(saidFile, said);
-  const env = { ...clean, HOME: fx.base, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: 'shared-run', STARTS_LOG: log, SAID: saidFile };
+  const env = { ...clean, HOME: fx.base, ...OLD_RULES, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: 'shared-run', STARTS_LOG: log, SAID: saidFile };
   const cli = (args, extra = {}) => main(args, { env: { ...env, ...extra }, cwd: fx.repo });
   const spawned = (args, extra = {}) => {
     const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.repo, env: { ...env, ...extra }, encoding: 'utf8' });

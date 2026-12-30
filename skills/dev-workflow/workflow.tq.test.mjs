@@ -39,7 +39,7 @@ describe('the check out of review on a clean change', () => {
       assert.deepEqual([r.out.ok, r.out.step], [true, 'verify']);
       const q = testQualityJson(fx.run);
       assert.equal(q.ok, true, JSON.stringify(q));
-      assert.deepEqual(q.stages, ['static', 'branch', 'blank', 'kill']);
+      assert.deepEqual(q.stages, ['static', 'branch', 'condition', 'blank', 'kill']);
       assert.deepEqual(q.findings, []);
       assert.equal(q.branch.min, 100);
     } finally { fx.done(); }
@@ -71,7 +71,7 @@ describe('the check out of review on a tautology', () => {
       assert.match(errs(r), /^TQ Taut test\/calc\.test\.mjs:10 /m);
       assert.match(r.out.errors.at(-1), /^mutation check: not run yet/);
       const q = testQualityJson(fx.run);
-      assert.deepEqual([q.stages, q.notes.at(-1)], [['static', 'branch', 'blank'], "kill: not run yet (the mutation gate waits for the review and the other checks)"]);
+      assert.deepEqual([q.stages, q.notes.at(-1)], [['static', 'branch', 'condition', 'blank'], "kill: not run yet (the mutation gate waits for the review and the other checks)"]);
     } finally { fx.done(); }
   });
 });
@@ -91,9 +91,20 @@ describe('the branch target', () => {
   it('should pass the same change when WORKFLOW_BRANCH_COVERAGE_MIN lowers the target under its percent', async () => {
     const fx = await atReview({ [SIGN]: SIGN_SRC, [SIGN_TEST]: signTest([[5, 1], [-5, -1]]) });
     try {
-      const r = await fx.next(['--test-cmd', TEST_CMD], { WORKFLOW_MUTATION_CHECK_ENABLED: 'false', WORKFLOW_BRANCH_COVERAGE_MIN: '0' });
+      const r = await fx.next(['--test-cmd', TEST_CMD], { WORKFLOW_MUTATION_CHECK_ENABLED: 'false', WORKFLOW_BRANCH_COVERAGE_MIN: '0', WORKFLOW_CONDITION_CHECK_ENABLED: 'false' });
       assert.equal(r.code, 0, errs(r));
       assert.equal(testQualityJson(fx.run).branch.min, 0);
+    } finally { fx.done(); }
+  });
+
+  // CaseFlags / fail
+  it('should keep the run at review and name the case when a condition was never true and only the branch target is lowered', async () => {
+    const fx = await atReview({ [SIGN]: SIGN_SRC, [SIGN_TEST]: signTest([[5, 1], [-5, -1]]) });
+    try {
+      const r = await fx.next(['--test-cmd', TEST_CMD], { WORKFLOW_MUTATION_CHECK_ENABLED: 'false', WORKFLOW_BRANCH_COVERAGE_MIN: '0' });
+      assert.equal(r.code, 1, JSON.stringify(r.out));
+      assert.match(errs(r), /^TQ Condition src\/sign\.mjs:2 "n === 0" was never true; fix: /m);
+      assert.deepEqual(testQualityJson(fx.run).condition, { total: 4, ran: 3 });
     } finally { fx.done(); }
   });
 });
@@ -198,7 +209,7 @@ describe('the check around a mutation gate with nothing to run', () => {
     const fx = await atReview({ [CALC_TEST]: STRONG.replace("from '../src/calc.mjs'", "from '../README.md'") });
     try {
       await fx.next(['--test-cmd', TEST_CMD]);
-      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'blank', 'kill']);
+      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'condition', 'blank', 'kill']);
     } finally { fx.done(); }
   });
 
@@ -209,7 +220,7 @@ describe('the check around a mutation gate with nothing to run', () => {
       const r = await fx.next(['--test-cmd', TEST_CMD]);
       assert.match(errs(r), /^TQ NoData src\/calc\.mjs:1 /m);
       assert.match(r.out.errors.at(-1), /^mutation check: not run yet/);
-      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'blank']);
+      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'condition', 'blank']);
       assert.equal(existsSync(join(fx.run, 'mutation.json')), false);
     } finally { fx.done(); }
   });
@@ -241,7 +252,7 @@ describe('a usage error from the check', () => {
       const r = await fx.next(['--test-cmd', TEST_CMD], { TEST_QUALITY_DIR: tq });
       assert.equal(r.code, 1, JSON.stringify(r.out));
       assert.match(errs(r), /^test-quality: mutation\.json cannot be read$/m);
-      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'blank']);
+      assert.deepEqual(testQualityJson(fx.run).stages, ['static', 'branch', 'condition', 'blank']);
     } finally { fx.done(); }
   });
 });

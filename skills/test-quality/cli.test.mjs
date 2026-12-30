@@ -27,10 +27,10 @@ describe('the flags', () => {
   });
 
   // Fail / edge
-  it('should run static, branch and blank by default and add kill when a mutation file is given', () => {
+  it('should run static, branch, condition and blank by default and add kill when a mutation file is given', () => {
     const cmds = ['--test-cmd', 'node --test {file}', '--cover-cmd', 'c {out}'];
-    assert.deepEqual([...parseArgs([...base, ...cmds]).stages], ['static', 'branch', 'blank']);
-    assert.deepEqual([...parseArgs([...base, ...cmds, '--mutation', 'm.json']).stages], ['static', 'branch', 'blank', 'kill']);
+    assert.deepEqual([...parseArgs([...base, ...cmds]).stages], ['static', 'branch', 'condition', 'blank']);
+    assert.deepEqual([...parseArgs([...base, ...cmds, '--mutation', 'm.json']).stages], ['static', 'branch', 'condition', 'blank', 'kill']);
     assert.deepEqual(parseArgs([...base, '--stage', 'static']), { repo: '.', base: 'main', stages: new Set(['static']), branchMin: 100, adr: [] });
     assert.deepEqual([0, 100].map(n => parseArgs([...base, '--stage', 'static', '--branch-min', String(n)]).branchMin), [0, 100]);
   });
@@ -160,13 +160,22 @@ describe('main in this process', () => {
     assert.equal(out.out.ok, false);
   });
 
+  // Scope / edge
+  it('should give an empty result for the asked stage only when the branch changed no source', async () => {
+    const r = repo({ 'test/a.test.mjs': TAUT });
+    r.branch('feat');
+    r.write({ 'README.md': 'y\n' });
+    const only = async stage => { const { code, out } = await main([...base, '--stage', stage, '--cover-cmd', 'c {out}', '--repo', '.'], { cwd: r.dir }); return [code, out.branch.pct, out.condition.total, out.condition.ran]; };
+    assert.deepEqual([await only('condition'), await only('branch')], [[0, null, 0, 0], [0, 100, null, null]]);
+  });
+
   // Scope / fail
   it('should exit 0 when the tautology is in a test the branch did not touch', async () => {
     const r = repo({ 'test/a.test.mjs': TAUT });
     r.branch('feat');
     r.write({ 'README.md': 'y\n' });
     const out = await main([...base, '--stage', 'static', '--repo', '.'], { cwd: r.dir });
-    assert.deepEqual([out.code, out.out], [0, { ok: true, findings: [], skipped: [], notChecked: [], notes: [], branch: { pct: null, min: 100 } }]);
+    assert.deepEqual([out.code, out.out], [0, { ok: true, findings: [], skipped: [], notChecked: [], notes: [], branch: { pct: null, min: 100 }, condition: { total: null, ran: null } }]);
   });
 
   // Scope / edge
@@ -216,6 +225,16 @@ describe('main in this process', () => {
     r.write({ 'README.md': 'y\n' });
     const out = await main([...base, '--stage', 'branch', '--cover-cmd', 'exit 1 {out}'], { cwd: r.dir });
     assert.deepEqual([out.code, out.out.branch], [0, { pct: 100, min: 100 }]);
+  });
+
+  // Branch / edge
+  it('should stop the cover command after 600 seconds when it does not end', async t => {
+    const r = repo({ 'src/a.mjs': 'export const a = 1;\n' }), delays = [], real = globalThis.setTimeout;
+    r.branch('feat');
+    r.write({ 'src/a.mjs': 'export const a = 2;\n' });
+    t.mock.method(globalThis, 'setTimeout', (fn, ms, ...rest) => { delays.push(ms); return real(fn, ms, ...rest); });
+    await main([...base, '--stage', 'branch', '--cover-cmd', ': > {out}'], { cwd: r.dir });
+    assert.ok(delays.includes(600_000), delays.join());
   });
 
   // Allow / happy

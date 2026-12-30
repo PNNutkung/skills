@@ -66,16 +66,17 @@ describe('the test-quality flags', () => {
   // Flags / happy
   // allow: Pin Flags
   it('should keep the check on at a branch target of 100 when the flags are unset or empty', () => {
-    assert.deepEqual(flags.TQ_FLAGS, { enabled: 'PTDD_TEST_QUALITY_CHECK_ENABLED', branchMin: 'PTDD_BRANCH_COVERAGE_MIN' });
-    assert.deepEqual(flags.testQualityFlags({}), { enabled: true, branchMin: 100 });
-    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: ' ', PTDD_BRANCH_COVERAGE_MIN: '' }), { enabled: true, branchMin: 100 });
+    assert.deepEqual(flags.TQ_FLAGS, { enabled: 'PTDD_TEST_QUALITY_CHECK_ENABLED', branchMin: 'PTDD_BRANCH_COVERAGE_MIN', condition: 'PTDD_CONDITION_CHECK_ENABLED' });
+    assert.deepEqual(flags.testQualityFlags({}), { enabled: true, branchMin: 100, condition: true });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: ' ', PTDD_BRANCH_COVERAGE_MIN: '' }), { enabled: true, branchMin: 100, condition: true });
   });
 
   // Flags / happy
   it('should read false and a whole number from 0 to 100 when the flags are set', () => {
-    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: 'FALSE', PTDD_BRANCH_COVERAGE_MIN: '0' }), { enabled: false, branchMin: 0 });
-    assert.deepEqual(flags.testQualityFlags({ PTDD_BRANCH_COVERAGE_MIN: '75' }), { enabled: true, branchMin: 75 });
-    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: 'false' }), { enabled: false, branchMin: 100 });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: 'FALSE', PTDD_BRANCH_COVERAGE_MIN: '0' }), { enabled: false, branchMin: 0, condition: true });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_CONDITION_CHECK_ENABLED: 'False' }), { enabled: true, branchMin: 100, condition: false });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_BRANCH_COVERAGE_MIN: '75' }), { enabled: true, branchMin: 75, condition: true });
+    assert.deepEqual(flags.testQualityFlags({ PTDD_TEST_QUALITY_CHECK_ENABLED: 'false' }), { enabled: false, branchMin: 100, condition: true });
   });
 
   // Flags / fail

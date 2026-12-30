@@ -183,7 +183,7 @@ Flags, read by every command from its own environment (an invalid value stops it
 
 ## Test-quality gate (ADR 0028)
 
-Flags, read by every command from its own environment (an invalid value stops it with exit 2 and the fix): `PTDD_TEST_QUALITY_CHECK_ENABLED` (default `true`) and `PTDD_BRANCH_COVERAGE_MIN` (a whole number 0-100, default 100). While the check is on, `plan` needs `plan.cover`, and a run opened without one stops at its next GREEN gate.
+Flags, read by every command from its own environment (an invalid value stops it with exit 2 and the fix): `PTDD_TEST_QUALITY_CHECK_ENABLED` (default `true`) and `PTDD_BRANCH_COVERAGE_MIN` (a whole number 0-100, default 100), and `PTDD_CONDITION_CHECK_ENABLED` (default `true`, ADR 0052: a condition on a changed line that never ran as true or as false is a finding, whatever the branch target). While the check is on, `plan` needs `plan.cover`, and a run opened without one stops at its next GREEN gate.
 
 - **GREEN** (a full gate; `--quick` skips it, side by side with the test and mutation probes): the test-quality skill (`skills/test-quality`, found next to this one or at `$TEST_QUALITY_DIR`; missing: an error naming how to install it, never a skip) runs stages `static`, `branch` and `blank` on the group's snapshot against the base, with `plan.cmd` as the test command and `plan.cover` as the cover command. Each finding is a `gap` defect (`test-quality <check> <file>:<line>: <message>; fix: <fix>`) and fails the gate; the output prints the `TQ` lines. The result is in the gate file as `testQuality` and in the gate cache.
 - **final**: after its mutation run, stage `kill` reads that run's `mutation.json`: each changed test must kill a mutant. No mutation run: no kill check, and the gate says so.

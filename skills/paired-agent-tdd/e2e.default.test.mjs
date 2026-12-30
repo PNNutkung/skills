@@ -34,7 +34,7 @@ test('default flags, 3 independent groups: one tdd-driver and one navigator each
   allDone(r);
   // ADR 0028 Flags / happy: PTDD_TEST_QUALITY_CHECK_ENABLED and PTDD_BRANCH_COVERAGE_MIN at their defaults: every full GREEN gate ran static, branch and blank at a 100 % branch min, and final ran kill
   const tq = kind => r.outputs.filter(([k]) => k === kind).map(o => o[2].split('\n').find(l => /^\s*test-quality/.test(l)));
-  assert.ok(tq('green').length > 0 && tq('green').every(l => /^ {2}test-quality \(static, branch, blank\): 0 finding\(s\); branches on changed lines 100%, min 100%/.test(l)), JSON.stringify(tq('green')));
+  assert.ok(tq('green').length > 0 && tq('green').every(l => /^ {2}test-quality \(static, branch, condition, blank\): 0 finding\(s\); branches on changed lines 100%, min 100%/.test(l)), JSON.stringify(tq('green')));
   assert.ok(tq('final').some(l => /^ {2}test-quality \(kill\): 0 finding\(s\)/.test(l)), JSON.stringify(tq('final')));
   assert.deepEqual([r.ARGS.mode, r.ARGS.speed?.courierSkip], ['fast', true]);
   assert.deepEqual([r.verify.dod.covered, r.verify.dod.total, r.verify.final, r.verify.notDone], [18, 18, true, []], JSON.stringify(r.verify));

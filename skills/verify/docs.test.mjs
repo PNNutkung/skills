@@ -13,7 +13,7 @@ const read = f => readFileSync(join(HERE, f), 'utf8');
 const root = f => readFileSync(join(ROOT, f), 'utf8');
 const skill = read('SKILL.md');
 const reference = read('reference.md');
-const CLI_COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'seen', 'status', 'close'];
+const CLI_COMMANDS = ['open', 'claims', 'plan', 'run', 'record', 'seen', 'find', 'status', 'close'];
 const STEP5_SENTENCE = 'Use the verify skill to run the items and write this file when it is installed; else write it by hand.';
 
 test('should keep the verify name, a quoted description and the main headings when SKILL.md changes', () => {

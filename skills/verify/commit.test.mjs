@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { IMAGE, SHOT, SLUG, goodPlan, imagePlan, makeRepo, writeFiles } from './fixture.mjs';
+import { OLD_RULES, IMAGE, SHOT, SLUG, goodPlan, imagePlan, makeRepo, writeFiles } from './fixture.mjs';
 import { markedSections } from './marker.mjs';
 import { appendRead, sha256File } from './readlog.mjs';
 import { renderSection } from './section.mjs';
@@ -52,7 +52,7 @@ async function opened(t, { files = {}, booked, dirty = () => {}, plan = quickPla
   git('config', 'gc.auto', '0');
   git('config', 'maintenance.auto', 'false');
   dirty(repo, git);
-  const env = { PATH: process.env.PATH, HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', VERIFY_FACTS_CHECK_ENABLED: 'false', VERIFY_CACHE_DIR: cacheIn ? join(repo, cacheIn) : fx.cache, CLAUDE_CODE_SESSION_ID: SESSION };
+  const env = { PATH: process.env.PATH, HOME: fx.base, REVIEW_PAGE_LANGUAGE: 'en', VERIFY_FACTS_CHECK_ENABLED: 'false', ...OLD_RULES, VERIFY_CACHE_DIR: cacheIn ? join(repo, cacheIn) : fx.cache, CLAUDE_CODE_SESSION_ID: SESSION };
   const cli = (args, deps = {}) => main(args, { env, cwd: repo, ...deps });
   const open = async () => {
     const r = await cli(['open', '--slug', SLUG]);

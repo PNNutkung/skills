@@ -157,11 +157,13 @@ describe('two pages before the code', { concurrency: true }, () => {
       writeFileSync(join(p.run, 'review.json'), JSON.stringify({ reviews: [cleanRound(p.head())] }));
       await p.next('verify');
 
-      const cmd = 'node --test test/calc.test.mjs';
-      await p.saveFacts('verify', { envs: [{ name: 'cloud', probe: 'node --version' }], flags: [], commands: [cmd] });
+      const big = n => `node -e "import('./src/calc.mjs').then(m => console.log('big', m.isBig(${n})))"`, alone = 'one person reads one answer';
+      const tries = [['T1', 'wrong', 'NaN'], ['T2', 'twice', 10], ['T3', 'other', -1]].map(([id, kind, n]) => ({ id, kind, run: big(n), want: 'a true or false answer' }));
+      await p.saveFacts('verify', { envs: [{ name: 'cloud', probe: 'node --version' }], flags: [], commands: [big(10)] });
       const { run } = await p.ok('verify', 'open', '--slug', 'big');
-      writeFileSync(join(run, 'plan.json'), JSON.stringify({ items: ['Big', 'Small'].map(id => ({ id, env: 'cloud', run: cmd })) }));
-      await p.ok('verify', 'run');
+      writeFileSync(join(run, 'plan.json'), JSON.stringify({ items: [['Big', 10, true], ['Small', 9, false]].map(([id, n, want]) => ({ id, env: 'cloud', run: big(n), expect: `big ${want}`, alone })), tries }));
+      assert.equal((await p.cli('verify', 'run')).code, 1, 'the tries wait for a verdict');
+      for (const t of tries) await p.ok('verify', 'find', '--id', t.id, '--none');
       await p.ok('verify', 'close');
       await p.next('retro');
       p.commit({ [LOG_FILE]: retroLogText('open 2') }, T.docs); // the proposals wait: they are sent after the merge

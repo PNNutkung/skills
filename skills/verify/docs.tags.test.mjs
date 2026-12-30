@@ -8,20 +8,23 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const skill = readFileSync(join(HERE, 'SKILL.md'), 'utf8');
+const reference = readFileSync(join(HERE, 'reference.md'), 'utf8');
 const naming = readFileSync(join(ROOT, 'rules/test-naming.md'), 'utf8');
 const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
 
 describe('docs for tagged tests in scenario groups', () => {
   // Docs / happy
-  it('should show a describe group with a tagged should/when test when SKILL.md explains the presets', () => {
-    assert.match(skill, /describe\('[^']+', \(\) => \{\n\s+\/\/ AC1 \/ happy\n\s+it\('should [^']+ when [^']+'/);
+  // allow: Blank Docs
+  it('should show a describe group with a tagged should/when test when reference.md explains the presets', () => {
+    assert.match(reference, /describe\('[^']+', \(\) => \{\n\s+\/\/ AC1 \/ happy\n\s+it\('should [^']+ when [^']+'/);
     assert.match(naming, /describe\('<scenario or flow>'/);
   });
 
   // Docs / fail
-  it('should not tell agents to put the id in the test name when SKILL.md or the naming rule changes', () => {
-    assert.doesNotMatch(skill, /Name tests with the id/);
-    assert.doesNotMatch(skill, /should export rows when asked \(AC1\)/);
+  // allow: Blank Docs
+  it('should not tell agents to put the id in the test name when the verify docs or the naming rule change', () => {
+    assert.doesNotMatch(skill + reference, /Name tests with the id/);
+    assert.doesNotMatch(skill + reference, /should export rows when asked \(AC1\)/);
   });
 
   // Docs / edge

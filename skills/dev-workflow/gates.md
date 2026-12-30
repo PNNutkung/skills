@@ -6,7 +6,7 @@ Read this before the first `next` out of step 4, and when one of these checks sh
 |---|---|---|---|
 | pull request body | 4 and 5 | `--pr <url>` or `--pr-body <file>` | an error for a missing section |
 | time per test file | 4 and 5 | `--test-cmd` | an error over the cap, a note over the warn level |
-| test quality: static, branch, blank | 4 and 5 | `--test-cmd`, `--cover-cmd` | `RUN/test-quality.json` |
+| test quality: static, branch, condition, blank | 4 and 5 | `--test-cmd`, `--cover-cmd` | `RUN/test-quality.json` |
 | mutation gate | 5 | `--test-cmd` | `RUN/mutation.json` |
 | test quality: kill | 5, after the mutation gate | `RUN/mutation.json` | joins `RUN/test-quality.json` |
 
@@ -14,7 +14,7 @@ Read this before the first `next` out of step 4, and when one of these checks sh
 
 ## Quick checks
 
-**Test quality** (ADR 0028). `next` runs the sibling [test-quality](../test-quality/SKILL.md) skill (`TEST_QUALITY_DIR` overrides; a missing skill shuts the gate with the install command) on the tests the branch adds or edits. Give the cover command once, `next --cover-cmd 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}'`: it writes lcov with branch records to `{out}`, and `{files}` is the changed test files; without it `next` exits 2. Every finding (`TQ <check> <file>:<line> ...; fix: ...`) keeps the step. `WORKFLOW_BRANCH_COVERAGE_MIN` (0-100, default `100`) is the branch target. `WORKFLOW_TEST_QUALITY_CHECK_ENABLED=false` turns the check off, kill too.
+**Test quality** (ADR 0028). `next` runs the sibling [test-quality](../test-quality/SKILL.md) skill (`TEST_QUALITY_DIR` overrides; a missing skill shuts the gate with the install command) on the tests the branch adds or edits. Give the cover command once, `next --cover-cmd 'node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination={out}'`: it writes lcov with branch records to `{out}`, and `{files}` is the changed test files; without it `next` exits 2. Every finding (`TQ <check> <file>:<line> ...; fix: ...`) keeps the step. `WORKFLOW_BRANCH_COVERAGE_MIN` (0-100, default `100`) is the branch target. `WORKFLOW_CONDITION_CHECK_ENABLED` (default `true`, ADR 0052): each condition on a changed JS/TS line ran as true and as false in the cover run, whatever the branch target; `Condition` names the case that never ran, `// allow: Condition <id>` leaves one out. `WORKFLOW_TEST_QUALITY_CHECK_ENABLED=false` turns the check off, kill too.
 
 **Time per test file.** `next` runs the test files the branch adds or changes with the test command, side by side, and times a file that failed or was slow there again alone (ADR 0043). It refuses one over the CI per-file cap (`CHECKS_TEST_FILE_SECONDS_MAX`, 30 s) and notes one over `CHECKS_TEST_FILE_WARN_SECONDS_MAX` (20 s; [rules/checks/test-time.mjs](../../rules/checks/test-time.mjs)).
 

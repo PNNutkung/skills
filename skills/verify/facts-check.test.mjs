@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SLUG, goodPlan, makeRepo } from './fixture.mjs';
+import { OLD_RULES, SLUG, goodPlan, makeRepo } from './fixture.mjs';
 import { FLAG, FlagError, factsCheckEnabled } from './flags.mjs';
 import { main } from './verify.mjs';
 
@@ -13,7 +13,7 @@ const FACTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'gather-facts'
 /** An open run with a plan on the branch feat/x. */
 async function opened({ deps = {}, flags = {}, before = () => {} } = {}) {
   const fx = makeRepo();
-  const env = { PATH: process.env.PATH, HOME: fx.base, XDG_CACHE_HOME: join(fx.base, 'xdg'), VERIFY_REVIEW_HTML_ENABLED: 'false', VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: 'facts' };
+  const env = { PATH: process.env.PATH, HOME: fx.base, XDG_CACHE_HOME: join(fx.base, 'xdg'), VERIFY_REVIEW_HTML_ENABLED: 'false', ...OLD_RULES, VERIFY_CACHE_DIR: fx.cache, CLAUDE_CODE_SESSION_ID: 'facts' };
   const git = (...a) => execFileSync('git', a, { cwd: fx.repo, stdio: 'ignore' });
   git('checkout', '-qb', 'feat/x');
   before(git);
