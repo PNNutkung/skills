@@ -89,6 +89,13 @@ test('should report nothing when the item has its verdict or never failed before
   assert.deepEqual(openBugs(md), []);
 });
 
+// Accept / edge
+test('should ask for no verdict when the user accepted the failure with many users, and ask when another failure came first', () => {
+  const accepted = 'users accepted: A7 (20 users: 4 of 20 got an error)';
+  assert.deepEqual(openBugs(item('AC3', 'pass', [accepted, FAILED])), []);
+  assert.deepEqual(openBugs(item('AC3', 'pass', [accepted, `failed-before: ${SHA} exit 1, expected 0`])).map(o => o.id), ['AC3']);
+});
+
 // BugTests / edge
 test('should report nothing when the item that failed has not passed yet', () => {
   assert.deepEqual(openBugs(item('AC3', 'fail', [FAILED])), []);

@@ -30,6 +30,13 @@ describe('meter', { concurrency: true }, () => {
     assert.ok(idle.peakMb > 0 && idle.peakMb < 120, `idle ${idle.peakMb}`);
   });
 
+  // Measure / edge
+  test('should report the memory of Node and not of the shell when the command is shorter than 50 ms', async () => {
+    const seen = []; // on a busy machine one run can end between two readings
+    while (seen.length < 20 && !(seen.at(-1) > 15)) seen.push((await meter('node -e 0', at)).peakMb);
+    assert.ok(seen.at(-1) > 15, `${seen} MB`);
+  });
+
   // Measure / fail
   test('should report no CPU time and the timeout when the command runs too long', async () => {
     const r = await meter('echo started; sleep 20', { ...at, timeoutSec: 0.5 });
@@ -121,6 +128,20 @@ describe('profile', { concurrency: true }, () => {
     assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
     assert.match(fx.section('AC1'), ALONE_LINE);
     assert.match(fx.section('AC1'), /^before: none \(no work\.mjs here\)$/m);
+  });
+
+  // Measure / edge
+  test('should name the error and not the place in Node when the old code has no such file', async t => {
+    const { fx } = await profiled(t, work(), { branch: { 'work.mjs': spin(0) } });
+    assert.match(fx.section('AC1'), /^before: none \(Error: Cannot find module .*work\.mjs'\)$/m);
+  });
+
+  // Measure / edge
+  test('should say that the message differs when the old code fails in another way than the check wants', async t => {
+    const say = text => `console.log(${JSON.stringify(text)});\nprocess.exitCode = 1;\n`;
+    const entry = work({ exit: 1, expect: 'choose a folder', next: 'choose a folder' });
+    const { fx } = await profiled(t, entry, { files: { 'work.mjs': say('cannot write') }, branch: { 'work.mjs': say('cannot write: choose a folder') } });
+    assert.match(fx.section('AC1'), /^before: none \(output does not contain "choose a folder"\)$/m);
   });
 
   // Measure / edge

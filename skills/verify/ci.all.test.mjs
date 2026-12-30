@@ -93,6 +93,13 @@ test('should write an intact passing section with one line per job when nothing 
   assert.equal(markedSections(s).get('Tests:').intact, true);
 });
 
+// Tests / edge
+test('should name glab and its address when the jobs come from GitLab', () => {
+  const s = testsSection(all([job('build')]), { sha: SHA, gitlab: true });
+  assert.ok(lineWith(s, 'env: ci (glab commit statuses)'), s);
+  assert.ok(lineWith(s, `run: glab api projects/:id/repository/commits/${SHA}/statuses`), s);
+});
+
 // Tests / fail
 test('should write a failing section when a job is open', () => {
   const s = testsSection(all([job('node 24', 'failure')]), { sha: SHA, notCounted: {} });

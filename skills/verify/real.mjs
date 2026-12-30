@@ -10,8 +10,10 @@ export const nonEmpty = v => typeof v === 'string' && v.trim() !== '';
 export const sentence = v => nonEmpty(v) && (v.trim().split(/\s+/).length >= WORDS_MIN || /[^\x00-\x7f]{12,}/.test(v));
 
 // where a command can start (also after `then`), what may stand before the tool (a wrapper with its options), and a path in front of the tool
-const OPTS = String.raw`(?:-\S+\s+(?:(?!-)\S+\s+)??)*?`, END = String.raw`(?=\s|$|[;&|)])`, DIR = String.raw`(?:[\w.@~-]*/)*`;
-const START = String.raw`(?:^|[;&|(\n]\s*|\bthen\s+|\bdo\s+)(?:[A-Za-z_]\w*=\S*\s+|${DIR}(?:npx|bunx|exec|env|time|sudo|nice|xvfb-run)\s+${OPTS}|timeout\s+${OPTS}[\d.]+\w?\s+|(?:uv|poetry|pipenv|pdm|hatch|rye|bundle|pnpm|yarn)\s+(?:run|exec|dlx)\s+${OPTS})*${DIR}`;
+// the value of an option is never a subcommand, a wrapper or a script; what stands after `--` belongs to the program
+const NOT_VALUE = String.raw`(?!-|(?:run|start|exec|x|dlx|npx|bunx|env|time|sudo|nice|timeout|uv|pnpm|yarn|npm)\s|\S+\.[cm]?[jt]sx?\s)`;
+const OPTS = String.raw`(?:-(?!-\s)\S+\s+(?:${NOT_VALUE}\S+\s+)??)*?`, END = String.raw`(?=\s|$|[;&|)])`, DIR = String.raw`(?:[\w.@~-]*/)*`;
+const START = String.raw`(?:^|[;&|(\n]\s*|\bthen\s+|\bdo\s+)(?:[A-Za-z_]\w*=\S*\s+|${DIR}(?:npx|bunx|exec|env|time|sudo|nice|xvfb-run)\s+${OPTS}|timeout\s+${OPTS}[\d.]+\w?\s+|(?:uv|poetry|pipenv|pdm|hatch|rye|bundle|npm|pnpm|yarn|bun)\s+(?:run|exec|dlx|x)\s+(?:--\s+)?${OPTS})*${DIR}`;
 const RUNNERS = [
   String.raw`(?:python[\d.]*\s+-m\s+)?(?:pytest|unittest|tox)\b`, String.raw`(?:vitest|jest|mocha|ava|tap|rspec|phpunit)${END}`,
   String.raw`(?:playwright\s+test|cypress\s+run)\b`, String.raw`(?:go|cargo|dotnet|mvn|gradle|gradlew|mvnw|make|deno|bun|swift|flutter|mix)\s+${OPTS}test${END}`,

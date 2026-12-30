@@ -67,6 +67,7 @@ function matchBrackets(tokens, fail) {
 const JS_PUNCT = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=', '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--',
   '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>'];
 const REGEX_AFTER = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
+const HEAD_WORDS = new Set(['if', 'for', 'while', 'with']);
 const ID_START = /[A-Za-z_$#\u0080-\uffff]/, ID_REST = /[\w$\u0080-\uffff]*/y;
 const NUM = /(?:0[xXbBoO][\da-fA-F_]+n?|\d[\d_]*\.?[\d_]*(?:[eE][+-]?\d+)?n?|\.\d[\d_]*(?:[eE][+-]?\d+)?)/y;
 
@@ -79,7 +80,8 @@ function exprStart(prev) {
 
 function lexJs(s, start, jsx, stopAtBrace, out, fail) {
   const { tokens, comments } = out;
-  const braces = [];
+  const braces = [], heads = []; // heads: for each open ( whether it belongs to an if, for, while or with
+  let headEnd; // the last ) of such a head: a value starts after it, `if (x) /re/.test(y)`
   let i = start;
   const n = s.length;
   const push = (t, v, pos, end, more) => tokens.push({ t, v, pos, endPos: end, ...more });
@@ -129,7 +131,7 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
       i++;
       continue;
     }
-    const re = c === '/' && exprStart(prevTok()) && exec(REGEX, s, i);
+    const re = c === '/' && (exprStart(prevTok()) || prevTok() === headEnd) && exec(REGEX, s, i);
     if (re) {
       push('re', re[0], i, i + re[0].length);
       i += re[0].length;
@@ -154,7 +156,9 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
       continue;
     }
     const p = JS_PUNCT.find(x => s.startsWith(x, i)) || c;
+    if (p === '(') heads.push(prevTok()?.t === 'id' && HEAD_WORDS.has(prevTok().v) && !['.', '?.'].includes(tokens.at(-2)?.v));
     push('p', p, i, i + p.length);
+    if (p === ')' && heads.pop()) headEnd = prevTok();
     i += p.length;
   }
   if (stopAtBrace) { fail(start, 'unterminated JSX expression'); return n; }

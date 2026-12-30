@@ -48,7 +48,8 @@ async function functionsOf(side, dir, opts) {
   return hotFunctions(readdirSync(dir).flatMap(read));
 }
 
-const firstLine = text => String(text).trim().split('\n')[0];
+/** The line that names the error; Node prints the place in its own code above it. */
+const errorLine = text => { const lines = String(text).trim().split('\n'); return lines.find(l => /\b\w*(?:error|exception)\b.*:|: .*\b(?:error|not found|no such)\b/i.test(l)) ?? lines[0]; };
 const span = (label, unit, before, after) => `${label} ${before ? `${Math.round(median(before))} ${unit} -> ` : ''}${Math.round(median(after))} ${unit}`;
 
 /** -> { pass, why, extra } for one local run entry. deps: { repo, runDir, env, timeoutSec, runsMin, pMax }. */
@@ -63,11 +64,14 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
     s.measure = async count => {
       let r, why;
       try {
-        const base = entry.number?.baseline === undefined ? undefined : await readBaseline(entry.number, { cwd, env, timeoutSec });
-        r = await s.once(c => meter(c, { cwd, env, timeoutSec }));
+        let base;
+        r = await s.once(async c => {
+          if (entry.number?.baseline !== undefined) base = await readBaseline(entry.number, { cwd, env, timeoutSec }); // it can ask the service
+          return meter(c, { cwd, env, timeoutSec });
+        });
         why = judge(entry, r, { titles, baseline: judgedBase(base) }).why;
       } catch (err) { r = { output: err.message }; why = [err.message]; }
-      if (why.length) s.bad.push(firstLine(r.output) || why[0]);
+      if (why.length) s.bad.push((r.code !== (entry.exit ?? 0) && errorLine(r.output)) || why[0]);
       else if (count) { s.ms.push(r.ms); s.mem.push(r.peakMb); s.cpu.push(r.cpuMs); }
     };
     return s;
@@ -94,7 +98,7 @@ export async function runProfile(e, { repo, runDir, env, timeoutSec, runsMin, pM
     return await withWorktree(repo, join(runDir, `profile-${e.id}-base`), baseRef(repo, {}), async dir => {
       if (e.profile?.prepare) {
         const r = await runCommand(e.profile.prepare, { cwd: dir, env, timeoutSec });
-        if (r.code !== 0) return compare(null, `prepare failed: ${firstLine(r.output)}`);
+        if (r.code !== 0) return compare(null, `prepare failed: ${errorLine(r.output)}`);
       }
       return compare(makeSide(old, dir));
     });

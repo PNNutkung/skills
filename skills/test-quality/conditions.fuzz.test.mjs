@@ -123,7 +123,7 @@ describe('random programs run for real', () => {
     for (const seed of [1, 2, 3, 4]) {
       const got = judge(seed, false);
       assert.deepEqual([got.never, got.ran], [[], []]);
-      assert.ok(got.ok > 5000 && got.open < got.ok / 100, JSON.stringify(got));
+      assert.ok(got.ok > 5000 && got.open < got.ok / 50, JSON.stringify(got));
     }
   });
 

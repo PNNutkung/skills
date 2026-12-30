@@ -54,8 +54,9 @@ export function conditionsOf(source, lines, lang = 'js') {
     const from = T[lo].line, to = T[hi - 1].line;
     if (lines && !Array.from({ length: to - from + 1 }, (_, k) => from + k).some(l => lines.has(l))) return;
     const text = src.slice(T[lo].pos, T[hi - 1].endPos).replace(/\s+/g, ' ');
-    found.push({ line: from, text: text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX)}...` : text, case: name, kind, count, pos: T[lo].pos });
+    found.push({ line: from, text: text.length > TEXT_MAX ? `${text.slice(0, TEXT_MAX)}...` : text, case: name, kind, count: inStatic[lo] ? at => count(at.statics ?? at) : count, pos: T[lo].pos });
   };
+  const inStatic = [];
   const told = x => at => { const n = x.est(at), hi = x.hi(at); return hi <= 0 ? 0 : n > 0 ? n : x.lo(at) > 0 ? x.lo(at) : null; };
   const pair = (lo, hi, kind, names, first, second) => { add(lo, hi, kind, names[0], told(first)); add(lo, hi, kind, names[1], told(second)); };
   const literal = (lo, hi) => hi - lo === 1 && (T[lo].t === 'num' || T[lo].t === 'str' || (T[lo].t === 'id' && LITERAL_WORDS.has(T[lo].v)));
@@ -151,6 +152,14 @@ export function conditionsOf(source, lines, lang = 'js') {
     }
     return j;
   }
+  // the static fields and blocks of a class: V8 counts them in a function of their own, over the same range as the one for the other fields
+  T.forEach((_, i) => {
+    if (!word(i, 'static') || inStatic[i]) return;
+    let j = i + 1;
+    while (j < T.length && !(M[j] < j) && !['=', ';', '{', '('].some(v => is(j, v))) j = next(j);
+    const from = is(j, '=') ? j + 1 : is(j, '{') ? j : -1; // a method has its ( first
+    for (let k = from, e = from < 0 ? 0 : stmtEnd(from); k < e; k++) inStatic[k] = true;
+  });
   const direct = new Set(); // the start of each statement that is a body: nothing of the block follows it
   const conts = new Map(); // the start of a statement -> the offset after it, where V8 counts how often it ended
   T.forEach((_, i) => {
@@ -234,14 +243,18 @@ export function conditionsOf(source, lines, lang = 'js') {
     const t = rawQ(k), f = rawQ(colon);
     truth(tree(lo, k), sure(flow(lo), t, f), t, f);
   }
-  function clauses(open) {
+  /** The clauses of a switch as [index of its case or default, index of its colon]. */
+  function clausesOf(open) {
     const list = [];
     for (let i = open + 1; i < closeOf(open); i = next(i)) if (word(i, 'case') || word(i, 'default')) list.push(i);
-    const ends = list.map(i => {
+    return list.map(i => {
       let depth = 0, j = i + 1;
       for (; j < closeOf(open); j = next(j)) { if (is(j, '?')) depth++; else if (is(j, ':') && depth-- === 0) break; }
-      return j;
+      return [i, j];
     });
+  }
+  function clauses(open) {
+    const all = clausesOf(open), list = all.map(c => c[0]), ends = all.map(c => c[1]);
     // V8 counts a clause each time it is entered, also from the empty clause above it
     list.forEach((at0, k) => add(at0, ends[k], 'switch', 'ran', at => raw(at0)(at) - (k && ends[k - 1] + 1 === at0 ? raw(list[k - 1])(at) : 0)));
   }
@@ -261,6 +274,22 @@ export function conditionsOf(source, lines, lang = 'js') {
   for (let i = 0, open = []; i < T.length; i++) { if (M[i] < i) open.pop(); closing[i] = open.length ? M[open.at(-1)] : T.length; if (closeOf(i) > i) open.push(i); }
   /** The end of the right side of a logical operator: && binds closer than || and ??. */
   const operandEnd = k => endOf(k, i => T[i].t === 'p' && LOGICAL.has(T[i].v) && (!is(i, '&&') || is(k, '&&')));
+  /** The end of the part that `?.` at i skips when its left side is null: the calls and the names after it. */
+  function chainEnd(i) {
+    let j = next(i + 1);
+    while (is(j, '.') || is(j, '?.') || is(j, '(') || is(j, '[') || (j < T.length && nonNull(j))) j = is(j, '.') || is(j, '?.') ? next(j + 1) : next(j);
+    return Math.min(j, T.length);
+  }
+  /** Is the `=` at i the default value of a parameter or of a name in a pattern? */
+  function isDefault(i) {
+    for (let c = closing[i]; c < T.length; c = closing[c]) {
+      if (is(c, ')')) return is(c + 1, '=>') || (is(c + 1, '{') && isFunction(c + 1));
+      if (is(c, '}') && !is(c - 1, ';') && (is(c + 1, '=') || word(c + 1, 'of'))) return true;
+      if (is(c, ']') && (is(c + 1, '=') || word(c + 1, 'of'))) return true;
+      if (is(c, '}') && T.slice(M[c], c).some((_, k) => is(M[c] + k, ';') && closing[M[c] + k] === c)) return false; // a block, not a pattern
+    }
+    return false;
+  }
   T.forEach((_, i) => {
     const kind = kindOf(i), h = head(i), pos = k => ({ pos: T[k]?.pos });
     if (h && ['if', 'for', 'while'].includes(kind) && !doWhile.has(i) && T[h.body]) {
@@ -271,8 +300,16 @@ export function conditionsOf(source, lines, lang = 'js') {
       if (kind === 'while') span(h.open + 1, h.close, reads);
       if (semi.length === 2) { span(semi[0] + 1, semi[1], reads); span(semi[1] + 1, h.close, { pos: T[i].pos, of: raw(h.body) }); }
     } else if (doWhile.has(i)) { const body = doWhile.get(i) + 1; span(i, next(i + 1), { pos: T[body - 1].pos, of: raw(body) }); span(body, i, pos(body)); }
-    else if ((word(i, 'case') || word(i, 'default')) && closing[i] < T.length && is(colonOf(i), ':')) span(colonOf(i) + 1, closing[i], pos(i));
+    else if (h && kind === 'switch' && is(h.body, '{')) {
+      const all = clausesOf(h.body), end = closeOf(h.body), most1 = { pos: T[i].pos, of: at => flow(i).hi(at), loose: true };
+      all.forEach(([at0, colon], k) => {
+        if (k) span(at0 + 1, colon, most1); // the first test is always read; V8 does not count how often a later one was
+        span(colon + 1, all[k + 1]?.[0] ?? end, pos(at0));
+      });
+    }
     else if (kind === 'catch' || kind === 'finally') { const b = is(i + 1, '(') ? next(i + 1) : i + 1; span(b, next(b), pos(b)); }
+    if (is(i, '?.') && T[i + 1]) span(i + 1, chainEnd(i), pos(i + 1));
+    if (is(i, '=') && T[i + 1] && isDefault(i)) span(i + 1, endOf(i), { pos: T[i].pos, of: at => flow(i).hi(at), loose: true }); // V8 does not count how often a default was needed
     if (is(i, '?')) { const colon = colonOf(i); if (colon > 0) { span(i + 1, colon, pos(i)); span(colon + 1, endOf(colon), pos(colon)); } }
     if (T[i].t === 'p' && LOGICAL.has(T[i].v)) span(i + 1, operandEnd(i), pos(i));
     const block = is(i, '{') && (i === 0 || is(i - 1, ';') || is(i - 1, '{') || is(i - 1, '}'));
@@ -293,7 +330,7 @@ export function conditionsOf(source, lines, lang = 'js') {
     for (const [to, node] of spans[i]) open.push({ to, node: { ...node, up: open.at(-1)?.node } });
     place[i] = open.at(-1)?.node;
   }
-  const flow = i => { const n = at => at.flow(T[i].pos, place[i]); return q(n, () => 0, n); };
+  const flow = i => { const n = at => at.flow(T[i].pos, place[i]); return q(place[i]?.loose ? UNKNOWN : n, () => 0, n); };
 
   T.forEach((_, i) => {
     const h = head(i), kind = kindOf(i);
@@ -355,7 +392,13 @@ function counter(functions) {
 
 /** How often each case ran, summed over the reports (null: a report of other code); null: no report shows it and at least one cannot tell. */
 export function caseCounts(cases, reports) {
-  const ats = reports.map(r => r && counter(r));
+  const ats = reports.map(r => {
+    if (!r) return null;
+    const same = r.filter(f => f.functionName === '<static_initializer>' && r.some(o => o.functionName === '<instance_members_initializer>' && ['startOffset', 'endOffset'].every(k => o.ranges[0][k] === f.ranges[0][k])));
+    if (!same.length) return counter(r);
+    const statics = r.filter(f => f.functionName !== '<instance_members_initializer>');
+    return Object.assign(counter(r.filter(f => !same.includes(f))), { statics: counter(statics) });
+  });
   return cases.map(c => {
     const each = ats.map(at => at && c.count(at)), sum = each.reduce((s, n) => s + Math.max(0, n ?? 0), 0);
     return sum === 0 && each.includes(null) ? null : sum;
@@ -366,11 +409,11 @@ export function caseCounts(cases, reports) {
  * null in place of the functions: the process ran other code than the file holds (a tool translated it first), so its offsets say nothing. */
 export function readReports(dir, files) {
   const out = new Map(files.map(f => [f, []]));
-  const byUrl = new Map(files.map(f => { let real = f; try { real = realpathSync(f); } catch { /* gone: no report either */ } return [pathToFileURL(real).href, f]; }));
+  const byUrl = new Map(files.flatMap(f => { let real = f; try { real = realpathSync(f); } catch { /* gone: no report either */ } return [[pathToFileURL(real).href, f], [real, f]]; })); // Node names a CommonJS file of TypeScript by its path
   const lengths = new Map(), lengthOf = f => { if (!lengths.has(f)) lengths.set(f, readFileSync(f, 'utf8').replace(/^\uFEFF/, '').length); return lengths.get(f); };
   /** Node itself keeps the offsets of TypeScript and adds one or two `sourceURL` lines at the end. */
   const sameCode = (f, s) => {
-    const more = Math.max(0, ...s.functions.map(x => x.ranges[0]?.endOffset ?? 0)) - lengthOf(f), url = String(s.url), notes = [url, fileURLToPath(url.split(/[?#]/)[0])].map(u => u.length + '\n\n//# sourceURL='.length);
+    const more = Math.max(0, ...s.functions.map(x => x.ranges[0]?.endOffset ?? 0)) - lengthOf(f), url = String(s.url), notes = [url, ...(url.startsWith('file:') ? [fileURLToPath(url.split(/[?#]/)[0])] : [])].map(u => u.length + '\n\n//# sourceURL='.length);
     return more === 0 || (/ts$/.test(f) && notes.some(a => more === a || notes.some(b => more === a + b)));
   };
   const names = [...new Set([...byUrl.keys()].map(u => basename(u)))];
@@ -384,7 +427,7 @@ export function readReports(dir, files) {
       doc = JSON.parse(text);
     } catch { continue; }
     for (const s of doc?.result ?? []) {
-      const file = byUrl.get(String(s.url).split(/[?#]/)[0]);
+      const file = byUrl.get(s.url) ?? byUrl.get(String(s.url).split(/[?#]/)[0]);
       if (file) out.get(file).push(sameCode(file, s) ? s.functions : null);
     }
   }

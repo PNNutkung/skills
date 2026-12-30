@@ -6,7 +6,7 @@ import { liveGroups, runCommand } from './runner.mjs';
 import { nonEmpty, sentence } from './real.mjs';
 
 export const LEVELS = [1, 5, 20];
-const LEVEL_MAX = 200, READY_SEC = 30, READY_EVERY_MS = 50, STOP_MS = 5000, GONE_MS = 1000;
+const LEVEL_MAX = 200, READY_SEC = 30, READY_EVERY_MS = 50, FIRST_SEC = 2, STOP_MS = 5000, GONE_MS = 1000;
 const FLUSH = new URL('./flush.mjs', import.meta.url).href;
 const NEVER = new Set(['production', 'prod', 'live']);
 const PROFILE_KEYS = ['before', 'prepare', 'once'], ACCEPT_KEYS = ['slower', 'users'];
@@ -52,9 +52,9 @@ export async function withService(service, { cwd, env, readySec = READY_SEC }, f
   // a server that writes its run counts must do so when it is stopped (flush.mjs)
   const own = env.NODE_V8_COVERAGE ? { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --import=${FLUSH}`.trim() } : env;
   const plain = { ...env, NODE_V8_COVERAGE: undefined }; // the check that the server is up is no use of the product: it proves no case. The key stays: Node passes its own value on when it is not there
-  const isReady = async () => (await runCommand(service.ready, { cwd, env: plain, timeoutSec: readySec })).code === 0;
-  // an answer now comes from another server, maybe with old code
-  if (await isReady()) throw new Error(`something answers before the service starts, so this run would test the wrong server: stop it, or use another port: ${service.ready}`);
+  const isReady = async (sec = readySec) => (await runCommand(service.ready, { cwd, env: plain, timeoutSec: sec })).code === 0;
+  // an answer now comes from another server, maybe with old code; a command that waits for the server gets a short time here
+  if (await isReady(Math.min(FIRST_SEC, readySec))) throw new Error(`something answers before the service starts, so this run would test the wrong server: stop it, or use another port: ${service.ready}`);
   const p = spawn('bash', ['-c', service.run], { cwd, env: own, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   liveGroups.add(p.pid);
   let output = '', ended = false, failed = true;
@@ -73,7 +73,7 @@ export async function withService(service, { cwd, env, readySec = READY_SEC }, f
       await new Promise(done => { setTimeout(done, READY_EVERY_MS); });
     }
     await new Promise(done => { setImmediate(done); }); // both can have ended in the same turn of the event loop
-    if (ended) throw new Error(`the service ended although it answers: start it in the foreground, so that verify can stop it: ${service.run}`);
+    if (ended) throw new Error(`the service ended although it answers: it still runs, so stop it by hand, then start it in the foreground, so that verify can stop it: ${service.run}`);
     const result = await fn({ pid: p.pid });
     failed = false;
     return result;
@@ -85,7 +85,7 @@ export async function withService(service, { cwd, env, readySec = READY_SEC }, f
     if (!inTime && !(await closedIn(GONE_MS))) {
       p.stdout.destroy();
       p.stderr.destroy();
-      if (!failed) throw new Error(`the service left a process that verify cannot stop: start it in the foreground, without setsid or a daemon option: ${service.run}`);
+      if (!failed) throw new Error(`the service left a process that verify cannot stop: stop it by hand, then start it in the foreground, without setsid or a daemon option: ${service.run}`);
     }
   }
 }

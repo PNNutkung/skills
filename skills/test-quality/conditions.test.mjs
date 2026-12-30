@@ -526,6 +526,77 @@ describe('counts around rare statements', () => {
   });
 });
 
+describe('counts where V8 has none of its own', () => {
+  const run = (source, runs) => measure(source, runs);
+
+  // Counts / fail
+  it('should count 0 for a method when its class has static and own fields and nobody made one', () => {
+    const text = src('class A { static s = process.argv[2] || 5; static { if (process.argv[3]) A.t = 1; } k = 1;', 'm(x) { return x ? 1 : 2; }', 'static n(y) { return y ? 1 : 2; }', '}', 'if (process.argv[4]) new A().m(1);');
+    const none = run(text, [['1']]);
+    assert.deepEqual([none.both(1, 'process.argv[2]'), none.both(1, 'process.argv[3]'), none.both(2, 'x'), none.both(3, 'y')], [[1, 0], [0, 1], [0, 0], [0, 0]]);
+    const used = run(text, [['1', '1', '1']]);
+    assert.deepEqual([used.both(1, 'process.argv[3]'), used.both(2, 'x'), used.both(3, 'y')], [[1, 0], [1, 0], [0, 0]]);
+    const alone = run(src('class B { static s = process.argv[2] || 5; }', 'class C { k = process.argv[2] || 5; }', 'new C();'));
+    assert.deepEqual([alone.both(1, 'process.argv[2]'), alone.both(2, 'process.argv[2]')], [[0, 1], [0, 1]]);
+  });
+
+  // Counts / edge
+  it('should count a class inside a static block and read a static name with no value', () => {
+    const m = run(src('class A { static { class B { static q = process.argv[2] || 1; k = 1; } A.b = B; } static x; k = 1; static y }'));
+    assert.deepEqual(m.both(1, 'process.argv[2]'), [0, 1]);
+    same('if (a) b(); class A { static x', truth('a'));
+  });
+
+  // Counts / edge
+  it('should say that a test after the first case cannot be told and never call it 0 when only the counts of its parts are there', () => {
+    const m = run(src('const f = (k, x) => { switch (k) {', "case 'a': return 1;", "case x || 'b': return 2;", 'default: return 4; } };', "f('b'); f('b', 'z'); f('c');"));
+    assert.deepEqual(m.both(3, 'x'), [null, 2]);
+    const t = run(src('const f = x => { switch (true) {', 'case x === 1 || x === 2: return 1;', 'case x > 5 && x < 10: return 2;', 'default: return 4; } };', 'f(9); f(0); f(30); f(1);'));
+    assert.deepEqual([t.both(2, 'x === 1'), t.both(3, 'x > 5')], [[1, 3], [2, null]]);
+    const never = run(src('const f = x => { switch (x) {', 'case 1: return 1;', 'case x && 2: return 2; } };', 'if (process.argv[2]) f(1);'));
+    assert.deepEqual(never.both(3, 'x'), [0, 0]);
+  });
+
+  // Counts / fail
+  it('should count 0 for the arguments when an optional call was skipped', () => {
+    const text = src('const f = (cb, a, b) => cb?.(a || b);', 'const g = (o, a) => o?.x[a ? 0 : 1].y?.z(a && 1).w;', 'f(undefined, 1); g(undefined, 1);', 'if (process.argv[2]) { f(x => x, 1); g({ x: [{ y: { z: x => x } }] }, 1); }');
+    const none = run(text), used = run(text, [['1']]);
+    assert.deepEqual([none.both(1, 'a'), none.both(2, 'a')], [[0, 0], [0, 0]]);
+    assert.deepEqual(used.both(1, 'a'), [1, 0]);
+  });
+
+  // Counts / edge
+  it('should say that the default of a parameter or a name cannot be told when nothing shows that it was needed', () => {
+    const m = run(src("const f = (a, b = a || 'none') => b;", 'function g({ x = f.y || 5 }) { return x; }', 'const h = o => { const { x = o.y || 5 } = o; const [z = o.y || 6] = [1]; return x + z; };',
+      'const k = l => { for (const { x = l.y || 5 } of l) return x; };', "f(1, 'x'); g({ x: 1 }); h({ x: 1 }); k([{ x: 1 }]);"));
+    assert.deepEqual([m.both(1, 'a'), m.both(2, 'f.y'), m.both(3, 'o.y'), m.both(4, 'l.y')], [[null, 0], [null, 0], [null, 0], [null, 0]]);
+    const used = run(src("const f = (a, b = a || 'none') => b;", 'f(0); let v; { v = f(1) || 2; }', 'const o = { w: (v = process.argv[2] || 3) };', 'void o;'));
+    assert.deepEqual([used.get(1, 'a', 'false'), used.both(2, 'f(1)'), used.both(3, 'process.argv[2]')], [1, [1, 0], [0, 1]]);
+  });
+
+  // Cases / edge
+  it('should read a regular expression when a / stands after the brackets of an if, while or for', () => {
+    same('if (n > 5) /big/.test(n) && log(n);', truth('n > 5', '/big/.test(n)'));
+    same('while (n) /a||b/.test(n);', loop('n'));
+    same('v = (n) / 2 || m / 3;', truth('(n) / 2'));
+    same('v = o.if(n) / 2 || m / 3;', truth('o.if(n) / 2'));
+  });
+
+  // Langs / happy
+  it('should read the counts when Node ran a CommonJS file of TypeScript', () => {
+    const spaced = temp(), dir = realpathSync(mkdtempSync(join(tmpdir(), 'tq-cond-'))), cov = join(dir, 'cov'); // Node gives a path, and with a space in it a file: address
+    dirs.push(dir);
+    for (const d of [dir, spaced]) writeFileSync(join(d, 'package.json'), '{}');
+    const text = "const x: number = Number(process.argv[2]);\nif (x > 1) console.log('big'); else console.log('small');\n";
+    for (const [d, n] of [[dir, 'pay.ts'], [dir, 'pay.cts'], [spaced, 'pay.ts'], [spaced, 'pay.cts']]) {
+      const file = join(d, n);
+      writeFileSync(file, text);
+      runNode(file, cov, ['3']);
+      assert.deepEqual(caseCounts(conditionsOf(text, null, 'ts'), readReports(cov, [file]).get(file)), [1, 0], file);
+    }
+  });
+});
+
 describe('a report of other code than the file', () => {
   const text = 'const f = a => (a ? 1 : 2);\nf(1);\n';
   function reports(name, end, body = text) {

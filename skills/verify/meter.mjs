@@ -1,13 +1,13 @@
 // The meter of verify (ADR 0052): a command with its wall time, CPU time and peak memory, with no tool from outside.
 // CPU: a shell around the command writes `times` when it ends (user + system time of the command and the children it waited for).
-// Memory: the resident memory of the whole process group, read with ps each 50 ms, so a shorter peak can be missed.
+// Memory: the resident memory of the whole process group, read with ps each 50 ms and more often at the start, so a shorter peak can be missed.
 import { execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runCommand } from './runner.mjs';
 
-const EVERY_MS = 50;
+const EVERY_MS = 50, FIRST_MS = 5;
 const KB_PER_MB = 1024;
 export const shq = s => `'${String(s).replaceAll("'", "'\\''")}'`;
 
@@ -30,9 +30,9 @@ export function memoryWatch() {
   let peak = 0, on = true, wake;
   const read = () => new Promise(done => { execFile('ps', ['-A', '-o', 'pgid=,rss='], (err, out) => { if (!err) peak = Math.max(peak, groupMb(out, groups)); done(); }); });
   const ended = (async () => {
-    while (on) {
+    for (let wait = FIRST_MS; on; wait = Math.min(wait * 2, EVERY_MS)) { // a short command ends before the first 50 ms
       await read();
-      if (on) await new Promise(done => { wake = done; setTimeout(done, EVERY_MS); });
+      if (on) await new Promise(done => { wake = done; setTimeout(done, wait); });
     }
     return peak;
   })();

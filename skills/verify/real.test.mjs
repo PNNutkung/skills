@@ -14,13 +14,15 @@ test('should say it is a test run when the command starts a test runner or a tes
   const runs = ['node --test x', 'pytest', 'python -m pytest', 'vitest', 'jest', 'mocha', 'npx playwright test', 'cypress run', 'go test',
     'cargo test', 'npm test', 'npm run test:unit', 'yarn test', 'pnpm test', 'bun test', 'make test', 'node src/a.test.mjs',
     'python tests/test_a.py', 'cd x && npm test', 'FOO=1 node --test x', 'uv run pytest', 'poetry run pytest -q', 'bundle exec rspec',
-    'pnpm --filter web test', 'npm --prefix web test', 'yarn workspace web test', './node_modules/.bin/vitest run', 'cd web\nnpm test', '/usr/bin/env pytest', 'timeout 60 npm t', 'make -C web test'];
+    'pnpm --filter web test', 'npm --prefix web test', 'yarn workspace web test', './node_modules/.bin/vitest run', 'cd web\nnpm test', '/usr/bin/env pytest', 'timeout 60 npm t', 'make -C web test',
+    'npm exec jest', 'npm x vitest', 'npm exec -- jest', 'bun x vitest', 'npx -p a jest', 'bun --hot test'];
   for (const cmd of runs) assert.equal(isTestRun(cmd), true, cmd);
 });
 
 // Real / fail
 test('should say it is no test run when the command only has the word test in a name or a text', () => {
-  const runs = ['node cli.mjs check', 'node tools/test-data.mjs', 'curl localhost/test', 'git commit -m "add test"', 'make test-data', 'npm install jest', 'node jest-report.mjs', 'echo npm test'];
+  const runs = ['node cli.mjs check', 'node tools/test-data.mjs', 'curl localhost/test', 'git commit -m "add test"', 'make test-data', 'npm install jest', 'node jest-report.mjs', 'echo npm test',
+    'cargo -q run -- test', 'npm -s start -- --env test', 'bun --hot server.ts --env test', 'gradle -q run --args test', Array(200).fill('yarn run -a npx ').join('')];
   for (const cmd of runs) assert.equal(isTestRun(cmd), false, cmd);
 });
 

@@ -77,17 +77,17 @@ Each section that `run` writes names the code it ran on: `commit: <sha>`, or `co
 
 `VERIFY_PROFILE_ENABLED` (ADR 0052). For a `run` item with no `flag` and no `perf`, after it passed.
 
-- **Profile.** The same command in a git worktree of the merge base and here: one warm-up each, then `VERIFY_PERF_RUNS_MIN` runs each, in ABBA order. `slower` needs p below `VERIFY_PERF_P_MAX`, more than 20% and more than 50 ms on the medians; only the time can fail an item. CPU is the user and system time of the command and its children; memory is the highest sum of its process group, read every 50 ms, so a shorter peak can be missed. A slower Node command runs once more with `--cpu-prof` and names its functions.
+- **Profile.** The same command in a git worktree of the merge base and here: one warm-up each, then `VERIFY_PERF_RUNS_MIN` runs each, in ABBA order. `slower` needs p below `VERIFY_PERF_P_MAX`, more than 20% and more than 50 ms on the medians; only the time can fail an item. CPU is the user and system time of the command and its children; memory is the highest sum of its process group, read every 50 ms (more often at the start), so a shorter peak can be missed. A slower Node command runs once more with `--cpu-prof` and names its functions.
 - **`profile`**: `{"before": "<command>"}` when the old code has another form of it (it runs in the old tree); `{"prepare": "<command>"}` runs first in the old tree (an install); `{"once": "<reason>"}` for a command that cannot run again. A command that fails on the old code gives `before: none (<first line>)`.
-- **`users`**: `check` (needed) shows that the data is right, `alive` (needed with `service`) that the system still answers, `reset` cleans up before each level, `levels` (default `[1, 5, 20]`, at most 200). Each user gets `VERIFY_USER` and `VERIFY_USERS`. It stops at the first level that fails. Never in an environment named `production`, `prod` or `live`.
-- **`service`**: `run` starts a server in its own process group, `ready` is tried until it exits 0 (at most 30 s). It must fail before the start: an answer then comes from another server, and the item fails. Start the server in the foreground (no `setsid`, no daemon option): verify stops only that group, also when verify itself is stopped.
+- **`users`**: `check` (needed) shows that the data is right, `alive` (needed with `service`) that the system still answers, `reset` cleans up before each level (before the server starts), `levels` (default `[1, 5, 20]`, at most 200). Each user gets `VERIFY_USER` and `VERIFY_USERS`. It stops at the first level that fails. Never in an environment named `production`, `prod` or `live`.
+- **`service`**: `run` starts a server in its own process group, `ready` is tried until it exits 0 (at most 30 s). It must fail before the start (it gets 2 s there): an answer then comes from another server, and the item fails. Start the server in the foreground (no `setsid`, no daemon option): verify stops only that group, also when verify itself is stopped.
 - **`accept`**: `{"slower": "A7", "users": "A8"}`: the user's answers. The numbers stay in the section.
 
 ## Cases
 
 `VERIFY_CASES_CHECK_ENABLED` (ADR 0052). The untimed runs write the run counts of Node (`NODE_V8_COVERAGE`); the [test-quality](../test-quality/SKILL.md) skill next to this one works out both sides of each condition on a changed line. `src/a.mjs:12 "a" false: T1` says which run reached it.
 
-- `cannot be told`: the counts do not show if a loop was ever skipped. It does not block.
+- `cannot be told`: the counts do not show it, for example if a loop was ever skipped or a default value was needed. It does not block.
 - `"cases"` in the plan gives the reason for a case that no real run can reach. An entry that names a case that did run is refused.
 - Counts of another version of a file do not count: after a change, run all items again.
 - Other languages: `"cover": "out.lcov"` in the plan names an lcov file with branch records; single conditions are not counted, and the section says so.

@@ -85,11 +85,11 @@ export function ciAll({ sha, cwd, gitlab = false, gh = gitlab ? defaultGlab : de
 }
 
 /** The Tests section: one line per job. */
-export function testsSection({ jobs, open, none }, { sha, notCounted = {} }) {
+export function testsSection({ jobs, open, none }, { sha, notCounted = {}, gitlab = false }) {
   const lines = jobs.map(j => `${j.name}: ${j.state}${Object.hasOwn(notCounted, j.name) ? ` (not counted: ${notCounted[j.name]})` : ''}`);
   const rest = open.filter(o => !lines.includes(o));
   return renderSection({
-    id: TESTS_ID, env: 'ci (gh check runs)', run: `gh api repos/{owner}/{repo}/commits/${sha}/check-runs`, result: open.length ? 'fail' : 'pass', commit: sha,
+    id: TESTS_ID, env: `ci (${gitlab ? 'glab commit statuses' : 'gh check runs'})`, run: gitlab ? `glab api projects/:id/repository/commits/${sha}/statuses` : `gh api repos/{owner}/{repo}/commits/${sha}/check-runs`, result: open.length ? 'fail' : 'pass', commit: sha,
     why: open.length ? open.join('; ') : undefined, output: none ? 'no CI in this repository: run the tests by hand' : [...lines, ...rest].join('\n'),
   });
 }

@@ -64,7 +64,8 @@ const hasFiles = dir => { try { return readdirSync(dir).length > 0; } catch { re
 /** The Tests section from the CI jobs of a commit. */
 export function ciSection(plan, { repo, gh, sha = headOf(repo) }) {
   const github = hasFiles(join(repo, '.github', 'workflows')), gitlab = existsSync(join(repo, '.gitlab-ci.yml')), notCounted = plan?.ci?.notCounted ?? {};
-  return testsSection(ciAll({ sha, cwd: repo, gh, gitlab: gitlab && !github, notCounted, hasCi: github || gitlab }), { sha, notCounted });
+  const lab = gitlab && !github;
+  return testsSection(ciAll({ sha, cwd: repo, gh, gitlab: lab, notCounted, hasCi: github || gitlab }), { sha, notCounted, gitlab: lab });
 }
 const headOf = repo => git(repo, ['rev-parse', 'HEAD']).trim();
 /** The section read again while it is not a pass of this commit: a job can end after the run, and an older pass says nothing about new code. null: nothing to read. */

@@ -133,7 +133,7 @@ describe('the server of an item', { concurrency: true }, () => {
   test('should refuse the service when it ended but left something that answers', async t => {
     const { fx, o } = opts(t);
     const service = { run: 'touch "$HOME/up"', ready: 'test -e "$HOME/up"' };
-    await assert.rejects(withService(service, o, () => 'ran'), /^Error: the service ended although it answers: start it in the foreground, so that verify can stop it: touch/);
+    await assert.rejects(withService(service, o, () => 'ran'), /^Error: the service ended although it answers: it still runs, so stop it by hand, then start it in the foreground, so that verify can stop it: touch/);
     assert.ok(existsSync(join(fx.base, 'up')));
   });
 
@@ -143,6 +143,24 @@ describe('the server of an item', { concurrency: true }, () => {
     // the 1st check runs before the start, the 2nd one ends when the service is gone and says no, the 3rd one says yes
     const ready = 'cd "$HOME"; echo x >> asked; case $(wc -l < asked) in 1) exit 1;; 2) until test -e pid; do :; done; while kill -0 "$(cat pid)" 2>/dev/null; do :; done; exit 1;; esac';
     await assert.rejects(withService({ run: 'cd "$HOME"; echo $$ > new; mv new pid', ready }, o, () => 'ran'), /^Error: the service ended although it answers/);
+  });
+
+  // Service / edge
+  test('should start the service after a short check when ready is a command that waits for the server', async t => {
+    const { o } = opts(t), started = Date.now();
+    const ready = 'until test -e "$HOME/up"; do :; done';
+    assert.equal(await withService({ run: `touch "$HOME/up"; ${FOREVER}`, ready }, o, () => 'ran'), 'ran');
+    assert.ok(Date.now() - started < 15000, `${Date.now() - started} ms`);
+  });
+
+  // Service / happy
+  test('should read the baseline of a number while the service runs when an item is profiled', async t => {
+    const { fx, o } = opts(t), number = { from: '/count: (\\d+)/', baseline: { run: 'cat "$HOME/live"' }, riseMaxPercent: 10, why: 'one row more than before' };
+    const service = { run: `echo "count: 100" > "$HOME/live"; trap 'rm "$HOME/live"; exit' TERM; ${FOREVER} & wait`, ready: 'test -s "$HOME/live"' };
+    const e = { id: 'AC1', kind: 'run', run: 'echo "count: 101"', number, service }, deps = { repo: fx.repo, runDir: fx.base, env: o.env, timeoutSec: 20, runsMin: 3, pMax: 0.05 };
+    assert.deepEqual((await runProfile(e, deps)).why, []);
+    const bad = await runProfile({ ...e, number: { ...number, baseline: { run: 'echo "count: 50"' } } }, deps);
+    assert.match(bad.why[0], /^the command fails when it runs again: number 101 is 102% above baseline 50 \(rise limit 10%\)/);
   });
 
   // Service / fail
@@ -185,7 +203,7 @@ describe('the server of an item', { concurrency: true }, () => {
     writeFileSync(join(fx.base, 'away.cjs'), away);
     const service = { run: `node "$HOME/away.cjs"; ${FOREVER}`, ready: 'test -s "$HOME/away"' };
     t.after(() => { try { process.kill(Number(readFileSync(join(fx.base, 'away'), 'utf8')), 'SIGKILL'); } catch { /* it ended */ } });
-    await assert.rejects(withService(service, o, () => 'ran'), /^Error: the service left a process that verify cannot stop: start it in the foreground/);
+    await assert.rejects(withService(service, o, () => 'ran'), /^Error: the service left a process that verify cannot stop: stop it by hand, then start it in the foreground/);
   });
 
   // Service / fail

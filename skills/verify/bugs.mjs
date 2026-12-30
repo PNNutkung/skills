@@ -12,6 +12,7 @@ import { fieldOf } from './section.mjs';
 export const LEVELS = ['unit', 'integration', 'e2e'];
 const WHERE = ['ui', 'backend'];
 const UI_TOOL = /\b(?:playwright|cypress|puppeteer|selenium|webdriverio|testcafe|detox|appium|maestro)\b|\bcy\.\w/i;
+const MANY_USERS = /^\S+ \d+ users: /; // <commit> 20 users: ...
 const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|specs?|e2e|cypress|playwright|fixtures?)\/|(?:^|\/)(?:test_|conftest)[^/]*$|[._-](?:test|spec|fixture)\.\w+$|fixture/i;
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const short = sha => sha.slice(0, 7);
@@ -35,7 +36,7 @@ export function issueCases(body) {
 export function openBugs(md) {
   return [...markedSections(md)].flatMap(([id, m]) => {
     const f = name => fieldOf(m.body, name), failed = f('failed-before');
-    if (!failed || f('result') !== 'pass' || f('bug') || f('plan-mistake')) return [];
+    if (!failed || f('result') !== 'pass' || f('bug') || f('plan-mistake') || (f('users accepted') && MANY_USERS.test(failed))) return []; // the user took this failure as it is
     return [{ id, why: `${id}: it failed on ${short(failed)} before it passed: verify.mjs find --id ${id} --bug "<what was wrong>" or --plan-mistake "<what was wrong in the plan>"` }];
   });
 }
