@@ -24,10 +24,10 @@ async function play(installed, fail, args = ARGS) {
   const agent = async (prompt, o) => {
     tried.push({ label: o.label, type: o.agentType });
     count[o.label] = (count[o.label] || 0) + 1;
-    const err = fail && fail(o.label, count[o.label]);
+    const err = fail && fail(o.label, count[o.label], o.agentType);
     if (err) throw err;
     if (!installed.includes(o.agentType)) throw new Error(`agent({agentType}): agent type '${o.agentType}' not found. Available agents: general-purpose`);
-    started.push({ label: o.label, type: o.agentType });
+    started.push({ label: o.label, type: o.agentType, effort: o.effort });
     if (o.label === 'py') return { findings: [finding('a.py')], notApplicable: [], questions: [] };
     if (o.label === 'web') return { findings: [finding('web/x.tsx')], notApplicable: [], questions: [] };
     return VERDICT;
@@ -45,6 +45,7 @@ const ALL = ['python-reviewer', 'typescript-reviewer', 'pnnutkung-skills:code-re
 
 // ZtAgents / happy
 // allow: Blank ZtAgents
+// allow: Kill ZtAgents
 test('should review and verify each group with its language reviewer when both are installed', async () => {
   const r = await play(ALL);
   assert.deepEqual([r.typeOfGroup('py'), r.typeOfGroup('web')], [['python-reviewer'], ['typescript-reviewer']]);
@@ -95,4 +96,19 @@ test('should retry the same reviewer name when the start fails with another erro
 test('should start a reviewer that is not in the list by its own name when the user has one', async () => {
   const r = await play(['go-reviewer', ...ALL], null, { ...ARGS, agentCap: 50, groups: [grp('py', 'a.py', 'go-reviewer')] });
   assert.deepEqual(r.typeOfGroup('py'), ['go-reviewer']);
+});
+
+// AgentLost / edge
+// allow: Blank AgentLost
+test('should try the next name when the host throws a plain object that says the type is not found', async () => {
+  const r = await play(ALL, (label, n, type) => (type === 'python-reviewer' ? { message: `agent type '${type}' not found` } : null));
+  assert.deepEqual(r.typeOfGroup('py'), ['pnnutkung-skills:code-reviewer']);
+  assert.deepEqual(r.started.filter(c => !c.effort), [], 'each agent has an effort');
+});
+
+// ZtName / edge
+// allow: Blank ZtName
+test('should say how to resume by name and where the notes are when a review job fails', async () => {
+  const r = await play(['none']);
+  assert.match(r.out.postmortemMd, /resume with `Workflow\(\{name, resumeFromRunId\}\)` and unchanged args; read \S*py\S* and \S+\/dying\/py\.md first\./);
 });

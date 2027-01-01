@@ -26,6 +26,7 @@ recommended: B, a long request can time out
 `;
 
 // Translator / happy
+// allow: Kill Translator
 test('should name the translator agent and then show its copy when a question page is made with no flag set', t => {
   const dir = mkdtempSync(join(tmpdir(), 'review-defaults-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

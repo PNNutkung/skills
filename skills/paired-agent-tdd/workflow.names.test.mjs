@@ -81,6 +81,13 @@ test('should retry the same plugin name when the start fails with another error'
 });
 
 // AgentLost / edge
+test('should try the short name when the host throws a plain object that says the type is not found', async () => {
+  const r = await play({ fail: (label, type) => (type.startsWith('pnnutkung-skills:') ? { message: `agent type '${type}' not found` } : null) });
+  assert.deepEqual([...new Set(r.started.map(c => c.type))].sort(), ['code-reviewer', 'tdd-guide']);
+  assert.equal(r.out.groups.a.state, 'done');
+});
+
+// AgentLost / edge
 test('should spend no agent of the cap on a missing name when the cap fits the run exactly', async () => {
   const r = await play({ args: ARGS({ agentCap: 5 }), installed: ['tdd-guide', 'code-reviewer'] });
   assert.deepEqual([r.tried.length, r.started.length], [7, 5], 'two missing names were tried, and five agents started');
@@ -97,6 +104,7 @@ const toolsOf = f => f.tools.replace(/[[\]"']/g, '').split(',').map(s => s.trim(
 
 // OwnAgents / happy
 // allow: Blank OwnAgents
+// allow: Kill OwnAgents
 test('should give the plugin tdd-guide the tools to write tests and code when the plugin is installed', () => {
   const f = agentFile('tdd-guide');
   assert.equal(f.name, 'tdd-guide');
@@ -105,6 +113,7 @@ test('should give the plugin tdd-guide the tools to write tests and code when th
 
 // OwnAgents / fail
 // allow: Blank OwnAgents
+// allow: Kill OwnAgents
 test('should give the plugin code-reviewer no tool that edits or writes when it judges', () => {
   const f = agentFile('code-reviewer');
   assert.equal(f.name, 'code-reviewer');

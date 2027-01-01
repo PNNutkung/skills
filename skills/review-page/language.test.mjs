@@ -146,6 +146,7 @@ describe('page language docs', () => {
   const skills = ['definition-of-done', 'dev-workflow', 'verify', 'retro', 'qa-sweep', 'zero-trust-review', 'branch-summary'];
   // SkillDocs / happy
   // allow: Blank Translator
+  // allow: Kill Translator
   it('should tell the agent what exit 3 means and that the language does not follow the chat when a skill writes a page', () => {
     for (const k of skills) {
       const text = readFileSync(join(root, 'skills', k, 'SKILL.md'), 'utf8');

@@ -265,3 +265,40 @@ test('should send a final gate problem to the fixer with the rule about tests an
   const bare = await play({ args: ARGS([grp('core')], { testWriter: false }), findings: [ON_CODE], over: { 'fixer:core': { fixed: ['x'], gateOk: true } } });
   assert.deepEqual([bare.out.fixes.core.notFixed, bare.out.fixes.core.outOfScope], [[], []]);
 });
+
+// GiveBack / edge
+test('should pass on the reason, the extra files and the number of gate runs when the fixer gives a finding back to the test writer', async () => {
+  const writer = (gateRuns, extra) => ({ done: true, rejected: [], matrix: [], files: [], gateOk: true, gateRuns, ...extra });
+  for (const [fixerRuns, writerRuns, sum] of [[3, 2, 5], [undefined, 2, 2], [3, undefined, 3]]) {
+    const r = await play({ findings: [ON_CODE], over: { 'fixer:core': giveBack('WHYBACK', { gateRuns: fixerRuns }), 'test-writer:core:findings': writer(writerRuns, { outOfScope: ['docs/x.md'] }) } });
+    assert.match(r.prompt('test-writer:core:findings'), /MissingCheck .*\| given back: WHYBACK/);
+    assert.deepEqual([r.out.fixes.core.gateRuns, r.out.fixes.core.outOfScope], [sum, ['docs/x.md']]);
+  }
+});
+
+// GiveBack / edge
+test('should cut long texts and list the findings over the cap of one agent when a group gets nine', async () => {
+  const nine = Array.from({ length: 9 }, (_, i) => finding(`${'T'.repeat(130)}${i}`, 'src/core.py')).map((x, i) => ({ ...x, startLine: 3 + i * 20, endLine: 4 + i * 20, title: `${i}${x.title}` }));
+  const r = await play({ findings: nine });
+  assert.match(r.prompt('fixer:core'), / \dT{116}\.\.\. \|/, 'a title has 120 characters at most');
+  assert.deepEqual(r.out.fixes.core.notFixed.map(n => n.why), ['over the 8-finding cap of one fixer']);
+  const long = await play({ findings: [ON_TEST], over: { 'test-writer:core:findings': { done: false, rejected: [], matrix: [], files: [], gateOk: true, notes: 'n'.repeat(400) } } });
+  assert.equal(long.out.fixes.core.notFixed[0].why, `${'n'.repeat(297)}...`);
+});
+
+// SameGood / edge
+test('should not run the final gate again when the judge marks every surviving mutant equivalent', async () => {
+  const survivor = { id: 'X-1', file: 'src/core.py', line: 1, op: 'const-inc', before: 'x', after: 'y' };
+  const r = await play({ over: { reviewer: { findings: [], final: { ok: false, survivors: [survivor] } }, judge: { done: true, marked: ['X-1'], unmarked: [] } } });
+  assert.deepEqual(r.labels.filter(l => /survivors|^final-verifier/.test(l)), []);
+  assert.equal(r.out.verified, null);
+});
+
+// GiveBack / edge
+test('should ask no second fixer and cut the reason in notDone when the fixer cannot fix a final gate problem in the code', async () => {
+  const red = { ok: false, problems: [{ file: 'src/core.py', group: 'core', what: 'CODEWHAT' }, { file: 'tests/test_core.py', group: 'core', what: 'TESTWHAT' }] };
+  const cannot = prompt => ({ fixed: [], notFixed: idsIn(prompt).map(id => ({ id, why: 'w'.repeat(400) })), gateOk: true });
+  const r = await play({ findings: [ON_CODE], over: { 'final-verifier': red, 'fixer:core': cannot, 'fixer:core:final': cannot } });
+  assert.deepEqual(FIXERS(r.labels), ['fixer:core', 'fixer:core:final']);
+  assert.match(r.out.notDone[0], / is not fixed: w{297}\.\.\.$/);
+});

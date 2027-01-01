@@ -118,6 +118,7 @@ describe('translator of a page copy', () => {
 
   // Translator / happy
   // allow: Blank Translator
+  // allow: Kill Translator
   it('should run on Haiku with only Read and Write when the plugin brings page-translator', () => {
     const file = join(ROOT, 'agents', 'page-translator.md');
     assert.ok(existsSync(file), 'agents/page-translator.md');
@@ -130,6 +131,7 @@ describe('translator of a page copy', () => {
 
   // Translator / edge
   // allow: Blank Translator
+  // allow: Kill Translator
   it('should name the agent before the copy when a skill explains exit 3', () => {
     for (const skill of ['definition-of-done', 'dev-workflow', 'qa-sweep', 'retro', 'verify', 'zero-trust-review']) {
       const line = readFileSync(join(ROOT, 'skills', skill, 'SKILL.md'), 'utf8').split('\n').find(l => l.startsWith('**Page language:**'));
@@ -139,10 +141,27 @@ describe('translator of a page copy', () => {
 
   // Translator / edge
   // allow: Blank Translator
+  // allow: Kill Translator
   it('should name translator in the page-language rule and the skill when the text is read', () => {
     const rule = readFileSync(join(ROOT, 'rules', 'reply-style.md'), 'utf8').split('\n').find(l => l.includes('<!-- rule: reply-style/page-language -->'));
     assert.match(rule, /\btranslator\b/);
     assert.match(readFileSync(join(ROOT, 'skills', 'review-page', 'SKILL.md'), 'utf8'), /\btranslator\b/);
+  });
+});
+
+describe('ids of a page copy', () => {
+  // CopyCheck / edge
+  it('should ask again for a copy that lost an id when copyFor gets only the language', t => {
+    const f = folder(t, { 'report.md': SOURCE, 'report.ja.md': COPY.replace('**D2** ', '') });
+    assert.match(copyFor(f.md, { lang: 'ja' }).pageWarning, /has no D2:/);
+  });
+
+  // CopyCheck / edge
+  it('should count no id when it stands in a code fence or in a table without an ID column', t => {
+    for (const source of ['| A1 | first line |\n|---|---|\n', '# x\n\n~~~\n- [ ] AC9 (happy): in a fence\n~~~\n']) {
+      const f = folder(t, { 'report.md': source, 'report.ja.md': '# 計画\n' });
+      assert.deepEqual(ask(f.md), { page: f.html }, source);
+    }
   });
 });
 
@@ -200,6 +219,7 @@ describe('translator flag', () => {
 
   // FlagOff / happy
   // allow: Blank FlagOff
+  // allow: Kill FlagOff
   it('should list the flag with default true when the README is read', () => {
     const row = readFileSync(join(ROOT, 'README.md'), 'utf8').split('\n').find(l => l.startsWith(`| \`${FLAG}\``));
     assert.equal(row?.split(/(?<!\\)\|/)[3]?.trim(), '`true`');
@@ -317,6 +337,7 @@ describe('ids of a copy', () => {
   });
 
   // CopyCheck / edge
+  // allow: Kill CopyCheck
   it('should not check ids when the page is in the language of the source', t => {
     const f = folder(t, { 'report.md': SOURCE, 'report.en.md': '# nothing\n' });
     assert.deepEqual(writePage(f.md, { lang: 'en' }), { page: f.html });

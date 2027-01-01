@@ -342,6 +342,7 @@ test('should exit 2 and say what is wrong when an option or a record file is not
     const r = cli(dir, ...args);
     assert.equal(r.status, 2, `${args.join(' ')}: ${r.stderr}`);
     assert.match(oneLine(r).error, say);
+    assert.equal(oneLine(r).ok, false);
   }
 });
 
@@ -357,4 +358,10 @@ test('should fail the limits and not crash when one side has no run', async () =
 test('should print nothing when another program imports compare.mjs', () => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL('./compare.mjs', import.meta.url).href)})`], { encoding: 'utf8' });
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+});
+
+// Compare / edge
+test('should give 0 minutes and no repair by hand when the log has no time stamp and no count is given', async () => {
+  const out = (await load()).recordOf({ skill: 'x', logs: [log(result(1, 0))] });
+  assert.deepEqual([out.minutes, out.byHand], [0, 0]);
 });

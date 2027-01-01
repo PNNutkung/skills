@@ -324,5 +324,6 @@ test('should give whole numbers of killed and counted mutants when the score is 
 
 // Compare / fail
 test('should give no mutants when the run ended with an error or counted none', () => {
+  assert.deepEqual(mutantsOf({ score: 100, counted: 1 }), { killed: 1, total: 1 });
   assert.deepEqual([{ error: 'boom' }, { score: null, counted: 0 }, null, undefined].map(mutantsOf), [null, null, null, null]);
 });
