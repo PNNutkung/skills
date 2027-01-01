@@ -231,3 +231,37 @@ test('should run the final gate again when tests changed without the test writer
   assert.deepEqual(couriers(await fixerOnly([ON_TEST])), ['final-verifier'], 'the fixer edits tests when the test writer is off');
   assert.deepEqual(couriers(await fixerOnly([ON_CODE])), []);
 });
+
+// GiveBack / edge
+test('should list each finding as open with a reason when the fixer or the test writer says little or nothing', async () => {
+  for (const [findings, label, answer, why] of [
+    [[ON_CODE], 'fixer:core', null, /fixer returned nothing/],
+    [[ON_CODE], 'fixer:core', { fixed: [], gateOk: true }, /did not say what it did/],
+    [[ON_TEST], 'test-writer:core:findings', { done: true, rejected: [], matrix: [], files: [], gateOk: true, fixed: ['R-other'] }, /the test writer did not fix it/],
+    [[ON_TEST], 'test-writer:core:findings', null, /test writer returned nothing/],
+    [[ON_TEST], 'test-writer:core:findings', { done: false, rejected: [], matrix: [], files: [], gateOk: true }, /the test writer did not fix it/],
+    [[ON_TEST], 'test-writer:core:findings', { done: false, rejected: [], matrix: [], files: [], gateOk: true, notes: 'NOTEWHY' }, /NOTEWHY/],
+  ]) {
+    const r = await play({ findings, over: { [label]: answer } });
+    assert.match(r.out.fixes.core.notFixed[0].why, why);
+    assert.match(r.out.notDone.join('\n'), why);
+  }
+});
+
+// TestFind / edge
+test('should put the lines or the fix of the reviewer in the prompt when a finding brings them', async () => {
+  const r = await play({ findings: [{ ...ON_CODE, anchorable: true, replacement: 'NEWLINES' }, { ...finding('Other', 'src/core.py'), suggestedFix: 'FIXTEXT' }] });
+  assert.match(r.prompt('fixer:core'), /replacement for those lines:\nNEWLINES/);
+  assert.match(r.prompt('fixer:core'), /\| fix: FIXTEXT/);
+});
+
+// TestFind / edge
+test('should send a final gate problem to the fixer with the rule about tests and keep open findings out of notDone when the test writer is off', async () => {
+  const red = { ok: false, problems: [{ file: 'tests/test_core.py', group: 'core', what: 'FINALWHAT' }, { file: '', group: 'core', what: 'NOFILE' }] };
+  const r = await play({ args: ARGS([grp('core')], { testWriter: false }), findings: [ON_CODE], over: { 'final-verifier': red, 'fixer:core': { fixed: [], notFixed: [{ id: 'x', why: 'no' }], gateOk: true } } });
+  assert.match(r.prompt('fixer:core:final'), /FINALWHAT.*never edit an existing test to make it pass/);
+  assert.deepEqual(r.out.notDone, []);
+  assert.match(r.prompt('fixer:core:final'), /NOFILE/);
+  const bare = await play({ args: ARGS([grp('core')], { testWriter: false }), findings: [ON_CODE], over: { 'fixer:core': { fixed: ['x'], gateOk: true } } });
+  assert.deepEqual([bare.out.fixes.core.notFixed, bare.out.fixes.core.outOfScope], [[], []]);
+});

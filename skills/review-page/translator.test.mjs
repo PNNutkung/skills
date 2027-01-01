@@ -45,6 +45,7 @@ const QUESTIONS = 'brief: the **D12** choice\n\nQ1: Which pages?\nmatters: scope
 
 describe('translator of a page copy', () => {
   // Translator / happy
+  // allow: Copy Translator
   it('should name the agent with the source, the target and the language when the copy is missing', t => {
     const f = folder(t, { 'report.md': SOURCE });
     const r = ask(f.md);
@@ -66,6 +67,17 @@ describe('translator of a page copy', () => {
   });
 
   // Translator / edge
+  it('should show the source with a warning and name no agent when an old copy is there and no language is asked', t => {
+    const f = folder(t, { 'report.md': SOURCE, 'report.ja.md': COPY });
+    assert.ok(writePage(f.md, {}).page);
+    writeFileSync(f.md, `${SOURCE}\nmore\n`);
+    const r = copyFor(f.md);
+    assert.deepEqual([r.src, r.md.endsWith('more\n'), 'translator' in r], [f.md, true, false]);
+    assert.match(r.warning, /report\.ja\.md is older than report\.md: showing report\.md/);
+  });
+
+  // Translator / edge
+  // allow: Copy Translator
   it('should name the agent and the same target when the copy is older than the source', t => {
     const f = folder(t, { 'report.md': SOURCE, 'report.ja.md': COPY });
     assert.ok(ask(f.md).page);
@@ -76,6 +88,7 @@ describe('translator of a page copy', () => {
   });
 
   // Translator / happy
+  // allow: Copy Translator
   it('should pass the translator on from pageFor and copyFor when a copy is asked', t => {
     const f = folder(t, { 'report.md': SOURCE });
     assert.equal(copyFor(f.md, { lang: 'ja' }).translator?.agent, AGENT);
@@ -92,6 +105,7 @@ describe('translator of a page copy', () => {
   });
 
   // Translator / happy
+  // allow: Copy Translator
   it('should print the translator next to translate when the review-page CLI exits 3', t => {
     const { d } = folder(t, { 'questions.md': QUESTIONS });
     const r = cli(['page', join(d, 'questions.md')]);
@@ -102,6 +116,7 @@ describe('translator of a page copy', () => {
   });
 
   // Translator / happy
+  // allow: Blank Translator
   it('should run on Haiku with only Read and Write when the plugin brings page-translator', () => {
     const file = join(ROOT, 'agents', 'page-translator.md');
     assert.ok(existsSync(file), 'agents/page-translator.md');
@@ -113,6 +128,7 @@ describe('translator of a page copy', () => {
   });
 
   // Translator / edge
+  // allow: Blank Translator
   it('should name the agent before the copy when a skill explains exit 3', () => {
     for (const skill of ['definition-of-done', 'dev-workflow', 'qa-sweep', 'retro', 'verify', 'zero-trust-review']) {
       const line = readFileSync(join(ROOT, 'skills', skill, 'SKILL.md'), 'utf8').split('\n').find(l => l.startsWith('**Page language:**'));
@@ -121,6 +137,7 @@ describe('translator of a page copy', () => {
   });
 
   // Translator / edge
+  // allow: Blank Translator
   it('should name translator in the page-language rule and the skill when the text is read', () => {
     const rule = readFileSync(join(ROOT, 'rules', 'reply-style.md'), 'utf8').split('\n').find(l => l.includes('<!-- rule: reply-style/page-language -->'));
     assert.match(rule, /\btranslator\b/);
@@ -147,6 +164,7 @@ describe('translator flag', () => {
   });
 
   // FlagOff / happy
+  // allow: Copy FlagOff
   it('should name the translator when the flag is unset, empty or true in any case', t => {
     const f = folder(t, { 'report.md': SOURCE });
     for (const value of [undefined, '', 'true', 'TRUE', 'True']) {
@@ -180,6 +198,7 @@ describe('translator flag', () => {
   });
 
   // FlagOff / happy
+  // allow: Blank FlagOff
   it('should list the flag with default true when the README is read', () => {
     const row = readFileSync(join(ROOT, 'README.md'), 'utf8').split('\n').find(l => l.startsWith(`| \`${FLAG}\``));
     assert.equal(row?.split(/(?<!\\)\|/)[3]?.trim(), '`true`');
@@ -194,6 +213,7 @@ describe('ids of a copy', () => {
   });
 
   // CopyCheck / fail
+  // allow: Copy CopyCheck
   it('should give no page and name only the lost ids when a copy lost an item and a decision', t => {
     const f = folder(t, { 'report.md': SOURCE, 'report.ja.md': COPY.replace('AC2', '項目').replace('**D2**', '**決定**') });
     const r = ask(f.md);

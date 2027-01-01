@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'workflow.js'), 'utf8');
-const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', SRC.replace('export ', ''));
+const wf = new (Object.getPrototypeOf(async () => {}).constructor)('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', `${SRC.replace('export ', '')}\n//# sourceURL=${new URL('./workflow.js', import.meta.url).href}`);
 const pipeline = (items, ...stages) => Promise.all(items.map(async (it, i) => { try { let v = it; for (const s of stages) v = await s(v, it, i); return v; } catch { return null; } }));
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
 const grp = (id, file, agentType) => ({ id, label: id, files: [file], lines: 100, points: [13], agentType });
@@ -19,7 +19,7 @@ const finding = file => ({ title: `leak in ${file}`, points: [13], severity: 'hi
 const VERDICT = { real: 'yes', severity: 'high', inScope: true, reasoning: 'r', proof: { mode: 'read', ref: 'r1', quote: 'q' } };
 
 /** installed: the agent types the fake host knows; fail(label, n) may return an Error to throw on the n-th try of a label */
-async function play(installed, fail) {
+async function play(installed, fail, args = ARGS) {
   const tried = [], started = [], count = {};
   const agent = async (prompt, o) => {
     tried.push({ label: o.label, type: o.agentType });
@@ -32,7 +32,7 @@ async function play(installed, fail) {
     if (o.label === 'web') return { findings: [finding('web/x.tsx')], notApplicable: [], questions: [] };
     return VERDICT;
   };
-  const out = await wf(agent, parallel, pipeline, () => {}, () => {}, ARGS, {});
+  const out = await wf(agent, parallel, pipeline, () => {}, () => {}, args, {});
   const typeOfGroup = id => started.filter(c => c.label === id).map(c => c.type);
   /** the types of the refute and reproduce agents of the finding of a file */
   const verifiers = file => {
@@ -44,6 +44,7 @@ async function play(installed, fail) {
 const ALL = ['python-reviewer', 'typescript-reviewer', 'pnnutkung-skills:code-reviewer', 'code-reviewer'];
 
 // ZtAgents / happy
+// allow: Blank ZtAgents
 test('should review and verify each group with its language reviewer when both are installed', async () => {
   const r = await play(ALL);
   assert.deepEqual([r.typeOfGroup('py'), r.typeOfGroup('web')], [['python-reviewer'], ['typescript-reviewer']]);
@@ -52,6 +53,7 @@ test('should review and verify each group with its language reviewer when both a
 });
 
 // ZtAgents / edge
+// allow: Blank ZtAgents
 test('should use the plugin code-reviewer only for the language whose reviewer is missing when one is installed', async () => {
   const r = await play(['python-reviewer', 'pnnutkung-skills:code-reviewer', 'code-reviewer']);
   assert.deepEqual([r.typeOfGroup('py'), r.typeOfGroup('web')], [['python-reviewer'], ['pnnutkung-skills:code-reviewer']]);
@@ -60,6 +62,7 @@ test('should use the plugin code-reviewer only for the language whose reviewer i
 });
 
 // AgentLost / happy
+// allow: Blank AgentLost
 test('should fall back to the short code-reviewer when neither a language reviewer nor the plugin is installed', async () => {
   const r = await play(['code-reviewer']);
   assert.deepEqual([r.typeOfGroup('py'), r.typeOfGroup('web')], [['code-reviewer'], ['code-reviewer']]);
@@ -68,6 +71,7 @@ test('should fall back to the short code-reviewer when neither a language review
 });
 
 // ZtAgents / fail
+// allow: Blank ZtAgents
 test('should name every tried reviewer when none of the names is installed', async () => {
   const r = await play(['general-purpose']);
   const f = r.out.run.failed.find(x => x.id === 'py');
@@ -79,8 +83,16 @@ test('should name every tried reviewer when none of the names is installed', asy
 });
 
 // AgentLost / edge
+// allow: Blank AgentLost
 test('should retry the same reviewer name when the start fails with another error', async () => {
-  const r = await play(['pnnutkung-skills:code-reviewer'], (label, n) => (label === 'py' && n === 2 ? new Error('gateway stall') : null));
+  const r = await play(['pnnutkung-skills:code-reviewer'], (label, n) => (n !== 2 ? null : label === 'py' ? new Error('gateway stall') : label === 'web' ? 'a plain text error' : null));
   assert.deepEqual(r.tried.filter(c => c.label === 'py').map(c => c.type), ['python-reviewer', 'pnnutkung-skills:code-reviewer', 'pnnutkung-skills:code-reviewer']);
   assert.deepEqual(r.typeOfGroup('py'), ['pnnutkung-skills:code-reviewer']);
+});
+
+// ZtAgents / edge
+// allow: Blank ZtAgents
+test('should start a reviewer that is not in the list by its own name when the user has one', async () => {
+  const r = await play(['go-reviewer', ...ALL], null, { ...ARGS, agentCap: 50, groups: [grp('py', 'a.py', 'go-reviewer')] });
+  assert.deepEqual(r.typeOfGroup('py'), ['go-reviewer']);
 });

@@ -11,6 +11,7 @@ const CLI = join(import.meta.dirname, 'report-page.mjs');
 
 describe('zero-trust-review report page translator', () => {
   // Translator / happy
+  // allow: Blank Translator
   it('should name the translator and its task when the report page waits for the copy', t => {
     const d = realpathSync(mkdtempSync(join(tmpdir(), 'zt-tr-')));
     t.after(() => rmSync(d, { recursive: true, force: true }));

@@ -7,7 +7,6 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-class Usage extends Error {}
 const RUNS_MIN = 3, PTDD = 'paired-agent-tdd';
 const json = text => { try { return JSON.parse(text); } catch { return null; } };
 
@@ -29,8 +28,8 @@ export function recordOf({ skill, logs, verify = null, byHand = 0, findings = nu
   let ms = 0;
   logs.forEach((text, i) => {
     const lines = text.split('\n').map(json), last = lines.findLast(r => r?.type === 'result');
-    if (!last) throw new Usage(`log ${i + 1} has no result line`);
-    for (const k of ['total_cost_usd', 'duration_ms']) if (!Number.isFinite(last[k])) throw new Usage(`log ${i + 1}: its last result line has no ${k}`);
+    if (!last) throw new Error(`log ${i + 1} has no result line`);
+    for (const k of ['total_cost_usd', 'duration_ms']) if (!Number.isFinite(last[k])) throw new Error(`log ${i + 1}: its last result line has no ${k}`);
     ms += Math.max(last.duration_ms, spanOf(lines)); // a process that waits for a background Workflow prints a result for each turn, and no turn counts the wait
     const id = last.session_id ?? i; // total_cost_usd grows over a session, also after --resume: the highest one is the cost
     sessions.set(id, Math.max(sessions.get(id) ?? 0, last.total_cost_usd));
@@ -47,7 +46,7 @@ export function recordOf({ skill, logs, verify = null, byHand = 0, findings = nu
 export function compareRuns({ old, new: neu, usdMax, minutesMax }) {
   const skills = [...new Set([...old, ...neu].map(r => r.skill))], ptdd = skills.includes(PTDD);
   const side = rs => ({ runs: rs.length, usd: rs.length ? middle(rs.map(r => r.usd)) : null, minutes: rs.length ? middle(rs.map(r => r.minutes)) : null });
-  for (const r of [...old, ...neu]) if (!Number.isFinite(r?.usd) || !Number.isFinite(r?.minutes)) throw new Usage('a record has no number for usd or minutes');
+  for (const r of [...old, ...neu]) if (!Number.isFinite(r?.usd) || !Number.isFinite(r?.minutes)) throw new Error('a record has no number for usd or minutes');
   const a = side(old), b = side(neu);
   const checks = [
     { name: 'skill', pass: skills.length === 1, why: `the records are of ${skills.join(', ')}` },
@@ -69,27 +68,27 @@ export function compareRuns({ old, new: neu, usdMax, minutesMax }) {
   return { pass: checks.every(c => c.pass), skill: skills.join(', '), old: a, new: b, checks, records: { old, new: neu } };
 }
 
-const read = f => { try { return readFileSync(f, 'utf8'); } catch (e) { throw new Usage(`cannot read ${f}: ${e.code}`); } };
-const readJson = f => json(read(f)) ?? (() => { throw new Usage(`${f} is not JSON`); })();
+const read = f => { try { return readFileSync(f, 'utf8'); } catch (e) { throw new Error(`cannot read ${f}: ${e.code}`); } };
+const readJson = f => json(read(f)) ?? (() => { throw new Error(`${f} is not JSON`); })();
 const OPTIONS = { record: ['skill', 'log', 'verify', 'by-hand', 'findings'], compare: ['old', 'new', 'usd-max', 'minutes-max'] };
 /** `--log a b --skill x` -> { log: ['a', 'b'], skill: ['x'] } */
 function optionsOf(argv, known) {
   const o = {};
   let k = null;
   for (const a of argv) {
-    if (a.startsWith('--')) { k = a.slice(2); if (!known.includes(k)) throw new Usage(`unknown option ${a}`); o[k] ??= []; } else if (k) o[k].push(a); else throw new Usage(`unexpected ${a}`);
+    if (a.startsWith('--')) { k = a.slice(2); if (!known.includes(k)) throw new Error(`unknown option ${a}`); o[k] ??= []; } else if (k) o[k].push(a); else throw new Error(`unexpected ${a}`);
   }
   const empty = Object.keys(o).find(x => !o[x].length);
-  if (empty) throw new Usage(`--${empty} has no value`);
+  if (empty) throw new Error(`--${empty} has no value`);
   return o;
 }
 function main([command, ...rest]) {
-  if (!Object.hasOwn(OPTIONS, command ?? '')) throw new Usage('usage: compare.mjs record|compare; see the header of compare.mjs');
+  if (!Object.hasOwn(OPTIONS, command ?? '')) throw new Error('usage: compare.mjs record|compare; see the header of compare.mjs');
   const o = optionsOf(rest, OPTIONS[command]);
-  const need = k => o[k] ?? (() => { throw new Usage(`--${k} is missing`); })();
+  const need = k => o[k] ?? (() => { throw new Error(`--${k} is missing`); })();
   const number = (k, unset) => {
     if (!o[k]) return unset;
-    if (!/^\d+(\.\d+)?$/.test(o[k][0])) throw new Usage(`--${k} ${o[k][0]} is not a number`);
+    if (!/^\d+(\.\d+)?$/.test(o[k][0])) throw new Error(`--${k} ${o[k][0]} is not a number`);
     return Number(o[k][0]);
   };
   if (command === 'record') return recordOf({ skill: need('skill')[0], logs: need('log').map(read), verify: o.verify ? readJson(o.verify[0]) : null, byHand: number('by-hand', 0), findings: number('findings', null) });
@@ -103,8 +102,7 @@ if (isMain()) {
     console.log(JSON.stringify(out));
     process.exitCode = out.pass === false ? 1 : 0;
   } catch (e) {
-    if (!(e instanceof Usage)) throw e;
-    console.log(JSON.stringify({ ok: false, error: e.message }));
+    console.log(JSON.stringify({ ok: false, error: e.message })); // a wrong record or log too
     process.exitCode = 2;
   }
 }

@@ -108,7 +108,7 @@ export function checkDod(dod, ctx = {}) {
     const errors = [];
     if (!isObj(dod)) return ['the DoD must be a JSON object'];
     if (typeof dod.slug !== 'string' || !SLUG.test(dod.slug)) errors.push(`slug ${JSON.stringify(dod.slug)} must match ${SLUG} (it names docs/dod/<slug>.json)`);
-    if (dod.ticket !== undefined && dod.ticket !== null && !isObj(dod.ticket)) errors.push('ticket must be an object: {"system": "github", "ref": "acme/web#42"}');
+    if (!isObj(dod.ticket ?? {})) errors.push('ticket must be an object: {"system": "github", "ref": "acme/web#42"}');
     if (dod.touches !== undefined && !(Array.isArray(dod.touches) && dod.touches.every(t => typeof t === 'string' && t.trim() !== ''))) errors.push('touches must be a list of globs: ["src/reports/**"]');
     const items = Array.isArray(dod.items) ? dod.items : [];
     if (!items.length) errors.push('items must be a list: at least one item is required');

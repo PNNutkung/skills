@@ -16,6 +16,7 @@ const BOARD = {
 
 describe('dev-workflow board translator', () => {
   // Translator / happy
+  // allow: Blank Translator
   it('should name the translator and its task when the board page waits for the copy', t => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'dw-tr-')));
     t.after(() => rmSync(base, { recursive: true, force: true }));

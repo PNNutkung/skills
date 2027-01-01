@@ -11,6 +11,7 @@ const CLI = join(import.meta.dirname, 'findings.mjs');
 
 describe('qa-sweep report translator', () => {
   // Translator / happy
+  // allow: Blank Translator
   it('should name the translator and its task when the sweep report page waits for the copy', t => {
     const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'qa-tr-')));
     t.after(() => rmSync(tmp, { recursive: true, force: true }));

@@ -826,7 +826,9 @@ async function verify(ctx, retPath) {
   // courier skipped (PTDD_COURIER_SKIP_ENABLED): verify is the check, so a failing final is work left, whatever state the fixers' own gates gave the groups
   const finalLeft = !untrusted ? [] : untrusted.run ? [`run: final gate not ok: ${(fin.reasons ?? []).join('; ')}`]
     : untrusted.groups.map(id => `${id}: final gate not ok (its tests fail with the whole change: ${fin.together.filter(r => r.exit !== 0 && group(plan, id).tests.includes(r.file)).map(r => r.file).join(', ')})`);
-  const res = { integration, dod: { covered: c.covered, total: c.total, gaps: c.gaps, phantom, ...(ctx.dodTag ? { badTags } : {}) }, final: fin?.ok, ...(mutantsOf(fin?.mutation) ? { mutants: mutantsOf(fin.mutation) } : {}), overridden, unfixed, notDone: Object.entries(ret.groups ?? {}).filter(([, v]) => v.state !== 'done').map(([k, v]) => `${k}: ${v.state}`).concat(integration && integration !== 'ok' ? [`integration: ${integration}`] : [], finalLeft), ...(fast ? { fast } : {}), ...(finalReused ? { finalReused } : {}), proofcheck: proof, snapshot: snap, report: join(ctx.run, 'dod-matrix.md') };
+  const res = { integration, dod: { covered: c.covered, total: c.total, gaps: c.gaps, phantom, ...(ctx.dodTag ? { badTags } : {}) }, final: readGate(ctx, 'final.json')?.ok, overridden, unfixed, notDone: Object.entries(ret.groups ?? {}).filter(([, v]) => v.state !== 'done').map(([k, v]) => `${k}: ${v.state}`).concat(integration && integration !== 'ok' ? [`integration: ${integration}`] : [], finalLeft), ...(fast ? { fast } : {}), ...(finalReused ? { finalReused } : {}), proofcheck: proof, snapshot: snap, report: join(ctx.run, 'dod-matrix.md') };
+  const counted = mutantsOf(fin?.mutation);
+  if (counted) res.mutants = counted;
   refuseStopped(ctx);
   writeGate(ctx, 'verify.json', res);
   emit(ctx, 1, `${JSON.stringify(res)}\n`);

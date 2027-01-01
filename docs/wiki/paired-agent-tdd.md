@@ -3,8 +3,8 @@ type: topic
 title: paired-agent-tdd
 summary: When to use it, how a run goes, what its gates prove, the cost facts behind its speed flags, and how to continue after a failure.
 covers: ["skills/paired-agent-tdd/SKILL.md", "skills/paired-agent-tdd/tdd.mjs", "skills/paired-agent-tdd/workflow.js"]
-checked: 0611e4a1c
-hash: 2dfcba801217
+checked: 4cf5df3f0
+hash: 0bfdcbdfedb5
 ---
 
 ## How it works now

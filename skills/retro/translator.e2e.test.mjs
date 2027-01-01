@@ -11,6 +11,7 @@ const CLI = join(import.meta.dirname, 'retro.mjs');
 
 describe('retro report translator', () => {
   // Translator / happy
+  // allow: Blank Translator
   it('should name the translator and its task when the retro page waits for the copy', t => {
     const repo = mkdtempSync(join(tmpdir(), 'retro-tr-repo-')), home = mkdtempSync(join(tmpdir(), 'retro-tr-home-'));
     t.after(() => { for (const d of [repo, home]) rmSync(d, { recursive: true, force: true }); });

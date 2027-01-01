@@ -74,7 +74,8 @@ test('should name every tried name and count no agent when no name of the list i
 
 // AgentLost / edge
 test('should retry the same plugin name when the start fails with another error', async () => {
-  const r = await play({ fail: (label, type, n) => (label === 'red-driver:a' && n === 1 ? new Error('gateway stall') : null) });
+  const r = await play({ fail: (label, type, n) => (label === 'red-driver:a' && n === 1 ? new Error('gateway stall') : label === 'reviewer' && n === 1 ? 'a plain text error' : null) });
+  assert.equal(r.tried.filter(c => c.label === 'reviewer').length, 2, 'an error that is only a text is retried too');
   assert.deepEqual(r.tried.filter(c => c.label === 'red-driver:a').map(c => c.type), ['pnnutkung-skills:tdd-guide', 'pnnutkung-skills:tdd-guide']);
   assert.equal(r.out.groups.a.state, 'done');
 });
@@ -95,6 +96,7 @@ function agentFile(name) {
 const toolsOf = f => f.tools.replace(/[[\]"']/g, '').split(',').map(s => s.trim()).filter(Boolean).sort();
 
 // OwnAgents / happy
+// allow: Blank OwnAgents
 test('should give the plugin tdd-guide the tools to write tests and code when the plugin is installed', () => {
   const f = agentFile('tdd-guide');
   assert.equal(f.name, 'tdd-guide');
@@ -102,6 +104,7 @@ test('should give the plugin tdd-guide the tools to write tests and code when th
 });
 
 // OwnAgents / fail
+// allow: Blank OwnAgents
 test('should give the plugin code-reviewer no tool that edits or writes when it judges', () => {
   const f = agentFile('code-reviewer');
   assert.equal(f.name, 'code-reviewer');

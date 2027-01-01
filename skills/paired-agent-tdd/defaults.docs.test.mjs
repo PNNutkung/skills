@@ -24,6 +24,7 @@ const README_DEFAULTS = {
 };
 
 // Gates / edge
+// allow: Blank Gates
 test('should show the same default of each PTDD flag when the README lists the flags', () => {
   // the cells of a row are split at a bare |: a value list writes \|
   const rows = read('../../README.md').split('\n').filter(l => l.startsWith('| `PTDD_')).map(l => l.split(/(?<!\\)\|/).map(c => c.trim().replace(/`/g, '')));
@@ -31,6 +32,7 @@ test('should show the same default of each PTDD flag when the README lists the f
 });
 
 // Gates / happy
+// allow: Blank Gates
 test('should keep the gate steps in the paired-agent-tdd skill text when its start changes', () => {
   const text = read('./SKILL.md');
   for (const cmd of [/tdd\.mjs plan --plan/, /tdd\.mjs verify --run \$RUN/, /\*\*Mutation gate\*\*/, /\*\*Test-quality gate\*\*/, /\| reviewer \| T3 \| opus \| high \|/]) assert.match(text, cmd);

@@ -141,7 +141,7 @@ const AGENT_NAMES = { 'tdd-guide': ['pnnutkung-skills:tdd-guide', 'tdd-guide'], 
 const gone = new Set() // names that this host does not have: tried once, then skipped for the rest of the run
 // A missing name throws before any agent starts, so it costs nothing and does not count; every other error is the caller's to retry. None left: the error names all of them.
 const start = async (node, prompt, o) => {
-  const names = AGENT_NAMES[o.agentType] || [o.agentType]
+  const names = AGENT_NAMES[o.agentType]
   for (const agentType of names) {
     if (gone.has(agentType)) continue
     try { return await agent(prompt, { ...o, agentType }) } catch (e) {
@@ -775,7 +775,7 @@ else if ((ranFixers || judgeWrote) && doneIds.length) {
 // ---------------------------------------------------------------- compact return
 const total = Object.values(used).reduce((a, b) => a + b, 0)
 // test writer on: a finding of medium or higher that stays open is work left, and no group restarts for it
-const openFindings = !TW ? [] : Object.entries(fixes).flatMap(([gid, f]) => (f.notFixed || []).filter(n => { const c = clusters.find(x => x.id === n.id); return !!c && SEV[c.severity] >= SEV.medium }).map(n => gid.replace(/^_/, '') + ': finding ' + n.id + ' is not fixed: ' + clip(n.why, 300)))
+const openFindings = !TW ? [] : Object.entries(fixes).flatMap(([gid, f]) => f.notFixed.filter(n => { const c = clusters.find(x => x.id === n.id); return !!c && SEV[c.severity] >= SEV.medium }).map(n => gid.replace(/^_/, '') + ': finding ' + n.id + ' is not fixed: ' + clip(n.why, 300)))
 const unfinished = G.filter(g => state[g.id].state !== 'done').map(g => g.id + ' ' + state[g.id].state + ': ' + state[g.id].reason)
   .concat(judged ? Object.entries(judged.writers).filter(([, w]) => !w.done || w.gateOk === false).map(([gid, w]) => gid + ': surviving mutants not killed after the judge: ' + w.survivors.join(', ')) : [])
   .concat(verified && !verified.ok ? ['final gate still failing after ' + verified.rounds + ' round(s): ' + verified.problems.slice(0, 3).map(p => (p.file ? p.file + ' ' : '') + clip(p.what, 100)).join('; ')] : [])

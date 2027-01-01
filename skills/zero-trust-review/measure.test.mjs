@@ -58,6 +58,7 @@ test('should name the date and both cache read ratios in runs.md when a cache re
 });
 
 // Measure / happy
+// allow: Blank Measure
 test('should print the roles and the new units in the runs.md line when measure.mjs runs on a transcript dir', t => {
   const dir = transcripts(t, [['test-writer:a', { cache_read_input_tokens: 100000 }], ['code-driver:a', { cache_read_input_tokens: 100000 }], ['judge', { cache_read_input_tokens: 100000 }]]);
   const r = spawnSync(process.execPath, [CLI, dir, 'abc12345', 'standard'], { encoding: 'utf8' });

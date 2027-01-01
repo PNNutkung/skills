@@ -18,6 +18,7 @@ const plugin = () => JSON.parse(read('.claude-plugin/plugin.json'));
 const byName = name => new RegExp(`Workflow\\(\\{\\s*name:\\s*"pnnutkung-skills:${name}"`);
 
 // Name / happy
+// allow: Blank Name
 test('should give each workflow under the name its skill text starts it by when the plugin is installed', () => {
   const { name, workflows } = plugin();
   assert.deepEqual(workflows, ['./skills/paired-agent-tdd/workflow.js', './skills/zero-trust-review/workflow.js']);
@@ -29,6 +30,7 @@ test('should give each workflow under the name its skill text starts it by when 
 });
 
 // Name / fail
+// allow: Blank Name
 test('should start by name and keep scriptPath for an install without the plugin when a skill text starts its workflow', () => {
   for (const s of ['paired-agent-tdd', 'zero-trust-review']) {
     const text = skill(s);
@@ -38,6 +40,7 @@ test('should start by name and keep scriptPath for an install without the plugin
 });
 
 // Name / edge
+// allow: Blank Name
 test('should raise the plugin version when the manifest lists its workflows', () => {
   const { version, workflows = [] } = plugin();
   const [major, minor] = version.split('.').map(Number);
@@ -47,6 +50,7 @@ test('should raise the plugin version when the manifest lists its workflows', ()
 });
 
 // Schema / happy
+// allow: Blank Schema
 test('should say that the example is the full format and not to open the code when the skill shows the DoD file', () => {
   const text = skill('definition-of-done');
   assert.match(text, /example[^.\n]*\b(full|whole|complete)\b[^.\n]*format|(full|whole|complete) format[^.\n]*example/i);
@@ -88,6 +92,11 @@ test('should name the top field when a field of the example is missing or has a 
   assert.deepEqual(unnamed, []);
 });
 
+// Schema / edge
+test('should accept the check when the DoD has no ticket or a null one', () => {
+  for (const ticket of [undefined, null]) assert.deepEqual(checkDod({ ...goodDod(), ticket }, ctx).filter(e => names([e], 'ticket')), []);
+});
+
 function session(t) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'dod-cost-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
@@ -108,6 +117,7 @@ function session(t) {
 }
 
 // Schema / edge
+// allow: Blank Schema
 test('should fail the check with an error that names the field and no stack when the CLI reads a wrong type', t => {
   const check = session(t);
   for (const [field, value] of [['ticket', 5], ['touches', 'src/**'], ['items', 7], ['required', 'x']]) {
@@ -121,11 +131,13 @@ test('should fail the check with an error that names the field and no stack when
 });
 
 // NewSession / happy
+// allow: Blank NewSession
 test('should advise a new session for paired-agent-tdd when definition-of-done hands off', () => {
   assert.ok(skill('definition-of-done').split('\n').some(l => /paired-agent-tdd/.test(l) && /\bnew session\b/i.test(l)), 'no line advises a new session for paired-agent-tdd');
 });
 
 // NewSession / fail
+// allow: Blank NewSession
 test('should name the ADR as the input of that new session when definition-of-done advises it', () => {
   const line = skill('definition-of-done').split('\n').find(l => /paired-agent-tdd/.test(l) && /\bnew session\b/i.test(l));
   assert.ok(line, 'no line advises a new session for paired-agent-tdd');
@@ -133,6 +145,7 @@ test('should name the ADR as the input of that new session when definition-of-do
 });
 
 // NewSession / edge
+// allow: Blank NewSession
 test('should advise the new session with the ADR in the TDD step when dev-workflow reaches it', () => {
   const step = /\n## 4\. TDD\n([\s\S]*?)\n## 5\./.exec(skill('dev-workflow'))?.[1] ?? '';
   assert.ok(step.split('\n').some(l => /paired-agent-tdd/.test(l) && /\bnew session\b/i.test(l) && /\bADR\b/.test(l)), step.slice(0, 600));
@@ -142,11 +155,13 @@ const LEADING = ['paired-agent-tdd', 'definition-of-done', 'dev-workflow'];
 const MODEL = /\b(opus|sonnet|haiku|fable)\b/i;
 
 // Lead / happy
+// allow: Blank Lead
 test('should tell no one to switch the model of the session when a skill text leads a paired-agent-tdd run', () => {
   for (const s of LEADING) assert.doesNotMatch(skill(s), /(^|\s|`)\/model\b|\b(switch|change|set)\b[^.\n]*\b(the |your |session'?s? )model\b/im, s);
 });
 
 // Lead / fail
+// allow: Blank Lead
 test('should carry no model in the front matter when the skill runs in the lead session', () => {
   for (const s of LEADING) {
     const front = /^---\n([\s\S]*?)\n---/.exec(skill(s))?.[1] ?? '';
@@ -156,6 +171,7 @@ test('should carry no model in the front matter when the skill runs in the lead 
 });
 
 // Lead / edge
+// allow: Blank Lead
 test('should advise no named model for the lead when a line speaks of the lead or the main session', () => {
   for (const s of LEADING) {
     const bad = skill(s).split('\n').filter(l => /\b(the lead|lead session|main session|main model|this session|your session)\b/i.test(l) && MODEL.test(l) && /\b(use|run|switch|choose|pick|prefer)\b/i.test(l) && !/subagent|low-tier/i.test(l));
@@ -164,6 +180,7 @@ test('should advise no named model for the lead when a line speaks of the lead o
 });
 
 // Docs / happy
+// allow: Blank Docs
 test('should say how to keep the cache for 1 hour with an API key, Bedrock or Vertex when the README is read', () => {
   const part = read('README.md').split(/\n(?=#{1,4} )/).find(s => s.includes('CLAUDE_CODE_PROMPT_CACHE_TTL=1h'));
   assert.ok(part, 'README does not name CLAUDE_CODE_PROMPT_CACHE_TTL=1h');
@@ -171,12 +188,14 @@ test('should say how to keep the cache for 1 hour with an API key, Bedrock or Ve
 });
 
 // Docs / fail
+// allow: Blank Docs
 test('should not claim that fewer agents help most when the wiki tells what a run costs', () => {
   const wiki = read('docs/wiki/paired-agent-tdd.md');
   assert.doesNotMatch(wiki, /so fewer agents help|agents (are|is|make up) (the )?(largest|biggest|most)|(largest|biggest) (part|share|cost) (is|are) (the )?agents/i);
 });
 
 // Docs / edge
+// allow: Blank Docs
 test('should say that the script typed by the main model is the largest cost when the wiki tells what a run costs', () => {
   const line = read('docs/wiki/paired-agent-tdd.md').split('\n').find(l => /\b(largest|biggest)\b/i.test(l) && /\bscript\b/i.test(l));
   assert.ok(line, 'the wiki names no largest cost');

@@ -63,24 +63,28 @@ const assertAsks = (r, source, target) => {
 
 describe('dod pages with a translator', () => {
   // Translator / happy
+  // allow: Blank Translator
   it('should name the translator when questions waits for the copy', t => {
     const s = setup(t);
     assertAsks(s.cli(['questions']), s.at('questions.md'), s.at('questions.ja.md'));
   });
 
   // Translator / happy
+  // allow: Blank Translator
   it('should name the translator when check waits for the copy', t => {
     const s = setup(t);
     assertAsks(s.cli(['check', '--dod', s.dod]), s.at('csv.md'), s.at('csv.ja.md'));
   });
 
   // Translator / happy
+  // allow: Blank Translator
   it('should name the translator when plan waits for the copy', t => {
     const s = withAdr(t);
     assertAsks(s.cli(['plan', '--dod', s.dod]), s.at('plan.md'), s.at('plan.ja.md'));
   });
 
   // FlagOff / happy
+  // allow: Blank FlagOff
   it('should print no translator when the flag is false and questions waits for the copy', t => {
     const s = setup(t), r = s.cli(['questions'], { [FLAG]: 'false' });
     assert.equal(r.code, 3, r.err);
@@ -89,6 +93,7 @@ describe('dod pages with a translator', () => {
   });
 
   // FlagOff / fail
+  // allow: Blank FlagOff
   it('should exit 2 with the fix and write no page when questions, check or plan get a bad flag value', t => {
     const s = withAdr(t);
     for (const args of [['questions'], ['check', '--dod', s.dod], ['plan', '--dod', s.dod]]) {
@@ -100,6 +105,7 @@ describe('dod pages with a translator', () => {
   });
 
   // CopyCheck / fail
+  // allow: Blank CopyCheck
   it('should exit 3 with no plan page and the lost id when the plan copy lost a DoD item', t => {
     const s = withAdr(t);
     s.cli(['plan', '--dod', s.dod]);
@@ -113,6 +119,7 @@ describe('dod pages with a translator', () => {
   });
 
   // CopyCheck / happy
+  // allow: Blank CopyCheck
   it('should write the plan page when the plan copy keeps the DoD item', t => {
     const s = withAdr(t);
     writeFileSync(s.at('plan.ja.md'), '# 計画\n\n- [ ] AC1 書き出しボタン\n');
