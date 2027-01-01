@@ -2,6 +2,7 @@
 // Run: node --test workflow.findings.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { SPEED_OFF } from './speed.mjs';
 import { loadWorkflow } from './fixtures/workflow-src.mjs';
 
 const wf = loadWorkflow();
@@ -28,6 +29,7 @@ async function play({ findings = [], args = ARGS(), over = {} } = {}) {
     if (node === 'code-driver') return { done: true, testWrong: [], files: g.src, srcFiles: g.src, gateOk: true };
     if (node === 'tdd-driver') return { matrix: rows(g), files: g.tests, srcFiles: g.src, reuse: 'none', gateOk: true };
     if (node === 'green-navigator') return { verdict: 'PASS', defects: [], gateOk: true };
+    if (node === 'judge') return { done: true, marked: [], unmarked: ['X-1'], finalOk: false };
     if (node === 'reviewer') return { findings, final: { ok: true, survivors: [] } };
     if (node === 'fixer') return { fixed: idsIn(prompt), notFixed: [], gateOk: true };
     if (node === 'final-verifier') return { ok: true, problems: [] };
@@ -200,4 +202,32 @@ test('should list a finding as not done when the fixer does not say what it did 
   const open = ['MissingCheck', 'SecondCheck'].map(r.id).find(id => !r.out.fixes.core.fixed.includes(id));
   assert.deepEqual(r.out.fixes.core.notFixed.map(n => n.id), [open]);
   assert.ok(r.out.notDone.length === 1 && r.out.notDone[0].includes(open), r.out.notDone.join());
+});
+
+// SameGood / edge
+test('should run the final gate again and hand its problem back when the test writer reports its own gate ok with the courier skip on', async () => {
+  const args = ARGS([grp('core')], { speed: { ...SPEED_OFF, pipeline: 'fast', courierSkip: true } }), couriers = r => r.labels.filter(l => l.startsWith('final-verifier'));
+  const red = { ok: false, problems: [{ file: 'tests/test_core.py', group: 'core', what: 'STILLWEAK kills none of the mutants' }] };
+  for (const findings of [[ON_TEST], [ON_TEST, ON_CODE]]) {
+    const r = await play({ args, findings, over: { 'final-verifier': red } });
+    assert.deepEqual(couriers(r), ['final-verifier', 'final-verifier:2']);
+    assert.match(r.prompt('test-writer:core:final'), /STILLWEAK/);
+    assert.deepEqual([r.out.verified.ok, 'courierSkipped' in r.out, r.out.notDone], [true, false, []]);
+  }
+  const code = await play({ args, findings: [ON_CODE] });
+  assert.deepEqual([couriers(code), code.out.courierSkipped], [[], true], 'a fix of the code alone keeps the skip');
+});
+
+// SameGood / edge
+test('should run the final gate again when tests changed without the test writer of a finding', async () => {
+  const speed = { ...SPEED_OFF, pipeline: 'fast', courierSkip: true }, couriers = r => r.labels.filter(l => l.startsWith('final-verifier'));
+  const survivor = { id: 'X-1', file: 'src/core.py', line: 1, op: 'const-inc', before: 'x', after: 'y' };
+  for (const [name, findings, skip] of [['survivor alone', [], true], ['survivor and code', [ON_CODE], true], ['survivor, skip off', [], false]]) {
+    const r = await play({ args: ARGS([grp('core')], { speed: { ...speed, courierSkip: skip } }), findings, over: { reviewer: { findings, final: { ok: false, survivors: [survivor] } } } });
+    assert.equal(r.of('test-writer:core:survivors').length, 1, name);
+    assert.deepEqual([couriers(r), r.out.verified.ok, 'courierSkipped' in r.out], [['final-verifier'], true, false], name);
+  }
+  const fixerOnly = findings => play({ args: ARGS([grp('core')], { speed, testWriter: false }), findings });
+  assert.deepEqual(couriers(await fixerOnly([ON_TEST])), ['final-verifier'], 'the fixer edits tests when the test writer is off');
+  assert.deepEqual(couriers(await fixerOnly([ON_CODE])), []);
 });

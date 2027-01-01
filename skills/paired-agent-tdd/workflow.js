@@ -74,7 +74,7 @@ function navigatorReuses(sp) {
 function skipCourier(sp, fixes) {
   if (!sp.courierSkip || !fixes || typeof fixes !== 'object') return false;
   const ran = Object.keys(fixes).filter(k => k !== '_byHand');
-  return ran.length > 0 && ran.every(k => !!fixes[k] && fixes[k].gateOk === true);
+  return ran.length > 0 && ran.every(k => !!fixes[k] && fixes[k].gateOk === true && fixes[k].testsEdited !== true);
 }
 function reviewInParallel(sp, integration) {
   return sp.parallelReview === true && integration === true;
@@ -711,7 +711,7 @@ async function writeWith(gid, fs, label, ph) {
   const fixedIds = (r && r.fixed) || [], left = new Map(((r && r.notFixed) || []).map(n => [n.id, n.why]))
   const ok = c => !left.has(c.id) && (fixedIds.length ? fixedIds.includes(c.id) : !!r && r.done === true)
   const why = c => left.get(c.id) || (r ? clip(r.notes, 300) || 'the test writer did not fix it' : 'test writer returned nothing')
-  return { fixed: mine.filter(ok).map(c => c.id), notFixed: mine.filter(c => !ok(c)).map(c => ({ id: c.id, why: why(c) })).concat(over(fs, 'test writer')), outOfScope: (r && r.outOfScope) || [], gateOk: !!r && r.gateOk === true, gateRuns: r ? r.gateRuns : undefined }
+  return { fixed: mine.filter(ok).map(c => c.id), notFixed: mine.filter(c => !ok(c)).map(c => ({ id: c.id, why: why(c) })).concat(over(fs, 'test writer')), outOfScope: (r && r.outOfScope) || [], gateOk: !!r && r.gateOk === true, gateRuns: r ? r.gateRuns : undefined, testsEdited: true }
 }
 /**
  * The findings of one group (ADR 0053). Test writer on: a finding on a test goes to the test writer, the rest to the fixer first; what the fixer gives back for a test change
@@ -719,7 +719,10 @@ async function writeWith(gid, fs, label, ph) {
  */
 async function repair(gid, fs, labels, ph) {
   const g = byId[gid]
-  if (!TW || !g) return fixWith(gid, g ? g.tests.concat(g.src) : [...new Set(fs.map(c => c.file))], fs, labels.fixer, ph)
+  if (!TW || !g) {
+    const r = await fixWith(gid, g ? g.tests.concat(g.src) : [...new Set(fs.map(c => c.file))], fs, labels.fixer, ph)
+    return SP.courierSkip && g && fs.some(c => g.tests.includes(c.file)) ? { ...r, testsEdited: true } : r // with the skip off the return stays what v2.0.0 gave
+  }
   const onTest = fs.filter(c => g.tests.includes(c.file)), onCode = fs.filter(c => !onTest.includes(c))
   const f = onCode.length ? await fixWith(gid, g.src, onCode, labels.fixer, ph) : null
   const back = f ? f.notFixed.filter(n => n.test === true) : []
@@ -729,11 +732,12 @@ async function repair(gid, fs, labels, ph) {
   const w = await writeWith(gid, todo, labels.writer, ph)
   if (!f) return w
   const sent = new Set(given.map(c => c.id))
-  return { fixed: [...new Set(f.fixed.filter(id => !sent.has(id)).concat(w.fixed))], notFixed: f.notFixed.filter(n => !sent.has(n.id)).concat(w.notFixed), outOfScope: f.outOfScope.concat(w.outOfScope), gateOk: w.gateOk, gateRuns: (f.gateRuns || 0) + (w.gateRuns || 0) }
+  return { fixed: [...new Set(f.fixed.filter(id => !sent.has(id)).concat(w.fixed))], notFixed: f.notFixed.filter(n => !sent.has(n.id)).concat(w.notFixed), outOfScope: f.outOfScope.concat(w.outOfScope), gateOk: w.gateOk, gateRuns: (f.gateRuns || 0) + (w.gateRuns || 0), testsEdited: true }
 }
 await fixInOrder(Object.keys(work), async gid => { fixes[gid] = await repair(gid, work[gid], { fixer: 'fixer:' + gid, writer: 'test-writer:' + gid + ':findings' }, 'Fix') })
 
 const ranFixers = Object.keys(fixes).length
+const judgeWrote = !!judged && Object.keys(judged.writers).length > 0 // tests edited for surviving mutants: only the writer itself said that the final gate is ok
 if (byHand.length) fixes._byHand = { fixed: [], notFixed: byHand, outOfScope: [] }
 
 // ---------------------------------------------------------------- converge: fixes are edits too, so the whole change is re-checked once they are in
@@ -744,8 +748,8 @@ phase('Converge')
 let verified = null, courierSkipped = false
 const finalFixers = []
 const asFinding = p => ({ id: 'F-' + h32(String(p.file) + String(p.what)), severity: 'high', file: p.file || '', startLine: 0, endLine: 0, title: clip(p.what, 120), hazard: clip(p.what, 300) + (TW ? ' (run that one test file once with the test command to see the failure)' : ' (fix the group code; never edit an existing test to make it pass; run that one test file once with the test command to see the failure)') })
-if (ranFixers && doneIds.length && skipCourier(SP, fixes)) { courierSkipped = true; log('courier skipped: every fixer reported its gate ok; tdd.mjs verify re-runs the final gate and is the check') } // PTDD_COURIER_SKIP_ENABLED
-else if (ranFixers && doneIds.length) {
+if (ranFixers && !judgeWrote && doneIds.length && skipCourier(SP, fixes)) { courierSkipped = true; log('courier skipped: every fixer reported its gate ok; tdd.mjs verify re-runs the final gate and is the check') } // PTDD_COURIER_SKIP_ENABLED
+else if ((ranFixers || judgeWrote) && doneIds.length) {
   const last = Math.min(2, ROUNDS) + 1 // couriers: one per fix pass, plus the check after the last pass
   for (let n = 1; n <= last; n++) {
     const label = 'final-verifier' + (n > 1 ? ':' + n : '')
