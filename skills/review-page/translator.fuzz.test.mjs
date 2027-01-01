@@ -27,8 +27,10 @@ function random(seed) {
   const pick = list => list[int(list.length)];
   return { int, pick, some: list => list.filter(() => next() < 0.5), shuffle: list => list.map(v => [next(), v]).sort((x, y) => x[0] - y[0]).map(p => p[1]) };
 }
-/** One way a copy holds an id as a whole word. */
-const holds = (r, id) => r.pick([`- [ ] ${id} 甲`, `- [x] ${id}: 乙`, `**${id}** 丙`, `| ${id} | 丁 |`, `ดู ${id} ด้วย`, `(${id})`, `${id}.`]);
+/** One way a copy holds an id in its place. */
+const holds = (r, id) => r.pick([...(DECISIONS.includes(id) ? [] : [`- [ ] ${id} 甲`, `- [x] ${id}: 乙`, `| ${id} | 丁 |`]), `**${id}** 丙`, `- **${id}**項目`]);
+/** One way a copy only speaks of an id: this does not keep the item. */
+const mentions = (r, id) => r.pick([`ดู ${id} ด้วย`, `(${id})`, `${id}.`, `甲${id}乙`]);
 
 describe('ids of a copy, random', () => {
   // CopyCheck / edge
@@ -41,7 +43,7 @@ describe('ids of a copy, random', () => {
       const items = r.some(ITEMS), decisions = r.some(DECISIONS), ids = [...items, ...decisions];
       const lost = n % 3 === 0 ? [] : r.some(ids);
       const source = r.shuffle([...items.map(i => `- [${r.pick([' ', 'x'])}] ${i} (happy): text`), ...decisions.map(i => `**${i}** title`), r.pick(NOISE)]).join('\n\n');
-      const copy = r.shuffle([...ids.filter(i => !lost.includes(i)).map(i => holds(r, i)), r.pick(NOISE), r.pick(NOISE)]).join('\n\n');
+      const copy = r.shuffle([...ids.filter(i => !lost.includes(i)).map(i => holds(r, i)), ...r.some(lost).map(i => mentions(r, i)), r.pick(NOISE), r.pick(NOISE)]).join('\n\n');
       const md = join(d, `c${n}.md`), page = join(d, `c${n}.html`), why = `seed ${SEED} case ${n}\n${source}\n=== copy\n${copy}`;
       writeFileSync(md, `${source}\n`);
       writeFileSync(join(d, `c${n}.ja.md`), `${copy}\n`);

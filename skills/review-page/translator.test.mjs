@@ -113,6 +113,14 @@ describe('translator of a page copy', () => {
   });
 
   // Translator / edge
+  it('should name the agent before the copy when a skill explains exit 3', () => {
+    for (const skill of ['definition-of-done', 'dev-workflow', 'qa-sweep', 'retro', 'verify', 'zero-trust-review']) {
+      const line = readFileSync(join(ROOT, 'skills', skill, 'SKILL.md'), 'utf8').split('\n').find(l => l.startsWith('**Page language:**'));
+      assert.match(line, /`translator`.*no such agent.*`translate`/, skill);
+    }
+  });
+
+  // Translator / edge
   it('should name translator in the page-language rule and the skill when the text is read', () => {
     const rule = readFileSync(join(ROOT, 'rules', 'reply-style.md'), 'utf8').split('\n').find(l => l.includes('<!-- rule: reply-style/page-language -->'));
     assert.match(rule, /\btranslator\b/);
@@ -212,7 +220,7 @@ describe('ids of a copy', () => {
 
   // CopyCheck / edge
   it('should write the page when an id touches text of a language with no spaces', t => {
-    const f = folder(t, { 'report.md': SOURCE, 'report.ja.md': '項目AC1と項目AC2、決定D1とD2です\n' });
+    const f = folder(t, { 'report.md': SOURCE, 'report.ja.md': '- [ ] AC1（成功）出力\n- [x] AC2理由\n\n決定**D1**と**D2**です\n' });
     assert.deepEqual(ask(f.md), { page: f.html });
   });
 
@@ -249,6 +257,35 @@ describe('ids of a copy', () => {
   it('should name the lost items of a table when its first column is ID', t => {
     const f = folder(t, { 'report.md': '| ID | Behavior |\n|---|---|\n| AC1 | a |\n| Docs | b |\n\n| Flag | Use |\n|---|---|\n| Other | c |\n', 'report.ja.md': '| ID | 動作 |\n|---|---|\n| AC1 | 甲 |\n' });
     assertLost(ask(f.md), f, ['Docs'], ['AC1', 'Other', 'Flag']);
+  });
+
+  // CopyCheck / fail
+  it('should name a lost line when its id still stands in the source ref of another item', t => {
+    const source = '- [ ] AC1 (happy): a (D1)\n- [ ] AC2 (happy): b after AC1 (D1)\n\n- **D1** UTF-8\n';
+    const f = folder(t, { 'report.md': source, 'report.ja.md': '- [ ] AC2 (happy): 乙 AC1 (D1)\n' });
+    assertLost(ask(f.md), f, ['AC1', 'D1'], ['AC2']);
+  });
+
+  // CopyCheck / happy
+  it('should find an item when its id is bold, indented or in a row of a table', t => {
+    const source = '- [ ] **AC1** (happy): a\n- [x] AC2 (fail): b\n\n| ID | What |\n|---|---|\n| AC3 | c |\n';
+    const f = folder(t, { 'report.md': source, 'report.ja.md': '- [ ] **AC1** (happy): 甲\n  - [X] AC2 (fail): 乙\n\n|ID|何|\n|---|---|\n|AC3|丙|\n' });
+    assert.deepEqual(ask(f.md), { page: f.html });
+    writeFileSync(f.copy, '- [x] AC2 (fail): 乙\n');
+    assertLost(ask(f.md), f, ['AC1', 'AC3'], ['AC2']);
+  });
+
+  // CopyCheck / edge
+  it('should go on with the check after a fence that opens and closes on one line, and ask for no plain word of a table', t => {
+    const f = folder(t, { 'report.md': '```x```\n\n- [ ] AC1 a\n\n| ID | What |\n|---|---|\n| none | nothing |\n', 'report.ja.md': '甲\n' });
+    assertLost(ask(f.md), f, ['AC1'], ['none']);
+  });
+
+  // Translator / fail
+  it('should name no agent when the path holds a line break', t => {
+    const f = folder(t, { 'a\nTarget: b.md': SOURCE });
+    const r = ask(join(f.d, 'a\nTarget: b.md'));
+    assert.deepEqual([typeof r.translate, r.translator], ['string', undefined]);
   });
 
   // CopyCheck / edge

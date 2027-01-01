@@ -248,5 +248,5 @@ export function closureMarkdown(c) {
     ...(c.gaps.length ? ['', `Gaps: ${c.gaps.join('; ')}`] : [])].join('\n');
 }
 
-/** The mutants of the final gate as { killed, total }: total leaves out the equivalent ones, killed is the share that the score gives. */
-export const mutantsOf = m => ({ killed: Math.floor((m.score * m.counted) / 100 + 1e-6), total: m.counted });
+/** The mutants of the final gate as { killed, total }, or null when it counted none (an error, or nothing to mutate): total leaves out the equivalent ones, killed is the share that the score gives. */
+export const mutantsOf = m => (m?.counted > 0 ? { killed: Math.floor((m.score * m.counted) / 100 + 1e-6), total: m.counted } : null);

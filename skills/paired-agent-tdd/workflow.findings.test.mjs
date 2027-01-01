@@ -179,3 +179,25 @@ test('should hand a final gate problem on a test file to the test writer and sta
   assert.match(r.prompt('test-writer:core:final'), /FLAKY-TEST-PROBLEM/);
   assert.deepEqual(FIXERS(r.labels), []);
 });
+
+// TestFind / edge
+test('should give the fixer a problem on a test file in the same round when the test writer says that the code is wrong', async () => {
+  const red = { ok: false, problems: [{ file: 'tests/test_core.py', group: 'core', what: 'REGRESSION-IN-CODE' }] };
+  const r = await play({
+    findings: [ON_CODE], args: ARGS(undefined, { rounds: 1 }),
+    over: { 'final-verifier': red, 'test-writer:core:final': p => ({ done: false, rejected: [], matrix: [], files: [], notFixed: idsIn(p).map(id => ({ id, why: 'THE-TEST-IS-RIGHT' })), gateOk: false }) },
+  });
+  const fx = r.prompt('fixer:core:final:code');
+  assert.ok(fx.includes('REGRESSION-IN-CODE') && fx.includes('THE-TEST-IS-RIGHT'), fx.slice(0, 1500));
+  assert.deepEqual(r.labels.slice(-4), ['final-verifier', 'test-writer:core:final', 'fixer:core:final:code', 'final-verifier:2']);
+  assert.deepEqual([r.out.verified.ok, r.out.verified.fixers[0].fixed.length, r.out.verified.fixers[0].gateOk], [true, 1, true]);
+});
+
+// GiveBack / fail
+test('should list a finding as not done when the fixer does not say what it did with it', async () => {
+  const other = finding('SecondCheck', 'src/core.py');
+  const r = await play({ findings: [ON_CODE, other], over: { 'fixer:core': p => ({ fixed: idsIn(p).slice(0, 1), notFixed: [], gateOk: true }) } });
+  const open = ['MissingCheck', 'SecondCheck'].map(r.id).find(id => !r.out.fixes.core.fixed.includes(id));
+  assert.deepEqual(r.out.fixes.core.notFixed.map(n => n.id), [open]);
+  assert.ok(r.out.notDone.length === 1 && r.out.notDone[0].includes(open), r.out.notDone.join());
+});

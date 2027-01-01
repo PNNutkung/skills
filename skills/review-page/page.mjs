@@ -554,7 +554,7 @@ export function gitTree(dir) {
   }
 }
 
-const ITEM_ROW = /^\|\s*([A-Za-z][A-Za-z0-9]{0,11})\s*\|/, ITEM_LINE = /^- \[[ x]\] ([A-Za-z][A-Za-z0-9]{0,11})(?= )( \((?:happy|fail|edge)\b)?/;
+const ITEM_ROW = /^\|\s*([A-Za-z][A-Za-z0-9]{0,11})\s*\|/, ITEM_LINE = /^- \[[ x]\] (?:\*\*)?([A-Za-z][A-Za-z0-9]{0,11})(?:\*\*)?(?= )( \((?:happy|fail|edge)\b)?/;
 const MADE_ID = /\d|[a-z][A-Z]/; // AC1, FixState: an id. `- [ ] Update the docs` is a task, and its first word is translated
 
 /** The ids of DoD items and of decisions in a Markdown text, outside code fences: `- [ ] AC1 ...`, the rows of an `| ID |` table, `**D1**`. */
@@ -562,23 +562,27 @@ function idsOf(md) {
   const ids = new Set();
   let fence = null, table = false;
   for (const line of md.split('\n')) {
-    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    const mark = /^\s*(`{3,}(?!.*`)|~{3,})/.exec(line)?.[1];
     if (fence) { if (mark?.startsWith(fence)) fence = null; continue; }
     if (mark) { fence = mark; continue; }
     table = line.startsWith('|') && (table || /^\| ID \|/.test(line));
     const item = ITEM_LINE.exec(line), row = table ? ITEM_ROW.exec(line)?.[1] : null;
     if (item && (item[2] || MADE_ID.test(item[1]))) ids.add(item[1]);
-    if (row && row !== 'ID') ids.add(row);
+    if (row && row !== 'ID' && (MADE_ID.test(row) || /^[A-Z]/.test(row))) ids.add(row);
     for (const d of line.matchAll(/\*\*(D\d+)\*\*/g)) ids.add(d[1]);
   }
   return [...ids];
 }
-/** The ids of the source that the copy does not hold as a whole word. Thai or Japanese text may touch an id, so only letters and digits of ASCII make a longer word. */
-const lostIds = (source, copy) => idsOf(source).filter(id => !new RegExp(`(?<![A-Za-z0-9])${id}(?![A-Za-z0-9])`).test(copy));
+/**
+ * The ids of the source that the copy does not hold in their place: a decision as `**D1**`, an item at the start of a checklist line or a table row. An id named inside
+ * another sentence is not enough: each item ends with its source, `(D1)`. Thai or Japanese text may touch an id, so only letters and digits of ASCII make a longer word.
+ */
+const lostIds = (source, copy) => idsOf(source).filter(id => !(copy.includes(`**${id}**`) || new RegExp(`^\\s*(?:[-*] \\[[ xX]\\]|\\|)\\s*${id}(?![A-Za-z0-9])`, 'm').test(copy)));
 
 /** Who writes the copy: { translator }, or {} when the flag is off. */
 function translatorFor(mdPath, target, lang, lost = []) {
-  if (!translatorOn(process.env)) return {};
+  // a line break in a path could add a line of its own to the prompt of an agent that writes files
+  if (!translatorOn(process.env) || /[\u0000-\u001f]/.test(resolve(mdPath) + resolve(target))) return {};
   return { translator: {
     agent: TRANSLATOR,
     prompt: `Source: ${resolve(mdPath)}\nTarget: ${resolve(target)}\nLanguage: ${lang}${lost.length ? `\nThe last copy lost these ids, put each one back: ${lost.join(', ')}` : ''}`,

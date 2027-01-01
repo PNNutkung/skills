@@ -452,7 +452,7 @@ const boardMd = ['# zero-trust-review ' + sha8 + ' ' + modeName, 'Run folder: ' 
   ...out.slice(0, 40).map(c => '| ' + c.id + ' | ' + c.severity + ' | ' + c.status + ' | ' + c.evidence + ' |')].join('\n')
 const postmortemMd = ['# Postmortem ' + sha8 + ' ' + modeName, '', failed.length ? 'Failed jobs: ' + failed.length : 'No failed jobs.',
   ...failed.flatMap(f => ['', '## ' + f.id + ' (' + f.node + ', ' + f.attempts + ' attempts): ' + f.reason,
-    '- DO: resume with `Workflow({scriptPath, resumeFromRunId})` and unchanged args; read ' + ck(f.id.replace(/^[a-z-]+:/, '')) + ' and ' + RUN + '/dying/' + f.id.replace(/^[a-z-]+:/, '') + '.md first.',
+    '- DO: resume with `Workflow({name, resumeFromRunId})` and unchanged args; read ' + ck(f.id.replace(/^[a-z-]+:/, '')) + ' and ' + RUN + '/dying/' + f.id.replace(/^[a-z-]+:/, '') + '.md first.',
     "- DON'T: restart from zero, repeat a command its notes mark as hanging, or run repo code outside the sandbox runner."]),
   '', 'Shared tips: ' + ENV + '   cross-file notes (drivers only): ' + NOTES].join('\n')
 return {

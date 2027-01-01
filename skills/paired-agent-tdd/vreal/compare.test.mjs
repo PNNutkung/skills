@@ -302,3 +302,20 @@ test('should count the wait between the turns when one process prints a result f
   assert.equal(recordOf({ skill: 'x', logs: [log(...turns), log(...turns)] }).minutes, 18, 'each process counts');
   assert.equal(recordOf({ skill: 'x', logs: [log(at({ timestamp: '2027-01-01T10:00:00.000Z' }), result(1, 60000, 's'))] }).minutes, 1, 'never less than the last turn');
 });
+
+// Compare / fail
+test('should exit 2 when a result line or a record has no cost or time', t => {
+  const bare = JSON.stringify({ type: 'result', duration_ms: 5 }), dir = folder(t, { 'bad.jsonl': `${bare}\n` });
+  const r = cli(dir, 'record', '--skill', 'x', '--log', 'bad.jsonl');
+  assert.equal(r.status, 2);
+  assert.match(oneLine(r).error, /total_cost_usd/);
+  const { files, args } = sides(three(), [rec({ usd: null }), rec(), rec()]);
+  const c = cli(folder(t, files), 'compare', ...args);
+  assert.equal(c.status, 2);
+  assert.match(oneLine(c).error, /usd or minutes/);
+});
+
+// Compare / fail
+test('should fail when a new run counted no mutant at all', async () => {
+  failsFor(await judge({ new: oneBad({ mutants: [0, 0] }) }), /mutants.*run 2/);
+});

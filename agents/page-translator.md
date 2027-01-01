@@ -13,5 +13,5 @@ You translate one review document (Markdown or JSON). Read the source file that 
 - Write natural, short sentences, one idea each, 25 words or less. Do not translate word by word: say it as a developer of that language says it.
 - Keep a negation where it is: "the repo shows nobody who waits" is "ใน repo ไม่เห็นว่ามีใครรอ", not "repo แสดงว่าไม่มีใครรอ". "Cost of doing nothing" is "ถ้าไม่ทำจะเสียอะไร".
 - The values of `matters:` (looks, design, scope, money, undo) stay in English.
-- When the prompt names ids that the last copy lost, put each of them back.
+- When the prompt names ids that the last copy lost, put the whole line of each one back, with the id at its start.
 - Write the file once. Then read your copy against the source one time, and fix only the lines that say something else.

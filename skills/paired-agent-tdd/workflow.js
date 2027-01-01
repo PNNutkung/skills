@@ -5,7 +5,7 @@ export const meta = {
   phases: [
     { title: 'Build', detail: 'per group: red-driver -> red-navigator -> green-driver -> green-navigator, each stage repeated while its check finds defects; a group that waits for another starts GREEN when that one is done' },
     { title: 'Review', detail: 'optional integration-tester, then ONE opus reviewer over the whole diff' },
-    { title: 'Fix', detail: 'one fixer per group that has findings; it re-runs its group gate until ok' },
+    { title: 'Fix', detail: 'per group that has findings: one fixer for the code, then the test writer for the tests; each re-runs the group gate until ok' },
     { title: 'Converge', detail: 'after the fixers: a courier re-runs the final gate; what it names goes back to its owning group, at most two rounds' },
   ],
 }
@@ -294,7 +294,7 @@ const IFACE = 'INTERFACE (the API: names, inputs, outputs, errors), from the `##
 const noteLines = ns => ns.map(n => '- ' + clip(n.test, 120) + ': ' + clip(n.reason, 400)).join('\n')
 const survivorLines = ss => ss.map(m => '- ' + m.id + (m.file ? ' ' + m.file + (m.line ? ':' + m.line : '') : '') + (m.op ? ' ' + m.op : '') + (m.before !== undefined && m.after !== undefined ? ': ' + clip(String(m.before).trim(), 80) + ' -> ' + clip(String(m.after).trim(), 80) : '')).join('\n')
 const rewriteLoop = (g, alone) => alone ? ALONE : KEEP + ' After your test edits re-baseline RED with red --rewrite: `' + gateCmd('red', g, ' --rewrite') + '` (the tests as they are now become the RED reference; each edited test must still fail without the group code) and `' + dodCmd(g, 'red') + '`, then `' + gateCmd('green', g) + '` (it must pass on the current code; never --retest).' + ADMIT
-const findingLines = fs => fs.map(c => c.id + ' [' + c.severity + '] ' + c.file + (c.startLine ? ':' + c.startLine + '-' + c.endLine : '') + ' ' + clip(c.title, 120) + ' | ' + clip(c.hazard, 300) + (c.replacement ? ' | replacement for those lines:\n' + c.replacement : c.suggestedFix ? ' | fix: ' + clip(c.suggestedFix, 300) : '') + (c.back ? ' | the fixer says: ' + clip(c.back, 300) : '')).join('\n')
+const findingLines = fs => fs.map(c => c.id + ' [' + c.severity + '] ' + c.file + (c.startLine ? ':' + c.startLine + '-' + c.endLine : '') + ' ' + clip(c.title, 120) + ' | ' + clip(c.hazard, 300) + (c.replacement ? ' | replacement for those lines:\n' + c.replacement : c.suggestedFix ? ' | fix: ' + clip(c.suggestedFix, 300) : '') + (c.back ? ' | given back: ' + clip(c.back, 300) : '')).join('\n')
 function testWriterPrompt(g, o) {
   const notes = o.notes || [], surv = o.survivors || [], defects = o.defects || [], found = o.findings || []
   const later = notes.length || surv.length || defects.length || found.length
@@ -385,7 +385,7 @@ const fixPrompt = (gid, files, fs) => [
   'ROLE: fixer for group ' + gid + '. Fix exactly these findings and nothing else.' + pony(NODE.fixer.ponytail) + '\n' + WHERE,
   'FINDINGS:\n' + findingLines(fs),
   FENCE(files), TOOLS, TW ? 'Never edit a test: the test writer owns them. A finding that needs a test change: notFixed with why and test: true (the test writer gets it next). One you cannot fix inside the fence: notFixed with why.' : 'Tests may be added or sharpened, never weakened, skipped or deleted. A finding you cannot fix inside the fence: notFixed with why.', fixLoop(gid),
-  'RETURN: fixed (ids), notFixed [{id, why}], outOfScope, gateOk, gateRuns. ' + cap('fixer'),
+  'RETURN: fixed (ids), notFixed [{id, why' + (TW ? ', test' : '') + '}], outOfScope, gateOk, gateRuns. ' + cap('fixer'),
 ].join('\n\n')
 const verifyPrompt = () => [
   'ROLE: courier. Run ONE command, copy what it says, judge nothing.\n' + WHERE,
@@ -700,7 +700,9 @@ const MAX_FINDINGS = 8 // of one agent
 const over = (fs, who) => fs.slice(MAX_FINDINGS).map(c => ({ id: c.id, why: 'over the ' + MAX_FINDINGS + '-finding cap of one ' + who }))
 /** one fixer for these findings of a group -> its entry of `fixes` */
 async function fixWith(gid, files, fs, label, ph) {
-  const r = await runR('fixer', fixPrompt(gid, files, fs.slice(0, MAX_FINDINGS)), { schema: FIX, label, phase: ph }, label)
+  const mine = fs.slice(0, MAX_FINDINGS), r = await runR('fixer', fixPrompt(gid, files, mine), { schema: FIX, label, phase: ph }, label)
+  // a finding in neither list would be lost: nobody would work on it, and it would not be listed as open
+  if (r && TW) { const said = new Set([...(r.fixed || []), ...(r.notFixed || []).map(n => n.id)]); r.notFixed = (r.notFixed || []).concat(mine.filter(c => !said.has(c.id)).map(c => ({ id: c.id, why: 'the fixer did not say what it did with it' }))) }
   return r ? { fixed: r.fixed, notFixed: (r.notFixed || []).concat(over(fs, 'fixer')), outOfScope: r.outOfScope || [], gateOk: r.gateOk, gateRuns: r.gateRuns } : { fixed: [], notFixed: fs.map(c => ({ id: c.id, why: 'fixer returned nothing' })), outOfScope: [] }
 }
 /** the test writer of the group for these findings -> the same shape. A writer that names no id speaks for all of them with `done`. */
@@ -713,12 +715,12 @@ async function writeWith(gid, fs, label, ph) {
 }
 /**
  * The findings of one group (ADR 0053). Test writer on: a finding on a test goes to the test writer, the rest to the fixer first; what the fixer gives back for a test change
- * goes to the writer once, never back again. `toFixer(c)` true: the writer already said that the code is wrong. Test writer off: the fixer gets everything.
+ * goes to the writer once, never back again. Test writer off: the fixer gets everything.
  */
-async function repair(gid, fs, labels, ph, toFixer = () => false) {
+async function repair(gid, fs, labels, ph) {
   const g = byId[gid]
   if (!TW || !g) return fixWith(gid, g ? g.tests.concat(g.src) : [...new Set(fs.map(c => c.file))], fs, labels.fixer, ph)
-  const onTest = fs.filter(c => g.tests.includes(c.file) && !toFixer(c)), onCode = fs.filter(c => !onTest.includes(c))
+  const onTest = fs.filter(c => g.tests.includes(c.file)), onCode = fs.filter(c => !onTest.includes(c))
   const f = onCode.length ? await fixWith(gid, g.src, onCode, labels.fixer, ph) : null
   const back = f ? f.notFixed.filter(n => n.test === true) : []
   const given = back.map(n => { const c = onCode.find(x => x.id === n.id); return c && { ...c, back: n.why } }).filter(Boolean)
@@ -740,7 +742,7 @@ if (byHand.length) fixes._byHand = { fixed: [], notFixed: byHand, outOfScope: []
 // is listed under notDone. A failure caused by another group's code goes to the owner of the failing file; if its fence cannot reach the cause it says notFixed.
 phase('Converge')
 let verified = null, courierSkipped = false
-const finalFixers = [], codeWrong = new Set() // test files whose problem the test writer gave back (the test is right): in the next round the fixer gets it
+const finalFixers = []
 const asFinding = p => ({ id: 'F-' + h32(String(p.file) + String(p.what)), severity: 'high', file: p.file || '', startLine: 0, endLine: 0, title: clip(p.what, 120), hazard: clip(p.what, 300) + (TW ? ' (run that one test file once with the test command to see the failure)' : ' (fix the group code; never edit an existing test to make it pass; run that one test file once with the test command to see the failure)') })
 if (ranFixers && doneIds.length && skipCourier(SP, fixes)) { courierSkipped = true; log('courier skipped: every fixer reported its gate ok; tdd.mjs verify re-runs the final gate and is the check') } // PTDD_COURIER_SKIP_ENABLED
 else if (ranFixers && doneIds.length) {
@@ -756,8 +758,10 @@ else if (ranFixers && doneIds.length) {
     log('converge round ' + n + ': ' + Object.entries(mine).map(([gid, ps]) => gid + ' ' + ps.length).join(', ') + ' problem(s) go back to their owners')
     await fixInOrder(Object.keys(mine), async gid => {
       const tag = ':' + gid + ':final' + (n > 1 ? n : ''), fs = mine[gid].map(asFinding)
-      const r = await repair(gid, fs, { fixer: 'fixer' + tag, writer: 'test-writer' + tag }, 'Converge', c => codeWrong.has(c.file))
-      for (const left of r.notFixed) { const c = fs.find(x => x.id === left.id); if (c) codeWrong.add(c.file) }
+      let r = await repair(gid, fs, { fixer: 'fixer' + tag, writer: 'test-writer' + tag }, 'Converge')
+      // the gate names the test that fails, and the cause is often the code: what the writer gives back (the test is right) goes to the fixer in the same round
+      const code = TW ? r.notFixed.map(n => { const c = fs.find(x => x.id === n.id && byId[gid].tests.includes(x.file)); return c && { ...c, back: n.why } }).filter(Boolean) : []
+      if (code.length) { const f = await fixWith(gid, byId[gid].src, code, 'fixer' + tag + ':code', 'Converge'); r = { fixed: r.fixed.concat(f.fixed), gateOk: f.gateOk } }
       finalFixers.push({ round: n, group: gid, fixed: r.fixed, gateOk: r.gateOk })
     })
   }

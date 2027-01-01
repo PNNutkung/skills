@@ -15,7 +15,7 @@ It runs as an **execution graph** ([`graph.mjs`](./graph.mjs)) executed by [`wor
 
 Cost levers ([`runs.md`](./runs.md)): disjoint groups, gated points, plain-code dedupe, tiered verification, checkpoints, few agents. **Do not reach for `deep` or extra verifiers by reflex.** Blue/red (opt-in): [`probes.md`](./probes.md#bluered).
 
-**Page language:** exit 3 means no HTML page yet: write the file it names (`translate`), the document in `REVIEW_PAGE_LANGUAGE` (default `th`, whatever language the chat is in), then run the same command again. Other documents stay English ([rule](../../rules/reply-style.md), ADR 0026).
+**Page language:** exit 3 means no HTML page yet: start the agent in `translator` with its `prompt` (no such agent: write the file in `translate`, in `REVIEW_PAGE_LANGUAGE`, default `th` in any chat), then run the same command again. Other documents stay English ([rule](../../rules/reply-style.md), ADR 0026).
 
 **Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences; Kigou layout ([rule](../../rules/reply-style.md)).
 
