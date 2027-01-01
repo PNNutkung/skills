@@ -1,8 +1,8 @@
 ---
 type: note
 branch: nut/project-thread-x559kz
-written: "2027-01-01T12:20Z"
-commit: 0611e4a1c
+written: "2027-01-01T12:24Z"
+commit: 29b2a2eb8
 code: d0867038a521
 state: open
 lessons: ""
@@ -18,8 +18,9 @@ lessons: ""
 - The plugin lists its two workflows, so they start by name, and brings 3 agents: `tdd-guide`, `code-reviewer`, `page-translator`.
 - A finding on a test goes to the test writer. Before, the fixer got it, could not edit the test, and the run ended with 0 of 51 DoD pairs and a repair by hand.
 - Exit 3 names the agent that writes the copy of a page, and code checks the ids of the copy.
-- `measure.mjs` knows test-writer, code-driver and judge. `vreal/compare.mjs` compares old and new runs.
-- The review found 9 defects, all fixed: the id check took an id in a source ref `(D1)` for the decision itself, a finding that the fixer does not mention was lost, and a regression named by a test file never reached the fixer with `rounds: 1`.
+- The review found 9 defects, all fixed.
+
+- 3 new real runs: definition-of-done 1.20 USD; paired-agent-tdd 2.43 USD and 5.4 minutes (middle values). 1 of 3 needed a repair by hand: the writer's own gate said ok, the final check was skipped, and a test still killed no mutant. Now the final gate runs again after each change of tests.
 
 ## Tried, and it failed
 
@@ -29,7 +30,7 @@ lessons: ""
 
 ## Left, and the next step
 
-- The review, 3 old and 3 new real runs (`docs/verify/skill-cost.md`), the retro, then the merge.
+- New real runs of paired-agent-tdd after this fix, the mutation gate, `verify` (`docs/verify/skill-cost.md`), the retro, then the merge.
 
 ## Skills to use
 
