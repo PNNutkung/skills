@@ -1,11 +1,11 @@
 ---
 type: note
 branch: nut/project-thread-x559kz
-written: "2027-01-01T16:05Z"
-commit: ceffef290
+written: "2027-01-01T17:23Z"
+commit: fce71e0a0
 code: fc87919652f4
-state: open
-lessons: ""
+state: closed
+lessons: ["paired-agent-tdd.md", "dod-and-adr.md", "review-pages.md", "flaky-tests.md", "retro-and-exam.md", "verify.md", "dev-workflow.md"]
 ---
 
 ## Goal
