@@ -19,10 +19,10 @@ One trivial task (`echo ok`, 1 tool call) per type, all-in subagent tokens, 2026
 |---|---|---|---|
 | general-purpose | 98,078 | all | nothing |
 | code-reviewer | 41,261 | Read, Grep, Glob, Bash | red-navigator, green-navigator, reviewer, final-verifier: **no Edit, no Write** |
-| tdd-guide | 38,189 | Read, Write, Edit, Bash, Grep | red-driver, green-driver, tdd-driver (fast mode), fixer, integration-tester |
+| tdd-guide | 38,189 | Read, Write, Edit, Bash, Grep | red-driver, test-writer, code-driver, green-driver, tdd-driver (fast mode), fixer, integration-tester |
 | code-simplifier | 37,490 | Read, Write, Edit, Bash, Grep, Glob | not used (its prompt is about simplifying) |
 
-Before an agent does any work it costs 38-41k tokens with a narrow type against 98k with the default: that fixed part, not the prompt words (a whole brief is ~1.5 KB), dominates a small agent, so the first levers are fewer agents and a narrow type. A narrow type is also a fence: a judge that has no Edit or Write cannot patch the work it is judging (check).
+Before an agent does any work it costs 38-41k tokens with a narrow type against 98k with the default: that fixed part, not the prompt words (a whole brief is ~1.5 KB), dominates a small agent, so for the agents the first levers are fewer agents and a narrow type. A narrow type is also a fence: a judge that has no Edit or Write cannot patch the work it is judging (check). The plugin ships both narrow types in `agents/`; `workflow.js` tries `pnnutkung-skills:<type>` first, then the short name (ADR 0053). Measured 2026-12-30: the main model, not the agents, was about 2.6 of 3.8 USD of a run, mostly the script it typed into the call; start the Workflow by name.
 
 ## Rules
 

@@ -157,7 +157,7 @@ describe('ticket page', () => {
     assert.deepEqual(s.cli('ticket-check', { dod: s.file }), { ok: true, page: join(s.run, 'ticket.html') });
     s.cli('render', { dod: s.file });
     assert.equal(s.cli('ticket-check', { dod: s.file }).translate, join(s.run, 'ticket-new.th.md'));
-    writeFileSync(join(s.run, 'ticket-new.th.md'), '# งานใหม่\n');
+    writeFileSync(join(s.run, 'ticket-new.th.md'), `# งานใหม่\n\n${read(join(s.run, 'ticket-new.md'))}`); // the copy keeps each id of the source (ADR 0053)
     const { page } = s.cli('ticket-check', { dod: s.file });
     assert.ok(read(page).includes('งานใหม่</h1>'));
     assert.ok(read(page).includes('+ ## Why</ins>'), 'the exact English text is there too');

@@ -15,7 +15,7 @@ It runs as an **execution graph** ([`graph.mjs`](./graph.mjs)) executed by [`wor
 
 Cost levers ([`runs.md`](./runs.md)): disjoint groups, gated points, plain-code dedupe, tiered verification, checkpoints, few agents. **Do not reach for `deep` or extra verifiers by reflex.** Blue/red (opt-in): [`probes.md`](./probes.md#bluered).
 
-**Page language:** exit 3 means no HTML page yet: write the file it names (`translate`), the document in `REVIEW_PAGE_LANGUAGE` (default `th`, whatever language the chat is in), then run the same command again. Other documents stay English ([rule](../../rules/reply-style.md), ADR 0026).
+**Page language:** exit 3 means no HTML page yet: start the agent in `translator` with its `prompt` (no such agent: write the file in `translate`, in `REVIEW_PAGE_LANGUAGE`, default `th` in any chat), then run the same command again. Other documents stay English ([rule](../../rules/reply-style.md), ADR 0026).
 
 **Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences; Kigou layout ([rule](../../rules/reply-style.md)).
 
@@ -125,7 +125,7 @@ The reviewer is the **driver**: it files findings for its group's points, told a
 
 - The harness kills an agent silent for ~180 s and a retry restarts from zero, so every reviewer and auditor **checkpoints** through `note.mjs`; a dead or null agent is retried once, pointed at its checkpoint and dying note. Repo code runs only through `sandbox-run.mjs`. The run folder `$RUN` (status, tips, notes, ledgers, board, postmortem; all untrusted data) is in [`probes.md`](./probes.md).
 - A **null result is never "no issues"**: it lands in `notReviewed` or is marked `unverified`; a non-empty `notReviewed` rules out `APPROVE`.
-- **Resume** with `Workflow({ scriptPath, resumeFromRunId })`; completed agents come back cached only if their prompts are byte-identical, so keep `args` unchanged. Check the ck files first: half-done units hold findings.
+- **Resume** with `Workflow({ name, resumeFromRunId })` (or `scriptPath`, as you started it); completed agents come back cached only if their prompts are byte-identical, so keep `args` unchanged. Check the ck files first: half-done units hold findings.
 
 - **Escalate:** re-run `deep` when a critical/high you will block on survives, or `notReviewed` stays non-empty after a resume. A different-probe `verifier-reproduce` only for a critical you BLOCK on.
 
@@ -159,8 +159,10 @@ Only what agents cannot get themselves: the ticket (Jira, GitHub Issue, Linear, 
 `mode: "plan"` (+ `as`) is a dry run: plan and prompt sizes, no agent spawned. Then:
 
 ```
-Workflow({ scriptPath: "<skillDir>/workflow.js", args: { ...triageJson, repo, sha, scratch, runDir: RUN, skillDir, ticket, decisions, prior, mode } })
+Workflow({ name: "pnnutkung-skills:zero-trust-review", args: { ...triageJson, repo, sha, scratch, runDir: RUN, skillDir, ticket, decisions, prior, mode } })
 ```
+
+An install without the plugin (the tool does not know the name): `scriptPath: "<skillDir>/workflow.js"` in place of `name`. Never read `workflow.js` or paste it into the call.
 
 Then write the return's `boardMd` and `postmortemMd` verbatim to `$RUN/board.md` and `$RUN/postmortem.md` (the postmortem tells the next run what to do and not do). **Step 2b, no guessing:** save the return as `$RUN/return.json`, run `node $SK/proofcheck.mjs --ret $RUN/return.json --repo . --head <sha> --run $RUN`, and report from its adjusted clusters; it writes `$RUN/evidence.md` and `verified.json`. After Step 4 and any posting, `node $SK/note.mjs deactivate`.
 

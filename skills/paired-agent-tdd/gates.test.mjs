@@ -1,7 +1,7 @@
 // Offline checks for gates.mjs (pure functions, no I/O). Run: node --test gates.test.mjs
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedCoverage, checkMatrix, classifyRed, closure, closureMarkdown, defectsFromGreen, defectsFromRed, groupClosure, outOfScope, parseLcov, parseNumstat, parseRow, pickAffected, redOk, validatePlan } from './gates.mjs';
+import { changedCoverage, checkMatrix, classifyRed, closure, closureMarkdown, defectsFromGreen, defectsFromRed, groupClosure, mutantsOf, outOfScope, parseLcov, parseNumstat, parseRow, pickAffected, redOk, validatePlan } from './gates.mjs';
 
 const plan = () => ({
   repo: '/r', cmd: 'pytest -q {file}',
@@ -314,4 +314,16 @@ describe('the test-quality findings of a GREEN gate', () => {
   it('should give no test-quality defect when the gate holds no finding', () => {
     assert.deepEqual(defectsFromGreen({ ok: true, reasons: [], tests: [{ file: 'a', verdict: 'exercises-change' }], testQuality: { findings: [] } }), []);
   });
+});
+
+// Compare / edge
+test('should give whole numbers of killed and counted mutants when the score is a fraction', () => {
+  const of = (kills, counted) => mutantsOf({ score: counted ? (100 * kills) / counted : null, counted });
+  assert.deepEqual([of(23, 23), of(1, 3), of(2, 3), of(28, 29), of(0, 7)], [[23, 23], [1, 3], [2, 3], [28, 29], [0, 7]].map(([killed, total]) => ({ killed, total })));
+});
+
+// Compare / fail
+test('should give no mutants when the run ended with an error or counted none', () => {
+  assert.deepEqual(mutantsOf({ score: 100, counted: 1 }), { killed: 1, total: 1 });
+  assert.deepEqual([{ error: 'boom' }, { score: null, counted: 0 }, null, undefined].map(mutantsOf), [null, null, null, null]);
 });

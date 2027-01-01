@@ -1,0 +1,25 @@
+{
+ "run": "review-new-2",
+ "skill": "zero-trust-review",
+ "side": "new",
+ "usd": 0.7177,
+ "minutes": 1.71,
+ "dod": null,
+ "mutants": null,
+ "final": null,
+ "findings": 4,
+ "byHand": 0,
+ "workflowStarts": [
+  {
+   "by": "name",
+   "name": "pnnutkung-skills:zero-trust-review",
+   "typedCharacters": 0,
+   "refused": false
+  }
+ ],
+ "pageCopiesWrittenBy": {},
+ "agents": [
+  "all = pnnutkung-skills:code-reviewer"
+ ],
+ "note": "python-reviewer is not installed here: the Workflow went on with the code-reviewer of the plugin by itself; note.mjs was refused as in the first run"
+}

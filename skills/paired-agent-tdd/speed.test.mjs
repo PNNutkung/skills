@@ -91,6 +91,8 @@ test('pcourier: the courier is skipped only with the flag on and when every fixe
     assert.equal(skipCourier(sp, { a: { gateOk: true }, b: { gateOk: true }, _byHand: { notFixed: [{ id: 'x' }] } }), sp.courierSkip);
     assert.equal(skipCourier(sp, { a: { gateOk: true }, b: { gateOk: false } }), false);
     assert.equal(skipCourier(sp, { a: { gateOk: true }, _extra: { fixed: [] } }), false, 'a fixer with no gate result gets the courier');
+    assert.equal(skipCourier(sp, { a: { gateOk: true }, b: { gateOk: true, testsEdited: true } }), false, 'tests changed: only the final gate checks their quality');
+    assert.equal(skipCourier(sp, { a: null }), false, 'a fixer that returned nothing');
     assert.equal(skipCourier(sp, {}), false);
     assert.equal(skipCourier(sp, { _byHand: { notFixed: [] } }), false, 'no fixer ran');
   }

@@ -1,0 +1,17 @@
+{
+ "run": "dod-new-1",
+ "skill": "definition-of-done",
+ "side": "new",
+ "usd": 1.1952,
+ "minutes": 4.71,
+ "dod": null,
+ "mutants": null,
+ "final": null,
+ "findings": null,
+ "byHand": 0,
+ "workflowStarts": [],
+ "pageCopiesWrittenBy": {
+  "translator agent": 2
+ },
+ "agents": []
+}

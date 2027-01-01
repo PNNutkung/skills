@@ -58,7 +58,7 @@ describe('page in the chosen language', () => {
   // Fallback / fail
   it('should write no page and name the copy to write when the copy in the chosen language is not there', () => {
     const d = folder();
-    const r = writePage(doc(d, { 'report.md': '# Report\n\nhello' }), { lang: 'th' });
+    const { translator: _, ...r } = writePage(doc(d, { 'report.md': '# Report\n\nhello' }), { lang: 'th' }); // translator.test.mjs holds that field
     assert.deepEqual(r, { translate: join(d, 'report.th.md'),
       pageWarning: `no page yet: write ${join(d, 'report.th.md')} in th (REVIEW_PAGE_LANGUAGE), then run the command again` });
     assert.ok(!existsSync(join(d, 'report.html')));
@@ -145,10 +145,14 @@ describe('page language docs', () => {
   const root = join(import.meta.dirname, '..', '..');
   const skills = ['definition-of-done', 'dev-workflow', 'verify', 'retro', 'qa-sweep', 'zero-trust-review', 'branch-summary'];
   // SkillDocs / happy
+  // allow: Blank Translator
+  // allow: Kill Translator
   it('should tell the agent what exit 3 means and that the language does not follow the chat when a skill writes a page', () => {
     for (const k of skills) {
       const text = readFileSync(join(root, 'skills', k, 'SKILL.md'), 'utf8');
-      assert.match(text, /\*\*Page language:\*\* exit 3 means no HTML page yet: write the file it names \(`translate`\), the document in `REVIEW_PAGE_LANGUAGE` \(default `th`, whatever language the chat is in\), then run the same command again\. Other documents stay English/, k);
+      const how = k === 'branch-summary' ? 'write the file it names (`translate`), the document in `REVIEW_PAGE_LANGUAGE` (default `th`, whatever language the chat is in)' // its own renderer: no translator (ADR 0053)
+        : 'start the agent in `translator` with its `prompt` (no such agent: write the file in `translate`, in `REVIEW_PAGE_LANGUAGE`, default `th` in any chat)';
+      assert.ok(text.includes(`**Page language:** exit 3 means no HTML page yet: ${how}, then run the same command again. Other documents stay English`), k);
     }
   });
 

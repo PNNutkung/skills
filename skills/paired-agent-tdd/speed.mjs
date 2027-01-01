@@ -32,11 +32,12 @@ export function driverGateRuns(sp, runs) {
 export function navigatorReuses(sp) {
   return sp.gateReuse === true;
 }
-/** The final courier is not spawned when every fixer that ran reported its gate ok; `tdd.mjs verify` is then the check. */
+/** The final courier is not spawned when every fixer that ran reported its gate ok; `tdd.mjs verify` is then the check.
+ * Not after the test writer edited tests for a finding: its own gate does not run the final gate's test-quality check, so a test can stay weak there. */
 export function skipCourier(sp, fixes) {
   if (!sp.courierSkip || !fixes || typeof fixes !== 'object') return false;
   const ran = Object.keys(fixes).filter(k => k !== '_byHand');
-  return ran.length > 0 && ran.every(k => !!fixes[k] && fixes[k].gateOk === true);
+  return ran.length > 0 && ran.every(k => !!fixes[k] && fixes[k].gateOk === true && fixes[k].testsEdited !== true);
 }
 /** The integration tester and the reviewer start together; the reviewer then leaves the integration test file out. */
 export function reviewInParallel(sp, integration) {

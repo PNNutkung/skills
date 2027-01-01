@@ -1,0 +1,27 @@
+{
+ "run": "review-new-1",
+ "skill": "zero-trust-review",
+ "side": "new",
+ "usd": 0.8222,
+ "minutes": 2.18,
+ "dod": null,
+ "mutants": null,
+ "final": null,
+ "findings": null,
+ "byHand": 0,
+ "workflowStarts": [
+  {
+   "by": "name",
+   "name": "pnnutkung-skills:zero-trust-review",
+   "typedCharacters": 0,
+   "refused": false
+  }
+ ],
+ "pageCopiesWrittenBy": {
+  "translator agent": 1
+ },
+ "agents": [
+  "all = pnnutkung-skills:code-reviewer"
+ ],
+ "note": "the Workflow started at once; note.mjs of the skill was refused because this container sets NODE_OPTIONS, as before this change; no sandbox here, so no test ran"
+}

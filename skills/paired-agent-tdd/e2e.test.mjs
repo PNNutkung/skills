@@ -165,6 +165,7 @@ assert.equal(v.status, 0, v.stderr);
 const res = JSON.parse(v.stdout.trim().split('\n').pop());
 assert.deepEqual([res.dod.covered, res.dod.total, res.dod.gaps], [8, 8, []]);
 assert.deepEqual([res.final, res.overridden, res.unfixed, res.notDone], [true, [], [], []]);
+{ const m = JSON.parse(readFileSync(join(run, 'gates', 'final.json'), 'utf8')).mutation; assert.ok(m.counted > 0); assert.deepEqual(res.mutants, { killed: m.counted, total: m.counted }, 'verify prints the mutants of the final gate'); }
 assert.deepEqual(res.proofcheck, { confirmed: 1 }, 'the reviewer proof is checked against the tree the reviewer saw, not the fixed one');
 assert.match(readFileSync(join(run, 'dod-matrix.md'), 'utf8'), /DoD closure: 8\/8/);
 const g = name => JSON.parse(readFileSync(join(run, 'gates', name), 'utf8'));

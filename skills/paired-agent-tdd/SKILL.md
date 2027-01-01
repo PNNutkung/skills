@@ -44,8 +44,10 @@ node $SK/graph.mjs --plan <groups> <integration 0|1> <groups expected to get fin
 ## Step 2 — Run
 
 ```
-Workflow({ scriptPath: "$SK/workflow.js", args: <$RUN/args.json> })
+Workflow({ name: "pnnutkung-skills:paired-agent-tdd", args: <$RUN/args.json> })
 ```
+
+An install without the plugin (the tool does not know the name): `scriptPath: "$SK/workflow.js"` in place of `name`. Never read `workflow.js` or paste it into the call: typing it costs more than all the agents.
 
 `mode: "plan"`: a dry run (counts, ceiling, prompt sizes). Read the **compact return** only (`groups`, `clusters`, `fixes`, `verified`, `judge`, `notDone`, `stats`); save it as `$RUN/return.json`, write `boardMd` and `postmortemMd` into `$RUN`.
 
@@ -57,7 +59,7 @@ Workflow({ scriptPath: "$SK/workflow.js", args: <$RUN/args.json> })
 node $SK/tdd.mjs verify --run $RUN --ret $RUN/return.json
 ```
 
-It prints `{dod{covered,total,gaps,badTags}, final, overridden, unfixed, notDone, proofcheck}` and writes `$RUN/dod-matrix.md`. **Not done while** a DoD gap, `final: false`, an `overridden` entry, an `unfixed` finding or a `notDone` entry remains; say so with the numbers. Names are final (`should <expected> when <state>` + `// <Id> / <kind>` tag; probes.md): run the suite, lint changed files. Report: DoD matrix, blocked groups, findings by proof status, assumed DoD items, and the judge's equivalent mutants for the PR body.
+It prints `{dod{covered,total,gaps,badTags}, final, mutants, overridden, unfixed, notDone, proofcheck}` and writes `$RUN/dod-matrix.md`. **Not done while** a DoD gap, `final: false`, an `overridden` entry, an `unfixed` finding or a `notDone` entry remains; say so with the numbers. Names are final (`should <expected> when <state>` + `// <Id> / <kind>` tag; probes.md): run the suite, lint changed files. Report: DoD matrix, blocked groups, findings by proof status, assumed DoD items, and the judge's equivalent mutants for the PR body.
 
 **Record every real run** after `verify`: `node $SK/record.mjs --run $RUN --ret $RUN/return.json --transcript <the Workflow transcript dir> --note "<job>" --append $SK/runs.md`.
 

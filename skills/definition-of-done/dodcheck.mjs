@@ -108,8 +108,10 @@ export function checkDod(dod, ctx = {}) {
     const errors = [];
     if (!isObj(dod)) return ['the DoD must be a JSON object'];
     if (typeof dod.slug !== 'string' || !SLUG.test(dod.slug)) errors.push(`slug ${JSON.stringify(dod.slug)} must match ${SLUG} (it names docs/dod/<slug>.json)`);
+    if (!isObj(dod.ticket ?? {})) errors.push('ticket must be an object: {"system": "github", "ref": "acme/web#42"}');
+    if (dod.touches !== undefined && !(Array.isArray(dod.touches) && dod.touches.every(t => typeof t === 'string' && t.trim() !== ''))) errors.push('touches must be a list of globs: ["src/reports/**"]');
     const items = Array.isArray(dod.items) ? dod.items : [];
-    if (!items.length) errors.push('at least one item is required');
+    if (!items.length) errors.push('items must be a list: at least one item is required');
     const seen = new Set();
     for (const item of items) {
       if (!isObj(item) || typeof item.id !== 'string' || !DOD_ID.test(item.id)) { errors.push(`item id ${JSON.stringify(isObj(item) ? item.id : item)} must match ${DOD_ID}`); continue; }
@@ -118,6 +120,7 @@ export function checkDod(dod, ctx = {}) {
       errors.push(...itemProblems(item, ctx));
     }
     const required = isObj(dod.required) ? dod.required : {};
+    if (!isObj(dod.required)) errors.push(`required must be an object with ${REQUIRED.join(', ')}`);
     for (const k of REQUIRED) {
       const r = required[k];
       if (!isObj(r) || (Array.isArray(r.value) ? !r.value.length : norm(r.value) === '')) { errors.push(`${k}: missing (write "not relevant" with the user's answer as source if it does not apply)`); continue; }

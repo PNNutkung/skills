@@ -14,6 +14,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(HERE, 'fixtures', 'compat-v2.json');
 const wf = loadWorkflow();
 const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
+const sameAgent = o => ({ ...o, agentType: o.agentType.replace(/^pnnutkung-skills:/, '') }); // the one change on purpose since v2.0.0: the plugin's own agent of that name is tried first (ADR 0053)
 const sha = v => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 
 const KINDS = ['happy', 'fail', 'edge'];
@@ -63,7 +64,7 @@ export async function playScenario(args, over) {
   const calls = [], logs = [];
   const agent = async (prompt, o) => { calls.push({ prompt, o }); return structuredClone(answer(o.label, over)); };
   const ret = await wf(agent, parallel, async () => [], () => {}, m => logs.push(m), { ...BASE, ...args }, {});
-  return { labels: calls.map(c => c.o.label), calls: calls.map(c => sha(c)), logs: sha(logs), ret: sha(ret) };
+  return { labels: calls.map(c => c.o.label), calls: calls.map(c => sha({ ...c, o: sameAgent(c.o) })), logs: sha(logs), ret: sha(ret) };
 }
 
 const ALL_OFF = { pipeline: 'paired', quickDriverGate: false, gateReuse: false, courierSkip: false, parallelReview: false };

@@ -3,7 +3,7 @@ type: topic
 title: Tests that are not flaky
 summary: Why tests failed at random here (time, order, shared files, runner images) and how to write and hunt them.
 covers: ["rules/flaky-tests.md", ".github/workflows/flake-hunt.yml"]
-checked: dfb885625
+checked: bf2db4615
 hash: 0ab3fbf6797d
 ---
 
@@ -37,6 +37,7 @@ hash: 0ab3fbf6797d
 - Repeat before and after runs in ABBA order, so an order effect hits both sides ([flaky-tests.md](../../rules/flaky-tests.md)).
 - The `timeout` option of async `spawn` keeps its timer after a start error and holds Node open. Use your own timer ([performance.md](../../rules/performance.md)).
 - The ratchet reads one line at a time. A fixed wait that is split over lines is not seen ([ADR 30 A17](../adr/0030-no-sleep-wait.md)).
+- When a test waits for one file and then reads a second one, write the awaited file last. `testprobe.stopped.test.mjs` read `pid.tree` before the script had written it ([PR 201](https://github.com/PNNutkung/skills/pull/201)).
 - Listen for signals **before** `spawn`. A signal between the two ends only the parent, and the child goes on. Only macOS CI showed it ([sandbox-run.mjs](../../skills/zero-trust-review/sandbox-run.mjs), [PR 177](https://github.com/PNNutkung/skills/pull/177)).
 
 ## Open work

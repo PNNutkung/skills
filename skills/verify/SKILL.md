@@ -7,17 +7,17 @@ description: "Verifies that a new feature, flag or config really works here, by 
 
 The agent plans; code runs and writes the evidence. **Use the product as a user does**; the tests run on CI (ADR 0052). Every `result:` and output block in `docs/verify/<slug>.md` comes from a real run that `verify.mjs` started, read from CI, or recorded from another machine with its source named.
 
-**Page language:** exit 3 means no HTML page yet: write the file it names (`translate`), the document in `REVIEW_PAGE_LANGUAGE` (default `th`, whatever language the chat is in), then run the same command again. Other documents stay English ([rule](../../rules/reply-style.md), ADR 0026).
+**Page language:** exit 3 means no HTML page yet: start the agent in `translator` with its `prompt` (no such agent: write the file in `translate`, in `REVIEW_PAGE_LANGUAGE`, default `th` in any chat), then run the same command again. Other documents stay English ([rule](../../rules/reply-style.md), ADR 0026).
 
 **Reply style:** each technical term in English, then a short note in brackets in the user's language; ASD-STE100 sentences; Kigou layout ([rule](../../rules/reply-style.md)).
 
 ## Paths
 
 ```bash
-export SK=${SK:-$HOME/.claude/skills/verify}   # this skill's folder, absolute (the skill loader prints it)
+export SK=${SK:-$HOME/.claude/skills/verify}   # this skill's folder (loader prints it)
 ```
 
-Every command prints one JSON line; exit 1: refused or an item failed (it lists why); exit 2: a usage or flag error. The run folder is `~/.cache/verify/<repo>-<hash>/<slug>` (`$XDG_CACHE_HOME/verify` when set), never in the repo.
+Each command prints one JSON line; exit 1: refused or an item failed (lists why); exit 2: a usage or flag error. The run folder is `~/.cache/verify/<repo>-<hash>/<slug>` (`$XDG_CACHE_HOME/verify` when set), never in the repo.
 
 ## Progress checklist
 

@@ -70,11 +70,27 @@ const gate = { n: 0, q: [], take() { return this.n < POOL ? (this.n++, null) : n
 // without spawning, and the caller's null path (retry, then not reviewed / failed) reports the work as not done. Raising it means changing args: ask the user.
 const CAP = Number.isInteger(A.agentCap) && A.agentCap > 0 ? A.agentCap : null
 let capped = 0
+// ADR 0053: a language reviewer when the user has one, else the plugin's own code-reviewer, else the short name.
+const AGENT_NAMES = Object.fromEntries(['python-reviewer', 'typescript-reviewer'].map(n => [n, [n, 'pnnutkung-skills:code-reviewer', 'code-reviewer']]))
+const gone = new Set() // names that this host does not have: tried once, then skipped for the rest of the run
+// A missing name throws before any agent starts, so it costs nothing and does not count; every other error is the caller's to retry. None left: the error names all of them.
+const start = async (node, prompt, o) => {
+  const names = AGENT_NAMES[o.agentType] || [o.agentType]
+  for (const agentType of names) {
+    if (gone.has(agentType)) continue
+    try { return await agent(prompt, { ...o, agentType }) } catch (e) {
+      if (!/agent type '.*' not found/.test(String((e && e.message) || e))) throw e
+      gone.add(agentType)
+    }
+  }
+  used[node]--
+  throw new Error('no agent type of this list is installed: ' + names.join(', '))
+}
 const run = async (node, prompt, o) => {
   if (CAP !== null && Object.values(used).reduce((a, b) => a + b, 0) >= CAP) { capped++; return null }
   used[node] = (used[node] || 0) + 1
   await gate.take()
-  try { return await agent(prompt, { model: NODE[node].model, effort: MODE.effort[node] || NODE[node].effort, ...o }) } finally { gate.free() }
+  try { return await start(node, prompt, { model: NODE[node].model, effort: MODE.effort[node] || NODE[node].effort, ...o }) } finally { gate.free() }
 }
 const RUN = String(A.runDir || A.scratch + '/run').replace(/\/$/, '')  // shared run folder in the OS temp dir: status, tips, notes, dying messages
 const CKDIR = RUN + '/ck/' + String(SHA).slice(0, 8) + '-' + modeName  // per sha AND mode: a deep re-run must not inherit a standard run's checkpoints
@@ -436,7 +452,7 @@ const boardMd = ['# zero-trust-review ' + sha8 + ' ' + modeName, 'Run folder: ' 
   ...out.slice(0, 40).map(c => '| ' + c.id + ' | ' + c.severity + ' | ' + c.status + ' | ' + c.evidence + ' |')].join('\n')
 const postmortemMd = ['# Postmortem ' + sha8 + ' ' + modeName, '', failed.length ? 'Failed jobs: ' + failed.length : 'No failed jobs.',
   ...failed.flatMap(f => ['', '## ' + f.id + ' (' + f.node + ', ' + f.attempts + ' attempts): ' + f.reason,
-    '- DO: resume with `Workflow({scriptPath, resumeFromRunId})` and unchanged args; read ' + ck(f.id.replace(/^[a-z-]+:/, '')) + ' and ' + RUN + '/dying/' + f.id.replace(/^[a-z-]+:/, '') + '.md first.',
+    '- DO: resume with `Workflow({name, resumeFromRunId})` and unchanged args; read ' + ck(f.id.replace(/^[a-z-]+:/, '')) + ' and ' + RUN + '/dying/' + f.id.replace(/^[a-z-]+:/, '') + '.md first.',
     "- DON'T: restart from zero, repeat a command its notes mark as hanging, or run repo code outside the sandbox runner."]),
   '', 'Shared tips: ' + ENV + '   cross-file notes (drivers only): ' + NOTES].join('\n')
 return {

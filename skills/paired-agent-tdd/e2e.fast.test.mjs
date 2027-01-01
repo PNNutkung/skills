@@ -136,7 +136,7 @@ assert.deepEqual([out.groups.a.state, out.groups.b.state, out.mode], ['done', 'd
 assert.deepEqual(calls.map(c => c.label).sort(), ['green-driver:b', 'green-navigator:a', 'green-navigator:b', 'red-driver:b', 'red-navigator:b', 'reviewer', 'tdd-driver:a'],
   'a: one driver and one navigator; b waits for a: the four default agents, its RED navigator included; no repair anywhere: 7 agents where the default pipeline spends 9');
 assert.equal(out.stats.total, 7);
-assert.deepEqual(calls.find(c => c.label === 'tdd-driver:a').o.agentType, 'tdd-guide');
+assert.deepEqual(calls.find(c => c.label === 'tdd-driver:a').o.agentType, 'pnnutkung-skills:tdd-guide');
 assert.match(calls.find(c => c.label === 'green-navigator:a').prompt, /ALSO judge RED/);
 assert.doesNotMatch(calls.find(c => c.label === 'green-navigator:b').prompt, /ALSO judge RED/);
 const line = (l, i) => seen.find(s => s[0] === l)?.[i];

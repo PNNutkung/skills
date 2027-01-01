@@ -285,8 +285,8 @@ assert.deepEqual([r.out.groups.a.state, r.out.groups.c.state], ['done', 'done'])
 // 11 agent types, models and efforts come from the graph; the judges cannot edit; opus only on the reviewer
 r = await play({ groups: [grp('a')] }, { reviewer: { findings: [F('x', 'low', 'src/a.py', 'none')] } });
 const opt = l => r.calls.find(c => c.o.label === l).o;
-assert.deepEqual(['red-driver:a', 'green-driver:a', 'fixer:a'].map(l => opt(l).agentType), ['tdd-guide', 'tdd-guide', 'tdd-guide']);
-assert.deepEqual(['red-navigator:a', 'green-navigator:a', 'reviewer'].map(l => opt(l).agentType), ['code-reviewer', 'code-reviewer', 'code-reviewer']);
+assert.deepEqual(['red-driver:a', 'green-driver:a', 'fixer:a'].map(l => opt(l).agentType), ['pnnutkung-skills:tdd-guide', 'pnnutkung-skills:tdd-guide', 'pnnutkung-skills:tdd-guide']);
+assert.deepEqual(['red-navigator:a', 'green-navigator:a', 'reviewer'].map(l => opt(l).agentType), ['pnnutkung-skills:code-reviewer', 'pnnutkung-skills:code-reviewer', 'pnnutkung-skills:code-reviewer']);
 assert.deepEqual(['reviewer', 'red-driver:a', 'green-navigator:a'].map(l => [opt(l).model, opt(l).effort]), [['opus', 'high'], ['sonnet', 'medium'], ['sonnet', 'high']]);
 assert.deepEqual(r.calls.filter(c => c.o.model === 'opus').map(c => c.o.label), ['reviewer']);
 
@@ -377,7 +377,7 @@ const one = [F('Validation missing', 'high', 'src/a.py')], fixedA = { fixed: ['x
 r = await play({}, { reviewer: { findings: one }, 'fixer:a': fixedA });
 assert.deepEqual([r.n['final-verifier'], r.out.verified], [1, { ok: true, rounds: 1, problems: [] }]);
 assert.match(r.by('final-verifier')[0].prompt, /tdd\.mjs final --run \/tmp\/pat-test --again/);
-assert.deepEqual([r.by('final-verifier')[0].o.agentType, r.by('final-verifier')[0].o.model, r.by('final-verifier')[0].o.effort], ['code-reviewer', 'haiku', 'low']);
+assert.deepEqual([r.by('final-verifier')[0].o.agentType, r.by('final-verifier')[0].o.model, r.by('final-verifier')[0].o.effort], ['pnnutkung-skills:code-reviewer', 'haiku', 'low']);
 assert.match(r.by('fixer:a')[0].prompt, /KEEP EDITING[\s\S]*tdd\.mjs green --run \/tmp\/pat-test --group a --retest/, 'a fixer loops on its group gate');
 assert.doesNotMatch(r.by('fixer:a')[0].prompt, /tdd\.mjs final/);
 r = await play({});
@@ -611,8 +611,8 @@ assert.ok(idx(r.events, 'end green-navigator:a') < idx(r.events, 'start green-dr
 assert.deepEqual([r.out.groups.a.red, r.out.groups.a.green.verdict, r.out.groups.a.matrix.length, r.out.groups.a.files], [{ reworks: 0, verdict: 'merged', merged: true }, 'PASS', 3, ['tests/test_a.py']], 'RED is recorded as merged into the one check: nobody judged it separately, and the board does not say PASS for it');
 assert.equal(r.out.stats.repairsLeft, BASE.maxRepairs, 'a first pass spends no repair');
 const td = r.by('tdd-driver:a')[0], tn = r.by('green-navigator:a')[0], tb = r.by('green-navigator:b')[0];
-assert.deepEqual([td.o.agentType, td.o.model, td.o.effort, td.o.schema.required.includes('srcFiles')], ['tdd-guide', 'sonnet', 'medium', true]);
-assert.deepEqual([tn.o.agentType, tn.o.model, tn.o.effort], ['code-reviewer', 'sonnet', 'high'], 'the one navigator is the green navigator role');
+assert.deepEqual([td.o.agentType, td.o.model, td.o.effort, td.o.schema.required.includes('srcFiles')], ['pnnutkung-skills:tdd-guide', 'sonnet', 'medium', true]);
+assert.deepEqual([tn.o.agentType, tn.o.model, tn.o.effort], ['pnnutkung-skills:code-reviewer', 'sonnet', 'high'], 'the one navigator is the green navigator role');
 assert.match(td.prompt.replace(/\n/g, ' '), /STEP 1, RED: write ONLY the tests[\s\S]*tdd\.mjs red --run \/tmp\/pat-test --group a` and `[^`]*tdd\.mjs dod --run \/tmp\/pat-test --group a --stage red --row 'ID:kind:test:file'[\s\S]*Write no source before that[\s\S]*STEP 2, GREEN: the tests are now FROZEN \(tests\/test_a\.py\)[\s\S]*never run the RED gate again[\s\S]*tdd\.mjs green --run \/tmp\/pat-test --group a`/, 'the order the gates check, and the frozen tests');
 assert.match(td.prompt, /HARD SCOPE FENCE: edit or create ONLY tests\/test_a\.py, src\/a\.py\./);
 assert.match(td.prompt, /At most 3 gate runs per step; return gateOk/);
