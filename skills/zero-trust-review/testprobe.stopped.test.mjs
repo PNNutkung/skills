@@ -98,8 +98,8 @@ for (const own of [[], ['--runner-inprocess']]) test(`should say stopped and sav
 // Stopped / happy
 test('should say stopped when a signal ends the sandbox of a test', { skip }, async t => {
   const fx = repo(t, 'if grep -q new src/value.txt; then echo up > src/up; exec sleep 50; fi\nexit 1\n'), runner = join(fx.dir, 'box');
-  // the real sandbox runner, with its pid written down for the run of T on the new code
-  writeFileSync(runner, `#!/bin/sh\nif [ "$1" = --cwd ] && grep -q new "$2/src/value.txt"; then echo $$ > '${fx.pid}'; echo "$2" > '${fx.pid}.tree'; fi\nexec '${process.execPath}' '${SANDBOX}' "$@"\n`);
+  // the real sandbox runner, with its folder and then its pid written down for the run of T on the new code: the test reads the folder as soon as the pid is there
+  writeFileSync(runner, `#!/bin/sh\nif [ "$1" = --cwd ] && grep -q new "$2/src/value.txt"; then echo "$2" > '${fx.pid}.tree'; echo $$ > '${fx.pid}'; fi\nexec '${process.execPath}' '${SANDBOX}' "$@"\n`);
   chmodSync(runner, 0o755);
   const run = probe(t, fx, { runner: ['--runner', runner], tests: [T] });
   const pid = await pidOf(fx), tree = readFileSync(`${fx.pid}.tree`, 'utf8').trim();
