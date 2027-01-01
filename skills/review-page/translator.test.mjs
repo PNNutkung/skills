@@ -33,6 +33,7 @@ const named = (r, d, ids) => ids.filter(id => new RegExp(`(?<![A-Za-z0-9])${id}(
 function assertLost(r, f, lost, kept) {
   assert.equal(r.page, undefined);
   assert.equal(r.translate, f.copy);
+  // allow: Copy CopyCheck
   assert.equal(r.translator?.agent, AGENT);
   assert.deepEqual(named(r, f.d, [...lost, ...kept]), lost);
 }

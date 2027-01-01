@@ -270,6 +270,13 @@ test('verify: the DoD closure comes from the gate files, not from what an agent 
   assert.deepEqual(v.dod.gaps, ['AC2/happy: missing'], 'a row naming a file that is not the group\'s test file does not count');
 });
 
+// SameGood / edge
+test('should print no mutants in verify when the final gate counted none', async t => {
+  const fx = await built(t), v = await verify(fx, RET(BETA_ROW));
+  assert.equal('mutants' in v, false, JSON.stringify(v.mutants));
+  assert.ok('dod' in v && 'final' in v);
+});
+
 test('verify: a matrix row naming a test that is not in its file is a phantom, never coverage', async t => {
   const fx = await built(t);
   const v = await verify(fx, RET([{ dod: 'AC2', kind: 'happy', test: 'test_ac2_does_not_exist', file: 'tests/test_beta.sh' }]));
