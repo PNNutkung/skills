@@ -1,8 +1,8 @@
 ---
 type: note
 branch: nut/project-thread-x559kz
-written: "2027-01-01T13:34Z"
-commit: dd8f2ffcb
+written: "2027-01-01T16:05Z"
+commit: ceffef290
 code: fc87919652f4
 state: open
 lessons: ""
@@ -20,7 +20,7 @@ lessons: ""
 - Exit 3 names the agent that writes the copy of a page, and code checks the ids of the copy.
 - The review found 9 defects, all fixed.
 
-- 3 new real runs: definition-of-done 1.20 USD; paired-agent-tdd 2.43 USD and 5.4 minutes (middle values). 1 of 3 needed a repair by hand: the writer's own gate said ok, the final check was skipped, and a test still killed no mutant. Now the final gate runs again after each change of tests.
+- 3 new real runs after the last fix: definition-of-done 1.20 USD; paired-agent-tdd 2.38 USD and 4.8 minutes (middle values), no repair by hand. The first 3 had one: the writer's own gate said ok and the final check was skipped. Now it runs again after each change of tests.
 
 ## Tried, and it failed
 
@@ -30,7 +30,7 @@ lessons: ""
 
 ## Left, and the next step
 
-- New real runs of paired-agent-tdd after this fix, the mutation gate, `verify` (`docs/verify/skill-cost.md`), the retro, then the merge.
+- `verify` (`docs/verify/skill-cost.md`), the retro, then the merge.
 
 ## Skills to use
 
