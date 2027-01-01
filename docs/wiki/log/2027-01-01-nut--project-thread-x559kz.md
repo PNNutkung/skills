@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-x559kz
-written: "2027-01-01T11:51Z"
-commit: bbd3935b6
-code: 2a89eb2e36fc
+written: "2027-01-01T11:52Z"
+commit: 8c297a5d6
+code: feeb04ee946e
 state: open
 lessons: ""
 ---
@@ -19,6 +19,7 @@ lessons: ""
 - A finding on a test goes to the test writer. Before, the fixer got it, could not edit the test, and the run ended with 0 of 51 DoD pairs and a repair by hand.
 - Exit 3 names the agent that writes the copy of a page, and code checks the ids of the copy.
 - `measure.mjs` knows test-writer, code-driver and judge. `vreal/compare.mjs` compares old and new runs.
+- The review found 9 defects, all fixed: the id check took an id in a source ref `(D1)` for the decision itself, a finding that the fixer does not mention was lost, and a regression named by a test file never reached the fixer with `rounds: 1`.
 
 ## Tried, and it failed
 
