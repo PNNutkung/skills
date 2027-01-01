@@ -276,7 +276,7 @@ describe('ids of a copy', () => {
   });
 
   // CopyCheck / edge
-  it('should go on with the check after a fence that opens and closes on one line, and ask for no plain word of a table', t => {
+  it('should go on with the check and ask for no plain word when a fence opens and closes on one line', t => {
     const f = folder(t, { 'report.md': '```x```\n\n- [ ] AC1 a\n\n| ID | What |\n|---|---|\n| none | nothing |\n', 'report.ja.md': '甲\n' });
     assertLost(ask(f.md), f, ['AC1'], ['none']);
   });
