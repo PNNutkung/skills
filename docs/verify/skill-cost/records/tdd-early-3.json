@@ -1,0 +1,42 @@
+{
+ "run": "tdd-early-3",
+ "skill": "paired-agent-tdd",
+ "side": "new, before the last fix",
+ "usd": 2.4336,
+ "minutes": 5.37,
+ "dod": [
+  51,
+  51
+ ],
+ "mutants": [
+  25,
+  25
+ ],
+ "final": true,
+ "findings": 1,
+ "byHand": 1,
+ "workflowStarts": [
+  {
+   "by": "name",
+   "name": "pnnutkung-skills:paired-agent-tdd",
+   "typedCharacters": 0,
+   "refused": false
+  }
+ ],
+ "pageCopiesWrittenBy": {},
+ "agents": [
+  "code-driver:dates = pnnutkung-skills:tdd-guide",
+  "code-driver:money = pnnutkung-skills:tdd-guide",
+  "code-driver:slug = pnnutkung-skills:tdd-guide",
+  "green-navigator:dates = pnnutkung-skills:code-reviewer",
+  "green-navigator:money = pnnutkung-skills:code-reviewer",
+  "green-navigator:slug:recheck = pnnutkung-skills:code-reviewer",
+  "reviewer = pnnutkung-skills:code-reviewer",
+  "test-writer:dates = pnnutkung-skills:tdd-guide",
+  "test-writer:dates:findings = pnnutkung-skills:tdd-guide",
+  "test-writer:money = pnnutkung-skills:tdd-guide",
+  "test-writer:slug = pnnutkung-skills:tdd-guide",
+  "test-writer:slug:strengthen = pnnutkung-skills:tdd-guide"
+ ],
+ "note": "the last gate found a test that was still weak after the fix, and the lead repaired it by hand; fixed after this run"
+}

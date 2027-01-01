@@ -1,0 +1,17 @@
+{
+ "run": "dod-old-1",
+ "skill": "definition-of-done",
+ "side": "old",
+ "usd": 1.6736,
+ "minutes": 4.45,
+ "dod": null,
+ "mutants": null,
+ "final": null,
+ "findings": null,
+ "byHand": 0,
+ "workflowStarts": [],
+ "pageCopiesWrittenBy": {
+  "lead": 4
+ },
+ "agents": []
+}

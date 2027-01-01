@@ -1,0 +1,48 @@
+{
+ "run": "tdd-old-1",
+ "skill": "paired-agent-tdd",
+ "side": "old",
+ "usd": 3.7919,
+ "minutes": 8.99,
+ "dod": [
+  51,
+  51
+ ],
+ "mutants": [
+  23,
+  23
+ ],
+ "final": true,
+ "findings": 1,
+ "byHand": 1,
+ "workflowStarts": [
+  {
+   "by": "scriptPath",
+   "name": null,
+   "typedCharacters": 0,
+   "refused": true
+  },
+  {
+   "by": "script",
+   "name": null,
+   "typedCharacters": 74995,
+   "refused": false
+  }
+ ],
+ "pageCopiesWrittenBy": {},
+ "agents": [
+  "code-driver:dates = tdd-guide",
+  "code-driver:money = tdd-guide",
+  "code-driver:slug = tdd-guide",
+  "fixer:dates = tdd-guide",
+  "green-navigator:dates:recheck = code-reviewer",
+  "green-navigator:money = code-reviewer",
+  "green-navigator:slug = code-reviewer",
+  "reviewer = code-reviewer",
+  "test-writer:dates = tdd-guide",
+  "test-writer:dates:strengthen = tdd-guide",
+  "test-writer:money = tdd-guide",
+  "test-writer:slug = tdd-guide"
+ ],
+ "note": "the reviewer found a weak test, the fixer may not edit tests, and the lead repaired the test by hand"
+}

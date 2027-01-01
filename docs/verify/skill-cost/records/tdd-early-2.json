@@ -1,0 +1,49 @@
+{
+ "run": "tdd-early-2",
+ "skill": "paired-agent-tdd",
+ "side": "new, before the last fix",
+ "usd": 3.4015,
+ "minutes": 8.02,
+ "dod": [
+  51,
+  51
+ ],
+ "mutants": [
+  24,
+  24
+ ],
+ "final": true,
+ "findings": 0,
+ "byHand": 0,
+ "workflowStarts": [
+  {
+   "by": "name",
+   "name": "pnnutkung-skills:paired-agent-tdd",
+   "typedCharacters": 0,
+   "refused": false
+  },
+  {
+   "by": "name",
+   "name": "pnnutkung-skills:paired-agent-tdd",
+   "typedCharacters": 0,
+   "refused": false
+  }
+ ],
+ "pageCopiesWrittenBy": {},
+ "agents": [
+  "code-driver:dates = pnnutkung-skills:tdd-guide",
+  "code-driver:money = pnnutkung-skills:tdd-guide",
+  "code-driver:slug = pnnutkung-skills:tdd-guide",
+  "green-navigator:dates = pnnutkung-skills:code-reviewer",
+  "green-navigator:money = pnnutkung-skills:code-reviewer",
+  "green-navigator:slug:recheck = pnnutkung-skills:code-reviewer",
+  "green-navigator:slug:recheck2 = pnnutkung-skills:code-reviewer",
+  "reviewer = pnnutkung-skills:code-reviewer",
+  "test-writer:dates = pnnutkung-skills:tdd-guide",
+  "test-writer:money = pnnutkung-skills:tdd-guide",
+  "test-writer:slug = pnnutkung-skills:tdd-guide",
+  "test-writer:slug:strengthen = pnnutkung-skills:tdd-guide",
+  "test-writer:slug:strengthen2 = pnnutkung-skills:tdd-guide"
+ ],
+ "note": "the lead set another TMPDIR by mistake and started the Workflow twice; it renamed 18 test titles after the gates"
+}

@@ -1,0 +1,41 @@
+{
+ "run": "tdd-early-1",
+ "skill": "paired-agent-tdd",
+ "side": "new, before the last fix",
+ "usd": 2.351,
+ "minutes": 5.17,
+ "dod": [
+  51,
+  51
+ ],
+ "mutants": [
+  25,
+  25
+ ],
+ "final": true,
+ "findings": 1,
+ "byHand": 0,
+ "workflowStarts": [
+  {
+   "by": "name",
+   "name": "pnnutkung-skills:paired-agent-tdd",
+   "typedCharacters": 0,
+   "refused": false
+  }
+ ],
+ "pageCopiesWrittenBy": {},
+ "agents": [
+  "code-driver:dates = pnnutkung-skills:tdd-guide",
+  "code-driver:money = pnnutkung-skills:tdd-guide",
+  "code-driver:slug = pnnutkung-skills:tdd-guide",
+  "green-navigator:dates:recheck = pnnutkung-skills:code-reviewer",
+  "green-navigator:money = pnnutkung-skills:code-reviewer",
+  "green-navigator:slug = pnnutkung-skills:code-reviewer",
+  "reviewer = pnnutkung-skills:code-reviewer",
+  "test-writer:dates = pnnutkung-skills:tdd-guide",
+  "test-writer:dates:findings = pnnutkung-skills:tdd-guide",
+  "test-writer:dates:strengthen = pnnutkung-skills:tdd-guide",
+  "test-writer:money = pnnutkung-skills:tdd-guide",
+  "test-writer:slug = pnnutkung-skills:tdd-guide"
+ ]
+}
