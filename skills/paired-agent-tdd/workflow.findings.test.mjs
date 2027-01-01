@@ -1,0 +1,181 @@
+// ADR 0053: a finding on a test file goes to the test writer of its group, a finding on code to the fixer. Canned agents, no git, no gate.
+// Run: node --test workflow.findings.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadWorkflow } from './fixtures/workflow-src.mjs';
+
+const wf = loadWorkflow();
+const parallel = ts => Promise.all(ts.map(async t => { try { return await t(); } catch { return null; } }));
+
+const grp = (id, o = {}) => ({ id, goal: `goal of ${id}`, tests: [`tests/test_${id}.py`], src: [`src/${id}.py`], dod: [`${id.toUpperCase()}1`], after: [], ...o });
+const ARGS = (groups = [grp('core')], o = {}) => ({
+  repo: '/repo', base: '0123456789abcdef0123456789abcdef01234567', cmd: 'pytest -q {file}', skillDir: '/skill', runDir: '/tmp/pat-test', scratch: '/tmp/pat-scratch', maxRepairs: 40,
+  mode: 'fast', testWriter: true, dod: groups.map(g => ({ id: g.dod[0], text: `behavior of ${g.id}`, source: 'assumed' })), groups, ...o,
+});
+const rows = g => g.dod.flatMap(id => ['happy', 'fail', 'edge'].map(kind => ({ dod: id, kind, test: `test_${id.toLowerCase()}_${kind}_case`, file: g.tests[0] })));
+const finding = (title, file, severity = 'high') => ({ title, severity, file, startLine: 3, endLine: 4, hazard: `hazard of ${title}`, quote: 'q', proof: { mode: 'read', ref: `${file}:3-4`, quote: 'q' } });
+const ON_TEST = finding('WeakAssert', 'tests/test_core.py'), ON_CODE = finding('MissingCheck', 'src/core.py');
+const idsIn = prompt => [...new Set(prompt.match(/\b[RF]-[0-9a-z]+\b/g) || [])];
+
+/** canned agents; `over` maps an exact label to a value, or to a function of (prompt) */
+async function play({ findings = [], args = ARGS(), over = {} } = {}) {
+  const calls = [];
+  const agent = async (prompt, o) => {
+    calls.push({ prompt, label: o.label, o });
+    if (o.label in over) return structuredClone(typeof over[o.label] === 'function' ? over[o.label](prompt) : over[o.label]);
+    const [node, gid] = o.label.split(':'), g = args.groups.find(x => x.id === gid);
+    if (node === 'test-writer') return { done: true, rejected: [], matrix: rows(g), files: g.tests, reuse: 'none', gateOk: true };
+    if (node === 'code-driver') return { done: true, testWrong: [], files: g.src, srcFiles: g.src, gateOk: true };
+    if (node === 'tdd-driver') return { matrix: rows(g), files: g.tests, srcFiles: g.src, reuse: 'none', gateOk: true };
+    if (node === 'green-navigator') return { verdict: 'PASS', defects: [], gateOk: true };
+    if (node === 'reviewer') return { findings, final: { ok: true, survivors: [] } };
+    if (node === 'fixer') return { fixed: idsIn(prompt), notFixed: [], gateOk: true };
+    if (node === 'final-verifier') return { ok: true, problems: [] };
+    throw new Error(`no canned answer for ${o.label}`);
+  };
+  const out = await wf(agent, parallel, async () => [], () => {}, () => {}, args, {});
+  const labels = calls.map(c => c.label);
+  return {
+    out, calls, labels,
+    of: l => calls.filter(c => c.label === l),
+    prompt: l => calls.find(c => c.label === l)?.prompt ?? assert.fail(`no agent with label ${l}; got ${labels.join(', ')}`),
+    id: title => out.clusters.find(c => c.title === title).id,
+  };
+}
+const giveBack = (why, extra = {}) => prompt => ({ fixed: [], notFixed: idsIn(prompt).map(id => ({ id, why, test: true })), gateOk: true, ...extra });
+const FIXERS = labels => labels.filter(l => l.startsWith('fixer'));
+
+// TestFind / happy
+test('should send the test finding to the test writer and the code finding to the fixer when the test writer is on', async () => {
+  const r = await play({ findings: [ON_TEST, ON_CODE] });
+  const tw = r.prompt('test-writer:core:findings'), fx = r.prompt('fixer:core');
+  assert.ok(tw.includes(r.id('WeakAssert')) && tw.includes('WeakAssert') && tw.includes('hazard of WeakAssert'), tw.slice(0, 2000));
+  assert.ok(!tw.includes('MissingCheck'), 'the test writer got the code finding');
+  assert.ok(fx.includes(r.id('MissingCheck')) && !fx.includes('WeakAssert'), fx.slice(0, 2000));
+  assert.equal(r.of('test-writer:core:findings')[0].o.phase, 'Fix');
+  assert.ok(r.labels.indexOf('fixer:core') < r.labels.indexOf('test-writer:core:findings'), 'the fixer works first');
+  assert.deepEqual([...r.out.fixes.core.fixed].sort(), [r.id('MissingCheck'), r.id('WeakAssert')].sort());
+});
+
+// TestFind / fail
+test('should give the fixer both findings and leave notDone empty when the test writer is off', async () => {
+  const r = await play({
+    findings: [ON_TEST, ON_CODE], args: ARGS(undefined, { testWriter: false }),
+    over: { 'fixer:core': giveBack('NEEDS-A-TEST') },
+  });
+  const fx = r.prompt('fixer:core');
+  assert.ok(fx.includes('WeakAssert') && fx.includes('MissingCheck'), fx.slice(0, 2000));
+  assert.match(fx, /Tests may be added or sharpened, never weakened, skipped or deleted\./);
+  assert.deepEqual(r.labels.filter(l => l.startsWith('test-writer')), []);
+  assert.deepEqual(r.out.notDone, []);
+});
+
+// TestFind / edge
+test('should start no fixer and still run the final gate when a group has only findings on its tests', async () => {
+  const r = await play({ findings: [ON_TEST] });
+  assert.deepEqual(FIXERS(r.labels), []);
+  assert.equal(r.of('test-writer:core:findings').length, 1);
+  assert.deepEqual(r.out.fixes.core.fixed, [r.id('WeakAssert')]);
+  assert.deepEqual(r.out.fixes.core.notFixed, []);
+  assert.equal(r.of('final-verifier').length, 1);
+});
+
+// TestFind / edge
+test('should give each test writer only its group and the fixer the file of no group when findings spread over files', async () => {
+  const groups = [grp('core'), grp('web')];
+  const r = await play({ args: ARGS(groups), findings: [finding('WebTestGap', 'tests/test_web.py'), finding('OutsideDoc', 'docs/guide.md')] });
+  assert.ok(r.prompt('test-writer:web:findings').includes('WebTestGap'));
+  assert.deepEqual(r.of('test-writer:core:findings'), []);
+  assert.ok(r.prompt('fixer:_extra').includes('OutsideDoc'));
+  assert.deepEqual(FIXERS(r.labels), ['fixer:_extra']);
+});
+
+// GiveBack / happy
+test('should send a finding to the test writer once when the fixer gives it back for a test change', async () => {
+  const r = await play({ findings: [ON_CODE], over: { 'fixer:core': giveBack('NEEDS-A-TEST') } });
+  const id = r.id('MissingCheck'), tw = r.prompt('test-writer:core:findings');
+  assert.ok(tw.includes(id) && tw.includes('MissingCheck') && tw.includes('hazard of MissingCheck'), tw.slice(0, 2000));
+  assert.equal(r.of('test-writer:core:findings').length, 1);
+  assert.deepEqual(r.out.fixes.core.fixed, [id]);
+  assert.deepEqual(r.out.fixes.core.notFixed, []);
+  assert.deepEqual(r.out.notDone, []);
+});
+
+// GiveBack / fail
+test('should list the finding as not done with its why and not bounce it again when the test writer cannot fix it', async () => {
+  const r = await play({
+    findings: [ON_CODE],
+    over: {
+      'fixer:core': giveBack('NEEDS-A-TEST'),
+      'test-writer:core:findings': prompt => ({ done: false, rejected: [], matrix: [], files: [], notFixed: [{ id: idsIn(prompt)[0], why: 'TW-CANNOT-DO-IT' }], gateOk: true }),
+    },
+  });
+  const id = r.id('MissingCheck');
+  assert.equal(r.of('test-writer:core:findings').length, 1);
+  assert.equal(r.of('fixer:core').length, 1);
+  assert.deepEqual(r.out.fixes.core.fixed, []);
+  assert.deepEqual(r.out.fixes.core.notFixed.map(n => [n.id, n.why]), [[id, 'TW-CANNOT-DO-IT']]);
+  assert.equal(r.out.notDone.length, 1, JSON.stringify(r.out.notDone));
+  assert.ok(['core', id, 'TW-CANNOT-DO-IT'].every(p => r.out.notDone[0].includes(p)), r.out.notDone[0]);
+});
+
+// GiveBack / edge
+test('should list only an open finding of medium or higher as not done when the fixer gives none back for a test', async () => {
+  const r = await play({
+    findings: [finding('MediumOpen', 'src/core.py', 'medium'), finding('LowOpen', 'src/core.py', 'low')],
+    over: { 'fixer:core': prompt => ({ fixed: [], notFixed: idsIn(prompt).map(id => ({ id, why: `WHY-${id}` })), gateOk: true }) },
+  });
+  const medium = r.id('MediumOpen'), low = r.id('LowOpen'), text = r.out.notDone.join('\n');
+  assert.deepEqual(r.of('test-writer:core:findings'), []);
+  assert.ok(text.includes('core') && text.includes(medium) && text.includes(`WHY-${medium}`), text);
+  assert.ok(!text.includes(low), text);
+});
+
+// GiveBack / edge
+test('should count a finding as fixed only for done true when the test writer names no ids', async () => {
+  for (const [answer, fixed] of [[{ done: true }, true], [{ done: false }, false], [null, false]]) {
+    const r = await play({ findings: [ON_TEST], over: { 'test-writer:core:findings': answer && { rejected: [], matrix: [], files: [], gateOk: true, ...answer } } });
+    const id = r.id('WeakAssert');
+    assert.deepEqual(r.out.fixes.core.fixed, fixed ? [id] : [], JSON.stringify(answer));
+    assert.deepEqual(r.out.fixes.core.notFixed.map(n => n.id), fixed ? [] : [id], JSON.stringify(answer));
+  }
+});
+
+// GiveBack / edge
+test('should keep the gate result of the test writer when it runs after the fixer', async () => {
+  for (const last of [true, false]) {
+    const r = await play({
+      findings: [ON_TEST, ON_CODE],
+      over: {
+        'fixer:core': prompt => ({ fixed: idsIn(prompt), notFixed: [], gateOk: !last }),
+        'test-writer:core:findings': { done: true, rejected: [], matrix: [], files: [], gateOk: last },
+      },
+    });
+    assert.equal(r.of('test-writer:core:findings').length, 1);
+    assert.equal(r.out.fixes.core.gateOk, last);
+  }
+});
+
+// GiveBack / happy
+test('should send a finding given back after the final gate to the test writer of each round when the gate keeps failing', async () => {
+  const red = { ok: false, problems: [{ file: 'src/core.py', group: 'core', what: 'FINALWHAT still failing' }] };
+  const r = await play({
+    findings: [ON_CODE],
+    over: { 'final-verifier': red, 'final-verifier:2': red, 'fixer:core:final': giveBack('ROUND1'), 'fixer:core:final2': giveBack('ROUND2') },
+  });
+  for (const [fixer, writer] of [['fixer:core:final', 'test-writer:core:final'], ['fixer:core:final2', 'test-writer:core:final2']]) {
+    assert.match(r.prompt(writer), /FINALWHAT still failing/);
+    assert.ok(r.labels.indexOf(fixer) < r.labels.indexOf(writer), `${writer} runs after ${fixer}`);
+    assert.equal(r.of(writer).length, 1);
+  }
+});
+
+// TestFind / happy
+test('should hand a final gate problem on a test file to the test writer and start no fixer when the gate fails', async () => {
+  const r = await play({
+    findings: [ON_TEST],
+    over: { 'final-verifier': { ok: false, problems: [{ file: 'tests/test_core.py', group: 'core', what: 'FLAKY-TEST-PROBLEM' }] } },
+  });
+  assert.match(r.prompt('test-writer:core:final'), /FLAKY-TEST-PROBLEM/);
+  assert.deepEqual(FIXERS(r.labels), []);
+});

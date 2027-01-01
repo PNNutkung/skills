@@ -58,7 +58,7 @@ export function questionPage(file, { answersFile = join(dirname(file), 'answers.
   const has = q => saved.has(q.id);
   const answered = doc.questions.filter(has).map(q => q.id), open = doc.questions.filter(q => !has(q)).map(q => q.id);
   const round = roundOf(answered.map(id => saved.get(id)), open);
-  const r = writePage(file, { outDir, lang, compose: (text, { lang: pageLang }) => {
+  const r = writePage(file, { outDir, lang, checkIds: false, compose: (text, { lang: pageLang }) => {
     const copy = readQuestions(text, format);
     const errors = copy.errors.length ? copy.errors : sameShape(doc, copy);
     if (limit && !errors.length) errors.push(...layoutErrors([...copy.questions.filter(q => !has(q)), ...(copy.decisions ?? [])]).map(e => `the copy: ${e}`));

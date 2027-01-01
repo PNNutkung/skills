@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Per-node cost and time of one Workflow run, read from its transcript dir (the path the Workflow tool result prints).
 //   node measure.mjs <transcriptDir> [sha8 mode]     prints a table and one runs.md line
-// Cost units = input-token equivalents with the usual price ratios: input 1, output 5, cache write 1.25, cache read 0.1. Compare runs by units, not raw tokens.
+// Cost units = input-token equivalents with the usual price ratios: input 1, output 5, cache write 1.25, cache read 0.05 (0.1 before 2027-01-01). Compare runs by units, not raw tokens.
 // Also importable: `measureDir(dir)` returns the numbers (paired-agent-tdd's record.mjs uses it).
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const NODE = l => (/^refute:/.test(l) ? 'verifier-refute' : /^reproduce:/.test(l) ? 'verifier-reproduce' : /^adjudicator:/.test(l) ? 'adjudicator' : /^batch:/.test(l) ? 'batch-verifier'
   : l === 'critic' ? 'critic' : /^GAP/.test(l) ? 'gap-reviewer' : /^(test-auditor|integration-probe)$/.test(l) ? l
-  : /^((red|green)-(driver|navigator)|tdd-driver|fixer|final-verifier|reviewer|integration-tester)(:|$)/.exec(l)?.[1] ?? 'reviewer'); // the last arm: paired-agent-tdd labels are <node>:<group>[:rework|:recheck|:strengthen]
+  : /^((red|green)-(driver|navigator)|tdd-driver|test-writer|code-driver|judge|fixer|final-verifier|reviewer|integration-tester)(:|$)/.exec(l)?.[1] ?? 'reviewer'); // the last arm: paired-agent-tdd labels are <node>:<group>[:rework|:recheck|:strengthen]
 const jsonl = f => readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 
 /** -> { agents[{label,node,calls,out,cw,cr,units,start,end}], by{node:count}, calls, units, wallSec, last } for one Workflow transcript dir */
@@ -27,7 +27,7 @@ export function measureDir(dir) {
     for (const x of byMsg.values()) { u.in += x.input_tokens || 0; u.out += x.output_tokens || 0; u.cw += x.cache_creation_input_tokens || 0; u.cr += x.cache_read_input_tokens || 0; }
     const ts = rows.map(r => Date.parse(r.timestamp)).filter(Number.isFinite);
     const label = meta.description || f;
-    return { label, node: NODE(label), calls: tools.size, ...u, units: u.in + 5 * u.out + 1.25 * u.cw + 0.1 * u.cr, start: Math.min(...ts), end: Math.max(...ts) };
+    return { label, node: NODE(label), calls: tools.size, ...u, units: u.in + 5 * u.out + 1.25 * u.cw + 0.05 * u.cr, start: Math.min(...ts), end: Math.max(...ts) };
   }).sort((a, b) => a.start - b.start);
   const by = {};
   for (const a of agents) by[a.node] = (by[a.node] || 0) + 1;

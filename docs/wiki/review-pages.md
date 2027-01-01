@@ -3,8 +3,8 @@ type: topic
 title: Review pages and their language
 summary: How documents become HTML pages for the user, why a command exits 3, and the rules for questions and answers.
 covers: ["skills/review-page/SKILL.md", "skills/review-page/page.mjs"]
-checked: b137b2cdf
-hash: 5a42c0d0e3fd
+checked: 7c5711042
+hash: 3a5c45a299b0
 ---
 
 ## How it works now
@@ -13,6 +13,8 @@ hash: 5a42c0d0e3fd
 - The Markdown stays the source for agents. The page is a copy in the run folder and never goes into git ([ADR 25 A2](../adr/0025-review-html.md)).
 - The page language is `REVIEW_PAGE_LANGUAGE` (default `th`), whatever language the chat uses. Other documents are in English ([ADR 26](../adr/0026-page-language.md)).
 - **Exit 3** = no page yet. Write the translated copy that `translate` names, then run the same command again ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
+- With exit 3, `translator` names the agent that writes the copy (`page-translator`, on Haiku) and its whole prompt. The main model starts it and does not read the copy. `REVIEW_PAGE_TRANSLATOR_ENABLED=false` turns it off ([ADR 53](../adr/0053-skill-cost.md)).
+- Code checks that the copy has each DoD item and each decision of the source. A lost id gives exit 3 again and names it ([ADR 53](../adr/0053-skill-cost.md)).
 - `REVIEW_PAGE_LANGUAGE` belongs to review-page, and each skill that writes a review page reads it. It is one of the few shared flags ([README.md](../../README.md)).
 - A question file needs a `brief:`, and each question needs source, doing, why, gain, 2 options or more with a pro and a con, and a recommended letter with a reason ([review-page/SKILL.md](../../skills/review-page/SKILL.md)).
 - An option is a short title, then Kigou lines for its details; the box and the reason take details too. No line has more than 25 words, else `check` and `page` stop ([ADR 47](../adr/0047-kigou-options.md)).

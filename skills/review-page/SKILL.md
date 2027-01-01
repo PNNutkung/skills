@@ -54,7 +54,7 @@ node "$RP/review-page.mjs" answers questions.md --line 'Q1 A, Q2 B: note'  # sav
    Keep each line at 25 words or less ([ADR 0047](../../docs/adr/0047-kigou-options.md)): a short option title, then one Kigou line for each detail (`◆` a point, one full-width space and `→` for its result). A detail also goes below `source:`, `context:`, `doing:`, `why:`, `gain:` and `recommended:`. `check` and `page` name each longer line of an open question; `REPLY_STYLE_KIGOU_ENABLED=false` turns the limit off. The copy needs the same number of details.
 
    `context:` is optional. The same as `questions.json`: `{"brief": "", "questions": [{"id": "Q1", "title": "", "source": "", "context": "", "doing": "", "why": "", "gain": "", "options": [{"letter": "A", "text": "", "pros": [""], "cons": [""]}], "recommended": "B", "reason": "", "matters": "scope"}], "decisions": [{"id": "D1", "title": "", "options": [{"letter": "A", "text": ""}, {"letter": "B", "text": ""}], "decided": "A", "reason": ""}]}`; an unknown key is an error, and a detail is a new line in the text (`"cap at 10,000\n◆ newest first"`).
-2. Run `page`. Exit 3 means it waits for the copy in the reader's language: write the file `translate` names (same ids, letters, details and recommended option), then run it again. Send the user the page, as an Artifact when the host has one, else the file.
+2. Run `page`. Exit 3 means it waits for the copy in the reader's language: start the agent that `translator` names with its `prompt` and do not read the copy, or with no such agent write the file `translate` names yourself (same ids, letters, details and recommended option), then run it again. Send the user the page, as an Artifact when the host has one, else the file.
 3. The user copies one line and sends it. Save it word for word with `answers` (`--line - <<'EOF'` when it holds a quote). An unknown question or letter, or one question twice, saves nothing; `saved` in the output means they are in the file. `confirm` lists answers in words: tell the user how you read them. A changed answer keeps the old one as `was:`. A changed decision goes to `answers.decided.md`, next to the answers file.
 4. For a new round add questions to the same file and run `page` again: answered questions are folded, new ones are marked, and Copy takes only the new ones.
 
@@ -76,7 +76,7 @@ The plugin install has it already. Without it `dod.mjs questions` stops with tha
 const page = await import('../review-page/page.mjs');
 const lang = page.pageLanguage(process.env);           // REVIEW_PAGE_LANGUAGE; a bad value throws
 const r = page.writePage('/abs/run/questions.md', { picker: 'questions', lang });
-// r.page: the HTML path; r.translate: write that <name>.<lang>.md copy, then call again (exit 3 in the CLIs); r.pageWarning: no page
+// r.page: the HTML path; r.translate: write that <name>.<lang>.md copy, then call again (exit 3 in the CLIs); r.translator: the agent that writes it (REVIEW_PAGE_TRANSLATOR_ENABLED); r.pageWarning: no page
 ```
 
 - `writePage(md, { outDir, title, picker, lang })` writes `<name>.html` next to the Markdown (or in `outDir`). It never throws: an error becomes `{ pageWarning }`.

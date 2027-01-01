@@ -31,7 +31,8 @@ function cli(...args) {
 function translated(...args) {
   const first = cli(...args);
   assert.equal(first.code, 3, first.out + first.err);
-  writeFileSync(first.json.translate, '# ฉบับภาษาไทย\n\nเนื้อหา\n');
+  const source = first.json.markdown ?? first.json.translate.replace(/\.th(\.\w+)$/, '$1'); // the copy keeps each id of the source (ADR 0053)
+  writeFileSync(first.json.translate, `# ฉบับภาษาไทย\n\n${readFileSync(source, 'utf8')}`);
   const again = cli(...args);
   assert.equal(again.code, 0, again.out + again.err);
   assert.match(readFileSync(again.json.page, 'utf8'), /<html lang="th"[\s\S]*ฉบับภาษาไทย/);

@@ -3,8 +3,8 @@ type: topic
 title: dev-workflow steps
 summary: The 8 steps of a work item, what each gate needs, why the order is so, and how a run is lost or continued.
 covers: ["skills/dev-workflow/SKILL.md", "skills/dev-workflow/steps.mjs", "hooks/workflow-guard.mjs"]
-checked: 1ae3ad24c
-hash: 00abd4eb19a6
+checked: 7c5711042
+hash: d4c4abdd19df
 ---
 
 ## How it works now
@@ -24,6 +24,7 @@ hash: 00abd4eb19a6
 - `next` out of retro needs a closed work note and a clean `wiki.mjs check` ([ADR 38](../adr/0038-llm-wiki.md)).
 - `merge-check` tells if this one pull request may merge on the choice made with the plan, else it lists each reason to ask ([gates.md](../../skills/dev-workflow/gates.md)).
 - `workflow-guard` denies product code before the lock, and a merge before verify, retro and `merge-check`, while a run is open on the branch ([workflow-guard.mjs](../../hooks/workflow-guard.mjs)).
+- Start the TDD step in a new session with the ADR as its input. The main model pays for its whole chat again in each step ([ADR 53](../adr/0053-skill-cost.md)).
 
 ## Tried, and it failed
 

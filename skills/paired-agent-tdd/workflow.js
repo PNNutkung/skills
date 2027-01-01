@@ -136,11 +136,27 @@ const slot = { n: 0, q: [], take() { return this.n < LIM.pool ? (this.n++, null)
 // without spawning, and the caller's null path (retry, then not reviewed / failed) reports the work as not done. Raising it means changing args: ask the user.
 const CAP = Number.isInteger(A.agentCap) && A.agentCap > 0 ? A.agentCap : null
 let capped = 0
+// ADR 0053: the plugin's own agents first, then the short name (an install without the plugin, or the user's own agent of that name).
+const AGENT_NAMES = { 'tdd-guide': ['pnnutkung-skills:tdd-guide', 'tdd-guide'], 'code-reviewer': ['pnnutkung-skills:code-reviewer', 'code-reviewer'] }
+const gone = new Set() // names that this host does not have: tried once, then skipped for the rest of the run
+// A missing name throws before any agent starts, so it costs nothing and does not count; every other error is the caller's to retry. None left: the error names all of them.
+const start = async (node, prompt, o) => {
+  const names = AGENT_NAMES[o.agentType] || [o.agentType]
+  for (const agentType of names) {
+    if (gone.has(agentType)) continue
+    try { return await agent(prompt, { ...o, agentType }) } catch (e) {
+      if (!/agent type '.*' not found/.test(String((e && e.message) || e))) throw e
+      gone.add(agentType)
+    }
+  }
+  used[node]--
+  throw new Error('no agent type of this list is installed: ' + names.join(', '))
+}
 const run = async (node, prompt, o) => {
   if (CAP !== null && Object.values(used).reduce((a, b) => a + b, 0) >= CAP) { capped++; return null }
   used[node] = (used[node] || 0) + 1
   await slot.take()
-  try { return await agent(prompt, { model: NODE[node].model, effort: NODE[node].effort, agentType: NODE[node].agentType, ...o }) } finally { slot.free() }
+  try { return await start(node, prompt, { model: NODE[node].model, effort: NODE[node].effort, agentType: NODE[node].agentType, ...o }) } finally { slot.free() }
 }
 const attempts = {}, failed = []
 // The working tree is the checkpoint: a dead driver's edits are already on disk, so its successor reads them instead of starting over.
@@ -161,6 +177,7 @@ async function runR(node, prompt, o, id) {
 // ---------------------------------------------------------------- schemas
 const STR = { type: 'string' }
 const INT = { type: 'integer' }
+const BOOL = { type: 'boolean' }
 const ROW = { type: 'object', properties: { dod: STR, kind: { enum: ['happy', 'fail', 'edge'] }, test: STR, file: STR, ...(TAG_ON ? { tag: { type: 'boolean' } } : {}) }, required: ['dod', 'kind', 'test', 'file'] }
 const OOS = { type: 'array', items: { type: 'object', properties: { file: STR, line: INT, why: STR }, required: ['file', 'why'] } }
 const REUSE = { enum: ['codebase', 'docs', 'oss', 'none'] }
@@ -179,11 +196,11 @@ const FINDING = {
   required: ['title', 'severity', 'file', 'startLine', 'endLine', 'hazard', 'quote', 'proof'],
 }
 const REVIEW = { type: 'object', properties: { findings: { type: 'array', items: FINDING }, notes: STR }, required: ['findings'] }
-const FIX = { type: 'object', properties: { fixed: { type: 'array', items: STR }, notFixed: { type: 'array', items: { type: 'object', properties: { id: STR, why: STR }, required: ['id', 'why'] } }, outOfScope: OOS, ...GATE }, required: ['fixed', 'notFixed'] }
+const LEFT = more => ({ type: 'array', items: { type: 'object', properties: { id: STR, why: STR, ...more }, required: ['id', 'why'] } }) // findings an agent did not fix
+const FIX = { type: 'object', properties: { fixed: { type: 'array', items: STR }, notFixed: LEFT(TW ? { test: BOOL } : {}), outOfScope: OOS, ...GATE }, required: ['fixed', 'notFixed'] }
 // ADR 0011 returns: the test writer {done, rejected}, the code driver {done, testWrong}, the judge {done, marked, unmarked}
 const NOTE = { type: 'array', items: { type: 'object', properties: { test: STR, reason: STR }, required: ['test', 'reason'] } }
-const BOOL = { type: 'boolean' }
-const TEST_WRITER = { type: 'object', properties: { done: BOOL, rejected: NOTE, matrix: { type: 'array', items: ROW }, files: { type: 'array', items: STR }, outOfScope: OOS, reuse: REUSE, notes: STR, ...GATE }, required: ['done', 'rejected', 'matrix', 'files'] }
+const TEST_WRITER = { type: 'object', properties: { done: BOOL, rejected: NOTE, fixed: { type: 'array', items: STR }, notFixed: LEFT({}), matrix: { type: 'array', items: ROW }, files: { type: 'array', items: STR }, outOfScope: OOS, reuse: REUSE, notes: STR, ...GATE }, required: ['done', 'rejected', 'matrix', 'files'] }
 const CODE_DRIVER = { type: 'object', properties: { done: BOOL, testWrong: NOTE, files: { type: 'array', items: STR }, srcFiles: { type: 'array', items: STR }, cleanup: STR, reuse: REUSE, testGaps: OOS, outOfScope: OOS, notes: STR, ...GATE }, required: ['done', 'testWrong', 'files'] }
 const JUDGE = { type: 'object', properties: { done: BOOL, marked: { type: 'array', items: STR }, unmarked: { type: 'array', items: STR }, finalOk: BOOL, notes: STR }, required: ['done', 'marked', 'unmarked'] }
 const SURVIVOR = { type: 'object', properties: { id: STR, file: STR, line: INT, op: STR, before: STR, after: STR, run: STR }, required: ['id'] }
@@ -277,9 +294,10 @@ const IFACE = 'INTERFACE (the API: names, inputs, outputs, errors), from the `##
 const noteLines = ns => ns.map(n => '- ' + clip(n.test, 120) + ': ' + clip(n.reason, 400)).join('\n')
 const survivorLines = ss => ss.map(m => '- ' + m.id + (m.file ? ' ' + m.file + (m.line ? ':' + m.line : '') : '') + (m.op ? ' ' + m.op : '') + (m.before !== undefined && m.after !== undefined ? ': ' + clip(String(m.before).trim(), 80) + ' -> ' + clip(String(m.after).trim(), 80) : '')).join('\n')
 const rewriteLoop = (g, alone) => alone ? ALONE : KEEP + ' After your test edits re-baseline RED with red --rewrite: `' + gateCmd('red', g, ' --rewrite') + '` (the tests as they are now become the RED reference; each edited test must still fail without the group code) and `' + dodCmd(g, 'red') + '`, then `' + gateCmd('green', g) + '` (it must pass on the current code; never --retest).' + ADMIT
+const findingLines = fs => fs.map(c => c.id + ' [' + c.severity + '] ' + c.file + (c.startLine ? ':' + c.startLine + '-' + c.endLine : '') + ' ' + clip(c.title, 120) + ' | ' + clip(c.hazard, 300) + (c.replacement ? ' | replacement for those lines:\n' + c.replacement : c.suggestedFix ? ' | fix: ' + clip(c.suggestedFix, 300) : '') + (c.back ? ' | the fixer says: ' + clip(c.back, 300) : '')).join('\n')
 function testWriterPrompt(g, o) {
-  const notes = o.notes || [], surv = o.survivors || [], defects = o.defects || []
-  const later = notes.length || surv.length || defects.length
+  const notes = o.notes || [], surv = o.survivors || [], defects = o.defects || [], found = o.findings || []
+  const later = notes.length || surv.length || defects.length || found.length
   return [
     head(g, 'test writer: ' + (later ? 'you own the tests of this group; the code exists now and was written by a separate code driver against your tests' : 'write the FAILING tests (RED) for this group; a separate code driver writes the code after you, against your tests'), 'test-writer'),
     'DEFINITION OF DONE (one test per item and kind; ' + NAMES + '; one test serves one item and kind only):\n' + dodLines(g),
@@ -288,8 +306,9 @@ function testWriterPrompt(g, o) {
     notes.length ? 'TEST-IS-WRONG NOTES from the code driver (it may not edit a test). For each: when the DoD text or the Interface agrees with the note, correct that test in place (keep its name); otherwise keep the test and return the note under rejected with your reason (the code driver gets it).\n' + noteLines(notes) : '',
     surv.length ? 'These mutants SURVIVED the final gate (every changed line) and the judge did not mark them equivalent: no test fails with them. Add or sharpen tests so each would fail; every new test must PASS on the current code; never weaken, skip or delete a test. Then also run `' + TDD + ' final --run ' + RUN + ' --again`.\n' + survivorLines(surv) : '',
     defects.length ? 'FIX EXACTLY THESE TEST DEFECTS FROM THE CHECK (a gap: add or sharpen a test; a changed frozen test: put it back; a wrong test: correct it in place):\n' + defectLines(defects) : '',
+    found.length ? 'FINDINGS on your tests, or that need a test change. For each: when the DoD text or the Interface agrees, add, sharpen or correct a test in place; never weaken, skip or delete one. When the test is right and the code is wrong, or your files cannot fix it: notFixed with why, and leave the test.\n' + findingLines(found) : '',
     leadNote(g), later ? rewriteLoop(g, o.solo === false) : 'Each new test must fail for the RIGHT reason: an assertion about behavior that does not exist yet, not a typo. Write no source file. ' + redLoop(g),
-    'RETURN: done; rejected = [{test, reason}] for each note you did not accept (else empty); matrix = one row per test {dod, kind, test, file} ' + ROW_TEST + '; files = test files touched; outOfScope; reuse; gateOk; gateRuns; remaining; notes (<= 400 chars). ' + cap('test-writer'),
+    'RETURN: done; rejected = [{test, reason}] for each note you did not accept (else empty)' + (found.length ? '; fixed = finding ids; notFixed = [{id, why}], each finding in one of the two' : '') + '; matrix = one row per test {dod, kind, test, file} ' + ROW_TEST + '; files = test files touched; outOfScope; reuse; gateOk; gateRuns; remaining; notes (<= 400 chars). ' + cap('test-writer'),
   ].filter(Boolean).join('\n\n')
 }
 function codeDriverPrompt(g, o) {
@@ -364,8 +383,8 @@ const fixLoop = gid => gid === '_extra' ? 'Run the tests that cover the files yo
   : KEEP + ' After the fixes run `' + gateCmd('green', { id: gid }, ' --retest') + '` (tests may have been sharpened on purpose) and read every reason after "not ok:": caused by your change, fix it and run again; not caused by it, say so in notFixed.'
 const fixPrompt = (gid, files, fs) => [
   'ROLE: fixer for group ' + gid + '. Fix exactly these findings and nothing else.' + pony(NODE.fixer.ponytail) + '\n' + WHERE,
-  'FINDINGS:\n' + fs.map(c => c.id + ' [' + c.severity + '] ' + c.file + (c.startLine ? ':' + c.startLine + '-' + c.endLine : '') + ' ' + clip(c.title, 120) + ' | ' + clip(c.hazard, 300) + (c.replacement ? ' | replacement for those lines:\n' + c.replacement : c.suggestedFix ? ' | fix: ' + clip(c.suggestedFix, 300) : '')).join('\n'),
-  FENCE(files), TOOLS, TW ? 'Never edit a test: the test writer owns them. A finding that needs a test change, or one you cannot fix inside the fence: notFixed with why.' : 'Tests may be added or sharpened, never weakened, skipped or deleted. A finding you cannot fix inside the fence: notFixed with why.', fixLoop(gid),
+  'FINDINGS:\n' + findingLines(fs),
+  FENCE(files), TOOLS, TW ? 'Never edit a test: the test writer owns them. A finding that needs a test change: notFixed with why and test: true (the test writer gets it next). One you cannot fix inside the fence: notFixed with why.' : 'Tests may be added or sharpened, never weakened, skipped or deleted. A finding you cannot fix inside the fence: notFixed with why.', fixLoop(gid),
   'RETURN: fixed (ids), notFixed [{id, why}], outOfScope, gateOk, gateRuns. ' + cap('fixer'),
 ].join('\n\n')
 const verifyPrompt = () => [
@@ -677,13 +696,40 @@ async function fixInOrder(gids, job) {
     } finally { if (mine.has(gid)) mine.get(gid).res(true) }
   }))
 }
-await fixInOrder(Object.keys(work), async gid => {
-  const fs = work[gid]
-  const files = gid === '_extra' ? [...new Set(fs.map(c => c.file))] : byId[gid].tests.concat(byId[gid].src)
-  const r = await runR('fixer', fixPrompt(gid, files, fs.slice(0, 8)), { schema: FIX, label: 'fixer:' + gid, phase: 'Fix' }, 'fixer:' + gid)
-  const over = fs.slice(8).map(c => ({ id: c.id, why: 'over the 8-finding cap of one fixer' }))
-  fixes[gid] = r ? { fixed: r.fixed, notFixed: (r.notFixed || []).concat(over), outOfScope: r.outOfScope || [], gateOk: r.gateOk, gateRuns: r.gateRuns } : { fixed: [], notFixed: fs.map(c => ({ id: c.id, why: 'fixer returned nothing' })), outOfScope: [] }
-})
+const MAX_FINDINGS = 8 // of one agent
+const over = (fs, who) => fs.slice(MAX_FINDINGS).map(c => ({ id: c.id, why: 'over the ' + MAX_FINDINGS + '-finding cap of one ' + who }))
+/** one fixer for these findings of a group -> its entry of `fixes` */
+async function fixWith(gid, files, fs, label, ph) {
+  const r = await runR('fixer', fixPrompt(gid, files, fs.slice(0, MAX_FINDINGS)), { schema: FIX, label, phase: ph }, label)
+  return r ? { fixed: r.fixed, notFixed: (r.notFixed || []).concat(over(fs, 'fixer')), outOfScope: r.outOfScope || [], gateOk: r.gateOk, gateRuns: r.gateRuns } : { fixed: [], notFixed: fs.map(c => ({ id: c.id, why: 'fixer returned nothing' })), outOfScope: [] }
+}
+/** the test writer of the group for these findings -> the same shape. A writer that names no id speaks for all of them with `done`. */
+async function writeWith(gid, fs, label, ph) {
+  const mine = fs.slice(0, MAX_FINDINGS), r = await runR('test-writer', testWriterPrompt(byId[gid], { findings: mine }), { schema: TEST_WRITER, label, phase: ph }, label)
+  const fixedIds = (r && r.fixed) || [], left = new Map(((r && r.notFixed) || []).map(n => [n.id, n.why]))
+  const ok = c => !left.has(c.id) && (fixedIds.length ? fixedIds.includes(c.id) : !!r && r.done === true)
+  const why = c => left.get(c.id) || (r ? clip(r.notes, 300) || 'the test writer did not fix it' : 'test writer returned nothing')
+  return { fixed: mine.filter(ok).map(c => c.id), notFixed: mine.filter(c => !ok(c)).map(c => ({ id: c.id, why: why(c) })).concat(over(fs, 'test writer')), outOfScope: (r && r.outOfScope) || [], gateOk: !!r && r.gateOk === true, gateRuns: r ? r.gateRuns : undefined }
+}
+/**
+ * The findings of one group (ADR 0053). Test writer on: a finding on a test goes to the test writer, the rest to the fixer first; what the fixer gives back for a test change
+ * goes to the writer once, never back again. `toFixer(c)` true: the writer already said that the code is wrong. Test writer off: the fixer gets everything.
+ */
+async function repair(gid, fs, labels, ph, toFixer = () => false) {
+  const g = byId[gid]
+  if (!TW || !g) return fixWith(gid, g ? g.tests.concat(g.src) : [...new Set(fs.map(c => c.file))], fs, labels.fixer, ph)
+  const onTest = fs.filter(c => g.tests.includes(c.file) && !toFixer(c)), onCode = fs.filter(c => !onTest.includes(c))
+  const f = onCode.length ? await fixWith(gid, g.src, onCode, labels.fixer, ph) : null
+  const back = f ? f.notFixed.filter(n => n.test === true) : []
+  const given = back.map(n => { const c = onCode.find(x => x.id === n.id); return c && { ...c, back: n.why } }).filter(Boolean)
+  const todo = onTest.concat(given)
+  if (!todo.length) return f
+  const w = await writeWith(gid, todo, labels.writer, ph)
+  if (!f) return w
+  const sent = new Set(given.map(c => c.id))
+  return { fixed: [...new Set(f.fixed.filter(id => !sent.has(id)).concat(w.fixed))], notFixed: f.notFixed.filter(n => !sent.has(n.id)).concat(w.notFixed), outOfScope: f.outOfScope.concat(w.outOfScope), gateOk: w.gateOk, gateRuns: (f.gateRuns || 0) + (w.gateRuns || 0) }
+}
+await fixInOrder(Object.keys(work), async gid => { fixes[gid] = await repair(gid, work[gid], { fixer: 'fixer:' + gid, writer: 'test-writer:' + gid + ':findings' }, 'Fix') })
 
 const ranFixers = Object.keys(fixes).length
 if (byHand.length) fixes._byHand = { fixed: [], notFixed: byHand, outOfScope: [] }
@@ -694,8 +740,8 @@ if (byHand.length) fixes._byHand = { fixed: [], notFixed: byHand, outOfScope: []
 // is listed under notDone. A failure caused by another group's code goes to the owner of the failing file; if its fence cannot reach the cause it says notFixed.
 phase('Converge')
 let verified = null, courierSkipped = false
-const finalFixers = []
-const asFinding = p => ({ id: 'F-' + h32(String(p.file) + String(p.what)), severity: 'high', file: p.file || '', startLine: 0, endLine: 0, title: clip(p.what, 120), hazard: clip(p.what, 300) + ' (fix the group code; never edit an existing test to make it pass; run that one test file once with the test command to see the failure)' })
+const finalFixers = [], codeWrong = new Set() // test files whose problem the test writer gave back (the test is right): in the next round the fixer gets it
+const asFinding = p => ({ id: 'F-' + h32(String(p.file) + String(p.what)), severity: 'high', file: p.file || '', startLine: 0, endLine: 0, title: clip(p.what, 120), hazard: clip(p.what, 300) + (TW ? ' (run that one test file once with the test command to see the failure)' : ' (fix the group code; never edit an existing test to make it pass; run that one test file once with the test command to see the failure)') })
 if (ranFixers && doneIds.length && skipCourier(SP, fixes)) { courierSkipped = true; log('courier skipped: every fixer reported its gate ok; tdd.mjs verify re-runs the final gate and is the check') } // PTDD_COURIER_SKIP_ENABLED
 else if (ranFixers && doneIds.length) {
   const last = Math.min(2, ROUNDS) + 1 // couriers: one per fix pass, plus the check after the last pass
@@ -709,9 +755,10 @@ else if (ranFixers && doneIds.length) {
     if (!Object.keys(mine).length) break
     log('converge round ' + n + ': ' + Object.entries(mine).map(([gid, ps]) => gid + ' ' + ps.length).join(', ') + ' problem(s) go back to their owners')
     await fixInOrder(Object.keys(mine), async gid => {
-      const fl = 'fixer:' + gid + ':final' + (n > 1 ? n : '')
-      const r = await runR('fixer', fixPrompt(gid, byId[gid].tests.concat(byId[gid].src), mine[gid].slice(0, 8).map(asFinding)), { schema: FIX, label: fl, phase: 'Converge' }, fl)
-      finalFixers.push({ round: n, group: gid, fixed: r ? r.fixed : [], gateOk: r ? r.gateOk : undefined })
+      const tag = ':' + gid + ':final' + (n > 1 ? n : ''), fs = mine[gid].map(asFinding)
+      const r = await repair(gid, fs, { fixer: 'fixer' + tag, writer: 'test-writer' + tag }, 'Converge', c => codeWrong.has(c.file))
+      for (const left of r.notFixed) { const c = fs.find(x => x.id === left.id); if (c) codeWrong.add(c.file) }
+      finalFixers.push({ round: n, group: gid, fixed: r.fixed, gateOk: r.gateOk })
     })
   }
   if (verified && finalFixers.length) verified.fixers = finalFixers
@@ -719,9 +766,12 @@ else if (ranFixers && doneIds.length) {
 
 // ---------------------------------------------------------------- compact return
 const total = Object.values(used).reduce((a, b) => a + b, 0)
-const notDone = G.filter(g => state[g.id].state !== 'done').map(g => g.id + ' ' + state[g.id].state + ': ' + state[g.id].reason)
+// test writer on: a finding of medium or higher that stays open is work left, and no group restarts for it
+const openFindings = !TW ? [] : Object.entries(fixes).flatMap(([gid, f]) => (f.notFixed || []).filter(n => { const c = clusters.find(x => x.id === n.id); return !!c && SEV[c.severity] >= SEV.medium }).map(n => gid.replace(/^_/, '') + ': finding ' + n.id + ' is not fixed: ' + clip(n.why, 300)))
+const unfinished = G.filter(g => state[g.id].state !== 'done').map(g => g.id + ' ' + state[g.id].state + ': ' + state[g.id].reason)
   .concat(judged ? Object.entries(judged.writers).filter(([, w]) => !w.done || w.gateOk === false).map(([gid, w]) => gid + ': surviving mutants not killed after the judge: ' + w.survivors.join(', ')) : [])
   .concat(verified && !verified.ok ? ['final gate still failing after ' + verified.rounds + ' round(s): ' + verified.problems.slice(0, 3).map(p => (p.file ? p.file + ' ' : '') + clip(p.what, 100)).join('; ')] : [])
+const notDone = unfinished.concat(openFindings)
 const sha8 = String(A.base).slice(0, 8)
 const boardMd = ['# paired-agent-tdd ' + sha8, 'Run folder: ' + RUN, '', '| group | state | RED | GREEN | reworks | note |', '|---|---|---|---|---|---|',
   ...G.map(g => { const s = state[g.id]; return '| ' + g.id + ' | ' + s.state + ' | ' + (s.red.verdict || '-') + ' | ' + (s.green.verdict || '-') + ' | ' + ((s.red.reworks || 0) + (s.green.reworks || 0)) + ' | ' + clip(s.reason || '', 80) + ' |' }),
@@ -730,7 +780,7 @@ const boardMd = ['# paired-agent-tdd ' + sha8, 'Run folder: ' + RUN, '', '| grou
 const postmortemMd = ['# Postmortem ' + sha8, '', failed.length ? 'Failed jobs: ' + failed.length : 'No failed jobs.',
   ...failed.flatMap(f => ['', '## ' + f.id + ' (' + f.node + ', ' + f.attempts + ' attempts): ' + f.reason, '- DO: run `' + TDD + ' resume --run ' + RUN + '` (it reads RUN/gates, no agent) and continue with args.resume; `resumeFromRunId` with unchanged args also works in the same session.', "- DON'T: restart from zero or redo files a gate already shows done."]),
   ...notDone.map(n => '\nNot done: ' + n),
-  ...(notDone.length ? ['', 'Continue without re-reading anything: `' + TDD + ' resume --run ' + RUN + ' --ret return.json` writes ' + RUN + '/continue.json from the gate files; run the Workflow again with args.resume = its content (done groups cost nothing, the others restart where they stopped; its maxRepairs is the next run\'s budget, change it with --max-repairs N; a group on hold or env needs your decision first).'] : [])].join('\n')
+  ...(unfinished.length ? ['', 'Continue without re-reading anything: `' + TDD + ' resume --run ' + RUN + ' --ret return.json` writes ' + RUN + '/continue.json from the gate files; run the Workflow again with args.resume = its content (done groups cost nothing, the others restart where they stopped; its maxRepairs is the next run\'s budget, change it with --max-repairs N; a group on hold or env needs your decision first).'] : [])].join('\n')
 return {
   mode: FAST ? 'fast' : 'standard',
   counts: { groups: G.length, done: doneIds.length, findings: clusters.length, fixedGroups: Object.keys(fixes).length },

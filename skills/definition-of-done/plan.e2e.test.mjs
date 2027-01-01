@@ -291,10 +291,10 @@ describe('plan page', () => {
   // PlanPage / edge
   it('should ask for the Thai copy, then show it with the code of the English text, when the page is in Thai', t => {
     const s = drafted(t, { extra: { REVIEW_PAGE_LANGUAGE: 'th' } });
-    s.put('ticket-new.th.md', '# งานใหม่\n');
+    s.put('ticket-new.th.md', `# งานใหม่\n\n${read(s.at('ticket-new.md'))}`); // a copy keeps each id of its source (ADR 0053)
     const first = s.real(['plan', '--dod', s.file, '--merge']);
     assert.deepEqual([first.code, first.out?.translate, first.out?.page], [3, s.at('plan.th.md'), undefined]);
-    s.put('plan.th.md', '# แผนงาน\n\nคำสั่ง `export`\n');
+    s.put('plan.th.md', `# แผนงาน\n\nคำสั่ง \`export\`\n\n${read(s.at('plan.md'))}`);
     const { page, code } = makePlan(s);
     assert.ok(read(page).includes('คำสั่ง <code>export</code>') && read(page).includes('อนุมัติตามนี้'));
     assert.match(part(page, 'Merge'), /[\u0E00-\u0E7F]/);

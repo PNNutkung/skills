@@ -3,8 +3,8 @@ type: topic
 title: paired-agent-tdd
 summary: When to use it, how a run goes, what its gates prove, the cost facts behind its speed flags, and how to continue after a failure.
 covers: ["skills/paired-agent-tdd/SKILL.md", "skills/paired-agent-tdd/tdd.mjs", "skills/paired-agent-tdd/workflow.js"]
-checked: 1ae3ad24c
-hash: f61e18487d6f
+checked: 7c5711042
+hash: e988b97a0f11
 ---
 
 ## How it works now
@@ -16,6 +16,8 @@ hash: f61e18487d6f
 - Fast mode is the default: one maker pass and one navigator for a group that waits for no other. `PTDD_PIPELINE_MODE=paired` gives the old pairs ([ADR 2 A2](../adr/0002-ptdd-speed.md)).
 - In fast mode a `test-writer` writes the tests from the DoD and the ADR Interface, and a `code-driver` writes the code. So the plan needs a `dodFile` with an Interface ([ADR 11 A7](../adr/0011-mutation-gate.md)).
 - Only the test writer may change a test after RED. The code driver sends a `testWrong` note ([ADR 11 A8](../adr/0011-mutation-gate.md)).
+- A reviewer finding on a test file goes to the test writer of its group, a finding on code to the fixer. The fixer gives a finding back with `test: true` when a test must change, and the writer gets it once ([ADR 53](../adr/0053-skill-cost.md)).
+- The plugin brings its own agents `tdd-guide` and `code-reviewer`. A name that is not installed goes to the next name of its list ([ADR 53](../adr/0053-skill-cost.md)).
 - A DoD pair counts by the tag `// AC1 / happy` above the test. One test has one tag ([ADR 19](../adr/0019-dod-gate-names.md)).
 - More than 25 agents: ask the user first ([paired-agent-tdd/SKILL.md](../../skills/paired-agent-tdd/SKILL.md)).
 - After a stop, `tdd.mjs resume --run $RUN` writes `continue.json`; run the Workflow again with it ([paired-agent-tdd/SKILL.md](../../skills/paired-agent-tdd/SKILL.md)).
@@ -24,7 +26,8 @@ hash: f61e18487d6f
 
 ## Tried, and it failed
 
-- Shorter prompts to save tokens → they are under 2 % of the tokens. Each agent costs 38,000 to 41,000 tokens at the start, so fewer agents help ([ADR 2](../adr/0002-ptdd-speed.md)).
+- Shorter prompts to save tokens → they are under 2 % of the tokens ([ADR 2](../adr/0002-ptdd-speed.md)).
+- `scriptPath` from the plugin folder → the Workflow tool refuses a path outside the work folder, and the main model typed all 83,000 characters of the script. That was the largest cost of a run: start it by `name` ([ADR 53](../adr/0053-skill-cost.md)).
 - GREEN that starts while RED is still checked → dropped: each wrong guess costs about 40,000 tokens, and nobody had numbers ([ADR 2 A18](../adr/0002-ptdd-speed.md)).
 - The id in the test name, with a rename at the end → 15 gaps and 13 names that did not exist ([ADR 19](../adr/0019-dod-gate-names.md)).
 - A baseline of the mutation run that is used again → it rarely fires here, because the gate already skips the same tree ([ADR 2 A24](../adr/0002-ptdd-speed.md)).

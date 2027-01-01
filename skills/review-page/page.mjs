@@ -496,8 +496,20 @@ export const PAGE_LANGUAGE_ENV = 'REVIEW_PAGE_LANGUAGE';
 export const DEFAULT_PAGE_LANGUAGE = 'th';
 const CODE = /^[a-z]{2,3}$/;
 
-/** REVIEW_PAGE_LANGUAGE -> a language code; th when unset. Throws, naming the fix, for anything that is not 2-3 lowercase letters. */
+// ADR 0053: a command that waits for a copy names the small agent of the plugin that writes it, and code checks the ids of the copy.
+export const PAGE_TRANSLATOR_ENV = 'REVIEW_PAGE_TRANSLATOR_ENABLED';
+const TRANSLATOR = 'pnnutkung-skills:page-translator';
+
+/** REVIEW_PAGE_TRANSLATOR_ENABLED -> true (the default, also when empty) or false. Throws, naming the fix, for any other value. */
+function translatorOn(env) {
+  const v = (env?.[PAGE_TRANSLATOR_ENV] || 'true').toLowerCase();
+  if (v === 'true' || v === 'false') return v === 'true';
+  throw new Error(`${PAGE_TRANSLATOR_ENV}=${JSON.stringify(env[PAGE_TRANSLATOR_ENV])} is not valid: use true or false`);
+}
+
+/** REVIEW_PAGE_LANGUAGE -> a language code; th when unset. Throws, naming the fix, for anything that is not 2-3 lowercase letters, and for a bad REVIEW_PAGE_TRANSLATOR_ENABLED. */
 export function pageLanguage(env) {
+  translatorOn(env);
   const v = env?.[PAGE_LANGUAGE_ENV];
   if (v === undefined) return DEFAULT_PAGE_LANGUAGE;
   if (CODE.test(v)) return v;
@@ -542,18 +554,55 @@ export function gitTree(dir) {
   }
 }
 
+const ITEM_ROW = /^\|\s*([A-Za-z][A-Za-z0-9]{0,11})\s*\|/, ITEM_LINE = /^- \[[ x]\] ([A-Za-z][A-Za-z0-9]{0,11})(?= )( \((?:happy|fail|edge)\b)?/;
+const MADE_ID = /\d|[a-z][A-Z]/; // AC1, FixState: an id. `- [ ] Update the docs` is a task, and its first word is translated
+
+/** The ids of DoD items and of decisions in a Markdown text, outside code fences: `- [ ] AC1 ...`, the rows of an `| ID |` table, `**D1**`. */
+function idsOf(md) {
+  const ids = new Set();
+  let fence = null, table = false;
+  for (const line of md.split('\n')) {
+    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) { if (mark?.startsWith(fence)) fence = null; continue; }
+    if (mark) { fence = mark; continue; }
+    table = line.startsWith('|') && (table || /^\| ID \|/.test(line));
+    const item = ITEM_LINE.exec(line), row = table ? ITEM_ROW.exec(line)?.[1] : null;
+    if (item && (item[2] || MADE_ID.test(item[1]))) ids.add(item[1]);
+    if (row && row !== 'ID') ids.add(row);
+    for (const d of line.matchAll(/\*\*(D\d+)\*\*/g)) ids.add(d[1]);
+  }
+  return [...ids];
+}
+/** The ids of the source that the copy does not hold as a whole word. Thai or Japanese text may touch an id, so only letters and digits of ASCII make a longer word. */
+const lostIds = (source, copy) => idsOf(source).filter(id => !new RegExp(`(?<![A-Za-z0-9])${id}(?![A-Za-z0-9])`).test(copy));
+
+/** Who writes the copy: { translator }, or {} when the flag is off. */
+function translatorFor(mdPath, target, lang, lost = []) {
+  if (!translatorOn(process.env)) return {};
+  return { translator: {
+    agent: TRANSLATOR,
+    prompt: `Source: ${resolve(mdPath)}\nTarget: ${resolve(target)}\nLanguage: ${lang}${lost.length ? `\nThe last copy lost these ids, put each one back: ${lost.join(', ')}` : ''}`,
+    note: 'Start this agent with this prompt and do not read the copy; then run the command again. With no such agent, write the copy yourself.',
+  } };
+}
+
 /**
  * The text to show for mdPath: { src, md, warning? }. ADR 0026 (amended): with a language asked for (lang), it is the copy in that language, or
- * { translate, pageWarning } names the copy to write (missing, or older than its source): never an English stand-in.
+ * { translate, pageWarning, translator? } names the copy to write (missing, older than its source, or without an id of it) and the agent that writes it: never an
+ * English stand-in. checkIds false: the document has its own check of ids (a question file).
  */
-export function copyFor(mdPath, { lang, sourceLang = 'en', dir = dirname(mdPath) } = {}) {
+export function copyFor(mdPath, { lang, sourceLang = 'en', dir = dirname(mdPath), checkIds = true } = {}) {
   const ext = /\.json$/i.test(mdPath) ? '.json' : '.md', name = basename(mdPath, extname(mdPath));
   const src = lang === sourceLang ? mdPath : pickSource(mdPath, { lang, copyDir: dir }), md = readFileSync(src, 'utf8');
   const wanted = lang && lang !== sourceLang ? join(dir, `${name}.${lang}${ext}`) : null;
-  if (src === mdPath) return wanted ? { translate: wanted, pageWarning: `no page yet: write ${wanted} in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again` } : { src, md };
+  if (src === mdPath) return wanted ? { translate: wanted, pageWarning: `no page yet: write ${wanted} in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again`, ...translatorFor(mdPath, wanted, lang) } : { src, md };
   const english = readFileSync(mdPath, 'utf8');
-  if (!staleCopy(dir, src, english, md)) return { src, md };
-  if (wanted) return { translate: wanted, pageWarning: `${basename(src)} is older than ${basename(mdPath)}: write it again in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again` };
+  if (!staleCopy(dir, src, english, md)) {
+    const lost = wanted && checkIds && ext === '.md' && translatorOn(process.env) ? lostIds(english, md) : [];
+    if (!lost.length) return { src, md };
+    return { translate: wanted, pageWarning: `${basename(src)} has no ${lost.join(', ')}: write it again in ${lang} (${PAGE_LANGUAGE_ENV}) with each id of ${basename(mdPath)}, then run the command again`, ...translatorFor(mdPath, wanted, lang, lost) };
+  }
+  if (wanted) return { translate: wanted, pageWarning: `${basename(src)} is older than ${basename(mdPath)}: write it again in ${lang} (${PAGE_LANGUAGE_ENV}), then run the command again`, ...translatorFor(mdPath, wanted, lang) };
   return { src: mdPath, md: english, warning: `${basename(src)} is older than ${basename(mdPath)}: showing ${basename(mdPath)}; translate it again, then run the command again` };
 }
 
@@ -566,7 +615,7 @@ export function copyFor(mdPath, { lang, sourceLang = 'en', dir = dirname(mdPath)
  * name: the page's file name when it is not the document's. compose(text, { lang, source }): renderPage's options built from the text
  * to show and the original (a .json document needs it); { errors } from it means no page.
  */
-export function writePage(mdPath, { outDir, title, picker, lang, sourceLang = 'en', name: pageName, compose } = {}) {
+export function writePage(mdPath, { outDir, title, picker, lang, sourceLang = 'en', name: pageName, compose, checkIds } = {}) {
   let tmp = null;
   try {
     const dir = outDir ?? dirname(mdPath);
@@ -574,7 +623,7 @@ export function writePage(mdPath, { outDir, title, picker, lang, sourceLang = 'e
     if (repo) return { pageWarning: `${dir} is inside a git working tree (${repo}): pass an outDir outside the repo` };
     const ext = /\.json$/i.test(mdPath) ? '.json' : '.md', name = basename(mdPath, extname(mdPath));
     const page = join(dir, `${pageName ?? name}.html`);
-    const copy = copyFor(mdPath, { lang, sourceLang, dir });
+    const copy = copyFor(mdPath, { lang, sourceLang, dir, checkIds: checkIds ?? picker !== 'questions' });
     if (copy.translate) { rmSync(page, { force: true }); return copy; }
     const { src, md, warning } = copy;
     const pageLang = src === mdPath ? sourceLang : basename(src).slice(name.length + 1, -ext.length);

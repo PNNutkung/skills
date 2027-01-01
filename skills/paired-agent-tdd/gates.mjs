@@ -247,3 +247,6 @@ export function closureMarkdown(c) {
     ...c.items.map(i => `| ${i.id} ${i.text.slice(0, 60)}${i.reduced ? ' (reduced kinds)' : ''} | ${i.source} | ${cell(i.kinds.happy)} | ${cell(i.kinds.fail)} | ${cell(i.kinds.edge)} |`),
     ...(c.gaps.length ? ['', `Gaps: ${c.gaps.join('; ')}`] : [])].join('\n');
 }
+
+/** The mutants of the final gate as { killed, total }: total leaves out the equivalent ones, killed is the share that the score gives. */
+export const mutantsOf = m => ({ killed: Math.floor((m.score * m.counted) / 100 + 1e-6), total: m.counted });

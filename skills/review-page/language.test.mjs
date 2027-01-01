@@ -58,7 +58,7 @@ describe('page in the chosen language', () => {
   // Fallback / fail
   it('should write no page and name the copy to write when the copy in the chosen language is not there', () => {
     const d = folder();
-    const r = writePage(doc(d, { 'report.md': '# Report\n\nhello' }), { lang: 'th' });
+    const { translator: _, ...r } = writePage(doc(d, { 'report.md': '# Report\n\nhello' }), { lang: 'th' }); // translator.test.mjs holds that field
     assert.deepEqual(r, { translate: join(d, 'report.th.md'),
       pageWarning: `no page yet: write ${join(d, 'report.th.md')} in th (REVIEW_PAGE_LANGUAGE), then run the command again` });
     assert.ok(!existsSync(join(d, 'report.html')));
