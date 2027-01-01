@@ -23,5 +23,5 @@
  "agents": [
   "all = pnnutkung-skills:code-reviewer"
  ],
- "note": "one review in the quickest mode; no sandbox here, so no test ran"
+ "note": "the Workflow started at once; note.mjs of the skill was refused because this container sets NODE_OPTIONS, as before this change; no sandbox here, so no test ran"
 }
