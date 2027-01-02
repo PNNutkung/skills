@@ -188,14 +188,16 @@ export function conditionsOf(source, lines, lang = 'js') {
   /** The end of the whole value after the operator at k, with each assignment, arrow, ternary and yield in it: `a = b ? c : d`. */
   function valueEnd(k) {
     const ops = []; // each operator of a chain ends at the same place: a long chain is read once
-    for (let op = k; ;) {
-      if (ends.has(op)) return ends.get(op);
+    let op = k, end = ends.get(k);
+    while (end === undefined) {
       ops.push(op);
       const e = endOf(op), colon = is(e, '?') ? colonOf(e) : -1;
       if (colon > 0) op = colon;
       else if (T[e]?.t === 'p' && (is(e, '=>') || /^[^=!<>]+=$|^(?:=|<<=|>>=|>>>=)$/.test(T[e].v)) || (e === op + 1 && word(e, 'yield'))) op = e;
-      else { for (const o of ops) ends.set(o, e); return e; }
+      else end = e;
     }
+    for (const o of ops) ends.set(o, end);
+    return end;
   }
   const isFunction = i => is(i - 1, '=>') || (is(i - 1, ')') && !HEADS.has(T[M[i - 1] - 1]?.v));
   /** How often the condition after the body of a loop was read: each round that ended or came to a `continue` of this loop. */

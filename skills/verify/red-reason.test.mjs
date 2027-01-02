@@ -35,6 +35,11 @@ test('should never give the block mark when the output stops after it', () => {
 });
 
 // RedReason / edge
+test('should give no line of the stack when the block holds nothing else', () => {
+  assert.equal(errorLine('not ok 1 - should add\n  ---\n  error: |-\n    at add (a.mjs:1:1)\n'), 'not ok 1 - should add');
+});
+
+// RedReason / edge
 test('should give the line itself when the reason stands on the error line', () => {
   assert.equal(errorLine("not ok 1 - should add\n  ---\n  error: 'the sum is 6'\n  code: 'ERR_TEST_FAILURE'\n  ..."), "error: 'the sum is 6'");
 });

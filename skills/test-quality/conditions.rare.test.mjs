@@ -113,6 +113,18 @@ describe('the conditions next to a regular expression', () => {
   });
 });
 
+describe('a report with its functions in another order', () => {
+  // RareShapes / edge
+  it('should give the same counts when the report names the small function before the whole file', () => {
+    const source = 'function f(a) { return a && 1; }', cases = conditionsOf(source, null), all = (from, to, count) => ({ startOffset: from, endOffset: to, count });
+    const file = { functionName: '', ranges: [all(0, source.length, 1)] }, f = { functionName: 'f', ranges: [all(0, source.length, 3), all(source.indexOf('&&'), source.indexOf(';'), 2)] };
+    const inner = { functionName: 'g', ranges: [all(source.indexOf('{'), source.length, 3), all(source.indexOf('&&'), source.indexOf(';'), 2)] };
+    assert.deepEqual(caseCounts(cases, [[file, inner]]), [2, 1]);
+    assert.deepEqual(caseCounts(cases, [[inner, file]]), [2, 1]);
+    assert.deepEqual(caseCounts(cases, [[file, f]]), [2, 1]);
+  });
+});
+
 describe('text that is no whole program', () => {
   // RareShapes / fail
   it('should still find the conditions when a class or a switch has no body', () => {

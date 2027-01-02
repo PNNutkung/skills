@@ -82,4 +82,12 @@ describe('an old local main', { concurrency: true }, () => {
     await fx.verify(goodPlan());
     assert.equal(fx.section('AC1').split('\n').find(l => l.startsWith('before:')), `before: none (${NO_BRANCH})`);
   });
+
+  // OldMain / fail
+  test('should name the default branch when it has no commit in common with HEAD', t => {
+    const fx = oldMain(t);
+    fx.git('checkout', '-q', '--orphan', 'alone');
+    fx.git('commit', '-q', '-m', 'another start');
+    assert.throws(() => baseRef(fx.repo, {}), { message: /^perf base: git merge-base HEAD origin\/main failed: / });
+  });
 });

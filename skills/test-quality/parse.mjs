@@ -96,7 +96,7 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
     const t = tokens[k];
     if (!t) return !stopAtBrace;
     if (t.t === 'id' && t.v === 'async') return atStatement(k - 1);
-    return !exprStart(t) || t === headEnd || t === label || t.v === ';' && t.t === 'p' || (t.t === 'id' && (t.v === 'else' || t.v === 'do')) || (t.t === 'p' && t.v === '{' && level().block);
+    return !exprStart(t) || t === label || t.v === ';' && t.t === 'p' || (t.t === 'id' && (t.v === 'else' || t.v === 'do')) || (t.t === 'p' && t.v === '{' && level().block);
   };
   const openBrace = () => {
     const at = level(), prev = prevTok(), mark = prev?.t === 'p' ? prev.v : null, { waits } = at;

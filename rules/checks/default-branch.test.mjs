@@ -1,14 +1,14 @@
 // The one lookup of the default branch (ADR 0054): verify and definition-of-done hold a byte copy of it, which rules/checks/copies.mjs compares.
-//   node --test skills/wiki/default-branch.test.mjs
+//   node --test rules/checks/default-branch.test.mjs
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as dod from '../definition-of-done/default-branch.mjs';
-import * as verify from '../verify/default-branch.mjs';
-import * as wiki from './default-branch.mjs';
+import * as dod from '../../skills/definition-of-done/default-branch.mjs';
+import * as verify from '../../skills/verify/default-branch.mjs';
+import * as wiki from '../../skills/wiki/default-branch.mjs';
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'default-branch-')));
 after(() => rmSync(TMP, { recursive: true, force: true }));

@@ -10,6 +10,7 @@ touches:
   - "skills/zero-trust-review/report-page.mjs"
   - "skills/branch-summary/build-report.mjs"
   - "skills/*/*.test.mjs"
+  - "rules/checks/default-branch.test.mjs"
   - "skills/*/SKILL.md"
   - "rules/**"
   - "README.md"

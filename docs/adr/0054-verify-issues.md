@@ -3,6 +3,7 @@ touches:
   - "skills/verify/**"
   - "skills/wiki/repo.mjs"
   - "skills/wiki/default-branch*.mjs"
+  - "rules/checks/default-branch*.mjs"
   - "skills/definition-of-done/claims.mjs"
   - "skills/definition-of-done/default-branch.mjs"
   - "skills/review-page/answers.mjs"
