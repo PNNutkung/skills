@@ -40,19 +40,18 @@ the time was compared with the code of: mine others
 ```
 
 ## OneLookup
-<!-- verify: written by verify.mjs; sha256:35fb822ea41fe020 -->
+<!-- verify: written by verify.mjs; sha256:bba69d85b997c59d -->
 env: ci (gh check runs)
-run: gh api repos/{owner}/{repo}/commits/8649a846ae0ebadc03f4441cb2f77dd1a76c8cce/check-runs (check "node 22 on ubuntu-latest")
-result: fail
-commit: 8649a846ae0ebadc03f4441cb2f77dd1a76c8cce
+run: gh api repos/{owner}/{repo}/commits/9c5ea647ec6b9f112ab31e92d273b0609d8411ac/check-runs (check "node 22 on ubuntu-latest")
+result: pass
+commit: 9c5ea647ec6b9f112ab31e92d273b0609d8411ac
 expect: exit 0
-why: check run is in_progress, not completed: run node /home/user/skills/lib/wait-for/wait-for.mjs --ci 8649a846ae0ebadc03f4441cb2f77dd1a76c8cce in the background, then verify run again
 inside: the three copies of the lookup are files inside the skills that no user sees; copies.test.mjs is red when one differs
 ```
 name: node 22 on ubuntu-latest
-status: in_progress
-conclusion:
-html_url: https://github.com/PNNutkung/skills/actions/runs/53322740745/job/165135033197
+status: completed
+conclusion: success
+html_url: https://github.com/PNNutkung/skills/actions/runs/53324754867/job/165149621323
 ```
 
 ## ShortCases
@@ -656,30 +655,29 @@ diffs:
 ```
 
 ## Tests:
-<!-- verify: written by verify.mjs; sha256:3fcbb02de524d842 -->
+<!-- verify: written by verify.mjs; sha256:0cc68176ac44e9e9 -->
 env: ci (gh check runs)
-run: gh api repos/{owner}/{repo}/commits/8649a846ae0ebadc03f4441cb2f77dd1a76c8cce/check-runs
-result: fail
-commit: 8649a846ae0ebadc03f4441cb2f77dd1a76c8cce
-why: node 24 in WSL on windows-latest: in_progress; node 24 on macos-latest: queued; node 22 on macos-latest: queued; node 26 on macos-latest: queued; node 24 via asdf on ubuntu-latest: in_progress
+run: gh api repos/{owner}/{repo}/commits/9c5ea647ec6b9f112ab31e92d273b0609d8411ac/check-runs
+result: pass
+commit: 9c5ea647ec6b9f112ab31e92d273b0609d8411ac
 ```
+node 26 on ubuntu-latest: success
+node 24 via asdf on ubuntu-latest: success
+node 26 on macos-latest: success
+node 24 in WSL on windows-latest: success
 node 22 on ubuntu-latest: success
-node 24 in WSL on windows-latest: in_progress
+node 24 on ubuntu-latest (shard 3/4): success
 node 24 on ubuntu-latest (shard 2/4): success
 node 24 on ubuntu-latest (shard 4/4): success
 node 24 on ubuntu-latest (shard 1/4): success
-node 24 on macos-latest: queued
-node 26 on ubuntu-latest: success
-node 22 on macos-latest: queued
-node 26 on macos-latest: queued
-node 24 on ubuntu-latest (shard 3/4): success
-node 24 via asdf on ubuntu-latest: in_progress
+node 24 on macos-latest: success
+node 22 on macos-latest: success
 ```
 
 ## Cases:
-<!-- verify: written by verify.mjs; sha256:4f4e99e81d40c33c -->
+<!-- verify: written by verify.mjs; sha256:15a2da2dc0711476 -->
 result: pass
-commit: 8649a846ae0ebadc03f4441cb2f77dd1a76c8cce
+commit: 9c5ea647ec6b9f112ab31e92d273b0609d8411ac
 ran: 401 of 516 cases had a real run (all cases: cases.txt in the run folder)
 ```
 6 cases, no real run: the script gives an error or another number only when the check or the machine is wrong, and this run was right
@@ -916,11 +914,11 @@ exit 0
 ```
 
 ## Outcomes: met or not
-<!-- verify: written by verify.mjs; sha256:6972d29649b9ccf4 -->
+<!-- verify: written by verify.mjs; sha256:606077ed1b4ad2a9 -->
 | Metric | Today | Target | Proven by | Result |
 |---|---|---|---|---|
-| cases of files that the branch did not change, with a local main 5 commits behind | over 1,000 | 0 | OldMain, OneLookup | not met |
-| copies of `defaultBranch` with code of their own | 3 | 1 | OneLookup | not met |
+| cases of files that the branch did not change, with a local main 5 commits behind | over 1,000 | 0 | OldMain, OneLookup | met |
+| copies of `defaultBranch` with code of their own | 3 | 1 | OneLookup | met |
 | lines of cases that the file of #192 shows | 1,822 | 244 | ShortCases, OldFiles, OpenShut | met |
 | entries for 97 cases of one file with one reason | 97 | 1 | OneReason, CaseCount | met |
 | missing Cases section that `status` names | 0 of 1 | 1 of 1 | NoCases | met |
