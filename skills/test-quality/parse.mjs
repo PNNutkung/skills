@@ -83,7 +83,7 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
   const braces = [], heads = []; // heads: for each open ( whether it belongs to an if, for, while or with
   let headEnd; // the last ) of such a head, or the last } of a block: a value starts after it, `if (x) /re/.test(y)`
   let label; // the last : after a case or a label: a statement starts after it
-  // one for each open ( [ { or ${. block: it holds statements; ends: its } ends one; asks: the ? with no : yet; waits: the `function` or `class` with no { yet
+  // one for each open ( [ { or ${. block: it holds statements; ends: its } ends one; asks: the ? with no : yet, also the one of a?: string; waits: the `function` or `class` with no { yet
   const levels = [{ block: !stopAtBrace, asks: 0 }];
   let i = start;
   const n = s.length;
@@ -185,7 +185,7 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
     if (p === '(' || p === '[') levels.push({ block: false, asks: 0 });
     else if (p === ')' || p === ']') close();
     else if (p === ';') level().waits = undefined; // a signature of TypeScript has no body
-    else if (p === '?' && s[i + 1] !== ':') level().asks++;
+    else if (p === '?') level().asks++;
     else if (p === ':') { if (level().asks) level().asks--; else if (level().block) label = prevTok(); }
     i += p.length;
   }

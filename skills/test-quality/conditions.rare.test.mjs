@@ -171,6 +171,39 @@ describe('the first and the last text of a file', () => {
   });
 
   // RareShapes / edge
+  it('should say "cannot be told" when the condition before a return threw and one token follows on the last line', () => {
+    const source = 'if (f()) return\n;';
+    assert.deepEqual(counts(source, [[source, 1], ['return\n;', 0]]).list, ['f() true = 0', 'f() false = open']);
+  });
+
+  // RareShapes / edge
+  it('should count the name of a member when a comment that ends with a carriage return hides the line before it', () => {
+    const source = '//\rlet o = {\n[a || b]() { } };'; // V8 ends the comment at the \r: the first token that the check sees is the [
+    assert.deepEqual(counts(source, [[source, 1], ['|| b', 1]], [['[a || b]() { }', 0]]).list, ['a true = 0', 'a false = 1']);
+  });
+
+  // RareShapes / edge
+  it('should keep the own fields apart from the static ones when the start of the class is hidden in the same way', () => {
+    const source = '//\rclass K {\nr = a || b; static s = a || b }\nnew K; new K; new K;', from = source.indexOf('{'), to = source.indexOf('}') + 1;
+    const all = (functionName, ...ranges) => ({ functionName, isBlockCoverage: true, ranges: ranges.map(([startOffset, endOffset, count]) => ({ startOffset, endOffset, count })) });
+    const report = [all('', [0, source.length, 1]), all('<instance_members_initializer>', [from, to, 3]), all('<static_initializer>', [from, to, 1])]; // the ranges of Node 22
+    const cases = conditionsOf(source, null), got = caseCounts(cases, [report]);
+    assert.deepEqual(cases.map((c, i) => `${c.text} ${c.case} = ${got[i]}`), ['a true = 0', 'a false = 3', 'a true = 0', 'a false = 1']);
+  });
+
+  // RareShapes / edge
+  it('should take only the first character of a function as a part of the code around it when no name in brackets is there', () => {
+    assert.deepEqual(counts('if (a) x&&y;', [['x&&y', 5]]).list, ['a true = 1', 'a false = 0', 'x true = 5', 'x false = 0']);
+  });
+
+  // RareShapes / edge
+  it('should count nothing outside the functions of a report when the code of the file itself is not in it', () => {
+    const source = 'if (a) function f() { g(); }\nif (b) function g() { h(); }', cases = conditionsOf(source, null);
+    const report = ['function f() { g(); }', 'function g() { h(); }'].map(text => ({ functionName: 'f', isBlockCoverage: true, ranges: [{ startOffset: source.indexOf(text), endOffset: source.indexOf(text) + text.length, count: 1 }] }));
+    assert.deepEqual(caseCounts(cases, [report]), [0, 0, 0, 0]); // the report after v8.takeCoverage() holds only what ran since then
+  });
+
+  // RareShapes / edge
   it('should count the if when its body is a function that ends with the file', () => {
     assert.deepEqual(counts('if (a) x => x', [['x => x', 0]]).list, ['a true = 1', 'a false = 0']);
   });

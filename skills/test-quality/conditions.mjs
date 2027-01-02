@@ -345,12 +345,11 @@ export function conditionsOf(source, lines, lang = 'js') {
     if (is(j, '(') || is(j, '<')) return; // a method
     statics.set(closing[i], [...(statics.get(closing[i]) ?? []), [T[i].pos, T[(is(j, '=') ? Math.max(j + 1, stmtEnd(j + 1)) : is(i + 1, '{') ? next(j) : j) - 1].endPos]]);
   });
-  // a class -> its computed names: the code around the class reads them, not the functions for its fields
+  // a class -> its computed names: the code around the class reads them, not the functions for its fields. A name starts with its first word or its *: static async *[a]
   const members = new Map();
   T.forEach((_, i) => {
-    if (!names.has(T[i].pos) || !is(M[closing[i]], '{')) return;
-    const first = is(i - 1, '*') ? i - 1 : i, before = T[first - 1];
-    if (is(first - 1, '{') || is(first - 1, ';') || is(first - 1, '}') || (before.t === 'id' && MEMBER_WORDS.has(before.v))) members.set(closing[i], [...(members.get(closing[i]) ?? []), [T[i].pos, names.get(T[i].pos)]]);
+    if (!names.has(T[i].pos) || names.has(T[i - 1]?.pos) || !is(M[closing[i]], '{')) return;
+    if (['{', ';', '}'].some(v => is(i - 1, v)) || (T[i].t === 'id' && endsValue(i - 1))) members.set(closing[i], [...(members.get(closing[i]) ?? []), [T[i].pos, names.get(T[i].pos)]]);
   });
   const classAt = offset => {
     let i = 0;
@@ -472,7 +471,7 @@ export function conditionsOf(source, lines, lang = 'js') {
     if (lo < i && hi > i + 1) value(tree(lo, hi), flow(lo));
   }
   const out = found.sort((a, b) => a.pos - b.pos).map(({ pos: _pos, ...c }) => c); // sort is stable: the two sides of one part keep their order
-  return Object.defineProperty(out, 'staticsAt', { value: Object.assign(staticsAt, { names, members: offset => members.get(classAt(offset)) }) }); // for caseCounts; not enumerable, so the list compares as a plain one
+  return Object.defineProperty(out, 'staticsAt', { value: Object.assign(staticsAt, { names, size: src.length, members: offset => members.get(classAt(offset)) }) }); // for caseCounts; not enumerable, so the list compares as a plain one
 }
 
 const OWN = '<instance_members_initializer>', STATIC = '<static_initializer>';
@@ -481,12 +480,11 @@ const OWN = '<instance_members_initializer>', STATIC = '<static_initializer>';
 function clipper(functions, staticsAt) {
   const listOf = f => (staticsAt && [OWN, STATIC].includes(f.functionName) ? staticsAt(f.ranges[0].startOffset) : undefined);
   const made = new Set(functions.filter(f => f.functionName === STATIC && f.ranges[0].count > 0).map(listOf));
-  const outer = functions.reduce((m, f) => (m && m.endOffset - m.startOffset >= f.ranges[0].endOffset - f.ranges[0].startOffset ? m : f.ranges[0]), null);
   /** The text at the start of a function that the code around it runs: its first character (a statement can start there) or its computed name. */
   const notOwn = f => {
     const { startOffset: from, endOffset: to } = f.ranges[0];
     if ([OWN, STATIC].includes(f.functionName)) return staticsAt?.members(from) ?? [];
-    return from === outer.startOffset && to === outer.endOffset ? [] : [[from, staticsAt?.names.get(from) ?? from + 1]];
+    return from === 0 && to >= staticsAt?.size ? [] : [[from, staticsAt?.names.get(from) ?? from + 1]];
   };
   const without = (parts, holes) => holes.reduce((list, [a, b]) => list.flatMap(([from, to]) => [[from, Math.min(to, a)], [Math.max(from, b), to]].filter(([x, y]) => x < y)), parts);
   const all = (f, r) => {

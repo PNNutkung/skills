@@ -74,6 +74,8 @@ const SHAPES = {
     ['mts', ['function f(a: any, k: any) {', '  return class { r = 3; static [v(1, a) && k](q: any) { } s = 2; static q = 1; };', '}', "t(() => { const C = f(1, 'm'); new C(); new C(); new C(); });", "t(() => f(0, 'm'));"], both(2, 'v(1, a)', 1, 1)],
     ['mjs', ['function f(a, k) {', '  return class {', '    r = 1', '    get [v(1, a) && k]() { return 1; }', '    s = 2', '  };', '}', "t(() => { const C = f(1, 'm'); new C(); new C(); new C(); });", "t(() => f(0, 'm'));"], both(4, 'v(1, a)', 1, 1)], // the line ends the field
     ['mjs', ['function f(a, k) { return class { z = k[v(1, a) || 0]; }; }', "t(() => f(1, 'm'));"], both(1, 'v(1, a)', 0, 0)], // not a name: a field reads it, and nobody made an object
+    ['mjs', ['function f(a, get) { return class { z = 2 * get[v(1, a) || 0]; }; }', 't(() => { const C = f(0, [1]); new C(); new C(); });'], both(1, 'v(1, a)', 0, 2)], // the word get is a variable here
+    ['mts', ['function f(a: any, k: any) { return class { r = 1; public static [v(1, a) && k]() { } s = 2; }; }', "t(() => { const C = f(1, 'm'); new C(); new C(); new C(); });", "t(() => f(0, 'm'));"], both(1, 'v(1, a)', 1, 1)],
   ],
   'arrow functions': [
     ['mjs', ['function f(a, b) {', '  if (v(1, b)) q => 1, v(2, a) && 1;', '}', 't(() => f(1, 1));', 't(() => f(0, 1));'], [...both(2, 'v(1, b)', 2, 0), ...both(2, 'v(2, a)', 1, 1)]],

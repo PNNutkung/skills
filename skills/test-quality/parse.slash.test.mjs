@@ -79,7 +79,12 @@ describe('a slash after the end of a value', () => {
 
   // RareShapes / edge
   it('should read a division when the object is the last part of a ternary with a number such as .5', () => {
-    assert.deepEqual(misread(TWO_DIVISIONS, [`q = (n?.5:{ } ${DIVIDE});`, `q = [n?.5:{ } ${DIVIDE}];`, `q = \`\${n?.5:{ } ${DIVIDE}}\`;`]), []);
+    assert.deepEqual(misread(TWO_DIVISIONS, [`q = (n?.5:{ } ${DIVIDE});`, `q = [n?.5:{ } ${DIVIDE}];`, `q = \`\${n?.5:{ } ${DIVIDE}}\`;`, `q = q?n:{ } ${DIVIDE};`]), []);
+  });
+
+  // RareShapes / edge
+  it('should read a division when it follows an object that is the value of a key with the name class or function', () => {
+    assert.deepEqual(misread(TWO_DIVISIONS, [`q = { class: { } ${DIVIDE} };`, `q = { function: { n: 1 } ${DIVIDE} };`]), []);
   });
 
   // RareShapes / edge
