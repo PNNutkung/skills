@@ -24,7 +24,7 @@ const LOOPS = new Set(['for', 'while', 'do']);
 const HEADS = new Set(['if', 'for', 'while', 'with', 'switch', 'catch', 'await']); // the words before a ( ) that no value follows
 const PREFIX_WORDS = new Set(['typeof', 'void', 'delete', 'await', 'new']);
 const ASSIGNS = { '??=': 'nullish', '||=': 'truth', '&&=': 'truth' };
-const MEMBER_WORDS = new Set(['static', 'get', 'set', 'async', 'accessor']); // what can stand before the name of a member
+const MEMBER_WORDS = new Set(['static', 'get', 'set', 'async', 'accessor', 'public', 'private', 'protected', 'readonly', 'override', 'abstract', 'declare']); // what can stand before the name of a member
 const PATTERN_AFTER = ['(', ',', '[', ':', '...'], DECLARES = ['const', 'let', 'var']; // what stands before the { of a pattern
 const SPLIT_FROM = 60; // a chain of more operators than this is cut in the middle, so that a very long one does not fill the stack
 
@@ -349,8 +349,9 @@ export function conditionsOf(source, lines, lang = 'js') {
   const members = new Map();
   T.forEach((_, i) => {
     if (!names.has(T[i].pos) || !is(M[closing[i]], '{')) return;
-    // b * get[c]: no value ends before this get, so it is a variable and not the first word of a name
-    if (['{', ';', '}'].some(v => is(i - 1, v)) || (T[i].t === 'id' && endsValue(i - 1))) members.set(closing[i], [...(members.get(closing[i]) ?? []), [T[i].pos, names.get(T[i].pos)]]);
+    // the words of a member stand after a value or on a new line: r = i++, r: void, r? and r: Set<a> can end a field there. In b * get[c] the word get is a variable
+    const ended = () => endsValue(i - 1) || (newLine(i) && (T[i - 1].t === 'id' || closesType(i - 1) || ['++', '--', '?'].some(v => is(i - 1, v))));
+    if (['{', ';', '}'].some(v => is(i - 1, v)) || (T[i].t === 'id' && ended())) members.set(closing[i], [...(members.get(closing[i]) ?? []), [T[i].pos, names.get(T[i].pos)]]);
   });
   const classAt = offset => {
     let i = 0;

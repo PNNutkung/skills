@@ -14,6 +14,9 @@ const LOOP_RUNS = ['t(() => f(2, 0));', 't(() => f(0, 1));']; // i++ < a: 2 time
 const loopCases = (...head) => [...head, '1 truth v(1, i++ < a) true = 2', '1 truth v(1, i++ < a) false = 3', '1 truth v(2, b-- > 0) true = 1', '1 truth v(2, b-- > 0) false = 2'];
 const ROUNDS = ['1 loop v(1, i++ < a) || v(2, b-- > 0) some rounds = 3', '1 loop v(1, i++ < a) || v(2, b-- > 0) no round = open'];
 const both = (line, text, yes, no) => [`${line} truth ${text} true = ${yes}`, `${line} truth ${text} false = ${no}`];
+/** A class whose field `r` ends with the line, and then a member with a name in brackets: the code around the class reads the name, once as true and once as false. */
+const afterField = (lang, field, member = 'static [v(1, a) && k]() { }') => [lang, [`function f(a${lang === 'mts' ? ': any' : ''}, k${lang === 'mts' ? ': any' : ''}) { const x = { delete: 1 }; let i = 0; return class {`, `    ${field}`, `    ${member}`, '    s = 2', '  };', '}',
+  "t(() => { const C = f(1, 'm'); new C(); new C(); new C(); });", "t(() => f(0, 'm'));"], both(3, 'v(1, a)', 1, 1)];
 const notCounted = (line, text, kind = 'truth') => (kind === 'nullish' ? ['null', 'not null'] : ['true', 'false']).map(side => `${line} ${kind} ${text} ${side} = open`);
 
 // [language, source lines, the cases as "line kind text case = count"]; open: the run counts cannot tell it
@@ -76,6 +79,13 @@ const SHAPES = {
     ['mjs', ['function f(a, k) { return class { z = k[v(1, a) || 0]; }; }', "t(() => f(1, 'm'));"], both(1, 'v(1, a)', 0, 0)], // not a name: a field reads it, and nobody made an object
     ['mjs', ['function f(a, get) { return class { z = 2 * get[v(1, a) || 0]; }; }', 't(() => { const C = f(0, [1]); new C(); new C(); });'], both(1, 'v(1, a)', 0, 2)], // the word get is a variable here
     ['mts', ['function f(a: any, k: any) { return class { r = 1; public static [v(1, a) && k]() { } s = 2; }; }', "t(() => { const C = f(1, 'm'); new C(); new C(); new C(); });", "t(() => f(0, 'm'));"], both(1, 'v(1, a)', 1, 1)],
+  ],
+  'fields that end with the line': [
+    ...['r = i++', 'r = i--', 'r = x.delete', 'in', 'r'].map(field => afterField('mjs', field)),
+    ...['r: Array<number>', 'r: Map<string, Array<number>>', 'r: void', 'r?', 'r = i as unknown as Set<number>', 'foo?(): void', 'r = x!'].map(field => afterField('mts', field)),
+    ...['public [v(1, a) && k]() { }', 'private *[v(1, a) && k]() { }', 'readonly [v(1, a) && k] = 1', 'protected static async *[v(1, a) && k]() { }'].map(member => afterField('mts', 'r = 1', member)),
+    ['mjs', ['function f(a, get) { return class { y = typeof get[v(1, a) || 0]; z = -get[v(2, a) || 0]; }; }', 't(() => { const C = f(0, [1]); new C(); new C(); });'], [...both(1, 'v(1, a)', 0, 2), ...both(1, 'v(2, a)', 0, 2)]],
+    ['mjs', ['function f(a, get) {', '  return class { z = 2 *', '    get[v(1, a) || 0]; };', '}', 't(() => { const C = f(0, [1]); new C(); new C(); });'], both(3, 'v(1, a)', 0, 2)],
   ],
   'arrow functions': [
     ['mjs', ['function f(a, b) {', '  if (v(1, b)) q => 1, v(2, a) && 1;', '}', 't(() => f(1, 1));', 't(() => f(0, 1));'], [...both(2, 'v(1, b)', 2, 0), ...both(2, 'v(2, a)', 1, 1)]],
@@ -187,6 +197,9 @@ describe('the counts next to the start of another function', () => {
 
   // RareShapes / happy
   it('should report no missing case when a method has a computed name with && and both sides ran', () => agree('computed names'));
+
+  // RareShapes / edge
+  it('should count a computed name for the code around the class when the field before it ends with the line', () => agree('fields that end with the line'));
 
   // RareShapes / edge
   it('should count the condition before a body and the one in it when the body starts with an arrow function', () => agree('arrow functions'));
