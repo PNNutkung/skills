@@ -22,6 +22,13 @@ describe('an old local main', { concurrency: true }, () => {
     assert.equal(baseRef(fx.repo, { base: fx.oldSha }), fx.oldSha, 'a base in the plan still wins');
   });
 
+  // OldMain / edge
+  test('should take the merge base with origin/main when a tag has the same short name', t => {
+    const fx = oldMain(t);
+    fx.git('tag', 'origin/main', 'HEAD');
+    assert.equal(baseRef(fx.repo, {}), fx.othersSha);
+  });
+
   // OldMain / happy
   test('should list only the cases of the branch when the local main is old', async t => {
     const fx = oldMain(t, { env: NO_PROFILE });

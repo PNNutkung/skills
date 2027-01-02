@@ -68,7 +68,7 @@ function countError(title, count, n) {
 }
 
 /** Puts the reasons of plan.cases on the rows that no run reached. An entry of one place and side counts first; then an entry for a file or a range covers
- * the open cases that are left, and its count must be right, so that a case of a later change never gets a reason that nobody gave it (ADR 0054). */
+ * the open cases that are left, and its count must be right, so that one more case of a later change is noticed (ADR 0054). A case in place of another one is not. */
 export function applyReasons(rows, given) {
   const list = Array.isArray(given) ? given : [], errors = [], out = rows.map(r => ({ ...r }));
   const isPlace = c => typeof c?.at !== 'string' || (c.case !== undefined && /:\d+$/.test(c.at));

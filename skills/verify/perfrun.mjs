@@ -20,9 +20,9 @@ const gitErr = e => String(e.stderr || e.message).trim().split('\n')[0];
 /** The base ref of a comparison: perf.base, else the merge base of HEAD and the default branch. Throws an Error naming what is missing. */
 export function baseRef(repo, perf) {
   if (perf.base !== undefined) return perf.base;
-  const branch = defaultBranchOf(repo)?.ref.replace(/^refs\/(?:remotes|heads)\//, '');
+  const branch = defaultBranchOf(repo)?.ref; // the whole name: a tag can have the short one
   if (!branch) throw new Error('perf base: no default branch on origin or in this clone to take the merge base with: set perf.base');
-  try { return git(repo, ['merge-base', 'HEAD', branch]).trim(); } catch (e) { throw new Error(`perf base: git merge-base HEAD ${branch} failed: ${gitErr(e)}`); }
+  try { return git(repo, ['merge-base', 'HEAD', branch]).trim(); } catch (e) { throw new Error(`perf base: git merge-base HEAD ${branch.replace(/^refs\/(?:remotes|heads)\//, '')} failed: ${gitErr(e)}`); }
 }
 
 /** The message of baseRef for a comparison that no perf entry asked for. */

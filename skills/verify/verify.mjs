@@ -141,7 +141,7 @@ function open(v, { env, cwd, home, facts }) {
   const verifyFile = verifyPath(repo, v.slug);
   // a reopen of the open run keeps the first snapshot, so reopening never hides a change made since
   const before = old ? readJson(join(run, FILES.state)) : null, kept = before?.snapshot;
-  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}), ...(!before || before.realRun ? { realRun: true } : {}) }); // realRun: the rules of ADR 0052; a run that is open since before keeps its own
+  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}), ...(!before || before.realRun ? { realRun: true } : {}), ...(before?.cases ? { cases: true } : {}) }); // realRun: the rules of ADR 0052; a run that is open since before keeps its own
   writePrivateJson(marker, { run, repo, slug: v.slug, verifyFile, started: new Date().toISOString() });
   const c = context({ run, state: { slug: v.slug, repo, adr: adr?.path ?? null } });
   return { code: 0, out: { ok: true, run, slug: v.slug, adr: adr?.path ?? null, items: c.items, booked: c.booked, newFlags: c.newFlags, errors: c.errors, verifyFile, files: Object.fromEntries(['plan', 'answers', 'claims'].map(k => [k, join(run, FILES[k])])) } };
@@ -207,13 +207,13 @@ function checked(ctx, perf) {
 const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, missed: e.missed, approved: e.approved, perf: e.perf, number: e.number, expectLine: e.expectLine });
 
 /** status and close ask for the Cases section only when the run folder says that the check was on for the plan (ADR 0054). */
-function keepCases(ctx, on) {
-  if (on !== undefined && ctx.state.cases !== on) writePrivateJson(join(ctx.run, FILES.state), { ...ctx.state, cases: on });
+function keepCases(ctx, perf) {
+  if (perf.cases && !ctx.state.cases) writePrivateJson(join(ctx.run, FILES.state), { ...ctx.state, cases: true });
 }
 
 function plan(ctx, perf) {
   const { r } = checked(ctx, perf);
-  keepCases(ctx, perf.cases);
+  keepCases(ctx, perf);
   return { code: r.ok ? 0 : 1, out: { ok: r.ok, errors: r.errors, plan: r.entries.map(shown), needsAsk: r.needsAsk } };
 }
 
@@ -394,7 +394,7 @@ async function run(v, ctx, deps) {
   if (wait) return { code: 1, out: { ok: false, errors: [wait] } };
   const { c, r } = checked(ctx, deps.perf);
   if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors, needsAsk: r.needsAsk } };
-  if (deps.perf.cases) keepCases(ctx, true); // run reads the plan too, and the plan command may be left out
+  keepCases(ctx, deps.perf); // run reads the plan too, and the plan command may be left out
   let entries = r.entries;
   const flags = deps.perf, thePlan = planOf(ctx), tries = flags.real ? thePlan.tries.map(t => t.id) : [];
   const want = v.only?.split(',').map(s => s.trim()).filter(Boolean);

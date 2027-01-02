@@ -66,6 +66,15 @@ describe('the lookup of the default branch', () => {
     assert.deepEqual(defaultBranchOf(repo([local('master')])), { name: 'master', ref: 'refs/heads/master' });
   });
 
+  // OneLookup / fail
+  it('should pass over origin/HEAD when it points outside the branches of origin', () => {
+    for (const outside of ['refs/remotes/upstream/main', local('main')]) {
+      const root = repo([origin('main'), local('main'), 'refs/remotes/upstream/main']);
+      git(root, 'symbolic-ref', origin('HEAD'), outside);
+      assert.deepEqual(defaultBranchOf(root), { name: 'main', ref: 'refs/remotes/origin/main' }, outside);
+    }
+  });
+
   // OldMain / fail
   it('should pass over origin/HEAD when it points to a branch that is gone', () => {
     const refs = [origin('main'), local('main')];

@@ -41,6 +41,25 @@ const SHAPES = {
       ['1 switch case 1 ran = 1', ...both(1, 'v(1, b)', 0, 0), '1 switch case 2 ran = 2', ...both(1, 'v(2, b)', 1, 1)]],
     ['mjs', ['function f(a) { return g(a); function g(q) { return v(1, q) && 1; } }', 't(() => f(1));', 't(() => f(0));'], both(1, 'v(1, q)', 1, 1)], // the function below the return runs
   ],
+  'names of members': [
+    ['mjs', ['class L {', '  next() { return 1; }', '  return(q) { return q; }', '  limit = v(1, globalThis.LIMIT) || 10;', '}', 't(() => { globalThis.LIMIT = 0; new L(); globalThis.LIMIT = 5; new L(); });'], both(4, 'v(1, globalThis.LIMIT)', 1, 1)],
+    ['mjs', ['class K { return = 1; break; continue; throw = 2; z = v(1, 1) && 3; static break = 1; static y = v(2, 0) && 3; }', 't(() => new K());'], [...both(1, 'v(1, 1)', 1, 0), ...both(1, 'v(2, 0)', 0, 1)]],
+    ['mjs', ['class M extends (class { }) { throw; z = v(1, 1) && 2; }', 'class N extends class { break = 1; } { continue; z = v(2, 1) && 2; }', 't(() => { new M(); new N(); });'], [...both(1, 'v(1, 1)', 1, 0), ...both(2, 'v(2, 1)', 1, 0)]],
+    ['mts', ['class P<T extends { a: 1 }> extends Array<{ b: T }> implements Iterable<{ b: T }> { break = 1; z = v(1, 1) && 3; }', 't(() => new P());'], both(1, 'v(1, 1)', 1, 0)],
+    ['mjs', ['function f(a) { class Q { return = 1; } return 1; v(1, a) && 1; }', 't(() => f(1));'], both(1, 'v(1, a)', 0, 0)],
+  ],
+  labels: [
+    ['mjs', ['function f(b) { a: break a; v(1, b) && 1; }', 't(() => f(1));', 't(() => f(0));'], both(1, 'v(1, b)', 1, 1)],
+    ['mjs', ['function f(b) { a: c: break a; v(1, b) && 1; }', 't(() => f(1));', 't(() => f(0));'], both(1, 'v(1, b)', 1, 1)],
+    ['mjs', ['function f(x, b) { if (v(1, x)) a: return 1; v(2, b) && 1; }', 't(() => f(1, 1));', 't(() => f(0, 1));', 't(() => f(0, 0));'], [...both(1, 'v(1, x)', 1, 2), ...both(1, 'v(2, b)', 1, 1)]],
+    ['mjs', ['function f(b) { a: return 1; v(1, b) && 1; }', 't(() => f(1));'], both(1, 'v(1, b)', 0, 0)],
+    ['mjs', ['function f(a, q, b) { switch (a) { case q: break; v(1, b) && 1; default: break; v(2, b) && 1; } }', 't(() => f(1, 1, 1));', 't(() => f(2, 1, 1));'],
+      ['1 switch case q ran = 1', ...both(1, 'v(1, b)', 0, 0), '1 switch default ran = 1', ...both(1, 'v(2, b)', 0, 0)]],
+  ],
+  'jumps that end at the line': [
+    ['mjs', ['function f(a) {', '  return', '  (v(1, a) && 1);', '}', 't(() => f(1));', 't(() => f(0));'], both(3, 'v(1, a)', 0, 0)],
+    ['mjs', ['function f(a) {', '  for (const q of [1]) {', '    continue', '    [v(1, a) && q];', '  }', '}', 't(() => f(1));'], both(4, 'v(1, a)', 0, 0)],
+  ],
   'computed names': [
     ['mjs', ['function f(a, k) {', '  return class { [v(1, a) && k]() { } };', '}', "t(() => f(1, 'm'));", "t(() => f(0, 'm'));"], both(2, 'v(1, a)', 1, 1)],
     ['mjs', ['function f(a, k) { return { [v(1, a) && k]() { }, get [v(2, a) || k]() { return 1; }, async *[v(3, a) && k]() { }, [v(4, a) && k]: 1 }; }', "t(() => f(1, 'm'));", "t(() => f(0, 'm'));"],
@@ -80,6 +99,15 @@ const SHAPES = {
     ['mjs', ['function f(x, a, b) { x ??= v(1, a) && b; }', 't(() => f(1, 1, 1));', 't(() => f(1, 0, 1));'], [...notCounted(1, 'x', 'nullish'), '1 truth v(1, a) true = 0', '1 truth v(1, a) false = open']],
     ['mjs', ['function f(x, a, b) { x ||= v(1, a) || b; }', 't(() => f(1, 1, 1));'], [...notCounted(1, 'x'), '1 truth v(1, a) true = open', '1 truth v(1, a) false = 0']],
     ['mjs', ['function f(x, a, b) { x &&= v(1, a) ?? b; }', 't(() => f(0, null, 1));'], [...notCounted(1, 'x'), '1 nullish v(1, a) null = 0', '1 nullish v(1, a) not null = open']],
+  ],
+  'logical assignments with a second part': [
+    ['mjs', ['function f(x, a, b) { let y; x ??= y = v(1, a) && b; return y; }', 't(() => f(1, 1, 1));', 't(() => f(1, 1, 1));'], [...notCounted(1, 'x', 'nullish'), '1 truth v(1, a) true = 0', '1 truth v(1, a) false = open']],
+    ['mjs', ['function f(c, a, b) { let y; c.k ??= y += v(1, a) && b; return y; }', "t(() => { const c = {}; f(c, 1, 1); f(c, 1, 1); f(c, 1, 1); });"], [...notCounted(1, 'c.k', 'nullish'), '1 truth v(1, a) true = 1', '1 truth v(1, a) false = open']],
+    ['mjs', ['function* f(x, a, b) { x &&= yield v(1, a) && b; }', 't(() => f(0, 1, 1).next());'], [...notCounted(1, 'x'), '1 truth v(1, a) true = 0', '1 truth v(1, a) false = open']],
+    ['mjs', ['function f(x, c, a, b) { let y; x ??= c ? 1 : y = v(1, a) && b; return y; }', 't(() => f(1, 0, 1, 1));'], [...notCounted(1, 'x', 'nullish'), ...both(1, 'c', 0, 0), ...both(1, 'v(1, a)', 0, 0)]],
+    ['mjs', ['function f(c, a, b) { let y; c ? 1 : y = v(1, a) && b; return y; }', 't(() => f(1, 1, 1));', 't(() => f(1, 0, 1));'], [...both(1, 'c', 2, 0), ...both(1, 'v(1, a)', 0, 0)]],
+    ['mjs', ['let y;', 'function f(a, x = y = v(1, a) && 2) { return x; }', 't(() => f(1, 1));'], ['2 truth v(1, a) true = 0', '2 truth v(1, a) false = open']],
+    ['mjs', ['function* f(x, a) {', '  x ??= 1', '  yield v(1, a) && 1;', '}', 't(() => f(1, 1).next());', 't(() => f(1, 0).next());'], [...notCounted(2, 'x', 'nullish'), ...both(3, 'v(1, a)', 1, 1)]],
   ],
   'logical assignments with a counter': [
     ['mjs', ['function f(x, a, b) { x ??= v(1, a) && b; }', 't(() => f(null, 1, 1));', 't(() => f(null, 0, 1));'], [...notCounted(1, 'x', 'nullish'), '1 truth v(1, a) true = 1', '1 truth v(1, a) false = open']],
@@ -134,6 +162,18 @@ function agree(group) {
 }
 
 describe('the counts next to the start of another function', () => {
+  // RareShapes / edge
+  it('should keep the counts of a field when a member before it has the name of a jump', () => agree('names of members'));
+
+  // RareShapes / edge
+  it('should count the code after a jump only as dead when the jump does not end at its own label', () => agree('labels'));
+
+  // RareShapes / edge
+  it('should give 0 for the next line when a jump ends at its own line', () => agree('jumps that end at the line'));
+
+  // NotTold / edge
+  it('should not tell a count when a logical assignment holds another assignment', () => agree('logical assignments with a second part'));
+
   // RareShapes / happy
   it('should report no missing case when a loop body holds only a function declaration and both sides ran', () => agree('loop bodies'));
 

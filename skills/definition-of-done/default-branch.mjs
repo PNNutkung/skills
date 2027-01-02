@@ -14,7 +14,7 @@ export function defaultBranchOf(root, { remote = false } = {}) {
     if (remote && !own) continue;
     const full = own ? ORIGIN + short.slice('origin/'.length) : `refs/heads/${short}`;
     const ref = short === 'origin/HEAD' ? git('symbolic-ref', '--quiet', full) : full;
-    if (ref && git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`) !== null) return { name: ref.slice((own ? ORIGIN : 'refs/heads/').length), ref };
+    if (ref?.startsWith(own ? ORIGIN : 'refs/heads/') && git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`) !== null) return { name: ref.slice((own ? ORIGIN : 'refs/heads/').length), ref };
   }
   return null;
 }

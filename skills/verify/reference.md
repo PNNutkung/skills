@@ -97,7 +97,7 @@ Each section that `run` writes names the code it ran on: `commit: <sha>`, or `co
   {"at": "src/c.mjs:10-40", "count": 5, "why": "the disk is never full here"}]}
 ```
 
-- `at` with a file or a range of lines covers each open case in it, and `"case"` can narrow it to one side. Entries of one place count first. `count` is the number of cases that you read; when a later change adds one, `run` says both numbers and fails, so read the new one and then change `count`.
+- `at` with a file or a range of lines covers each open case in it, and `"case"` can narrow it to one side. Entries of one place count first. `count` is the number of cases that you read; when a later change adds one, `run` says both numbers and fails, so read the new one and then change `count`. A case that takes the place of another one keeps the number, so read the list of an old entry again after a change.
 - With no `## Cases:` section `status` and `close` say `Cases: the cases were not checked: verify.mjs run`, unless `plan` ran with the flag off.
 - Counts of another version of a file do not count: after a change, run all items again.
 - Other languages: `"cover": "out.lcov"` in the plan names an lcov file with branch records; single conditions are not counted, and the section says so.

@@ -3,8 +3,8 @@ type: topic
 title: verify by real runs
 summary: Real runs in place of test runs, tries, profile, users at once, condition cases and the tests of a bug.
 covers: ["skills/verify/real.mjs", "skills/verify/realrun.mjs", "skills/verify/tries.mjs", "skills/verify/profile.mjs", "skills/verify/users.mjs", "skills/verify/cases.mjs", "skills/verify/bugs.mjs", "skills/test-quality/conditions.mjs"]
-checked: 8ccd8ec01
-hash: 3460c072614f
+checked: 6167d03f8
+hash: 43f107db0e37
 ---
 
 ## How it works now
@@ -14,7 +14,7 @@ hash: 3460c072614f
 - The plan needs 3 `tries` outside the DoD, a `profile` of each flow, and `users` (1, 5 and 20 at once) or a reason why nothing is shared ([reference.md](../../skills/verify/reference.md)).
 - `find` files what a real run found: an issue with the test cases to add. A bug that is fixed here needs a test at 3 levels, and a UI bug needs a UI test tool ([bugs.mjs](../../skills/verify/bugs.mjs)).
 - `## Cases:` lists only the sides of a new condition that no real run reached, grouped by reason; `cases.txt` in the run folder has all. `close` waits for an open case, and for a section that is gone ([cases.mjs](../../skills/verify/cases.mjs)).
-- One plan entry can give the reason for a whole file or a range of lines. Its `count` must be right, so a later change cannot add a case unseen ([ADR 54](../adr/0054-verify-issues.md)).
+- One plan entry can give the reason for a whole file or a range of lines. Its `count` must be right, so one more case in a later change fails the run; one in place of another is not seen ([ADR 54](../adr/0054-verify-issues.md)).
 - The stage `condition` of test-quality asks the same of the tests, in dev-workflow and paired-agent-tdd (JS/TS only) ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
 
 ## Tried, and it failed

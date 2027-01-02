@@ -19,6 +19,7 @@ const STOP_WORDS = new Set(['return', 'throw', 'case', 'default', 'else', 'do', 
 const JOIN_WORDS = new Set(['typeof', 'void', 'delete', 'await', 'new', 'in', 'instanceof', 'as', 'satisfies', 'extends', 'keyof', 'infer']); // words inside an expression or a type
 const LITERAL_WORDS = new Set(['true', 'false', 'null']);
 const JUMPS = new Set(['break', 'continue', 'return', 'throw']);
+const ENDS_AT_LINE = new Set(['break', 'continue', 'return']); // no value or label of theirs stands on the next line
 const LOOPS = new Set(['for', 'while', 'do']);
 const HEADS = new Set(['if', 'for', 'while', 'with', 'switch', 'catch', 'await']); // the words before a ( ) that no value follows
 const PREFIX_WORDS = new Set(['typeof', 'void', 'delete', 'await', 'new']);
@@ -140,6 +141,7 @@ export function conditionsOf(source, lines, lang = 'js') {
       const kind = kindOf(i), h = head(i);
       if (!T[i]) return i;
       if (is(i, '{')) return next(i);
+      if (ENDS_AT_LINE.has(kind) && T[i + 1] && newLine(i + 1)) return i + 1;
       if (h && kind === 'if') { const e = stmtEnd(h.body); if (!word(e, 'else')) return e; i = e + 1; continue; }
       if (h && (kind === 'for' || kind === 'while' || kind === 'switch' || kind === 'with')) { i = h.body; continue; }
       if (kind === 'do') { const e = stmtEnd(i + 1), w = word(e, 'while') ? next(e + 1) : e; return is(w, ';') ? w + 1 : w; }
@@ -182,6 +184,15 @@ export function conditionsOf(source, lines, lang = 'js') {
     for (let k = i; k < e; k = is(k, '{') && isFunction(k) ? next(k) : k + 1) if (JUMPS.has(kindOf(k))) return null;
     return n;
   }
+  /** The end of the whole value after the operator at k, with each assignment, arrow, ternary and yield in it: `a = b ? c : d`. */
+  function valueEnd(k) {
+    for (let op = k; ;) {
+      const e = endOf(op), colon = is(e, '?') ? colonOf(e) : -1;
+      if (colon > 0) op = colon;
+      else if (T[e]?.t === 'p' && (is(e, '=>') || /^[^=!<>]+=$|^(?:=|<<=|>>=|>>>=)$/.test(T[e].v)) || (e === op + 1 && word(e, 'yield'))) op = e;
+      else return e;
+    }
+  }
   const isFunction = i => is(i - 1, '=>') || (is(i - 1, ')') && !HEADS.has(T[M[i - 1] - 1]?.v));
   /** How often the condition after the body of a loop was read: each round that ended or came to a `continue` of this loop. */
   function again(body) {
@@ -223,6 +234,17 @@ export function conditionsOf(source, lines, lang = 'js') {
     const f = q(at => at(after)); // nothing leaves the loop to the code after it but its condition
     truth(node, sure(n, rounds, f), rounds, f);
   }
+  /** The index of the { of the class whose word is at i, or -1. */
+  function classBody(i) {
+    for (let k = i + 1; k < T.length && !(M[k] < k) && !is(k, ';');) {
+      if (is(k, '{')) return k;
+      const inner = word(k, 'class') ? classBody(k) : -1; // class A extends class { } { }
+      k = inner > 0 ? next(inner) : nextInType(k);
+    }
+    return -1;
+  }
+  const classEnds = new Set(); // the } of each class: a word that stands right inside one is a name, such as the method return() of an iterator
+  const clauseColons = new Set(); // the colon of each case and default: not the one of a label
   const inBraces = k => { for (let i = k - 1; i >= 0; i = M[i] < i ? M[i] - 1 : i - 1) if (closeOf(i) > i) return is(i, '{'); return false; };
   function colonOf(k) {
     let depth = 0, colon = k + 1;
@@ -289,6 +311,21 @@ export function conditionsOf(source, lines, lang = 'js') {
   }
   const endsType = i => endsValue(i) || closesType(i) || word(i, 'void');
   const nextInType = j => Math.max(next(j), is(j, '<') ? angles(j) : 0);
+  T.forEach((_, i) => {
+    if (word(i, 'class')) { const body = classBody(i); if (body > 0) classEnds.add(closeOf(body)); }
+    const h = kindOf(i) === 'switch' ? head(i) : null;
+    if (h && is(h.body, '{')) for (const [, colon] of clausesOf(h.body)) clauseColons.add(colon);
+  });
+  /** The start of the statement that a jump at i ends, with its labels; -1 when the code after it can run: a name in a class, or `a: break a`. */
+  function jumpStart(i) {
+    if (!JUMPS.has(kindOf(i)) || classEnds.has(closing[i])) return -1;
+    let start = i;
+    while (is(start - 1, ':') && !clauseColons.has(start - 1) && T[start - 2]?.t === 'id') {
+      start -= 2;
+      if (kindOf(i) === 'break' && labelled(i) && T[start].v === T[i + 1].v) return -1;
+    }
+    return start;
+  }
   // a class -> the offsets of its static fields and blocks. V8 counts them in one function and the own fields in another, and the ranges of the two overlap
   const statics = new Map();
   T.forEach((_, i) => {
@@ -306,7 +343,11 @@ export function conditionsOf(source, lines, lang = 'js') {
     const first = is(i - 1, '*') ? i - 1 : i, before = T[first - 1];
     if (is(first - 1, '{') || is(first - 1, ';') || is(first - 1, '}') || (before.t === 'id' && MEMBER_WORDS.has(before.v))) members.set(closing[i], [...(members.get(closing[i]) ?? []), [T[i].pos, names.get(T[i].pos)]]);
   });
-  const classAt = offset => { const i = T.findIndex(t => t.pos >= offset); return is(i, '{') && !word(i - 1, 'static') ? closeOf(i) : closing[i]; };
+  const classAt = offset => {
+    let i = 0;
+    for (let hi = T.length; i < hi;) { const mid = (i + hi) >> 1; if (T[mid].pos >= offset) hi = mid; else i = mid + 1; }
+    return is(i, '{') && !word(i - 1, 'static') ? closeOf(i) : closing[i];
+  };
   /** The static parts of a class, or undefined. Its function starts at the { of the class (Node 22) or at the first member that it runs (Node 24). */
   const staticsAt = offset => statics.get(classAt(offset));
   /** The end of the right side of a logical operator: && binds closer than || and ??. */
@@ -356,11 +397,12 @@ export function conditionsOf(source, lines, lang = 'js') {
     }
     else if (kind === 'catch' || kind === 'finally') { const b = is(i + 1, '(') ? next(i + 1) : i + 1; span(b, next(b), pos(b)); }
     if (is(i, '?.') && T[i + 1]) span(i + 1, chainEnd(i), pos(i + 1));
-    if (is(i, '=') && T[i + 1] && isDefault(i)) span(i + 1, endOf(i), { pos: T[i].pos, of: at => flow(i).hi(at), loose: true }); // V8 does not count how often a default was needed
-    if (is(i, '?')) { const colon = colonOf(i); if (colon > 0) { span(i + 1, colon, pos(i)); span(colon + 1, endOf(colon), pos(colon)); } }
+    if (is(i, '=') && T[i + 1] && isDefault(i)) span(i + 1, valueEnd(i), { pos: T[i].pos, of: at => flow(i).hi(at), loose: true }); // V8 does not count how often a default was needed
+    if (is(i, '?')) { const colon = colonOf(i); if (colon > 0) { span(i + 1, colon, pos(i)); span(colon + 1, valueEnd(colon), pos(colon)); } }
     if (T[i].t === 'p' && LOGICAL.has(T[i].v)) span(i + 1, operandEnd(i), pos(i));
-    if (T[i].t === 'p' && ASSIGNS[T[i].v]) span(i + 1, endOf(i), { pos: T[i].pos, of: at => flow(i).hi(at), loose: true }); // V8 does not count how often the right side ran
-    if (JUMPS.has(kind) && !direct.has(i)) for (let k = stmtEnd(i); k < closing[i] && !word(k, 'case') && !word(k, 'default'); k++) dead[k] ??= i; // nothing comes here
+    if (T[i].t === 'p' && ASSIGNS[T[i].v]) span(i + 1, valueEnd(i), { pos: T[i].pos, of: at => flow(i).hi(at), loose: true }); // V8 does not count how often the right side ran
+    const jump = jumpStart(i);
+    if (jump >= 0 && !direct.has(jump)) for (let k = stmtEnd(i); k < closing[i] && !word(k, 'case') && !word(k, 'default'); k++) dead[k] ??= i; // nothing comes here
     const block = is(i, '{') && (i === 0 || is(i - 1, ';') || is(i - 1, '{') || is(i - 1, '}'));
     if (direct.has(i) || doWhile.has(i) || !(block || (h && ['if', 'for', 'while', 'switch'].includes(kind)) || (kind === 'do' || kind === 'try') && T[i + 1])) return;
     const e = stmtEnd(i);

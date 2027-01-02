@@ -70,6 +70,24 @@ describe('a Cases section that is gone', { concurrency: true }, () => {
     await shut(fx, [NOT_CHECKED]);
   });
 
+  // NoCases / fail
+  test('should keep close shut when the section was taken out and the run was opened again', async t => {
+    const fx = await planned(t);
+    putCases(fx);
+    await fx.open();
+    await shut(fx, [NOT_CHECKED]);
+  });
+
+  // NoCases / fail
+  test('should keep close shut when the section was taken out and a later plan had the check off', async t => {
+    const fx = await planned(t);
+    putCases(fx);
+    fx.env.VERIFY_CASES_CHECK_ENABLED = 'false';
+    await fx.cli(['plan']);
+    delete fx.env.VERIFY_CASES_CHECK_ENABLED;
+    await shut(fx, [NOT_CHECKED]);
+  });
+
   // NoCases / happy
   test('should open close again when a new run writes the section that was taken out', async t => {
     const fx = await planned(t);
