@@ -348,7 +348,8 @@ export function conditionsOf(source, lines, lang = 'js') {
   // a class -> its computed names: the code around the class reads them, not the functions for its fields. A name starts with its first word or its *: static async *[a]
   const members = new Map();
   T.forEach((_, i) => {
-    if (!names.has(T[i].pos) || names.has(T[i - 1]?.pos) || !is(M[closing[i]], '{')) return;
+    if (!names.has(T[i].pos) || !is(M[closing[i]], '{')) return;
+    // b * get[c]: no value ends before this get, so it is a variable and not the first word of a name
     if (['{', ';', '}'].some(v => is(i - 1, v)) || (T[i].t === 'id' && endsValue(i - 1))) members.set(closing[i], [...(members.get(closing[i]) ?? []), [T[i].pos, names.get(T[i].pos)]]);
   });
   const classAt = offset => {
