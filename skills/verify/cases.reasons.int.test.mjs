@@ -61,6 +61,15 @@ describe('a Cases section that is gone', { concurrency: true }, () => {
     await shut(fx, [NOT_CHECKED]);
   });
 
+  // NoCases / fail
+  test('should keep close shut when the section was taken out and nobody gave the plan command', async t => {
+    const fx = makeRepo(t, SETUP);
+    await fx.verify(plan([LINES]));
+    await fx.noneFound();
+    putCases(fx);
+    await shut(fx, [NOT_CHECKED]);
+  });
+
   // NoCases / happy
   test('should open close again when a new run writes the section that was taken out', async t => {
     const fx = await planned(t);

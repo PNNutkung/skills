@@ -206,9 +206,14 @@ function checked(ctx, perf) {
 
 const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, missed: e.missed, approved: e.approved, perf: e.perf, number: e.number, expectLine: e.expectLine });
 
+/** status and close ask for the Cases section only when the run folder says that the check was on for the plan (ADR 0054). */
+function keepCases(ctx, on) {
+  if (on !== undefined && ctx.state.cases !== on) writePrivateJson(join(ctx.run, FILES.state), { ...ctx.state, cases: on });
+}
+
 function plan(ctx, perf) {
   const { r } = checked(ctx, perf);
-  if (perf.real !== undefined && ctx.state.cases !== perf.cases) writePrivateJson(join(ctx.run, FILES.state), { ...ctx.state, cases: perf.cases }); // status asks for the Cases section only after such a plan
+  keepCases(ctx, perf.cases);
   return { code: r.ok ? 0 : 1, out: { ok: r.ok, errors: r.errors, plan: r.entries.map(shown), needsAsk: r.needsAsk } };
 }
 
@@ -389,6 +394,7 @@ async function run(v, ctx, deps) {
   if (wait) return { code: 1, out: { ok: false, errors: [wait] } };
   const { c, r } = checked(ctx, deps.perf);
   if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors, needsAsk: r.needsAsk } };
+  if (deps.perf.cases) keepCases(ctx, true); // run reads the plan too, and the plan command may be left out
   let entries = r.entries;
   const flags = deps.perf, thePlan = planOf(ctx), tries = flags.real ? thePlan.tries.map(t => t.id) : [];
   const want = v.only?.split(',').map(s => s.trim()).filter(Boolean);
