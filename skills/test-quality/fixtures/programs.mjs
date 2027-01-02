@@ -28,7 +28,29 @@ export function program(r, { throws = false, functions = 30 } = {}) {
   };
   const jump = loop => (loop ? r.pick(['return 1;', 'break;', 'continue;', 'return 2;']) : throws && r.int(3) === 0 ? 'throw 1;' : 'return 1;');
   const body = (d, loop) => (r.int(3) === 0 ? r.pick([jump(loop), `u(${expr(d + 1)});`]) : `{ ${block(d + 1, loop)}${r.int(3) === 0 ? ` ${jump(loop)}` : ''} }`);
+  // the shapes of issue #193. A class goes through `void`: u(..) would call it. The regular expressions hold `rx`, so that a case read out of one is seen.
+  const only = () => { const f = r.pick(['function g() {}', 'async function g() {}', 'class G {}']); return r.int(3) === 0 ? `{ { ${f} } }` : `{ ${f} }`; };
+  const arrow = () => r.pick(['q => 1', 'async q => 1', '(q => 1)', `q => ${leaf()} ? 1 : 2`, `async q => { ${leaf()} && 1; }`]);
+  // a value: with throws only one part. In `x = (a || b && c) && d` an `a` that throws counts as true, and a deep one gave a wrong "never" for a part after it;
+  // that is a limit of its own, older than the shapes here
+  const val = d => (throws ? leaf() : cond(d));
+  const rare = (d, loop) => {
+    const k = r.int(12), i = `i${++id}`;
+    if (k === 0) return `var ${i} = 0; while (${i}++ < 3 && ${cond(0)}) ${only()}`;
+    if (k === 1) return `for (var ${i} = 0; ${i} < 3 && ${cond(0)}; ${i}++) ${only()}`;
+    if (k === 2) return `do ${only()} while (more() && ${cond(0)});`;
+    if (k === 3) return `var ${i} = ${r.pick(['null', '0', '1'])}; ${i} ${r.pick(['??=', '||=', '&&='])} ${val(0)};`;
+    if (k === 4) return `var ${i} = r(2); ${i} ${r.pick(['??=', '||=', '&&='])} ${cond(0)} ? 1 : ${expr(d + 1)};`;
+    if (k === 5) return `{ if (${cond(0)}) { ${jump(loop)} if (${cond(0)}) { u(${expr(1)}); }${r.pick(['', ` u(${expr(1)});`])} } u(${expr(1)}); }`;
+    if (k === 6) return `void (${r.pick(['class', 'class K', 'new class'])} { ${r.pick(['', 'static ', 'async ', '*', 'static async *', 'get ', 'static get '])}[${val(0)} && 'm']() { return ${cond(0)} ? 1 : 2; } ${r.pick(['', 'k = 1; '])}static [${val(0)} || 'n'] = ${leaf()} && 1; [${leaf()} && 'o'] = ${leaf()} || 1; });`;
+    if (k === 7) return `u({ ${r.pick(['', 'get ', 'async ', '*', 'async *'])}[${val(0)} && 'm']() { return ${cond(0)} ? 1 : 2; }, [${val(0)}]: ${cond(1)} ? 1 : 2 });`;
+    if (k === 8) return `if (${cond(0)}) ${arrow()}, ${val(1)} && 1;`;
+    if (k === 9) return `if (${cond(0)}) ${arrow()}; else ${arrow()}, ${val(1)} && 1;`;
+    if (k === 10) return `if (${cond(0)}) { u(1); }\n/rx||b/.test(${cond(1)} ? 1 : 2);\nfunction g${i}() { return 1; }\n/rx&&d?e:f/.test('x'); { u(1); }\n/rx??=b/.test('x');`;
+    return `var ${i} = { n: 4 } / 2 || ${val(0)} && 1; ${i} = function () { return 1; } / 2 || ${val(0)} && 1; ${i} = \`\${${i}}\` / 2 || ${val(0)} && 1;`;
+  };
   function stmt(d, loop) {
+    if (r.int(6) === 0) return rare(d, loop);
     const k = d > 3 ? r.int(3) : r.int(15);
     if (k < 2) return `u(${expr(1)});`;
     if (k === 2) return `if (${cond(0)}) ${jump(loop)}`;

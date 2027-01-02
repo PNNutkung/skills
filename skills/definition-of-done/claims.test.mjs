@@ -193,10 +193,25 @@ describe('claims when something cannot be read', () => {
 
   // Offline / edge
   it('should still read the requests and say so when no default branch of origin is known', async () => {
-    const w = newRepo({ branch: 'trunk', originHead: false });
+    const w = newRepo({ branch: 'release', originHead: false });
     const { adr, unread } = await github(w, { requests: [{ number: 10, files: ['docs/adr/0050-a.md'] }] });
     assert.deepEqual(adr, [{ n: 50, by: '#10', file: 'docs/adr/0050-a.md' }, ...MAIN.map(a => ({ ...a, by: 'local' }))]);
     assert.equal(unread, 'no default branch of origin is known: run git fetch origin');
+  });
+
+  // OneLookup / happy
+  it('should read trunk of origin when origin/HEAD is missing and origin has no main or master', async () => {
+    const got = await github(newRepo({ branch: 'trunk', originHead: false }), { requests: [] });
+    assert.deepEqual(got, { adr: MAIN.map(a => ({ ...a, by: 'trunk' })), version: [{ version: '2.45.0', by: 'trunk' }, { version: '2.45.0', by: 'local' }] });
+  });
+
+  // OneLookup / fail
+  it('should not take the local main for the default branch when origin has no known branch', async () => {
+    const w = newRepo({ branch: 'release', originHead: false });
+    w.git('branch', 'main');
+    assert.deepEqual(await github(w, { requests: [] }), {
+      adr: MAIN.map(a => ({ ...a, by: 'local' })), version: [{ version: '2.45.0', by: 'local' }], unread: 'no default branch of origin is known: run git fetch origin',
+    });
   });
 
   // Offline / edge

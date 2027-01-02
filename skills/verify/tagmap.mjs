@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultBranch } from './perfrun.mjs';
+import { defaultBranchOf } from './default-branch.mjs';
 import { readTags } from './tags.mjs';
 import { JS_FILE, PY_FILE, langOf } from './testlines.mjs';
 
@@ -70,7 +70,7 @@ function repoFiles(repo) {
 // The branch's changes since the merge base with the default branch, uncommitted and untracked files included; undefined with no base.
 function branchChanges(repo) {
   try {
-    const branch = defaultBranch(repo);
+    const branch = defaultBranchOf(repo)?.ref;
     if (!branch) return undefined;
     const base = execFileSync('git', ['merge-base', 'HEAD', branch], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     return [...new Set([...gitList(repo, ['diff', '--name-only', '--diff-filter=d', base]), ...gitList(repo, ['ls-files', '--others', '--exclude-standard'])])];

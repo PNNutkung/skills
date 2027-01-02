@@ -41,28 +41,24 @@ describe('the Cases section', () => {
 
   // RealCases / edge
   test('should share the counts of one run and add the ones of more runs when items ask for it', () => {
-    const repo = repoOf({ 'a.txt': 'x' }, { 'pick.mjs': PICK }), c = caseRuns({ repo, runDir: folder(), tq });
+    const repo = repoOf({ 'a.txt': 'x' }, { 'pick.mjs': PICK }), runDir = folder(), c = caseRuns({ repo, runDir, tq }), all = ids => { c.section({ ids, commit: 'abc', plan: {} }); return readFileSync(join(runDir, 'cases.txt'), 'utf8'); };
     run(repo, c.env(ENV, 'AC1'), '1');
     c.copy('AC1', 'AC2');
     c.copy('AC9', 'AC3'); // AC9 never ran
     run(repo, c.more(ENV, 'AC1'), '-1');
-    const md = c.section({ ids: ['AC1', 'AC2', 'AC3'], commit: 'abc', plan: {} });
-    assert.match(md, /"n > 0" true: AC1, AC2$/m);
-    assert.match(md, /"n > 0" false: AC1$/m);
+    assert.equal(all(['AC1', 'AC2', 'AC3']), 'pick.mjs:1 "n > 0" true: AC1, AC2\npick.mjs:1 "n > 0" false: AC1\n');
     run(repo, c.env(ENV, 'AC1'), '-1'); // a new run of the item drops its old counts
     assert.match(c.section({ ids: ['AC1'], commit: 'abc', plan: {} }), /"n > 0" true: no real run and no reason$/m);
   });
 
   // RealCases / edge
   test('should replace the counts of an item when it shares a run once more', () => {
-    const repo = repoOf({ 'a.txt': 'x' }, { 'pick.mjs': PICK }), c = caseRuns({ repo, runDir: folder(), tq });
+    const repo = repoOf({ 'a.txt': 'x' }, { 'pick.mjs': PICK }), runDir = folder(), c = caseRuns({ repo, runDir, tq }), all = ids => { c.section({ ids, commit: 'abc', plan: {} }); return readFileSync(join(runDir, 'cases.txt'), 'utf8'); };
     run(repo, c.env(ENV, 'AC1'), '1');
     c.copy('AC1', 'AC2');
     run(repo, c.env(ENV, 'AC1'), '-1');
     c.copy('AC1', 'AC2');
-    const md = c.section({ ids: ['AC2'], commit: 'abc', plan: {} });
-    assert.match(md, /"n > 0" false: AC2$/m);
-    assert.match(md, /"n > 0" true: no real run and no reason$/m);
+    assert.equal(all(['AC2']), 'pick.mjs:1 "n > 0" true: no real run and no reason\npick.mjs:1 "n > 0" false: AC2\n');
   });
 
   // Unreached / edge
@@ -78,19 +74,19 @@ describe('the Cases section', () => {
     const repo = repoOf({ 'a.txt': 'x' }, { 'loop.mjs': 'for (const list = [1, 2]; list.length;) list.pop();\n' }), c = caseRuns({ repo, runDir: folder(), tq });
     execFileSync('node', ['loop.mjs'], { cwd: repo, env: c.env(ENV, 'AC1') });
     const md = c.section({ ids: ['AC1'], commit: 'abc', plan: {} });
-    assert.match(md, /"list\.length" no round: cannot be told$/m);
+    assert.match(md, /^1 case cannot be told from the run counts\n {2}loop\.mjs:1 "list\.length" no round$/m);
     assert.match(md, /^result: pass$/m);
   });
 
   // Langs / edge
   test('should list only the branch records on changed lines when a Python file has an lcov file', () => {
     const lcov = 'SF:a.py\nBRDA:1,0,0,1\nBRDA:2,0,0,3\nBRDA:2,0,1,0\nend_of_record\n';
-    const repo = repoOf({ 'a.py': 'x = 1\ny = 2\n', '.gitignore': '*.info\n' }, { 'a.py': 'x = 1\ny = 3 if x else 4\n' }), c = caseRuns({ repo, runDir: folder(), tq });
+    const repo = repoOf({ 'a.py': 'x = 1\ny = 2\n', '.gitignore': '*.info\n' }, { 'a.py': 'x = 1\ny = 3 if x else 4\n' }), runDir = folder(), c = caseRuns({ repo, runDir, tq });
     const text = () => c.section({ ids: [], commit: 'abc', plan: { cover: 'cov.info' } });
     assert.match(text(), /no new condition on the changed lines/);
     writeFileSync(join(repo, 'cov.info'), lcov);
-    const lines = text().split('\n').filter(l => l.startsWith('a.py:') && l.includes('branch'));
-    assert.deepEqual(lines.map(l => /^a\.py:(\d+) .* ran: (.*)$/.exec(l).slice(1)), [['2', 'cov.info'], ['2', 'no real run and no reason']]);
+    assert.match(text(), /^a\.py:2 "branch 1" ran: no real run and no reason$/m);
+    assert.equal(readFileSync(join(runDir, 'cases.txt'), 'utf8'), 'a.py:2 "branch 0" ran: cov.info\na.py:2 "branch 1" ran: no real run and no reason\n');
   });
 
   // Langs / fail
@@ -101,7 +97,7 @@ describe('the Cases section', () => {
     git(lone, 'init', '-q', '-b', 'work');
     git(lone, 'commit', '-q', '--allow-empty', '-m', 'init');
     const c = caseRuns({ repo: lone, runDir: folder(), tq });
-    assert.match(c.section({ ids: [], commit: 'abc', plan: {} }), /^result: not checked\ncommit: abc\nnote: no code to compare with: no origin\/HEAD, main or master to take the merge base with$/m);
+    assert.match(c.section({ ids: [], commit: 'abc', plan: {} }), /^result: not checked\ncommit: abc\nnote: no code to compare with: no default branch on origin or in this clone to take the merge base with$/m);
     assert.match(c.section({ ids: [], commit: 'abc', plan: { cases: [{ at: 'a.mjs:1', case: 'true', why: 'no user can do it' }] } }), /^result: fail\n.*\n.*\ncases: a\.mjs:1 true is not a case of this change$/m);
   });
 
@@ -257,13 +253,14 @@ describe('many users', () => {
 
   // RealCases / happy
   test('should add the counts of the users to the item when the cases are counted', async () => {
-    const repo = repoOf({ 'a.txt': 'x' }, { 'who.mjs': "console.log(process.env.VERIFY_USER === '2' ? 'ok 2' : 'ok');\n" }), cov = caseRuns({ repo, runDir: folder(), tq });
+    const repo = repoOf({ 'a.txt': 'x' }, { 'who.mjs': "console.log(process.env.VERIFY_USER === '2' ? 'ok 2' : 'ok');\n" }), runDir = folder(), cov = caseRuns({ repo, runDir, tq });
     const e = users({}, { run: 'node who.mjs', profile: { once: 'it sends a real mail' } });
     execFileSync('node', ['who.mjs'], { cwd: repo, env: cov.env(ENV, 'AC1') });
     const list = [{ e, pass: true, why: [], extra: ['number: 1'] }];
     await measure(list, { repo, runDir: folder(), env: ENV, timeoutSec: 20, runsMin: 3, pMax: 0.05, cov });
     assert.deepEqual([list[0].pass, list[0].extra[0], list[0].extra.length], [true, 'number: 1', 3]);
-    assert.match(cov.section({ ids: ['AC1'], commit: 'abc', plan: {} }), /=== '2'" true: AC1$/m);
+    cov.section({ ids: ['AC1'], commit: 'abc', plan: {} });
+    assert.match(readFileSync(join(runDir, 'cases.txt'), 'utf8'), /=== '2'" true: AC1$/m);
   });
 
   // Service / fail

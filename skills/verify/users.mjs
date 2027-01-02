@@ -20,7 +20,8 @@ export function checkUse(e, { answers = {} } = {}) {
   if (e?.kind !== 'run') return e?.users === undefined ? [] : [`${e.id}: users need a local run: verify.mjs starts them itself, on this machine or a test system`];
   const { id, users, alone, service, profile, accept } = e, errors = [];
   const many = users !== undefined;
-  if (many ? alone !== undefined || !isObject(users) : !sentence(alone)) errors.push(`${id}: say who uses it: users: { check } when people share a file, a database or a server, or alone: "<why one person at a time>"`);
+  if (many && alone !== undefined) errors.push(`${id}: give users or alone, not both: take out the one that does not fit`);
+  else if (many ? !isObject(users) : !sentence(alone)) errors.push(`${id}: say who uses it: users: { check } when people share a file, a database or a server, or alone: "<why one person at a time>"`);
   if (isObject(users)) {
     const levels = users.levels ?? LEVELS;
     if (e.flag !== undefined || e.perf !== undefined) errors.push(`${id}: users cannot share an entry with flag or perf`);

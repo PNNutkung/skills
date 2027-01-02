@@ -54,8 +54,8 @@ describe('cases of a condition', { concurrency: true }, () => {
     const fx = makeRepo(t, { files: FILES, branch, env: ENV });
     const r = await fx.verify({ items: [item()], tries: tries() });
     assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
-    assert.match(fx.section('Cases:'), lineOf('true', 'AC1, T2, T3'));
-    assert.match(fx.section('Cases:'), lineOf('false', 'T1'));
+    assert.match(fx.allCases(), lineOf('true', 'AC1, T2, T3'));
+    assert.match(fx.allCases(), lineOf('false', 'T1'));
     await fx.noneFound();
     const status = await fx.status();
     assert.equal(status.code, 0, JSON.stringify(status.out));
@@ -67,23 +67,24 @@ describe('cases of a condition', { concurrency: true }, () => {
     const fx = makeRepo(t, { files: { ...FILES, 'built.mjs': load }, branch, env: ENV });
     await fx.verify({ items: [greet('AC1', { run: 'node built.mjs 1', expect: 'plus' })], tries: tries('node built.mjs -1', 'node built.mjs 1') });
     assert.match(fx.section('Cases:'), /src\/a\.mjs: a tool changed the code before it ran in AC1, so these counts do not fit the file/);
-    assert.match(fx.section('Cases:'), /"n > 0" true: cannot be told/);
+    assert.match(fx.allCases(), /"n > 0" true: cannot be told$/m);
+    assert.match(fx.section('Cases:'), /^2 cases cannot be told from the run counts\n {2}src\/a\.mjs:2 "n > 0" true\n {2}src\/a\.mjs:2 "n > 0" false$/m);
   });
 
   // RealCases / edge
   test('should count the runs of a server when it has no SIGTERM handler', async t => {
     const { fx, r } = await viaService(t, '');
     assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
-    assert.match(fx.section('Cases:'), lineOf('true', 'AC1, T2, T3'));
-    assert.match(fx.section('Cases:'), lineOf('false', 'T1'));
+    assert.match(fx.allCases(), lineOf('true', 'AC1, T2, T3'));
+    assert.match(fx.allCases(), lineOf('false', 'T1'));
   });
 
   // RealCases / edge
   test('should count the runs of a server when its own SIGTERM handler ends it', async t => {
     const { fx, r } = await viaService(t, "process.on('SIGTERM', () => process.exit(0));");
     assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
-    assert.match(fx.section('Cases:'), lineOf('true', 'AC1, T2, T3'));
-    assert.match(fx.section('Cases:'), lineOf('false', 'T1'));
+    assert.match(fx.allCases(), lineOf('true', 'AC1, T2, T3'));
+    assert.match(fx.allCases(), lineOf('false', 'T1'));
   });
 
   // RealCases / fail
@@ -106,7 +107,8 @@ describe('cases of a condition', { concurrency: true }, () => {
   test('should write the reason and pass when the plan says why no run can reach the case', async t => {
     const fx = makeRepo(t, { files: FILES, branch, env: ENV });
     await fx.verify({ items: [item()], tries: tries('node pick.mjs 2'), cases: [REASON] });
-    assert.match(fx.section('Cases:'), lineOf('false', String.raw`no real run \(no user can give a negative number\)`));
+    assert.match(fx.allCases(), lineOf('false', String.raw`no real run \(no user can give a negative number\)`));
+    assert.match(fx.section('Cases:'), /^1 case, no real run: no user can give a negative number\n {2}src\/a\.mjs:2 "n > 0" false$/m);
     await fx.noneFound();
     const status = await fx.status();
     assert.equal(status.code, 0, JSON.stringify(status.out));
@@ -136,7 +138,7 @@ describe('cases of a condition', { concurrency: true }, () => {
     });
     const r = await fx.verify({ items: [greet('AC1', { run: 'node cover.mjs', expect: 'covered' })], tries: tries(), cover: 'out.lcov' });
     assert.deepEqual(r.out.passed, ['AC1'], JSON.stringify(r.out));
-    assert.match(fx.section('Cases:'), /^src\/a\.py:3 "branch 1" ran: out\.lcov$/m);
+    assert.match(fx.allCases(), /^src\/a\.py:3 "branch 1" ran: out\.lcov$/m);
     assert.doesNotMatch(fx.section('Cases:'), /give "cover"/);
   });
 });

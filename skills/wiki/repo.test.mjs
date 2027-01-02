@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { diskFiles, experiments, findWiki, isProduct, noteState } from './repo.mjs';
+import { defaultBranch, diskFiles, experiments, findWiki, isProduct, noteState } from './repo.mjs';
 import { main } from './wiki.mjs';
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'wiki repo ')));
@@ -35,6 +35,31 @@ const writeNote = root => {
   const r = main(['note', '--body', body], { cwd: root, env: {}, now: new Date('2026-03-04T12:00:00Z') });
   assert.equal(r.code, 0, JSON.stringify(r.out));
 };
+
+describe('defaultBranch', () => {
+  // OneLookup / happy
+  it('should give the name of the branch when origin/HEAD points to one with a slash', () => {
+    const root = repo();
+    git(root, 'update-ref', 'refs/remotes/origin/release/2', 'HEAD');
+    git(root, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/release/2');
+    assert.equal(defaultBranch(root), 'release/2');
+  });
+
+  // OneLookup / edge
+  it('should give the plain name when only origin or only this clone has the branch', () => {
+    const root = repo();
+    assert.equal(defaultBranch(root), 'main');
+    git(root, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+    assert.equal(defaultBranch(root), 'master');
+  });
+
+  // OneLookup / fail
+  it('should give null when no branch has a known name', () => {
+    const root = repo();
+    git(root, 'branch', '-m', 'main', 'work');
+    assert.equal(defaultBranch(root), null);
+  });
+});
 
 describe('isProduct', () => {
   // Push / happy

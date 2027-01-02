@@ -36,7 +36,7 @@ const SHAPES = {
     ['mjs', ['function f(a, b) { do (() => { a--; })(); while ([v(1, a > 0) && 1, b-- > 0][1]); }', 't(() => f(1, 0));', 't(() => f(1, 3));', 't(() => f(0, 2));', 't(() => f(4, 2));'],
       ['1 truth [v(1, a > 0) && 1, b-- > 0][1] true', '1 truth [v(1, a > 0) && 1, b-- > 0][1] false', '1 truth v(1, a > 0) true', '1 truth v(1, a > 0) false']],
     ['mjs', ['function f(a, b) { do { break', ' if (b) { a = 1; } b++; } while (v(1, a)); }', 't(() => f(1, 0));', 't(() => f(1, 3));', 't(() => f(0, 2));', 't(() => f(null, 1));', 't(() => f(0, 0));'],
-      ['2 truth b true', '2 truth b false = open', '2 truth v(1, a) true', '2 truth v(1, a) false']],
+      ['2 truth b true', '2 truth b false', '2 truth v(1, a) true', '2 truth v(1, a) false']],
     ['mjs', ['function f(a, b) { do { () => 1; b--; } while ([v(1, a) && 1, b > 0][1]); }', 't(() => f(1, 0));', 't(() => f(1, 3));', 't(() => f(0, 2));', 't(() => f(null, 1));', 't(() => f(0, 0));'],
       ['1 truth [v(1, a) && 1, b > 0][1] true', '1 truth [v(1, a) && 1, b > 0][1] false', '1 truth v(1, a) true', '1 truth v(1, a) false']],
     ['mjs', ['function f(a, b) { let i = 0; do try { v(1, a) && 1; } finally { } while (v(2, i++ < b) && v(3, a)); }', ...GRID],

@@ -101,7 +101,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     if (cmd === 'open') return open(v, deps);
     if (cmd === 'claims') return claims(v, deps);
     const ctx = locate(v, deps);
-    if (ctx.state.realRun) Object.assign(perf, added);
+    if (ctx.state.realRun) Object.assign(perf, added, { casesOptional: !ctx.state.cases });
     if (cmd === 'close') {
       removeRunWorktrees(ctx.state.repo, ctx.run);
       if (ctx.marker) removeFile(ctx.marker);
@@ -208,6 +208,7 @@ const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, 
 
 function plan(ctx, perf) {
   const { r } = checked(ctx, perf);
+  if (perf.real !== undefined && ctx.state.cases !== perf.cases) writePrivateJson(join(ctx.run, FILES.state), { ...ctx.state, cases: perf.cases }); // status asks for the Cases section only after such a plan
   return { code: r.ok ? 0 : 1, out: { ok: r.ok, errors: r.errors, plan: r.entries.map(shown), needsAsk: r.needsAsk } };
 }
 
@@ -479,7 +480,7 @@ async function run(v, ctx, deps) {
   const errors = duplicateErrors(readOr(f, ''), f);
   const open = openThings(readOr(f, ''), thePlan, flags, repo); // an --only run names what is open but is not judged by it
   const bad = failed.length || errors.length || needsSeen.length || (!want && open.length);
-  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), ...(open.length ? { open } : {}), ...(shared.length ? { shared: shared.map(g => ({ run: g[0].run, ids: g.map(e => e.id) })) } : {}), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
+  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), ...(open.length ? { open } : {}), ...(shared.length ? { shared: shared.map(g => ({ run: g[0].run, ids: g.map(e => e.id) })) } : {}), verifyFile: f, ...(cov?.listFile() ? { casesFile: cov.listFile() } : {}), ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
 }
 
 /** find --id ID ...: the verdict of a try or of an item that failed before (ADR 0052). */

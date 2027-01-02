@@ -1,0 +1,114 @@
+// Unit tests for conditions.mjs (ADR 0054 DoD RareShapes and NotTold, issue #193): hand-made reports with the ranges that V8 writes for rare shapes of code. Pure, no
+// I/O; conditions.rare.int.test.mjs runs the same shapes for real.
+//   node --test skills/test-quality/conditions.rare.test.mjs
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { caseCounts, conditionFindings, conditionsOf } from './conditions.mjs';
+
+/** The cases of source as "text case = count". functions: for each function its ranges as [the text it covers, count]; the whole file ran once. */
+function counts(source, ...functions) {
+  const range = ([text, count]) => { const at = source.indexOf(text); assert.ok(at >= 0, text); return { startOffset: at, endOffset: at + text.length, count }; };
+  const report = [[[source, 1]], ...functions].map(ranges => ({ functionName: 'f', isBlockCoverage: true, ranges: ranges.map(range) }));
+  const cases = conditionsOf(source, null), got = caseCounts(cases, [report]);
+  return { cases, got, list: cases.map((c, i) => `${c.text} ${c.case} = ${got[i] ?? 'open'}`) };
+}
+const textsOf = source => conditionsOf(source, null).map(c => c.text);
+
+describe('the right side of a logical assignment', () => {
+  const SOURCE = 'function f(x) { x ??= a && b; }';
+
+  // NotTold / happy
+  it('should say "cannot be told" when the right side of ??= holds a && b and was never reached', () => {
+    assert.deepEqual(counts(SOURCE, [[SOURCE, 2], ['&& b', 0]]).list, ['x null = open', 'x not null = open', 'a true = 0', 'a false = open']);
+  });
+
+  // NotTold / happy
+  it('should say "cannot be told" for the side without a counter when the operator is ||= or &&=', () => {
+    const or = 'function f(x) { x ||= a && b; }', and = 'function f(x) { x &&= a || b; }';
+    assert.deepEqual(counts(or, [[or, 2], ['&& b', 0]]).list, ['x true = open', 'x false = open', 'a true = 0', 'a false = open']);
+    assert.deepEqual(counts(and, [[and, 2], ['|| b', 0]]).list, ['x true = open', 'x false = open', 'a true = open', 'a false = 0']);
+  });
+
+  // NotTold / edge
+  it('should count the true side when the counter after && shows that the right side ran', () => {
+    assert.deepEqual(counts(SOURCE, [[SOURCE, 3], ['&& b', 1]]).list, ['x null = open', 'x not null = open', 'a true = 1', 'a false = open']);
+    assert.deepEqual(counts(SOURCE, [[SOURCE, 1], ['&& b', 1]]).list, ['x null = open', 'x not null = open', 'a true = 1', 'a false = 0']); // one call, and it was true
+  });
+
+  // NotTold / edge
+  it('should count nothing when the function with the assignment never ran', () => {
+    assert.deepEqual(counts(SOURCE, [[SOURCE, 0]]).list, ['x null = 0', 'x not null = 0', 'a true = 0', 'a false = 0']);
+  });
+
+  // NotTold / edge
+  it('should count both sides of a plain assignment when it has the same right side', () => {
+    const plain = 'function f(x) { x = a && b; }';
+    assert.deepEqual(counts(plain, [[plain, 2], ['&& b', 0]]).list, ['a true = 0', 'a false = 2']);
+  });
+
+  // NotTold / fail
+  it('should give a note and no finding when only the uncounted side is left', () => {
+    const { cases, got } = counts(SOURCE, [[SOURCE, 3], ['&& b', 1]]);
+    assert.deepEqual(conditionFindings({ file: 'a.mjs', cases, counts: got, allow: [] }), { findings: [], notes: [
+      'a.mjs:1 "x" null: cannot be told from the run counts', 'a.mjs:1 "x" not null: cannot be told from the run counts', 'a.mjs:1 "a" false: cannot be told from the run counts'] });
+  });
+});
+
+describe('a condition next to the start of another function', () => {
+  // RareShapes / happy
+  it('should read the count around a method when the condition is in its computed name', () => {
+    const source = 'function f(a, k) { return class { [a && k]() {} }; }';
+    assert.deepEqual(counts(source, [[source, 2], ['&& k', 1]], [['[a && k]() {}', 0]]).list, ['a true = 1', 'a false = 1']);
+  });
+
+  // RareShapes / fail
+  it('should say that the false side never ran when a computed name was only ever true', () => {
+    const source = 'function f(a, k) { return { async [a && k]() {} }; }';
+    assert.deepEqual(counts(source, [[source, 2]], [['async [a && k]() {}', 7]]).list, ['a true = 2', 'a false = 0']);
+  });
+
+  // RareShapes / happy
+  it('should read the count around an arrow function when a body starts with it', () => {
+    const source = 'function f(a, b) { if (b) q => 1, a && 1; }';
+    assert.deepEqual(counts(source, [[source, 3], ['q => 1, a && 1;', 2], ['&& 1', 1]], [['q => 1', 0]]).list, ['b true = 2', 'b false = 1', 'a true = 1', 'a false = 1']);
+  });
+
+  // RareShapes / edge
+  it('should keep the count of the arrow function when the condition is in its own body', () => {
+    const source = 'function f(a) { if (a) q => b && 1; }';
+    assert.deepEqual(counts(source, [[source, 3], ['q => b && 1;', 2]], [['q => b && 1', 5], ['&& 1', 4]]).list, ['a true = 2', 'a false = 1', 'b true = 4', 'b false = 1']);
+  });
+});
+
+describe('a condition after a jump', () => {
+  // RareShapes / fail
+  it('should count neither side when a jump stands before the condition in the same block', () => {
+    for (const jump of ['return 1;', 'throw 1;']) {
+      const source = `function f(a, b) { ${jump} a && b; }`;
+      assert.deepEqual(counts(source, [[source, 2], ['&& b', 0]]).list, ['a true = 0', 'a false = 0'], source);
+    }
+  });
+
+  // RareShapes / edge
+  it('should count the condition when the jump is the body of an if before it', () => {
+    const source = 'function f(a, b) { if (b) return 1; a && b; }';
+    assert.deepEqual(counts(source, [[source, 3], ['return 1;', 1], [' a && b; }', 2], ['&& b', 1]]).list, ['b true = 1', 'b false = 2', 'a true = 1', 'a false = 1']);
+  });
+});
+
+describe('the conditions next to a regular expression', () => {
+  // RareShapes / happy
+  it('should give no case from a regular expression when it starts a statement after a block', () => {
+    assert.deepEqual(textsOf('function f(a) {\n  if (a) { a++; }\n  /x||y/.test(a);\n}'), ['a', 'a']);
+  });
+
+  // RareShapes / edge
+  it('should give no case from a regular expression when it holds brackets or many operators', () => {
+    for (const regex of ['/(||{}||b)/', `/${'a||'.repeat(63)};/`]) assert.deepEqual(textsOf(`function f(a) {\n  if (a) { a++; }\n  ${regex}.test('a');\n}`), ['a', 'a'], regex);
+  });
+
+  // RareShapes / edge
+  it('should give the cases between two divisions when the first one follows an object', () => {
+    assert.deepEqual(textsOf('x = { n: 1 } / (a || b) / 2;'), ['a', 'a']);
+  });
+});

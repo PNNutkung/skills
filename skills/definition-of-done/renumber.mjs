@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { adrFileName, dropRow, upsertRow } from './adr.mjs';
 import { adrDir, entryOf, git, listAdrs, nul, readAt, tryGit } from './adrio.mjs';
-import { defaultBranch, versionIn } from './claims.mjs';
+import { versionIn } from './claims.mjs';
+import { defaultBranchOf } from './default-branch.mjs';
 import { MANIFEST, compareVersions, highest, isShipped, kindOf, nextVersion, pick } from './numbers.mjs';
 
 /** A wrong use of the command (exit 2). */
@@ -157,7 +158,7 @@ function theirManifest(repo) {
  * It stages only the two files that it takes out of a conflict, and never commits. All texts are made before the first write.
  */
 export function renumber({ repo, slug, claims }) {
-  const base = defaultBranch(repo)?.ref;
+  const base = defaultBranchOf(repo, { remote: true })?.ref;
   const merging = tryGit(repo, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])?.trim();
   const fork = base && tryGit(repo, ['merge-base', base, 'HEAD'])?.trim();
   const mine = ownAdr(repo, slug, [fork, base, merging].filter(Boolean));

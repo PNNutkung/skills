@@ -1,7 +1,7 @@
 // The Cases section (ADR 0052): which real run reached each new condition case, the reasons of the plan, and what is open.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyReasons, casesSection, openCases } from './cases.mjs';
+import { applyReasons, caseList, casesSection, openCases } from './cases.mjs';
 import { markedSections } from './marker.mjs';
 
 const row = (line, text, c, more = {}) => ({ file: 'src/a.mjs', line, text, case: c, runs: [], told: true, ...more });
@@ -16,8 +16,7 @@ const has = (s, line) => s.split('\n').includes(line);
 test('should write one line per case with its run or reason and pass when no case is open', () => {
   const s = casesSection([RAN, REASON], meta);
   assert.equal(s.split('\n')[0], '## Cases:');
-  assert.ok(has(s, 'src/a.mjs:12 "a" false: T1'), s);
-  assert.ok(has(s, 'src/a.mjs:30 "full" true: no real run (the disk cannot be made full)'), s);
+  assert.equal(caseList([RAN, REASON]), 'src/a.mjs:12 "a" false: T1\nsrc/a.mjs:30 "full" true: no real run (the disk cannot be made full)\n');
   assert.ok(has(s, 'result: pass'), s);
   assert.ok(s.includes('abc1234'), s);
   assert.equal(markedSections(s).get('Cases:').intact, true);
@@ -32,9 +31,8 @@ test('should fail the section when a case has no run and no reason', () => {
 
 // RealCases / edge
 test('should say cannot be told, name both runs and keep the notes when rows and notes need it', () => {
-  const s = casesSection([UNTOLD, row(14, 'c', 'true', { runs: ['T1', 'AC2'] })], { ...meta, notes: ['single conditions were not counted'] });
-  assert.ok(has(s, 'src/a.mjs:9 "n" no round: cannot be told'), s);
-  assert.match(s, /^src\/a\.mjs:14 "c" true: T1.*AC2$/m);
+  const rows = [UNTOLD, row(14, 'c', 'true', { runs: ['T1', 'AC2'] })], s = casesSection(rows, { ...meta, notes: ['single conditions were not counted'] });
+  assert.equal(caseList(rows), 'src/a.mjs:9 "n" no round: cannot be told\nsrc/a.mjs:14 "c" true: T1, AC2\n');
   assert.ok(s.includes('single conditions were not counted'), s);
 });
 
@@ -53,9 +51,8 @@ test('should give one text per open case when the section has lines without a ru
 });
 
 // RealCases / happy
-test('should give nothing open when every case has a run or a reason, or there is no section', () => {
+test('should give nothing open when every case has a run or a reason', () => {
   assert.deepEqual(openCases(casesSection([RAN, REASON], meta)), []);
-  assert.deepEqual(openCases('# Verify\n\n## AC1\nresult: pass\n'), []);
 });
 
 const WHY = 'the disk cannot be made full';
