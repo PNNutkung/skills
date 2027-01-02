@@ -133,6 +133,25 @@ const SCENES = {
     await s.cmd(['run']);
   },
 
+  /** A person writes each kind of wrong entry, and opens the session a second time. */
+  async mistakes() {
+    const { s } = await signRun([{ count: 1, why: WHY }, { at: 'src/none.mjs', count: 1, why: WHY }, { at: 'src/a.mjs:4', case: 'true', why: WHY }, { at: 'src/a.mjs:9', case: 'true', why: WHY }, { at: 'src/a.mjs:2', case: 'true', why: 'rare' }, { at: 'src/a.mjs:3', count: 7, why: WHY }], { quiet: false });
+    await s.cmd(['open', '--slug', SLUG]);
+  },
+
+  /** The three skills in a clone with only a local main, and in one with no default branch at all. */
+  async places() {
+    for (const branch of ['main', 'trunk']) {
+      const dir = folder(), git = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd: dir, stdio: 'pipe' });
+      git('init', '-q', '-b', branch); git('commit', '-q', '--allow-empty', '-m', 'one');
+      say(`== no remote, the only branch is ${branch}`);
+      for (const [file, ...args] of [['skills/definition-of-done/dod.mjs', 'numbers'], ['skills/wiki/wiki.mjs', 'init'], ['skills/wiki/wiki.mjs', 'check']]) {
+        const r = await child([join(ROOT, file), ...args], { cwd: dir });
+        say(`$ ${file.split('/').at(-1)} ${args.join(' ')}\nexit ${r.code}\n${r.out.replaceAll(dir, '<tmp>').slice(0, 400)}\n`);
+      }
+    }
+  },
+
   async 'no-section'() {
     const { fx, s } = await signRun([{ at: 'src/a.mjs', count: 2, why: WHY }]);
     putCases(fx);

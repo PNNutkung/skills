@@ -3,7 +3,7 @@ type: topic
 title: verify by real runs
 summary: Real runs in place of test runs, tries, profile, users at once, condition cases and the tests of a bug.
 covers: ["skills/verify/real.mjs", "skills/verify/realrun.mjs", "skills/verify/tries.mjs", "skills/verify/profile.mjs", "skills/verify/users.mjs", "skills/verify/cases.mjs", "skills/verify/bugs.mjs", "skills/test-quality/conditions.mjs"]
-checked: d187cca5a
+checked: 8649a846a
 hash: f86bd06581b6
 ---
 
@@ -31,6 +31,9 @@ hash: f86bd06581b6
 - A cloud clone can have no `origin/HEAD` and an old local `main`. Never look for the default branch with your own code: use `defaultBranchOf` ([default-branch.mjs](../../skills/wiki/default-branch.mjs)); verify and definition-of-done hold a byte copy.
 - `run --only <id>` writes the Cases section again from the kept counts of the other items, so new reasons need no full run ([cases.mjs](../../skills/verify/cases.mjs)).
 - `run` checks the plan itself, so the `plan` command may be left out: what `plan` keeps in the run folder must be kept by `run` too ([verify.mjs](../../skills/verify/verify.mjs)).
+- A line `feature flag: no new flag; X_ENABLED still ...` in an ADR counts as a new flag X for `plan`. Put its `flag` on an item that has a run, or write the line with no name of a flag ([adr.mjs](../../skills/verify/adr.mjs)).
+- The output of a scene ends with a line break: an expected text that ends with `$` needs `\s*$` ([plan.mjs](../../skills/verify/plan.mjs)).
+- While a verify session is open, write each path in full: the guard does not read a variable in a path and refuses the command ([verify-guard.mjs](../../hooks/verify-guard.mjs)).
 - Load runs with users never go to production ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 
 ## Open work
@@ -41,3 +44,4 @@ hash: f86bd06581b6
 - V8 ends the range after a `return` at the next `||`, `??` or `?`: take the count of the place where the flow split, never of the text itself ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
 - Code that jest, vitest or tsx translated is not counted ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
 - A word such as `get` or `static` in a class can start a member or be a variable. At the end of a line `?` and `>` do not tell which, so a rare wrong verdict is left ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
+- Known wrong verdicts: code after a call that throws (#208) and five rare shapes (#209). A swapped case in an entry with a `count` is #207 ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
