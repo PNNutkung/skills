@@ -184,13 +184,17 @@ export function conditionsOf(source, lines, lang = 'js') {
     for (let k = i; k < e; k = is(k, '{') && isFunction(k) ? next(k) : k + 1) if (JUMPS.has(kindOf(k))) return null;
     return n;
   }
+  const ends = new Map();
   /** The end of the whole value after the operator at k, with each assignment, arrow, ternary and yield in it: `a = b ? c : d`. */
   function valueEnd(k) {
+    const ops = []; // each operator of a chain ends at the same place: a long chain is read once
     for (let op = k; ;) {
+      if (ends.has(op)) return ends.get(op);
+      ops.push(op);
       const e = endOf(op), colon = is(e, '?') ? colonOf(e) : -1;
       if (colon > 0) op = colon;
       else if (T[e]?.t === 'p' && (is(e, '=>') || /^[^=!<>]+=$|^(?:=|<<=|>>=|>>>=)$/.test(T[e].v)) || (e === op + 1 && word(e, 'yield'))) op = e;
-      else return e;
+      else { for (const o of ops) ends.set(o, e); return e; }
     }
   }
   const isFunction = i => is(i - 1, '=>') || (is(i - 1, ')') && !HEADS.has(T[M[i - 1] - 1]?.v));
@@ -238,8 +242,11 @@ export function conditionsOf(source, lines, lang = 'js') {
   function classBody(i) {
     for (let k = i + 1; k < T.length && !(M[k] < k) && !is(k, ';');) {
       if (is(k, '{')) return k;
-      const inner = word(k, 'class') ? classBody(k) : -1; // class A extends class { } { }
-      k = inner > 0 ? next(inner) : nextInType(k);
+      if (word(k, 'class')) { // class A extends class { } { }
+        const inner = classBody(k);
+        if (inner < 0) return -1;
+        k = next(inner);
+      } else k = nextInType(k);
     }
     return -1;
   }

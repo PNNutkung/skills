@@ -46,6 +46,7 @@ const SHAPES = {
     ['mjs', ['class K { return = 1; break; continue; throw = 2; z = v(1, 1) && 3; static break = 1; static y = v(2, 0) && 3; }', 't(() => new K());'], [...both(1, 'v(1, 1)', 1, 0), ...both(1, 'v(2, 0)', 0, 1)]],
     ['mjs', ['class M extends (class { }) { throw; z = v(1, 1) && 2; }', 'class N extends class { break = 1; } { continue; z = v(2, 1) && 2; }', 't(() => { new M(); new N(); });'], [...both(1, 'v(1, 1)', 1, 0), ...both(2, 'v(2, 1)', 1, 0)]],
     ['mts', ['class P<T extends { a: 1 }> extends Array<{ b: T }> implements Iterable<{ b: T }> { break = 1; z = v(1, 1) && 3; }', 't(() => new P());'], both(1, 'v(1, 1)', 1, 0)],
+    ['mjs', ['class E extends class extends Object { throw = 1; } { return = 1; z = v(1, 1) && 2; }', 't(() => new E());'], both(1, 'v(1, 1)', 1, 0)],
     ['mjs', ['function f(a) { class Q { return = 1; } return 1; v(1, a) && 1; }', 't(() => f(1));'], both(1, 'v(1, a)', 0, 0)],
   ],
   labels: [

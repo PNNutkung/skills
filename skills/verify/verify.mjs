@@ -140,8 +140,8 @@ function open(v, { env, cwd, home, facts }) {
   if (old && old.run !== run) return { code: 1, out: { ok: false, errors: [`a verify run is open for ${old.slug} in this session: close it first (node verify.mjs close)`] } };
   const verifyFile = verifyPath(repo, v.slug);
   // a reopen of the open run keeps the first snapshot, so reopening never hides a change made since
-  const before = old ? readJson(join(run, FILES.state)) : null, kept = before?.snapshot;
-  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}), ...(!before || before.realRun ? { realRun: true } : {}), ...(before?.cases ? { cases: true } : {}) }); // realRun: the rules of ADR 0052; a run that is open since before keeps its own
+  const last = readJson(join(run, FILES.state)), before = old ? last : null, kept = before?.snapshot;
+  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}), ...(!before || before.realRun ? { realRun: true } : {}), ...(last?.cases ? { cases: true } : {}) }); // cases: also of a run that is closed or of another session, as the verify file is the same one; realRun: the rules of ADR 0052; a run that is open since before keeps its own
   writePrivateJson(marker, { run, repo, slug: v.slug, verifyFile, started: new Date().toISOString() });
   const c = context({ run, state: { slug: v.slug, repo, adr: adr?.path ?? null } });
   return { code: 0, out: { ok: true, run, slug: v.slug, adr: adr?.path ?? null, items: c.items, booked: c.booked, newFlags: c.newFlags, errors: c.errors, verifyFile, files: Object.fromEntries(['plan', 'answers', 'claims'].map(k => [k, join(run, FILES[k])])) } };

@@ -79,6 +79,24 @@ describe('a Cases section that is gone', { concurrency: true }, () => {
   });
 
   // NoCases / fail
+  test('should keep the next run shut when close failed on the missing section and the run was opened again', async t => {
+    const fx = await planned(t);
+    putCases(fx);
+    await shut(fx, [NOT_CHECKED]); // close ends the run, also when it fails
+    await fx.open();
+    await shut(fx, [NOT_CHECKED]);
+  });
+
+  // NoCases / fail
+  test('should keep close shut when the section was taken out and another session opened the run', async t => {
+    const fx = await planned(t);
+    putCases(fx);
+    fx.env.CLAUDE_CODE_SESSION_ID = 'another-session';
+    await fx.open();
+    await shut(fx, [NOT_CHECKED]);
+  });
+
+  // NoCases / fail
   test('should keep close shut when the section was taken out and a later plan had the check off', async t => {
     const fx = await planned(t);
     putCases(fx);

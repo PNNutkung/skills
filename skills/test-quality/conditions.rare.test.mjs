@@ -112,3 +112,20 @@ describe('the conditions next to a regular expression', () => {
     assert.deepEqual(textsOf('x = { n: 1 } / (a || b) / 2;'), ['a', 'a']);
   });
 });
+
+describe('the time on long or broken text', () => {
+  const ms = text => { const start = performance.now(); conditionsOf(text, null); return performance.now() - start; };
+
+  // RareShapes / fail
+  it('should end at once when the word class comes many times with no body', () => {
+    assert.ok(ms('class '.repeat(26)) < 500); // each word more took twice as long: 3 seconds for 26
+  });
+
+  // NotTold / edge
+  it('should need no more than some times as long when a chain of values is four times as long', () => {
+    for (const chain of [n => `${Array.from({ length: n }, (_, i) => `a === ${i} ? ${i} : `).join('')}0;`, n => `${'x ??= '.repeat(n)}1;`]) {
+      ms(chain(500));
+      assert.ok(ms(chain(4000)) < 12 * ms(chain(1000)) + 150, chain(2));
+    }
+  });
+});
