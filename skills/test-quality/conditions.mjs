@@ -24,7 +24,7 @@ const LOOPS = new Set(['for', 'while', 'do']);
 const HEADS = new Set(['if', 'for', 'while', 'with', 'switch', 'catch', 'await']); // the words before a ( ) that no value follows
 const PREFIX_WORDS = new Set(['typeof', 'void', 'delete', 'await', 'new']);
 const ASSIGNS = { '??=': 'nullish', '||=': 'truth', '&&=': 'truth' };
-const MEMBER_WORDS = new Set(['static', 'get', 'set', 'async', 'accessor', 'public', 'private', 'protected', 'readonly', 'override', 'abstract', 'declare']); // what can stand before the name of a member
+const MEMBER_WORDS = new Set(['static', 'get', 'set', 'async', 'accessor', 'public', 'private', 'protected', 'readonly', 'override']); // what can stand before the name of a member; Node takes members with declare or abstract out, so their names never run
 const PATTERN_AFTER = ['(', ',', '[', ':', '...'], DECLARES = ['const', 'let', 'var']; // what stands before the { of a pattern
 const SPLIT_FROM = 60; // a chain of more operators than this is cut in the middle, so that a very long one does not fill the stack
 
