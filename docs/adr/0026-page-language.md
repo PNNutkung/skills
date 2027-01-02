@@ -5,7 +5,6 @@ touches:
   - "skills/definition-of-done/SKILL.md"
   - "skills/*/SKILL.md"
   - "skills/*/*.test.mjs"
-  - "rules/checks/default-branch.test.mjs"
   - "skills/branch-summary/*.mjs"
   - "skills/dev-workflow/*.mjs"
   - "skills/verify/*.mjs"

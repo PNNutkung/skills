@@ -136,7 +136,8 @@ describe('text that is no whole program', () => {
 });
 
 describe('the time on long or broken text', () => {
-  const ms = text => { const start = performance.now(); conditionsOf(text, null); return performance.now() - start; };
+  /** The time that the processor worked on it: the time on the clock also grows when other programs run. */
+  const ms = text => { const start = process.cpuUsage(); conditionsOf(text, null); const { user, system } = process.cpuUsage(start); return (user + system) / 1000; };
 
   // RareShapes / fail
   it('should end at once when the word class comes many times with no body', () => {
@@ -146,8 +147,31 @@ describe('the time on long or broken text', () => {
   // NotTold / edge
   it('should need no more than some times as long when a chain of values is four times as long', () => {
     for (const chain of [n => `${Array.from({ length: n }, (_, i) => `a === ${i} ? ${i} : `).join('')}0;`, n => `${'x ??= '.repeat(n)}1;`]) {
-      ms(chain(500));
-      assert.ok(ms(chain(4000)) < 12 * ms(chain(1000)) + 150, chain(2));
+      const best = text => Math.min(ms(text), ms(text), ms(text));
+      assert.ok(best(chain(4000)) < 12 * best(chain(1000)) + 150, chain(2));
     }
+  });
+});
+
+describe('the first and the last text of a file', () => {
+  // RareShapes / edge
+  it('should count neither side when the file starts with a jump', () => {
+    assert.deepEqual(counts('throw 1; a && b;').list, ['a true = 0', 'a false = 0']);
+  });
+
+  // RareShapes / edge
+  it('should read the members of a class when the text starts with a class that has no name', () => {
+    assert.deepEqual(counts('class { return; z = a && b; }').list, ['a true = 1', 'a false = 0']);
+  });
+
+  // RareShapes / edge
+  it('should give both sides when the text starts with a block that multiplies a name such as async', () => {
+    const source = '{ async *[a && b]; }';
+    assert.deepEqual(counts(source, [[source, 1], ['&& b', 0]]).list, ['a true = 0', 'a false = 1']);
+  });
+
+  // RareShapes / edge
+  it('should count the if when its body is a function that ends with the file', () => {
+    assert.deepEqual(counts('if (a) x => x', [['x => x', 0]]).list, ['a true = 1', 'a false = 0']);
   });
 });

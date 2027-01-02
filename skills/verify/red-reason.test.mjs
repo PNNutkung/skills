@@ -43,3 +43,13 @@ test('should give no line of the stack when the block holds nothing else', () =>
 test('should give the line itself when the reason stands on the error line', () => {
   assert.equal(errorLine("not ok 1 - should add\n  ---\n  error: 'the sum is 6'\n  code: 'ERR_TEST_FAILURE'\n  ..."), "error: 'the sum is 6'");
 });
+
+// RedReason / edge
+test('should take the reason when it stands only one character deeper than the error line', () => {
+  assert.equal(errorLine('not ok 1 - should add\n  ---\n  error: |-\n   the sum is wrong\n  ...'), 'the sum is wrong');
+});
+
+// RedReason / fail
+test('should not take the next key as the reason when the block is empty', () => {
+  assert.equal(errorLine("not ok 1 - should add\n  ---\n  error: |-\n  code: 'E1'\n  ..."), 'not ok 1 - should add');
+});

@@ -1,7 +1,6 @@
 ---
 touches:
   - "skills/wiki/**"
-  - "rules/checks/**"
   - "skills/dev-workflow/**"
   - "hooks/wiki-*.mjs"
   - "hooks/hooks.json"

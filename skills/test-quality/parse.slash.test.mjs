@@ -78,6 +78,11 @@ describe('a slash after the end of a value', () => {
   });
 
   // RareShapes / edge
+  it('should read a division when the object is the last part of a ternary with a number such as .5', () => {
+    assert.deepEqual(misread(TWO_DIVISIONS, [`q = (n?.5:{ } ${DIVIDE});`, `q = [n?.5:{ } ${DIVIDE}];`, `q = \`\${n?.5:{ } ${DIVIDE}}\`;`]), []);
+  });
+
+  // RareShapes / edge
   it('should read both kinds when a block and an object follow each other', () => {
     assert.deepEqual(misread([['/x||y/'], 2], [`{ q = { n: 1 } ${DIVIDE}; }\n${REGEX}`, `if (q) { } ${REGEX} q = { } ${DIVIDE};`, `q = { m() { { } ${REGEX} } } ${DIVIDE};`, `q = function () { { } ${REGEX} } ${DIVIDE};`, `q = { a: 1 }; { } ${REGEX} q = \`\${q}\` ${DIVIDE};`]), []);
   });

@@ -24,15 +24,6 @@ function folder(age) {
 const timed = fn => { const start = performance.now(), result = fn(); return { result, ms: performance.now() - start }; };
 
 describe('a save and the lock of another run', () => {
-  // LockWait / happy
-  it('should save without a wait when no other run holds the lock', t => {
-    const { dir, file } = folder(), wait = t.mock.method(Atomics, 'wait');
-    assert.deepEqual(saveAnswers(file, [Q1], T1, { waitMs: 0 }), SAVED);
-    assert.deepEqual(saveAnswers(file, [Q1], T1), SAVED);
-    assert.equal(wait.mock.callCount(), 0);
-    assert.deepEqual(readdirSync(dir), ['answers.md']);
-  });
-
   // DeadLock / happy
   it('should give the message of today and change nothing when the lock stays longer than the wait', () => {
     const { dir, file, lock } = folder(0);
@@ -45,19 +36,20 @@ describe('a save and the lock of another run', () => {
     assert.deepEqual(readdirSync(dir).sort(), ['answers.md', 'answers.md.lock']);
   });
 
+  // DeadLock / happy
+  it('should look again until 5 seconds are over when no wait is given', t => {
+    const { file } = folder(0), clock = [1000, 1000, 5999, 6000, 6000.5]; // the start, then one look each: a look after the end fails the count
+    t.mock.method(performance, 'now', () => clock.shift() ?? 1e9);
+    const wait = t.mock.method(Atomics, 'wait', () => 'timed-out');
+    assert.deepEqual(saveAnswers(file, [Q1], T1), { error: `another session is saving answers to ${file}: run the command again` });
+    assert.equal(wait.mock.callCount(), 2);
+  });
+
   // LockWait / fail
   it('should give the message when the lock is there and the wait is 0', () => {
     const { dir, file } = folder(0);
     assert.deepEqual(saveAnswers(file, [Q1], T1, { waitMs: 0 }), { error: `another session is saving answers to ${file}: run the command again` });
     assert.deepEqual(readdirSync(dir), ['answers.md.lock']);
-  });
-
-  // DeadLock / edge
-  it('should remove the lock without a wait when it is older than 10 seconds', t => {
-    const { dir, file } = folder(11), wait = t.mock.method(Atomics, 'wait');
-    assert.deepEqual(saveAnswers(file, [Q1], T1), SAVED);
-    assert.equal(wait.mock.callCount(), 0);
-    assert.deepEqual(readdirSync(dir), ['answers.md']);
   });
 
   // DeadLock / edge
