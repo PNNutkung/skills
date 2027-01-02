@@ -3,8 +3,8 @@ type: topic
 title: verify by real runs
 summary: Real runs in place of test runs, tries, profile, users at once, condition cases and the tests of a bug.
 covers: ["skills/verify/real.mjs", "skills/verify/realrun.mjs", "skills/verify/tries.mjs", "skills/verify/profile.mjs", "skills/verify/users.mjs", "skills/verify/cases.mjs", "skills/verify/bugs.mjs", "skills/test-quality/conditions.mjs"]
-checked: 856fe1c95
-hash: db6d4f79cf1b
+checked: d187cca5a
+hash: f86bd06581b6
 ---
 
 ## How it works now
@@ -40,3 +40,4 @@ hash: db6d4f79cf1b
 - Node 22 and Node 24 write other ranges for the fields of a class. Run the tests of `conditions.mjs` with both before a push ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
 - V8 ends the range after a `return` at the next `||`, `??` or `?`: take the count of the place where the flow split, never of the text itself ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
 - Code that jest, vitest or tsx translated is not counted ([conditions.mjs](../../skills/test-quality/conditions.mjs)).
+- A word such as `get` or `static` in a class can start a member or be a variable. At the end of a line `?` and `>` do not tell which, so a rare wrong verdict is left ([conditions.mjs](../../skills/test-quality/conditions.mjs)).

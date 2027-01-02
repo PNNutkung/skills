@@ -1,9 +1,9 @@
 ---
 type: note
 branch: nut/project-thread-c3st1e
-written: "2027-01-02T12:59Z"
-commit: 2a9b2902f
-code: 2231fd013702
+written: "2027-01-02T14:59Z"
+commit: d187cca5a
+code: 8026d1a831b2
 state: open
 lessons: ""
 ---
@@ -15,7 +15,8 @@ lessons: ""
 ## Done
 
 - The code, the tests and the documents of all eight issues.
-- `docs/verify/verify-issues/` has the real runs: `scene.mjs` and `random.mjs`. The first play of the scenes found one bug: a lost `## Cases:` section was not noticed when nobody gave the `plan` command. It is fixed.
+- Four rounds of independent review, and a judge for the mutants that survived. The judge found a bug: a variable with the name `get` in a field value was read as the name of a member. Its first fix was wrong too, and round 3 found that.
+- The real runs will be in `docs/verify/verify-issues/`: `scene.mjs` and `random.mjs`. The first play of the scenes found one bug: a lost `## Cases:` section was not noticed when nobody gave the `plan` command. It is fixed.
 
 ## Tried, and it failed
 
@@ -23,7 +24,7 @@ lessons: ""
 
 ## Left, and the next step
 
-- The independent review, the mutation gate, `docs/verify/verify-issues.md`, the retro, then the merge.
+- The mutation gate, `docs/verify/verify-issues.md`, the retro, then the merge.
 
 ## Skills to use
 
