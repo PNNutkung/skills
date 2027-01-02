@@ -109,7 +109,10 @@ export function main(argv, { env = process.env, stdin = () => readFileSync(0, 'u
     const done = saveAnswers(answersFile, read.answers, new Date().toISOString());
     if (done.error) return { code: 1, out: { ok: false, errors: [done.error] } };
     const confirm = read.answers.filter(a => !a.clear).map(a => a.id);
-    return result({ ok: true, answers: answersFile, saved: done.saved, ...(done.decided ? { decided: done.decided } : {}), confirm }, questionPage(file, { answersFile, outDir, lang }));
+    const kept = () => [answersFile, decidedFile(answersFile)].map(f => (existsSync(f) ? readFileSync(f, 'utf8') : '')).join('\0');
+    let page;
+    for (let seen; seen !== kept();) { seen = kept(); page = questionPage(file, { answersFile, outDir, lang }); } // another session saved meanwhile: the last page must show every answer
+    return result({ ok: true, answers: answersFile, saved: done.saved, ...(done.decided ? { decided: done.decided } : {}), confirm }, page);
   } catch (e) {
     if (e instanceof Usage) return { code: 2, out: { ok: false, errors: [e.message] } };
     return { code: 1, out: { ok: false, errors: [e.message] } };

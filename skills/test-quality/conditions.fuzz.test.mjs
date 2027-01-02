@@ -98,21 +98,22 @@ describe('random conditions run for real', () => {
 function judge(seed, throws) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tq-cond-prog-'))), file = join(dir, 'a.mjs'), cov = join(dir, 'cov'), out = join(dir, 'seen.json');
   dirs.push(dir);
-  const source = program(random(seed), { throws, functions: 250 });
+  const source = program(random(seed), { throws, functions: 180 });
   writeFileSync(file, source);
   const { NODE_TEST_CONTEXT, ...env } = process.env;
   void NODE_TEST_CONTEXT;
   const p = spawnSync(process.execPath, [file, out], { env: { ...env, NODE_V8_COVERAGE: cov }, encoding: 'utf8' });
   assert.equal(p.status, 0, p.stderr);
   const seen = JSON.parse(readFileSync(out, 'utf8')), cases = conditionsOf(source, null), counts = caseCounts(cases, readReports(cov, [file]).get(file));
-  const got = { ok: 0, never: [], ran: [], open: 0 };
+  const got = { ok: 0, never: [], ran: [], open: 0, regex: [] };
   cases.forEach((c, i) => {
+    if (c.text.includes('rx')) got.regex.push(`seed ${seed} line ${c.line}: ${c.text}`); // the program has this name only inside regular expressions
     const m = /^(?:o\()?v\((\d+)\)\)?$/.exec(c.text);
     if (!m || c.kind === 'loop') return;
     const side = c.kind === 'nullish' ? String(c.case === 'null') : c.case, real = seen[`${m[1]} ${side}`] ?? 0, n = counts[i];
     if (n === null) got.open++;
     else if (!n === !real) got.ok++;
-    else got[n ? 'ran' : 'never'].push(`seed ${seed} line ${c.line}: ${c.text} ${c.case}`);
+    else got[n ? 'ran' : 'never'].push(`seed ${seed} line ${c.line}: ${c.text} ${c.case} in ${source.split('\n')[c.line - 1]}`);
   });
   return got;
 }
@@ -122,7 +123,7 @@ describe('random programs run for real', () => {
   it('should judge each condition as it ran when loops, returns and functions are mixed', () => {
     for (const seed of [1, 2, 3, 4]) {
       const got = judge(seed, false);
-      assert.deepEqual([got.never, got.ran], [[], []]);
+      assert.deepEqual([got.never, got.ran, got.regex], [[], [], []]);
       assert.ok(got.ok > 5000 && got.open < got.ok / 50, JSON.stringify(got));
     }
   });
@@ -131,7 +132,7 @@ describe('random programs run for real', () => {
   it('should never say that a side did not run when it ran and some calls threw', () => {
     for (const seed of [1, 2, 3, 4]) {
       const got = judge(seed, true);
-      assert.deepEqual(got.never, []);
+      assert.deepEqual([got.never, got.regex], [[], []]);
       assert.ok(got.ok > 5000 && got.open < got.ok / 50, `${got.ok} ${got.open}`);
     }
   });

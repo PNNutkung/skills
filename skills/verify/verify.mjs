@@ -101,7 +101,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), gh, s
     if (cmd === 'open') return open(v, deps);
     if (cmd === 'claims') return claims(v, deps);
     const ctx = locate(v, deps);
-    if (ctx.state.realRun) Object.assign(perf, added);
+    if (ctx.state.realRun) Object.assign(perf, added, { casesOptional: !ctx.state.cases });
     if (cmd === 'close') {
       removeRunWorktrees(ctx.state.repo, ctx.run);
       if (ctx.marker) removeFile(ctx.marker);
@@ -140,8 +140,8 @@ function open(v, { env, cwd, home, facts }) {
   if (old && old.run !== run) return { code: 1, out: { ok: false, errors: [`a verify run is open for ${old.slug} in this session: close it first (node verify.mjs close)`] } };
   const verifyFile = verifyPath(repo, v.slug);
   // a reopen of the open run keeps the first snapshot, so reopening never hides a change made since
-  const before = old ? readJson(join(run, FILES.state)) : null, kept = before?.snapshot;
-  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}), ...(!before || before.realRun ? { realRun: true } : {}) }); // realRun: the rules of ADR 0052; a run that is open since before keeps its own
+  const last = readJson(join(run, FILES.state)), before = old ? last : null, kept = before?.snapshot;
+  writePrivateJson(join(run, FILES.state), { slug: v.slug, repo, adr: adr?.path ?? null, opened: new Date().toISOString(), snapshot: kept ?? snapshot(repo), ...(facts ? { facts: true } : {}), ...(!before || before.realRun ? { realRun: true } : {}), ...(last?.cases ? { cases: true } : {}) }); // cases: also of a run that is closed or of another session, as the verify file is the same one; realRun: the rules of ADR 0052; a run that is open since before keeps its own
   writePrivateJson(marker, { run, repo, slug: v.slug, verifyFile, started: new Date().toISOString() });
   const c = context({ run, state: { slug: v.slug, repo, adr: adr?.path ?? null } });
   return { code: 0, out: { ok: true, run, slug: v.slug, adr: adr?.path ?? null, items: c.items, booked: c.booked, newFlags: c.newFlags, errors: c.errors, verifyFile, files: Object.fromEntries(['plan', 'answers', 'claims'].map(k => [k, join(run, FILES[k])])) } };
@@ -206,8 +206,14 @@ function checked(ctx, perf) {
 
 const shown = e => ({ id: e.id, env: e.env, kind: e.kind, run: e.run, ci: e.ci, flag: e.flag, image: e.image, accepted: e.accepted, missed: e.missed, approved: e.approved, perf: e.perf, number: e.number, expectLine: e.expectLine });
 
+/** status and close ask for the Cases section only when the run folder says that the check was on for the plan (ADR 0054). */
+function keepCases(ctx, perf) {
+  if (perf.cases && !ctx.state.cases) writePrivateJson(join(ctx.run, FILES.state), { ...ctx.state, cases: true });
+}
+
 function plan(ctx, perf) {
   const { r } = checked(ctx, perf);
+  keepCases(ctx, perf);
   return { code: r.ok ? 0 : 1, out: { ok: r.ok, errors: r.errors, plan: r.entries.map(shown), needsAsk: r.needsAsk } };
 }
 
@@ -388,6 +394,7 @@ async function run(v, ctx, deps) {
   if (wait) return { code: 1, out: { ok: false, errors: [wait] } };
   const { c, r } = checked(ctx, deps.perf);
   if (!r.ok) return { code: 1, out: { ok: false, errors: r.errors, needsAsk: r.needsAsk } };
+  keepCases(ctx, deps.perf); // run reads the plan too, and the plan command may be left out
   let entries = r.entries;
   const flags = deps.perf, thePlan = planOf(ctx), tries = flags.real ? thePlan.tries.map(t => t.id) : [];
   const want = v.only?.split(',').map(s => s.trim()).filter(Boolean);
@@ -479,7 +486,7 @@ async function run(v, ctx, deps) {
   const errors = duplicateErrors(readOr(f, ''), f);
   const open = openThings(readOr(f, ''), thePlan, flags, repo); // an --only run names what is open but is not judged by it
   const bad = failed.length || errors.length || needsSeen.length || (!want && open.length);
-  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), ...(open.length ? { open } : {}), ...(shared.length ? { shared: shared.map(g => ({ run: g[0].run, ids: g.map(e => e.id) })) } : {}), verifyFile: f, ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
+  return { code: bad ? 1 : 0, out: { ok: !bad, errors, ran: done.map(x => x.e.id), passed: done.filter(x => x.pass && x.result !== WAITING).map(x => x.e.id), failed, waiting: entries.filter(e => e.kind === KIND.remote).map(e => e.id), ...(deps.perf.imageSeen ? { needsSeen } : {}), ...(open.length ? { open } : {}), ...(shared.length ? { shared: shared.map(g => ({ run: g[0].run, ids: g.map(e => e.id) })) } : {}), verifyFile: f, ...(cov?.listFile() ? { casesFile: cov.listFile() } : {}), ...tags.warnings(), ...verifyPage(deps, f, ctx.run) } };
 }
 
 /** find --id ID ...: the verdict of a try or of an item that failed before (ADR 0052). */

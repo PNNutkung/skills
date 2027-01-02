@@ -4,11 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { adrDir, git, listAdrs, nul, readAt, tryGit } from './adrio.mjs';
+import { defaultBranchOf } from './default-branch.mjs';
 import { MANIFEST, compareVersions } from './numbers.mjs';
 
 const NET_TIMEOUT_MS = 30000;
 const PAGE = 100;
-const BASES = ['main', 'master'];
 const ADR_FILE = /^(\d{4})-.+\.md$/;
 
 const tryLine = (repo, args) => tryGit(repo, args)?.trim() ?? null;
@@ -18,13 +18,6 @@ const why = e => String(e.stderr || e.message).trim().split('\n').pop();
 /** The version in the text of a manifest, or null. Any text can come from a pull request, so only a string counts. */
 export function versionIn(text) {
   try { const { version } = JSON.parse(text); return typeof version === 'string' ? version : null; } catch { return null; }
-}
-
-/** The default branch as it was last fetched: { name, ref }, or null. */
-export function defaultBranch(repo) {
-  const head = tryLine(repo, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'])?.slice('origin/'.length);
-  const name = [head, ...BASES].filter(Boolean).find(n => tryLine(repo, ['rev-parse', '-q', '--verify', `refs/remotes/origin/${n}^{commit}`]));
-  return name ? { name, ref: `refs/remotes/origin/${name}` } : null;
 }
 
 /** The URL of origin as the user wrote it (get-url would apply insteadOf), or null. */
@@ -118,7 +111,7 @@ export function claims({ repo, env = process.env, online = true, gh = cli('gh', 
     if (v) version.push({ version: v, by });
   };
   if (online && originOf(repo)) {
-    const base = defaultBranch(repo);
+    const base = defaultBranchOf(repo, { remote: true }); // as it was last fetched
     if (base) {
       try { git(repo, ['fetch', '--quiet', 'origin', `+refs/heads/${base.name}:${base.ref}`], { timeout: NET_TIMEOUT_MS, env: { ...env, GIT_TERMINAL_PROMPT: '0' } }); } catch (e) { unread.push(`${base.name} could not be fetched (${why(e)})`); }
       const files = adrsOf(dir, nul(git(repo, ['ls-tree', '-r', '-z', '--name-only', base.ref])));

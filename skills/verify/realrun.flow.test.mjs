@@ -56,7 +56,7 @@ describe('the order and the counts of the runs', { concurrency: true }, () => {
     const fx = makeRepo(t, { items: ['AC1', 'AC2', 'AC3'], branch: { 'pick.mjs': pick }, env: { VERIFY_PROFILE_ENABLED: 'false' } });
     const r = await fx.verify(goodPlan(['AC1', 'AC2', 'AC3'].map(id => greet(id, { run: 'node pick.mjs a', expect: 'many' }))));
     assert.deepEqual(r.out.shared, [{ run: 'node pick.mjs a', ids: ['AC1', 'AC2', 'AC3'] }]);
-    assert.match(fx.section('Cases:'), /"n > 2" true: AC1, AC2, AC3$/m);
+    assert.match(fx.allCases(), /"n > 2" true: AC1, AC2, AC3$/m);
   });
 
   // Off / fail

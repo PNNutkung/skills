@@ -81,17 +81,38 @@ function exprStart(prev) {
 function lexJs(s, start, jsx, stopAtBrace, out, fail) {
   const { tokens, comments } = out;
   const braces = [], heads = []; // heads: for each open ( whether it belongs to an if, for, while or with
-  let headEnd; // the last ) of such a head: a value starts after it, `if (x) /re/.test(y)`
+  let headEnd; // the last ) of such a head, or the last } of a block: a value starts after it, `if (x) /re/.test(y)`
+  let label; // the last : after a case or a label: a statement starts after it
+  // one for each open ( [ { or ${. block: it holds statements; ends: its } ends one; asks: the ? with no : yet, also the one of a?: string; waits: the `function` or `class` with no { yet
+  const levels = [{ block: !stopAtBrace, asks: 0 }];
   let i = start;
   const n = s.length;
   const push = (t, v, pos, end, more) => tokens.push({ t, v, pos, endPos: end, ...more });
   const prevTok = () => tokens[tokens.length - 1];
+  const level = () => levels[levels.length - 1];
+  const close = () => (levels.length > 1 ? levels.pop() : levels[0]);
+  /** Does a statement start after token k (and not a value inside an expression)? */
+  const atStatement = k => {
+    const t = tokens[k];
+    if (!t) return !stopAtBrace;
+    if (t.t === 'id' && t.v === 'async') return atStatement(k - 1);
+    return !exprStart(t) || t === label || t.v === ';' && t.t === 'p' || (t.t === 'id' && (t.v === 'else' || t.v === 'do')) || (t.t === 'p' && t.v === '{' && level().block);
+  };
+  const openBrace = () => {
+    const at = level(), prev = prevTok(), mark = prev?.t === 'p' ? prev.v : null, { waits } = at;
+    let now = { block: atStatement(tokens.length - 1) };
+    if (mark === '=>') now = { block: true };
+    else if (waits && mark && !/^(?:[)\]}]|>+)$/.test(mark)) now = { block: false }; // a type in front of the body: function (): { a: number } {
+    else if (waits) { now = { block: waits.word === 'function', ends: waits.statement }; at.waits = undefined; }
+    levels.push({ ends: now.block, ...now, asks: 0 });
+  };
   const tplScan = (from, first) => { // from: first char after ` or }
     const [all, body, end] = exec(TPL, s, from);
-    if (end === '${') { push(first ? 'tplh' : 'tplm', body, from - 1, from + all.length); braces.push('tpl'); }
+    if (end === '${') { push(first ? 'tplh' : 'tplm', body, from - 1, from + all.length); braces.push('tpl'); if (first) levels.push({ block: false, asks: 0 }); }
     else {
       if (!end) fail(from - 1, 'unterminated template literal');
       push(first ? 'tpl' : 'tplt', body, from - 1, from + all.length);
+      if (!first) close();
     }
     return from + all.length;
   };
@@ -122,12 +143,13 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
       continue;
     }
     if (c === '`') { i = tplScan(i + 1, true); continue; }
-    if (c === '{') { braces.push('{'); push('p', c, i, i + 1); i++; continue; }
+    if (c === '{') { openBrace(); braces.push('{'); push('p', c, i, i + 1); i++; continue; }
     if (c === '}') {
       const top = braces.pop();
       if (top === 'tpl') { i = tplScan(i + 1, false); continue; }
       if (top === undefined && stopAtBrace) return i + 1;
       push('p', c, i, i + 1);
+      if (close().ends) headEnd = prevTok();
       i++;
       continue;
     }
@@ -150,8 +172,9 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
       continue;
     }
     if (ID_START.test(c)) {
-      const j = sticky(ID_REST, s, i + 1);
-      push('id', s.slice(i, j), i, j);
+      const j = sticky(ID_REST, s, i + 1), id = s.slice(i, j);
+      if ((id === 'function' || id === 'class') && !(prevTok()?.t === 'p' && ['.', '?.'].includes(prevTok().v))) level().waits = { word: id, statement: atStatement(tokens.length - 1) };
+      push('id', id, i, j);
       i = j;
       continue;
     }
@@ -159,6 +182,11 @@ function lexJs(s, start, jsx, stopAtBrace, out, fail) {
     if (p === '(') heads.push(prevTok()?.t === 'id' && HEAD_WORDS.has(prevTok().v) && !['.', '?.'].includes(tokens.at(-2)?.v));
     push('p', p, i, i + p.length);
     if (p === ')' && heads.pop()) headEnd = prevTok();
+    if (p === '(' || p === '[') levels.push({ block: false, asks: 0 });
+    else if (p === ')' || p === ']') close();
+    else if (p === ';') level().waits = undefined; // a signature of TypeScript has no body
+    else if (p === '?') level().asks++;
+    else if (p === ':') { if (level().asks) level().asks--; else if (level().block) label = prevTok(); }
     i += p.length;
   }
   if (stopAtBrace) { fail(start, 'unterminated JSX expression'); return n; }

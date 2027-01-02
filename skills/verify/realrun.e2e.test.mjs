@@ -54,8 +54,8 @@ describe('the CLI with default flags', { concurrency: true }, () => {
     assert.equal(closed.code, 0, JSON.stringify(closed.out));
     const md = fx.md();
     assert.match(md, /^profile: time \d+ ms -> \d+ ms \(.*; \d+ \+ \d+ runs$/m);
-    assert.match(fx.section('Cases:'), /^src\/a\.mjs:1 "n > 0" true: AC1$/m);
-    assert.match(fx.section('Cases:'), /^src\/a\.mjs:1 "n > 0" false: T1$/m);
+    assert.equal(readFileSync(join(opened.out.run, 'cases.txt'), 'utf8'), 'src/a.mjs:1 "n > 0" true: AC1\nsrc/a.mjs:1 "n > 0" false: T1\n');
+    assert.match(fx.section('Cases:'), /^every case had a real run$/m);
     assert.match(fx.section('Tests:'), /^node 24: success$/m);
     assert.match(readFileSync(bin.log, 'utf8'), new RegExp(`"api","repos/\\{owner\\}/\\{repo\\}/commits/${fx.git('rev-parse', 'HEAD')}/check-runs\\?per_page=100&page=1"`));
   });

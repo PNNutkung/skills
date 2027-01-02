@@ -3,7 +3,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { openBugs } from './bugs.mjs';
-import { caseRuns, openCases } from './cases.mjs';
+import { CASES_ID, caseRuns, openCases } from './cases.mjs';
 import { TESTS_ID, ciAll, testsSection } from './ci.mjs';
 import { git, readJson, writePrivateJson } from './io.mjs';
 import { markedSections, splitSections } from './marker.mjs';
@@ -98,7 +98,7 @@ export function saveVerdict(runDir, id, lines) {
 }
 export const isVerdictLine = l => BUG_LINE.test(l) || l.startsWith('test: ');
 
-/** Everything that keeps the run open: a try, a CI job, a case or a bug. on: the flags { real, cases, bugs }. */
+/** Everything that keeps the run open: a try, a CI job, a case or a bug. on: the flags { real, cases, bugs }; casesOptional: the plan was made with no cases check, so its file may have no Cases section. */
 export function openThings(md, plan, on, repo) {
   const marked = markedSections(md), tests = on.real ? marked.get(TESTS_ID) : null, planned = triesOf(plan).map(t => t.id);
   const at = tests && fieldOf(tests.body, 'commit'), head = tests && headOf(repo);
@@ -111,7 +111,7 @@ export function openThings(md, plan, on, repo) {
     ...(tests && !tests.intact ? ['Tests: the section was edited by hand: run verify again'] : []),
     ...(tests && fieldOf(tests.body, 'result') !== 'pass' ? [`Tests: ${fieldOf(tests.body, 'why')}`] : []),
     ...(tests && at !== head ? [`Tests: the CI jobs are those of ${at?.slice(0, 7)}, and the code is at ${head.slice(0, 7)}: verify.mjs status reads them again`] : []),
-    ...(on.cases ? openCases(md) : []),
+    ...(on.cases && !(on.casesOptional && !marked.has(CASES_ID)) ? openCases(md) : []),
     ...(on.bugs ? openBugs(md).map(o => o.why) : []),
   ];
 }

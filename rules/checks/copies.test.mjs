@@ -3,7 +3,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -37,6 +37,8 @@ describe('verify keeps byte copies of the paired-agent-tdd tag modules', () => {
       ['skills/paired-agent-tdd/tags.mjs', 'skills/verify/tags.mjs'],
       ['skills/paired-agent-tdd/testlines.mjs', 'skills/verify/testlines.mjs'],
       ['skills/review-page/words.mjs', 'skills/ticket-writer/words.mjs'],
+      ['skills/wiki/default-branch.mjs', 'skills/verify/default-branch.mjs'],
+      ['skills/wiki/default-branch.mjs', 'skills/definition-of-done/default-branch.mjs'],
     ]);
   });
 
@@ -110,5 +112,32 @@ describe('verify keeps byte copies of the paired-agent-tdd tag modules', () => {
   it('should exit 0 when the CLI finds the copies the same', () => {
     const r = spawnSync(process.execPath, [CHECK, '--root', fixture()], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+describe('the lookup of the default branch has one source', () => {
+  const SOURCE = 'skills/wiki/default-branch.mjs', TWO = ['skills/verify/default-branch.mjs', 'skills/definition-of-done/default-branch.mjs'];
+
+  // OneLookup / fail
+  it('should exit 1 with the cp fix of each copy when the copies of the lookup differ', () => {
+    const root = fixture({ [SOURCE]: 'new\n', [TWO[0]]: 'old\n', [TWO[1]]: 'old\n' });
+    const r = spawnSync(process.execPath, [CHECK, '--root', root], { encoding: 'utf8' });
+    assert.equal(r.status, 1, r.stdout);
+    assert.deepEqual(JSON.parse(r.stdout), { ok: false, diffs: TWO.map(copy => ({ source: SOURCE, copy })) });
+    assert.equal(r.stderr, TWO.map(copy => `${copy} differs from ${SOURCE}: cp ${SOURCE} ${copy}\n`).join(''));
+  });
+
+  // OneLookup / edge
+  it('should name only the copy that is gone when the other one is the same', () => {
+    assert.deepEqual(checkCopies(fixture({ [SOURCE]: 'new\n', [TWO[0]]: 'new\n', [TWO[1]]: null })), { ok: false, diffs: [{ source: SOURCE, copy: TWO[1] }] });
+  });
+
+  // OneLookup / happy
+  // it reads the code of three skills, which no import of this file reaches
+  // allow: Blank OneLookup
+  it('should find origin/HEAD only in the source and its copies when the code of the three skills is read', () => {
+    const code = f => readFileSync(join(ROOT, f), 'utf8').split('\n').filter(l => !/^\s*(?:\/\/|\/?\*)/.test(l)).join('\n');
+    const files = ['wiki', 'verify', 'definition-of-done'].flatMap(skill => readdirSync(join(ROOT, 'skills', skill)).filter(f => f.endsWith('.mjs') && !f.endsWith('.test.mjs')).map(f => `skills/${skill}/${f}`));
+    assert.deepEqual(files.filter(f => code(f).includes('origin/HEAD')), [SOURCE, ...TWO]);
   });
 });

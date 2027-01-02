@@ -5,6 +5,7 @@
 import { realpathSync, rmSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { baselineLine, readBaseline } from './baseline.mjs';
+import { defaultBranchOf } from './default-branch.mjs';
 import { judge } from './expect.mjs';
 import { git } from './io.mjs';
 import { checkNumber, fmt, sameValues } from './number.mjs';
@@ -13,26 +14,15 @@ import { runCommand } from './runner.mjs';
 
 const MS_PER_SEC = 1000;
 const WARMUP_RUNS = 1;
-const ORIGIN_HEAD = 'refs/remotes/origin/HEAD';
-const FALLBACK_BRANCHES = ['main', 'master'];
 
 const gitErr = e => String(e.stderr || e.message).trim().split('\n')[0];
-
-/** The default branch: the origin/HEAD target, else main, else master; null when none exists. */
-export function defaultBranch(repo) {
-  try { return git(repo, ['symbolic-ref', '--quiet', '--short', ORIGIN_HEAD]).trim(); } catch { /* no remote default */ }
-  for (const b of FALLBACK_BRANCHES) {
-    try { git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${b}`]); return b; } catch { /* try the next */ }
-  }
-  return null;
-}
 
 /** The base ref of a comparison: perf.base, else the merge base of HEAD and the default branch. Throws an Error naming what is missing. */
 export function baseRef(repo, perf) {
   if (perf.base !== undefined) return perf.base;
-  const branch = defaultBranch(repo);
-  if (!branch) throw new Error('perf base: no origin/HEAD, main or master to take the merge base with: set perf.base');
-  try { return git(repo, ['merge-base', 'HEAD', branch]).trim(); } catch (e) { throw new Error(`perf base: git merge-base HEAD ${branch} failed: ${gitErr(e)}`); }
+  const branch = defaultBranchOf(repo)?.ref; // the whole name: a tag can have the short one
+  if (!branch) throw new Error('perf base: no default branch on origin or in this clone to take the merge base with: set perf.base');
+  try { return git(repo, ['merge-base', 'HEAD', branch]).trim(); } catch (e) { throw new Error(`perf base: git merge-base HEAD ${branch.replace(/^refs\/(?:remotes|heads)\//, '')} failed: ${gitErr(e)}`); }
 }
 
 /** The message of baseRef for a comparison that no perf entry asked for. */

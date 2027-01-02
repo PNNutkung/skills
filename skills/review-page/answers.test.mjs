@@ -277,7 +277,7 @@ describe('saving the answers file', () => {
       writeFileSync(lock, '');
       const at = Date.now() / 1000 - age;
       utimesSync(lock, at, at);
-      assert.deepEqual(saveAnswers(file, [clear('Q1', 'B')], T2), { error: `another session is saving answers to ${file}: run the command again` });
+      assert.deepEqual(saveAnswers(file, [clear('Q1', 'B')], T2, { waitMs: 20 }), { error: `another session is saving answers to ${file}: run the command again` });
       assert.equal(readFileSync(file, 'utf8'), 'A1: A\n');
       assert.deepEqual(readdirSync(dir).sort(), ['answers.md', 'answers.md.lock']);
     }
@@ -425,7 +425,7 @@ describe('sessions that save together', () => {
 
   // Save / fail
   it('should name the file to delete when a run died while it removed an old lock', () => {
-    const dir = folder(), file = join(dir, 'answers.md'), lock = `${file}.lock`, save = () => saveAnswers(file, [clear('Q1', 'A')], T1);
+    const dir = folder(), file = join(dir, 'answers.md'), lock = `${file}.lock`, save = () => saveAnswers(file, [clear('Q1', 'A')], T1, { waitMs: 20 });
     for (const f of [lock, `${lock}.clear`]) writeFileSync(f, '');
     utimesSync(lock, 1000, 1000);
     assert.deepEqual(save(), { error: `another session is saving answers to ${file}: run the command again` }, 'the other session still works');

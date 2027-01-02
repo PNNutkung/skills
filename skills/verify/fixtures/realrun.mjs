@@ -119,6 +119,8 @@ export function makeRepo(t, { items = ['AC1'], booked = '[cloud] this container'
   fx.noneFound = async (ids = ['T1', 'T2', 'T3']) => {
     for (const id of ids) { const r = await fx.find(id, '--none'); assert.equal(r.code, 0, JSON.stringify(r.out)); }
   };
+  /** The full list of the cases, in the run folder. */
+  fx.allCases = () => readFileSync(join(fx.run_dir, 'cases.txt'), 'utf8');
   fx.md = () => readFileSync(join(repo, 'docs', 'verify', `${SLUG}.md`), 'utf8');
   /** The body of one section, after a check that its marker is intact. */
   fx.section = id => {

@@ -6,13 +6,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { defaultBranchOf } from './default-branch.mjs';
 import { GENERATED, globMatch, parsePage } from './format.mjs';
 import { WIKI, kindOf } from './lint.mjs';
 import { ALL, TAGS } from './pushes.mjs';
 
 export const CONFIG = 'skills.wiki';
-// a repo with none of these has no default branch that we know: then no push is refused
-const DEFAULT_REFS = ['origin/HEAD', 'origin/main', 'origin/master', 'main', 'master', 'origin/develop', 'origin/trunk', 'develop', 'trunk'];
 
 const gitBytes = (root, args, input = '') => execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', '-c', 'core.safecrlf=false', ...args], { input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: Infinity });
 export const git = (root, args, input) => gitBytes(root, args, input).toString('utf8');
@@ -45,12 +44,8 @@ export const wikiOfLine = (dir, session) => (dir?.includes('$') ? null : findWik
 
 export const currentBranch = root => tryGit(root, ['symbolic-ref', '--short', '-q', 'HEAD']);
 export const hasRef = (root, ref) => tryGit(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]) !== null;
-const defaultRef = root => DEFAULT_REFS.find(ref => hasRef(root, ref)) ?? null;
-/** main, master ... : the name of the default branch, or null. */
-export function defaultBranch(root) {
-  const ref = defaultRef(root);
-  return ref === 'origin/HEAD' ? git(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).trim().replace(/^origin\//, '') : ref && basename(ref);
-}
+/** main, master ... : the name of the default branch, or null: then no push is refused. */
+export const defaultBranch = root => defaultBranchOf(root)?.name ?? null;
 
 // ---------------------------------------------------------------- lists of files
 /** The files of a commit, with their git mode; none for null. */
@@ -78,7 +73,7 @@ export function changes(from, to) {
 }
 
 /** The commit where tip left base (the default branch when base is not given), or null when git knows none. */
-export function forkPoint(root, tip = 'HEAD', base = defaultRef(root)) {
+export function forkPoint(root, tip = 'HEAD', base = defaultBranchOf(root)?.ref) {
   return base && (tryGit(root, ['merge-base', base, tip]) || null);
 }
 
@@ -157,7 +152,7 @@ function branchProblem(root, { name, tip, base, files }) {
 
 /** Why a push of rev must wait: { name, why }, or null. rev null: what is checked out; ALL: every branch. pages(root, { tip, base, files }): the errors of the wiki pages in tip (branchErrors). */
 export function pushProblem(root, rev = null, pages = () => []) {
-  const own = defaultBranch(root), from = defaultRef(root), lists = new Map(); // many branches start at the same commit
+  const own = defaultBranch(root), from = defaultBranchOf(root)?.ref, lists = new Map(); // many branches start at the same commit
   const listOf = fork => { if (!lists.has(fork)) lists.set(fork, filesOf(root, fork)); return lists.get(fork); };
   const tips = [];
   for (const { name, tip } of tipsOf(root, rev)) {

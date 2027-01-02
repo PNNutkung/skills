@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { checkUse, percentile } from './users.mjs';
 
 const WHO = 'AC1: say who uses it: users: { check } when people share a file, a database or a server, or alone: "<why one person at a time>"';
+const BOTH = 'AC1: give users or alone, not both: take out the one that does not fit';
 const LEVELS = 'AC1: users.levels must be rising whole numbers from 1 to 200';
 const CHECK = 'AC1: users.check is missing: a command that shows that the data is right after the runs';
 const ALIVE = 'AC1: users.alive is missing: a command that shows that the system still answers';
@@ -24,9 +25,24 @@ test('should give no error when an entry says alone in 3 words or names users wi
 });
 
 // Alone / fail
-test('should ask who uses it when an entry has neither, both or a short alone', () => {
-  const cases = [base, shared({}, { alone: 'each person has a file' }), alone({ alone: 'one person' }), alone({ alone: '' })];
+test('should ask who uses it when an entry has neither users nor alone or a short alone', () => {
+  const cases = [base, alone({ alone: 'one person' }), alone({ alone: '' })];
   for (const e of cases) assert.deepEqual(errors(e), [WHO], JSON.stringify(e));
+});
+
+// NotBoth / happy
+test('should say to give one of the two when an entry has users and alone', () => {
+  for (const text of ['each person has a file', 'me', '']) assert.deepEqual(errors(shared({}, { alone: text })), [BOTH], JSON.stringify(text));
+});
+
+// NotBoth / fail
+test('should also name the missing check when an entry has alone and users without one', () => {
+  assert.deepEqual(errors(shared({ check: undefined }, { alone: 'each person has a file' })), [BOTH, CHECK]);
+});
+
+// NotBoth / edge
+test('should ask only for a local run when an entry of another kind has users and alone', () => {
+  assert.deepEqual(errors({ id: 'AC1', kind: 'ci', users: { check: 'true' }, alone: 'each person has a file' }), ['AC1: users need a local run: verify.mjs starts them itself, on this machine or a test system']);
 });
 
 // Alone / edge

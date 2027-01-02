@@ -302,12 +302,15 @@ describe('answers command', () => {
     assert.equal((await run(['page', file])).code, 1, 'a new page still needs them');
   });
 
-  // Save / fail
-  it('should exit 1 and change nothing when another session saves at the same time', async () => {
-    const { at, file } = setup(TWO, { files: { 'answers.md.lock': '' } });
-    assert.deepEqual(await run(['answers', file, '--line', 'Q1 A']),
-      { code: 1, out: { ok: false, errors: [`another session is saving answers to ${at('answers.md')}: run the command again`] } });
+  // the one test that waits the whole 5 seconds: the command has no option for a shorter wait
+  // DeadLock / fail
+  it('should exit 1 and change nothing when another session saves at the same time', () => {
+    const { at, file } = setup(TWO, { files: { 'answers.md.lock': 'theirs' } }), start = performance.now();
+    const r = spawnSync(process.execPath, [CLI, 'answers', file, '--line', 'Q1 A'], { encoding: 'utf8', env: { ...process.env, ...EN } }), took = performance.now() - start;
+    assert.deepEqual([r.status, JSON.parse(r.stdout), r.stderr], [1, { ok: false, errors: [`another session is saving answers to ${at('answers.md')}: run the command again`] }, '']);
     assert.ok(!existsSync(at('answers.md')));
+    assert.equal(text(at('answers.md.lock')), 'theirs');
+    assert.ok(took >= 5000, `it gave up after ${took} ms`);
   });
 });
 

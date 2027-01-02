@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 
 const LOCK_STALE_MS = 10_000; // a save takes milliseconds: an older lock was left by a run that died
+const WAIT_MS = 5000, AGAIN_MS = 5; // how long a save waits for the lock of another one, and how often it looks
 const PART = /(?:^|[,;\n])[ \t]*(?=[Qq]\d+\b)/, PART_D = /(?:^|[,;\n])[ \t]*(?=[QqDd]\d+\b)/;
 const NO_PICK = /^\?[ \t]*(?::\s*|$)/; // the page writes ? when no option is picked: what follows is a note, also when it starts with a letter (one letter alone is a pick)
 const RANGE = /^[-\u2013][ \t]*[QqDd]?\d/;
@@ -158,17 +159,18 @@ export const decidedFile = file => `${file.replace(/\.md$/i, '')}.decided.md`;
 
 /**
  * Merges the answers into the file, and the decisions into decidedFile(file), under one lock and through temp files: no half file after a crash, no
- * lost answer when two sessions save. -> { saved, decided? } or { error }
+ * lost answer when two sessions save. While another session holds the lock it looks again until waitMs is over (ADR 0054). -> { saved, decided? } or { error }
  */
-export function saveAnswers(file, answers, time) {
+export function saveAnswers(file, answers, time, { waitMs = WAIT_MS } = {}) {
   const lock = `${file}.lock`, mine = randomUUID(), parts = [{ kind: 'D', to: decidedFile(file) }, { kind: 'A', to: file }].map(p => ({ ...p, tmp: `${p.to}.${mine}.tmp` }));
   const busy = { error: `another session is saving answers to ${file}: run the command again` };
   const held = () => { try { return readFileSync(lock, 'utf8') === mine; } catch { /* gone: not ours */ } };
-  clearOld(lock);
-  try { writeFileSync(lock, mine, { flag: 'wx', mode: 0o600 }); } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
+  for (const end = performance.now() + waitMs; ;) {
+    clearOld(lock);
+    try { writeFileSync(lock, mine, { flag: 'wx', mode: 0o600 }); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
     if (isOld(lock) && isOld(clearingOf(lock))) return { error: `a run died while it removed an old lock: delete ${clearingOf(lock)}, then run the command again` };
-    return busy;
+    if (performance.now() >= end) return busy;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, AGAIN_MS);
   }
   try {
     const all = [...answers], saved = { A: [] }, made = parts.filter(({ kind }) => all.some(a => a.id.startsWith(idOf[kind])));

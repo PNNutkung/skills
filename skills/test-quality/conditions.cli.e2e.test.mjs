@@ -1,4 +1,4 @@
-// End-to-end tests of the condition stage of the test-quality command (ADR 0052 DoD Cases and Langs): tq.mjs runs the cover command of a small temp repo and
+// End-to-end tests of the condition stage of the test-quality command (ADR 0052 DoD Cases and Langs, ADR 0054 DoD RareShapes and NotTold): tq.mjs runs the cover command of a small temp repo and
 // names each case of a changed condition that never ran.
 //   node --test skills/test-quality/conditions.cli.e2e.test.mjs
 import { after, describe, it } from 'node:test';
@@ -109,5 +109,57 @@ describe('the condition stage', () => {
     const got = tq(repo({ 'src/a.mjs': sourceOf() }), '--stage', 'condition');
     assert.equal(got.code, 2, got.stderr);
     assert.match(got.out.error, /condition stage needs --cover-cmd/);
+  });
+});
+
+/** The results of a repo that changes src/a.mjs to `lines`; calls: [the arguments of f, the result]. */
+function shape(lines, calls) {
+  const tests = calls.map(([args, want]) => `test('should give ${want} when given ${args}', () => { assert.equal(f(${args}), ${want}); });`);
+  const got = condition(repo({ 'src/a.mjs': `${lines.join('\n')}\n`, 'test/a.test.mjs': ["import { test } from 'node:test';", "import assert from 'node:assert/strict';", "import { f } from '../src/a.mjs';", ...tests, ''].join('\n') }));
+  return { code: got.code, lines: got.lines, notes: got.out.notes.filter(n => n.startsWith('src/a.mjs')), condition: got.out.condition };
+}
+
+describe('the condition stage on rare shapes of code', () => {
+  const LOOP = ['export function f(a, b) {', '  let i = 0;', '  while (i++ < a || b-- > 0) { function g() {} }', '  return i;', '}'];
+  const LAST = ['export function f(a, b) {', '  let i = 0;', '  const run = () => { while (i++ < a || b-- > 0) { function g() {} } };', '  run();', '  return i;', '}']; // nothing follows the loop in its function
+  const OPEN = 'src/a.mjs:3 "i++ < a || b-- > 0" no round: cannot be told from the run counts';
+
+  // RareShapes / happy
+  it('should exit 0 when the changed line is a loop with only a function in its body and its tests cover both sides', () => {
+    for (const lines of [LAST, LOOP]) assert.deepEqual(shape(lines, [['2, 0', 3], ['0, 1', 2]]), { code: 0, lines: [], notes: [OPEN], condition: { total: 6, ran: 5 } });
+  });
+
+  // RareShapes / fail
+  it('should exit 1 and name the side when the tests of such a loop leave one side out', () => {
+    assert.deepEqual(shape(LOOP, [['2, 0', 3]]), { code: 1, lines: [`TQ Condition src/a.mjs:3 "b-- > 0" was never true; fix: ${FIX}`], notes: [OPEN], condition: { total: 6, ran: 4 } });
+  });
+
+  // RareShapes / edge
+  it('should exit 0 and count only the real conditions when a regular expression, a computed name and an arrow function stand next to them', () => {
+    const lines = ['export function f(a) {', '  if (a) { a++; }', "  /x||y/.test('x');", '  const o = { [a && 1]() { } };', '  if (a) q => 1, a++;', '  return a;', '}'];
+    assert.deepEqual(shape(lines, [['1', 3], ['0', 0]]), { code: 0, lines: [], notes: [], condition: { total: 6, ran: 6 } });
+  });
+
+  // NotTold / happy
+  it('should exit 0 with a note when only a side of a logical assignment that V8 does not count is left', () => {
+    assert.deepEqual(shape(['export function f(x, a, b) {', '  x ??= a || b;', '  return x;', '}'], [['null, 0, 2', 2], ['null, 1, 2', 1]]), {
+      code: 0, lines: [], condition: { total: 4, ran: 1 },
+      notes: ['"x" null', '"x" not null', '"a" true'].map(c => `src/a.mjs:2 ${c}: cannot be told from the run counts`),
+    });
+  });
+
+  // NotTold / fail
+  it('should exit 1 for the known side and note the other one when the right side of a logical assignment never ran', () => {
+    assert.deepEqual(shape(['export function f(x, a, b) {', '  x ??= a || b;', '  return x;', '}'], [['5, 1, 2', 5]]), {
+      code: 1, lines: [`TQ Condition src/a.mjs:2 "a" was never false; fix: ${FIX}`], condition: { total: 4, ran: 0 },
+      notes: ['"x" null', '"x" not null', '"a" true'].map(c => `src/a.mjs:2 ${c}: cannot be told from the run counts`),
+    });
+  });
+
+  // NotTold / edge
+  it('should exit 0 with no note for the condition when the right side is a ternary and both sides ran', () => {
+    assert.deepEqual(shape(['export function f(x, a) {', '  x ||= a ? 1 : 2;', '  return x;', '}'], [['0, 1', 1], ['0, 0', 2]]), {
+      code: 0, lines: [], condition: { total: 4, ran: 2 }, notes: ['"x" true', '"x" false'].map(c => `src/a.mjs:2 ${c}: cannot be told from the run counts`),
+    });
   });
 });

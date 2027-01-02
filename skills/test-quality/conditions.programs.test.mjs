@@ -72,7 +72,7 @@ describe('the counts of whole programs', { concurrency: true }, () => {
   // Cases / edge
   it('should count in the nearest place around it when a body starts with an arrow function', async () => {
     const r = await counts('function f(a, b, c) {\n  if (a) { if (b) q => 1, c && a; }\n}\nf(0, 1, 1);\nf(1, 0, 1);\nf(1, 1, 1);\n');
-    assert.deepEqual(r.filter(l => l.startsWith('2 c ')), ['2 c true = 1', '2 c false = 1']); // the count of b is a known limit: conditions.limits.test.mjs
+    assert.deepEqual(r, ['2 a true = 2', '2 a false = 1', '2 b true = 1', '2 b false = 1', '2 c true = 1', '2 c false = 0']);
   });
 
   // Cases / edge

@@ -19,10 +19,12 @@ const STOP_WORDS = new Set(['return', 'throw', 'case', 'default', 'else', 'do', 
 const JOIN_WORDS = new Set(['typeof', 'void', 'delete', 'await', 'new', 'in', 'instanceof', 'as', 'satisfies', 'extends', 'keyof', 'infer']); // words inside an expression or a type
 const LITERAL_WORDS = new Set(['true', 'false', 'null']);
 const JUMPS = new Set(['break', 'continue', 'return', 'throw']);
+const ENDS_AT_LINE = new Set(['break', 'continue', 'return']); // no value or label of theirs stands on the next line
 const LOOPS = new Set(['for', 'while', 'do']);
 const HEADS = new Set(['if', 'for', 'while', 'with', 'switch', 'catch', 'await']); // the words before a ( ) that no value follows
 const PREFIX_WORDS = new Set(['typeof', 'void', 'delete', 'await', 'new']);
 const ASSIGNS = { '??=': 'nullish', '||=': 'truth', '&&=': 'truth' };
+const MEMBER_WORDS = new Set(['static', 'get', 'set', 'async', 'accessor', 'public', 'private', 'protected', 'readonly', 'override']); // what can stand before the name of a member; Node takes members with declare or abstract out, so their names never run
 const PATTERN_AFTER = ['(', ',', '[', ':', '...'], DECLARES = ['const', 'let', 'var']; // what stands before the { of a pattern
 const SPLIT_FROM = 60; // a chain of more operators than this is cut in the middle, so that a very long one does not fill the stack
 
@@ -33,6 +35,7 @@ export function conditionsOf(source, lines, lang = 'js') {
   const found = [], used = new Set(); // used: the logical operators that a condition around them judged already
   const is = (i, v) => T[i]?.t === 'p' && T[i].v === v;
   const isTs = /ts/.test(lang);
+  const dead = []; // for a token after a jump in the same block: the index of the jump
   const word = (i, v) => T[i]?.t === 'id' && T[i].v === v && !is(i - 1, '.') && !is(i - 1, '?.');
   const closeOf = i => (M[i] > i ? M[i] : -1);
   const next = i => Math.max(i, closeOf(i)) + 1;
@@ -51,7 +54,8 @@ export function conditionsOf(source, lines, lang = 'js') {
     return q(at => between(Math.min(a.est(at), b.est(at)), lo(at), hi(at)), lo, hi);
   }
   const rawQ = i => q(raw(i));
-  const add = (lo, hi, kind, name, count) => {
+  const add = (lo, hi, kind, name, counted) => {
+    const count = dead[lo] === undefined ? counted : at => (at.same(T[lo].pos, T[dead[lo]].pos) ? 0 : counted(at));
     const from = T[lo].line, to = T[hi - 1].line;
     if (lines && !Array.from({ length: to - from + 1 }, (_, k) => from + k).some(l => lines.has(l))) return;
     const text = src.slice(T[lo].pos, T[hi - 1].endPos).replace(/\s+/g, ' ');
@@ -137,6 +141,7 @@ export function conditionsOf(source, lines, lang = 'js') {
       const kind = kindOf(i), h = head(i);
       if (!T[i]) return i;
       if (is(i, '{')) return next(i);
+      if (ENDS_AT_LINE.has(kind) && T[i + 1] && newLine(i + 1)) return i + 1;
       if (h && kind === 'if') { const e = stmtEnd(h.body); if (!word(e, 'else')) return e; i = e + 1; continue; }
       if (h && (kind === 'for' || kind === 'while' || kind === 'switch' || kind === 'with')) { i = h.body; continue; }
       if (kind === 'do') { const e = stmtEnd(i + 1), w = word(e, 'while') ? next(e + 1) : e; return is(w, ';') ? w + 1 : w; }
@@ -165,7 +170,10 @@ export function conditionsOf(source, lines, lang = 'js') {
     if (is(i, '{')) {
       let last = i + 1;
       if (last >= closeOf(i)) return n;
-      for (let k = stmtEnd(last); k < closeOf(i); k = stmtEnd(last)) last = Math.max(k, last + 1);
+      for (let k = stmtEnd(last); k < closeOf(i); k = stmtEnd(last)) {
+        if (JUMPS.has(kindOf(last))) return q(() => 0);
+        last = Math.max(k, last + 1);
+      }
       return done(last, flow(last));
     }
     if (kind === 'if' && h) {
@@ -175,6 +183,21 @@ export function conditionsOf(source, lines, lang = 'js') {
     }
     for (let k = i; k < e; k = is(k, '{') && isFunction(k) ? next(k) : k + 1) if (JUMPS.has(kindOf(k))) return null;
     return n;
+  }
+  const ends = new Map();
+  /** The end of the whole value after the operator at k, with each assignment, arrow, ternary and yield in it: `a = b ? c : d`. */
+  function valueEnd(k) {
+    const ops = []; // each operator of a chain ends at the same place: a long chain is read once
+    let op = k, end = ends.get(k);
+    while (end === undefined) {
+      ops.push(op);
+      const e = endOf(op), colon = is(e, '?') ? colonOf(e) : -1;
+      if (colon > 0) op = colon;
+      else if (T[e]?.t === 'p' && (is(e, '=>') || /^[^=!<>]+=$|^(?:=|<<=|>>=|>>>=)$/.test(T[e].v)) || (e === op + 1 && word(e, 'yield'))) op = e;
+      else end = e;
+    }
+    for (const o of ops) ends.set(o, end);
+    return end;
   }
   const isFunction = i => is(i - 1, '=>') || (is(i - 1, ')') && !HEADS.has(T[M[i - 1] - 1]?.v));
   /** How often the condition after the body of a loop was read: each round that ended or came to a `continue` of this loop. */
@@ -217,6 +240,20 @@ export function conditionsOf(source, lines, lang = 'js') {
     const f = q(at => at(after)); // nothing leaves the loop to the code after it but its condition
     truth(node, sure(n, rounds, f), rounds, f);
   }
+  /** The index of the { of the class whose word is at i, or -1. */
+  function classBody(i) {
+    for (let k = i + 1; k < T.length && !(M[k] < k) && !is(k, ';');) {
+      if (is(k, '{')) return k;
+      if (word(k, 'class')) { // class A extends class { } { }
+        const inner = classBody(k);
+        if (inner < 0) return -1;
+        k = next(inner);
+      } else k = nextInType(k);
+    }
+    return -1;
+  }
+  const classEnds = new Set(); // the } of each class: a word that stands right inside one is a name, such as the method return() of an iterator
+  const clauseColons = new Set(); // the colon of each case and default: not the one of a label
   const inBraces = k => { for (let i = k - 1; i >= 0; i = M[i] < i ? M[i] - 1 : i - 1) if (closeOf(i) > i) return is(i, '{'); return false; };
   function colonOf(k) {
     let depth = 0, colon = k + 1;
@@ -261,6 +298,8 @@ export function conditionsOf(source, lines, lang = 'js') {
 
   // ---- the places where V8 counts: spans[i] are the spans [end, node] that start at token i; the last one that is still open holds for a token
   const spans = T.map(() => []);
+  const names = new Map(); // the start of each [ -> the end of its ]: a method with a computed name has a function that starts there, but the code around the method reads the name
+  T.forEach((_, i) => { if (is(i, '[') && closeOf(i) > i) for (let k = i; k >= 0 && (k === i || is(k, '*') || MEMBER_WORDS.has(T[k].v)); k--) names.set(T[k].pos, T[closeOf(i)].endPos); });
   const span = (from, to, node) => { if (from < to && from < T.length) spans[from].push([to, node]); };
   const closing = [];
   for (let i = 0, open = []; i < T.length; i++) { if (M[i] < i) open.pop(); closing[i] = open.length ? M[open.at(-1)] : T.length; if (closeOf(i) > i) open.push(i); }
@@ -281,6 +320,21 @@ export function conditionsOf(source, lines, lang = 'js') {
   }
   const endsType = i => endsValue(i) || closesType(i) || word(i, 'void');
   const nextInType = j => Math.max(next(j), is(j, '<') ? angles(j) : 0);
+  T.forEach((_, i) => {
+    if (word(i, 'class')) { const body = classBody(i); if (body > 0) classEnds.add(closeOf(body)); }
+    const h = kindOf(i) === 'switch' ? head(i) : null;
+    if (h && is(h.body, '{')) for (const [, colon] of clausesOf(h.body)) clauseColons.add(colon);
+  });
+  /** The start of the statement that a jump at i ends, with its labels; -1 when the code after it can run: a name in a class, or `a: break a`. */
+  function jumpStart(i) {
+    if (!JUMPS.has(kindOf(i)) || classEnds.has(closing[i])) return -1;
+    let start = i;
+    while (is(start - 1, ':') && !clauseColons.has(start - 1) && T[start - 2]?.t === 'id') {
+      start -= 2;
+      if (kindOf(i) === 'break' && labelled(i) && T[start].v === T[i + 1].v) return -1;
+    }
+    return start;
+  }
   // a class -> the offsets of its static fields and blocks. V8 counts them in one function and the own fields in another, and the ranges of the two overlap
   const statics = new Map();
   T.forEach((_, i) => {
@@ -291,8 +345,21 @@ export function conditionsOf(source, lines, lang = 'js') {
     if (is(j, '(') || is(j, '<')) return; // a method
     statics.set(closing[i], [...(statics.get(closing[i]) ?? []), [T[i].pos, T[(is(j, '=') ? Math.max(j + 1, stmtEnd(j + 1)) : is(i + 1, '{') ? next(j) : j) - 1].endPos]]);
   });
+  // a class -> its computed names: the code around the class reads them, not the functions for its fields. A name starts with its first word or its *: static async *[a]
+  const members = new Map();
+  T.forEach((_, i) => {
+    if (!names.has(T[i].pos) || !is(M[closing[i]], '{')) return;
+    // the words of a member stand after a value or on a new line: r = i++, r: void, r? and r: Set<a> can end a field there. In b * get[c] the word get is a variable
+    const ended = () => endsValue(i - 1) || (newLine(i) && (T[i - 1].t === 'id' || closesType(i - 1) || ['++', '--', '?'].some(v => is(i - 1, v))));
+    if (['{', ';', '}'].some(v => is(i - 1, v)) || (T[i].t === 'id' && ended())) members.set(closing[i], [...(members.get(closing[i]) ?? []), [T[i].pos, names.get(T[i].pos)]]);
+  });
+  const classAt = offset => {
+    let i = 0;
+    for (let hi = T.length; i < hi;) { const mid = (i + hi) >> 1; if (T[mid].pos >= offset) hi = mid; else i = mid + 1; }
+    return is(i, '{') && !word(i - 1, 'static') ? closeOf(i) : closing[i];
+  };
   /** The static parts of a class, or undefined. Its function starts at the { of the class (Node 22) or at the first member that it runs (Node 24). */
-  const staticsAt = offset => { const i = T.findIndex(t => t.pos >= offset); return statics.get(is(i, '{') && !word(i - 1, 'static') ? closeOf(i) : closing[i]); };
+  const staticsAt = offset => statics.get(classAt(offset));
   /** The end of the right side of a logical operator: && binds closer than || and ??. */
   const operandEnd = k => endOf(k, i => T[i].t === 'p' && LOGICAL.has(T[i].v) && (!is(i, '&&') || is(k, '&&')));
   /** The end of the part that `?.` at i skips when its left side is null: the calls and the names after it. */
@@ -340,9 +407,12 @@ export function conditionsOf(source, lines, lang = 'js') {
     }
     else if (kind === 'catch' || kind === 'finally') { const b = is(i + 1, '(') ? next(i + 1) : i + 1; span(b, next(b), pos(b)); }
     if (is(i, '?.') && T[i + 1]) span(i + 1, chainEnd(i), pos(i + 1));
-    if (is(i, '=') && T[i + 1] && isDefault(i)) span(i + 1, endOf(i), { pos: T[i].pos, of: at => flow(i).hi(at), loose: true }); // V8 does not count how often a default was needed
-    if (is(i, '?')) { const colon = colonOf(i); if (colon > 0) { span(i + 1, colon, pos(i)); span(colon + 1, endOf(colon), pos(colon)); } }
+    if (is(i, '=') && T[i + 1] && isDefault(i)) span(i + 1, valueEnd(i), { pos: T[i].pos, of: at => flow(i).hi(at), loose: true }); // V8 does not count how often a default was needed
+    if (is(i, '?')) { const colon = colonOf(i); if (colon > 0) { span(i + 1, colon, pos(i)); span(colon + 1, valueEnd(colon), pos(colon)); } }
     if (T[i].t === 'p' && LOGICAL.has(T[i].v)) span(i + 1, operandEnd(i), pos(i));
+    if (T[i].t === 'p' && ASSIGNS[T[i].v]) span(i + 1, valueEnd(i), { pos: T[i].pos, of: at => flow(i).hi(at), loose: true }); // V8 does not count how often the right side ran
+    const jump = jumpStart(i);
+    if (jump >= 0 && !direct.has(jump)) for (let k = stmtEnd(i); k < closing[i] && !word(k, 'case') && !word(k, 'default'); k++) dead[k] ??= i; // nothing comes here
     const block = is(i, '{') && (i === 0 || is(i - 1, ';') || is(i - 1, '{') || is(i - 1, '}'));
     if (direct.has(i) || doWhile.has(i) || !(block || (h && ['if', 'for', 'while', 'switch'].includes(kind)) || (kind === 'do' || kind === 'try') && T[i + 1])) return;
     const e = stmtEnd(i);
@@ -361,7 +431,7 @@ export function conditionsOf(source, lines, lang = 'js') {
     for (const [to, node] of spans[i]) open.push({ to, node: { ...node, up: open.at(-1)?.node } });
     place[i] = open.at(-1)?.node;
   }
-  const flow = i => { const n = at => at.flow(T[i].pos, place[i]); return q(place[i]?.loose ? UNKNOWN : n, () => 0, n); };
+  const flow = i => { const n = at => at.flow(T[i].pos, place[i]); return q(at => (at.node(T[i].pos, place[i])?.loose ? NaN : n(at)), () => 0, n); };
 
   T.forEach((_, i) => {
     const h = head(i), kind = kindOf(i);
@@ -403,7 +473,7 @@ export function conditionsOf(source, lines, lang = 'js') {
     if (lo < i && hi > i + 1) value(tree(lo, hi), flow(lo));
   }
   const out = found.sort((a, b) => a.pos - b.pos).map(({ pos: _pos, ...c }) => c); // sort is stable: the two sides of one part keep their order
-  return Object.defineProperty(out, 'staticsAt', { value: staticsAt }); // for caseCounts; not enumerable, so the list compares as a plain one
+  return Object.defineProperty(out, 'staticsAt', { value: Object.assign(staticsAt, { names, size: src.length, members: offset => members.get(classAt(offset)) }) }); // for caseCounts; not enumerable, so the list compares as a plain one
 }
 
 const OWN = '<instance_members_initializer>', STATIC = '<static_initializer>';
@@ -412,12 +482,20 @@ const OWN = '<instance_members_initializer>', STATIC = '<static_initializer>';
 function clipper(functions, staticsAt) {
   const listOf = f => (staticsAt && [OWN, STATIC].includes(f.functionName) ? staticsAt(f.ranges[0].startOffset) : undefined);
   const made = new Set(functions.filter(f => f.functionName === STATIC && f.ranges[0].count > 0).map(listOf));
-  return (f, r) => {
+  /** The text at the start of a function that the code around it runs: its first character (a statement can start there) or its computed name. */
+  const notOwn = f => {
+    const { startOffset: from, endOffset: to } = f.ranges[0];
+    if ([OWN, STATIC].includes(f.functionName)) return staticsAt?.members(from) ?? [];
+    return from === 0 && to >= staticsAt?.size ? [] : [[from, staticsAt?.names.get(from) ?? from + 1]];
+  };
+  const without = (parts, holes) => holes.reduce((list, [a, b]) => list.flatMap(([from, to]) => [[from, Math.min(to, a)], [Math.max(from, b), to]].filter(([x, y]) => x < y)), parts);
+  const all = (f, r) => {
     const list = listOf(f);
     if (!list || !made.has(list)) return [[r.startOffset, r.endOffset]];
     const cut = list.map(([a, b]) => [Math.max(a, r.startOffset), Math.min(b, r.endOffset)]).filter(([a, b]) => a < b);
     return f.functionName === OWN ? [...cut, [r.endOffset]].map(([a], i) => [i ? cut[i - 1][1] : r.startOffset, a]) : cut;
   };
+  return (f, r) => without(all(f, r), notOwn(f));
 }
 
 /** A report (the functions of one script in one process) as at(offset): the count of the smallest range that holds the offset, 0 when none does.
@@ -430,9 +508,11 @@ function counter(functions, staticsAt) {
   for (const { f, r } of ranges) for (const [a, b] of partsOf(f, r)) counts.fill(r.count, a, b);
   whole.forEach(({ f, r }, i) => { for (const [a, b] of partsOf(f, r)) inside.fill(i, a, b); });
   const at = offset => counts[offset] ?? 0, fn = offset => inside[offset] ?? -1;
+  at.same = (a, b) => fn(a) === fn(b);
+  at.node = (offset, node) => { let n = node; while (n && fn(n.pos) !== fn(offset)) n = n.up; return n; };
   at.flow = (offset, node) => {
-    for (let n = node; n; n = n.up) if (fn(n.pos) === fn(offset)) return n.of ? n.of(at) : at(n.pos);
-    return whole[fn(offset)]?.r.count ?? 0;
+    const n = at.node(offset, node);
+    return n ? (n.of ? n.of(at) : at(n.pos)) : whole[fn(offset)]?.r.count ?? 0;
   };
   return at;
 }

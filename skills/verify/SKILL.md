@@ -97,7 +97,7 @@ A failing item is written as `result: fail` with a `why:` line and its output; t
 
 **Verdicts** ([reference](./reference.md#finds-and-bugs)). Read the output of each try as a user, then give `node "$SK/verify.mjs" find --id T1 --none`, or `--bug "<what is wrong>" --issue <url>`, or `--use-case "<what is missing>" --issue <url>`. A find outside the DoD becomes an issue (ticket-writer), also when this change made it. An item that failed and now passes needs `find --id AC3 --bug "<what was wrong>"` (its unit, integration and e2e test are in the plan's `bugs`; a UI bug has a Playwright or other UI test) or `--plan-mistake "<...>"`.
 
-**Cases.** `## Cases:` lists each condition on a changed line, true and false, with the run that reached it. For one that no run reached: add an item or a try, or `"cases": [{"at": "src/a.mjs:30", "case": "true", "why": "<reason>"}]` ([reference](./reference.md#cases)).
+**Cases.** `## Cases:` lists each side (true, false) of a condition on a changed line that no run reached. Add an item or a try for it, or a reason: `"cases": [{"at": "src/a.mjs:30", "case": "true", "why": "<reason>"}]`; one reason can cover a file ([reference](./reference.md#cases)).
 
 **Seen** (ADR 0027): for each `needsSeen` item, open the image with the Read tool, then `node "$SK/verify.mjs" seen --id AC5 --text "<what you see>"` ([reference](./reference.md#image-seen)).
 
@@ -107,7 +107,7 @@ Run the command where the user allowed it (Remote Control, a device shell), then
 
 ## 6. Status and close
 
-`node "$SK/verify.mjs" status` lists each item with its written result and whether its section is intact (a hand edit breaks the hash), and reads open CI jobs again. `status` and `close` exit 1 while a CI job is red or not done, a try or an earlier failure has no verdict, or a case has no run and no reason. `node "$SK/verify.mjs" close` ends the run and lifts the guard. Report passes, failures with `why`, and accepted items.
+`node "$SK/verify.mjs" status` lists each item with its written result and whether its section is intact (a hand edit breaks the hash), and reads open CI jobs again. `status` and `close` exit 1 while a CI job is red or not done, a try or an earlier failure has no verdict, or a case is open. `node "$SK/verify.mjs" close` ends the run and lifts the guard. Report passes, failures with `why`, and accepted items.
 
 ## Flags
 
