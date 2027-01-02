@@ -113,6 +113,16 @@ describe('the conditions next to a regular expression', () => {
   });
 });
 
+describe('text that is no whole program', () => {
+  // RareShapes / fail
+  it('should still find the conditions when a class or a switch has no body', () => {
+    assert.deepEqual([...new Set(textsOf('(class) || a; b && c'))], ['class', 'b']);
+    assert.deepEqual([...new Set(textsOf('class A; { b && c }'))], ['b']);
+    assert.deepEqual([...new Set(textsOf('switch (a) x && y;'))], ['x']);
+    assert.deepEqual([...new Set(textsOf('x ??= y ? z; b && c'))], ['x', 'b']);
+  });
+});
+
 describe('the time on long or broken text', () => {
   const ms = text => { const start = performance.now(); conditionsOf(text, null); return performance.now() - start; };
 

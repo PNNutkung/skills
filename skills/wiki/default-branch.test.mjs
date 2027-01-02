@@ -6,7 +6,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defaultBranchOf } from './default-branch.mjs';
+import * as dod from '../definition-of-done/default-branch.mjs';
+import * as verify from '../verify/default-branch.mjs';
+import * as wiki from './default-branch.mjs';
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'default-branch-')));
 after(() => rmSync(TMP, { recursive: true, force: true }));
@@ -29,7 +31,9 @@ const REMOTE = [['main', origin('main')], ['master', origin('master')]], LATE = 
 const LOCAL = [['main', local('main')], ['master', local('master')]], LOCAL_LATE = [['develop', local('develop')], ['trunk', local('trunk')]];
 const EVERY = [...REMOTE, ...LOCAL, ...LATE, ...LOCAL_LATE].map(([, ref]) => ref);
 
-describe('the lookup of the default branch', () => {
+for (const [skill, { defaultBranchOf }] of Object.entries({ wiki, verify, 'definition-of-done': dod })) describe(`the lookup of the default branch in ${skill}`, () => {
+  const mine = join(TMP, skill);
+  mkdirSync(mine);
   // OldMain / happy
   it('should take origin/main when origin/HEAD is missing and the local main is behind', () => {
     const root = repo([local('main')]);
@@ -90,11 +94,11 @@ describe('the lookup of the default branch', () => {
 
   // OneLookup / fail
   it('should give null and not throw when there is no known branch, no commit, no repo or no folder', () => {
-    const empty = join(TMP, 'empty'), plain = join(TMP, 'plain');
+    const empty = join(mine, 'empty'), plain = join(mine, 'plain');
     mkdirSync(empty);
     mkdirSync(plain);
     git(empty, 'init', '-q', '-b', 'main');
-    for (const root of [repo(), empty, plain, join(TMP, 'none')]) {
+    for (const root of [repo(), empty, plain, join(mine, 'none')]) {
       assert.equal(defaultBranchOf(root), null, root);
       assert.equal(defaultBranchOf(root, { remote: true }), null, root);
     }
@@ -102,7 +106,7 @@ describe('the lookup of the default branch', () => {
 
   // OneLookup / edge
   it('should never ask the remote when origin has no branch here', () => {
-    const root = repo([local('main')]), asked = join(TMP, 'asked');
+    const root = repo([local('main')]), asked = join(mine, 'asked');
     git(root, 'config', 'protocol.ext.allow', 'always');
     git(root, 'remote', 'add', 'origin', `ext::touch ${asked}`);
     assert.equal(defaultBranchOf(root, { remote: true }), null);

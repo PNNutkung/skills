@@ -53,6 +53,7 @@ const SHAPES = {
     ['mjs', ['function f(b) { a: break a; v(1, b) && 1; }', 't(() => f(1));', 't(() => f(0));'], both(1, 'v(1, b)', 1, 1)],
     ['mjs', ['function f(b) { a: c: break a; v(1, b) && 1; }', 't(() => f(1));', 't(() => f(0));'], both(1, 'v(1, b)', 1, 1)],
     ['mjs', ['function f(x, b) { if (v(1, x)) a: return 1; v(2, b) && 1; }', 't(() => f(1, 1));', 't(() => f(0, 1));', 't(() => f(0, 0));'], [...both(1, 'v(1, x)', 1, 2), ...both(1, 'v(2, b)', 1, 1)]],
+    ['mjs', ['function f(b) { for (const q of [1]) { a: break; v(1, b) && q; } v(2, b) && 1; }', 't(() => f(1));', 't(() => f(0));'], [...both(1, 'v(1, b)', 0, 0), ...both(1, 'v(2, b)', 1, 1)]],
     ['mjs', ['function f(b) { a: return 1; v(1, b) && 1; }', 't(() => f(1));'], both(1, 'v(1, b)', 0, 0)],
     ['mjs', ['function f(a, q, b) { switch (a) { case q: break; v(1, b) && 1; default: break; v(2, b) && 1; } }', 't(() => f(1, 1, 1));', 't(() => f(2, 1, 1));'],
       ['1 switch case q ran = 1', ...both(1, 'v(1, b)', 0, 0), '1 switch default ran = 1', ...both(1, 'v(2, b)', 0, 0)]],

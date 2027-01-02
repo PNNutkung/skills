@@ -70,6 +70,7 @@ describe('the short Cases section', { concurrency: true }, () => {
     fx.putPlan(plan([LINES], '-1'));
     await fx.run();
     await fx.noneFound();
+    assert.equal((await fx.status()).code, 0);
     await closes(fx);
   });
 });
@@ -83,6 +84,7 @@ describe('a file of an earlier version', { concurrency: true }, () => {
     await fx.verify(plan([LINES]));
     await fx.noneFound();
     putCases(fx, old(...ALL.trimEnd().split('\n')));
+    assert.equal((await fx.status()).code, 0);
     await closes(fx);
   });
 
@@ -92,6 +94,7 @@ describe('a file of an earlier version', { concurrency: true }, () => {
     await fx.verify(plan([LINES]));
     await fx.noneFound();
     putCases(fx, old('src/a.mjs:4 "n > 0" true: AC1', open));
+    assert.deepEqual((await fx.status()).out.errors, [open]);
     await shut(fx, [open]);
   });
 

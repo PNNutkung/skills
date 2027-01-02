@@ -67,6 +67,7 @@ describe('a Cases section that is gone', { concurrency: true }, () => {
     await fx.verify(plan([LINES]));
     await fx.noneFound();
     putCases(fx);
+    assert.deepEqual((await fx.status()).out.errors, [NOT_CHECKED]);
     await shut(fx, [NOT_CHECKED]);
   });
 

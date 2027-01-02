@@ -1,4 +1,5 @@
 // E2E (ADR 0054): the CLI as a child process: what a person sees of the cases after run, status and close.
+// The command runs as a process, so the check that replaces the imported modules (Blank) does not reach it: the tests with that tag have nothing else of ours.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -59,6 +60,7 @@ describe('the cases on the command line', { concurrency: true }, () => {
   });
 
   // OpenShut / fail
+  // allow: Blank OpenShut
   test('should exit 1 and name the open case when a person runs status and close', async t => {
     const { go, ends } = await start(t), { ran } = await go(undefined);
     assert.equal(ran.code, 1);
@@ -83,6 +85,7 @@ describe('the cases on the command line', { concurrency: true }, () => {
   });
 
   // CaseCount / fail
+  // allow: Blank CaseCount
   test('should exit 1 with the old and the new number when the code got one more case', async t => {
     const { fx, go, ends } = await start(t), cases = [{ at: 'src/a.mjs', count: 1, why: WHY }], error = 'cases: src/a.mjs says 1 case and covers 2 now: read the new ones, then write "count": 2';
     await go(cases);
@@ -94,6 +97,7 @@ describe('the cases on the command line', { concurrency: true }, () => {
   });
 
   // NoCases / fail
+  // allow: Blank NoCases
   test('should name the missing Cases section when a person runs status after a hand edit', async t => {
     const { fx, go, ends } = await start(t), file = join(fx.repo, 'docs', 'verify', `${SLUG}.md`);
     await go([PLACE]);
