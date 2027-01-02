@@ -3,8 +3,8 @@ type: topic
 title: verify by real runs
 summary: Real runs in place of test runs, tries, profile, users at once, condition cases and the tests of a bug.
 covers: ["skills/verify/real.mjs", "skills/verify/realrun.mjs", "skills/verify/tries.mjs", "skills/verify/profile.mjs", "skills/verify/users.mjs", "skills/verify/cases.mjs", "skills/verify/bugs.mjs", "skills/test-quality/conditions.mjs"]
-checked: b47709013
-hash: b9b52a81d55e
+checked: 8ccd8ec01
+hash: 3460c072614f
 ---
 
 ## How it works now
@@ -30,6 +30,7 @@ hash: b9b52a81d55e
 - A test that needs a slow command must burn CPU time, not wait on the clock, and the exact paths use set times: with 20 processes on 4 cores, starting Node took longer than the 600 ms gap ([profile.rounds.test.mjs](../../skills/verify/profile.rounds.test.mjs)).
 - A cloud clone can have no `origin/HEAD` and an old local `main`. Never look for the default branch with your own code: use `defaultBranchOf` ([default-branch.mjs](../../skills/wiki/default-branch.mjs)); verify and definition-of-done hold a byte copy.
 - `run --only <id>` writes the Cases section again from the kept counts of the other items, so new reasons need no full run ([cases.mjs](../../skills/verify/cases.mjs)).
+- `run` checks the plan itself, so the `plan` command may be left out: what `plan` keeps in the run folder must be kept by `run` too ([verify.mjs](../../skills/verify/verify.mjs)).
 - Load runs with users never go to production ([verify/SKILL.md](../../skills/verify/SKILL.md)).
 
 ## Open work
